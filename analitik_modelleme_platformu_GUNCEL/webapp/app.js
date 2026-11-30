@@ -20679,6 +20679,7 @@ function gelenekselKartiEkle(alan, blok) {
     const OLCUM_BILGI = "**Bu sayıları kim hesaplar?** Hepsini kod hesaplar (Python); dil modeli hesap yapmaz, sayı yazmaz.\n\n"
         + "**Doğrusal model:** üretilen kolon, kendi kaynak kolonlarıyla birlikte lojistik modele girince ayırma gücü (C-value) ne kadar artıyor. Her kolon için ayrı ölçülür.\n\n"
         + "**Ağaç model:** dönüşümün ürettiği kolonların hepsi, birimin kaynak kolonlarıyla birlikte ağaç modeline (platformun model algoritması) girince C-value ne kadar artıyor. Kolonlar tek tek değer taşımasa da birlikte taşıyorsa burada görünür. Tek kolonun dönüşümünde ölçülmez: ağaç aynı bölmeleri ham kolonla kurar. Ağaca kolon başına sınırlı bölme hakkı verilir (gerçek modelde yüzlerce kolon aynı bütçeyi paylaşır); sınırsız bölmeyle ağaç iki kolonun oranını kendisi yaklaşık kurar ve her oran değersiz görünürdü.\n\n"
+        + "**Uyum (yalnız doğrusal model):** modelin tahmin hatasının (log-loss) yüzde kaç azaldığı. Logaritma, karekök, Yeo-Johnson gibi dönüşümler değerlerin sırasını değiştirmez, bu yüzden tek kolonlu modelde C-value artmaz; yaptıkları şey ilişkinin biçimini düzeltmektir ve bu uyumda görünür. Doğrusal modelde C-value ya da uyum belirgin artıyorsa kod «belirgin artış» der (uyum eşiği %" + sayiYaz((ES.ll || 0.005) * 100, 1) + ").\n\n"
         + "**Nasıl ölçülür?** Yalnız eğitim satırlarında, örneklemesiz. Model satırların bir yarısında kurulur, öbür yarısında puanlanır; sonra tersi. Kurulduğu satırda ölçmek tesadüfi uyumu katkı gibi gösterirdi.\n\n"
         + "**Şans:** artışın şans eseri olma ihtimali (DeLong testi). Sınır " + yuzdeYaz(ES.sinir || 0.05) + " (02.1.1'deki Tesadüf Olasılığı).\n\n"
         + "**Kodun kararı:** artış en az " + sayiYaz(ES.abl || 0.002, 3) + ", şans ihtimali sınırın altında ve artış verinin iki yarısında da varsa «belirgin artış» sayılır; iki modelden birinde belirginse kod «Üret» der. Aynı bilgiyi veren dönüşümlerden yalnız biri önerilir.\n\n"
@@ -21493,9 +21494,9 @@ function gelenekselKartiEkle(alan, blok) {
        açılır (aynı birim kutusu). */
     const ADIMLAR = [
         { no: 1, ad: "Kolonun Kendi Dönüşümü",
-          ne: "Tek bir kolonun kendisinden üretilen değişkenler: dilimlere bölme, eşik ve sıfır bayrağı, kategori kodlama. Başka kolona bakılmaz." },
+          ne: "Her kolonun kendi dönüşümleri denenir: kare, küp, logaritma, karekök, 1 bölü değer, Yeo-Johnson, uç kırpma, yüzdelik sıra, dilim, sıfır ve işaret bayrağı, kategori kodlama. Başka kolona bakılmaz." },
         { no: 2, ad: "Aile İçi: Pencereler Arası",
-          ne: "Aynı ölçünün farklı pencereleri (son 3, 7, 30 gün gibi) birbiriyle kıyaslanır: oran, fark, büyüme, eğilim, dalgalanma." },
+          ne: "Aynı ölçünün farklı pencereleri (son 3, 7, 30 gün gibi) birbiriyle birleştirilir: bütün pencere çiftlerinde böl, çıkar, topla, çarp; ayrıca büyüme, eğilim, dalgalanma, dönem payı." },
         { no: 3, ad: "Aileler ve Kolonlar Arası",
           ne: "Farklı ölçüler birbiriyle kıyaslanır: gelen ile giden, tutar ile adet, alt kırılım ile toplam, segmente göre konum, satırdaki eksik sayısı." },
         { no: 4, ad: "Özet ve Onay",
@@ -21936,7 +21937,7 @@ function gelenekselKartiEkle(alan, blok) {
                 const m_ = y.m;
                 const olc = elYap("div", "gl-olc");
                 /* Bir model türü tek satır: ad, artış, şans ihtimali, sonuç işareti. */
-                const mSat = (ad_, artis, p_, duzey, yokMetni, ipucu) => {
+                const mSat = (ad_, artis, p_, duzey, yokMetni, ipucu, uyum, uyumP) => {
                     const d = elYap("div", "gl-olc-sat gl-olc-" + (duzey || "olculemedi"));
                     d.appendChild(elYap("span", "gl-olc-ad", ad_));
                     if (artis === null || artis === undefined) d.appendChild(elYap("span", "gl-olc-yok", yokMetni || "ölçülemedi"));
@@ -21944,13 +21945,21 @@ function gelenekselKartiEkle(alan, blok) {
                         d.appendChild(elYap("span", "gl-olc-artis", artisYaz(artis)));
                         if (p_ !== null && p_ !== undefined) d.appendChild(elYap("span", "gl-olc-sans", "şans " + yuzdeYaz(p_)));
                     }
+                    /* Uyum (yalnız doğrusal): tahmin hatasındaki (log-loss) göreli azalma. Sırayı
+                       koruyan dönüşümlerde (logaritma, karekök) C-value artmaz; değeri burada görünür. */
+                    if (uyum !== null && uyum !== undefined) {
+                        const u_ = elYap("span", "gl-olc-uyum", "uyum " + (uyum >= 0 || Math.abs(uyum) < 0.00005 ? "+" : "eksi ") + "%" + sayiYaz(Math.abs(uyum) * 100, 2)
+                            + (uyumP !== null && uyumP !== undefined ? " · şans " + yuzdeYaz(uyumP) : ""));
+                        d.appendChild(u_);
+                    }
                     d.appendChild(elYap("span", "gl-olc-duzey", DUZEY_ADI[duzey] || ""));
                     if (ipucu) d.title = ipucu;
                     olc.appendChild(d);
                 };
                 const cYaz = c_ => c_ ? "C-value " + sayiYaz(c_[0], 3) + " → " + sayiYaz(c_[1], 3) + ". " : "";
                 mSat("Doğrusal", m_.uyum, m_.uyum_p, m_._d, "ölçülemedi",
-                     cYaz(m_.uyum_c) + (m_.uyum_kolon ? "En iyi kolon: " + m_.uyum_kolon + ". " : "") + "Kolonun kendi kaynak kolonlarıyla birlikte lojistik modelde.");
+                     cYaz(m_.uyum_c) + (m_.uyum_kolon ? "En iyi kolon: " + m_.uyum_kolon + ". " : "") + "Kolonun kendi kaynak kolonlarıyla birlikte lojistik modelde. Uyum: tahmin hatasındaki (log-loss) göreli azalma.",
+                     m_.uyum_ll, m_.uyum_ll_p);
                 mSat("Ağaç", m_.agac, m_.agac_p, m_._a, m_.agac_yok === "tek_kaynak" ? "ölçülmez" : "ölçülemedi",
                      m_.agac === null || m_.agac === undefined ? (AGAC_YOK_ADI[m_.agac_yok] || "") : cYaz(m_.agac_c) + "Dönüşümün kolonları birlikte, birimin kaynak kolonlarıyla ağaç modelinde.");
                 const kiv = (b.katki || {}).kaynak_iv;

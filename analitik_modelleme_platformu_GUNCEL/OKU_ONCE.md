@@ -2829,6 +2829,15 @@ tanıtır; sayfalar sol bardan açılır.
 - Karşılıkları: birim birim seçim adım tablolarında; kolon kolon seçim ve değer girişi «Ayrıntı»da; üretime girmeyen kolonlar baştaki kolon grafiğinde; dönüşümlerin açıklaması açılan dönüşüm satırında; «Hepsini Önerilere Döndür» özet adımında.
 - **Karşılığı olmayan:** Üretim Planı'nın tek tabloda üretilecek BÜTÜN kolonların listesi (kolon kolon, ölçümüyle) ve süzgeç çubuğundaki «öneren» / «durum» süzgeçleri. Özet adımındaki sayı karoları artık yalnız bilgidir (kısayol değil).
 
+**02.2: «her şey denenir» (1. ve 2. adım genişledi; ölçüm sürümü 5)**
+
+- **Hedef:** kural tabanlı adım denenebilecek her dönüşümü dener; dil modeli keşfi (02.3) yalnız buradan kaçanı arar.
+- **1. adım, kolonun kendi dönüşümleri (yeni):** küp (`kup`), logaritma (`log`, negatifsiz kolonda), işaretli logaritma (`islog`, negatifli kolonda), karekök (`karekok`), 1 bölü değer (`ters`), Yeo-Johnson (`yeo`; gücü eğitimden, ızgarayla: `yeo_lambda`, `yeo_johnson`, `yeo_ifadesi`), uç kırpma (`winsor`; eğitimdeki %1 / %99), yüzdelik sıra (`rank`). Önceden bu adımdan çıkarılmıştı; geri geldi. Yalnız z-skor dışarıda (kolonun sabit katı; hiçbir modelde yeni bilgi veremez).
+- **2. adım, aile içi (yeni):** bütün pencere çiftlerinin toplamı (`toplam_tum`) ve çarpımı (`carpim_tum`); oran ve fark zaten vardı.
+- **Uyum (log-loss) ölçümü, doğrusal model:** sırayı koruyan dönüşümlerde (logaritma, karekök, Yeo-Johnson) tek kaynaklı modelin C-value'su değişmez; değerleri ilişkinin biçimini düzeltmeleridir. Bu, kat dışı log-loss'taki göreli azalmayla ölçülür (`_ll_fark`; `LL_ARTIS` = %0,5; şans ihtimali satır bazındaki farkların eşleştirilmiş testinden). Doğrusal modelde «belirgin»: C-value kuralı YA DA uyum kuralı. Kartta Doğrusal satırında «uyum +%…» olarak görünür.
+- **Lojistik çözücü sağlamlaştı** (`_lojistik_katsayi`, `_dogrusal_puan`): hafif L2 cezası (`LOJISTIK_CEZA`), adım kontrolü (kayıp artıyorsa adım yarıya iner; birbirine çok benzeyen kolonlarda tam Newton adımı ıraksıyordu), aşırı uçlar katın binde 1 / binde 999 sınırına kırpılır.
+- **3. adım (aileler ve kolonlar arası her çift) henüz genişlemedi:** model yol gösterecek (bütün kolonlarla ağaç modeli, birlikte kullanılan çiftler, en güçlülerinde dört işlem); sıradaki iş.
+
 **02.2: ölçüm sağlamlığı, hatanın kartta görünmesi, kolon → birim tablosu, adlandırma**
 
 - **Adlandırma:** bu adımın adı her yerde «kural tabanlı değişken üretimi»dir; «geleneksel» sözcüğü ekranda, mesajlarda ve dil modeli talimatlarında kullanılmaz (dosya ve fonksiyon adları iç adlardır, değişmedi). Dil modeli cevabında yazarsa `llm.kural_tabanli_de` düzeltir.

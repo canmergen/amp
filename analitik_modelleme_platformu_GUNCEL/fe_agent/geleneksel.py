@@ -41,6 +41,14 @@ KATALOG = [
     # sira, standartlastirma) burada YOK: degiskenin modele hangi haliyle
     # girecegine 03.1 Tek Degisken Analizi karar verir (bkz. OLCEK_KODLARI).
     ("kare", "Kare terimi", "tekli", "Değerin karesi; eğilim U şeklindeyse doğrusal modelde eğriliği yakalar."),
+    ("kup", "Küp terimi", "tekli", "Değerin küpü; kare ile birlikte eğriliğin yönünü de yakalar."),
+    ("log", "Logaritma", "tekli", "ln(1 + değer); büyük değerlerin etkisini sıkıştırır."),
+    ("islog", "İşaretli logaritma", "tekli", "Negatif değeri de olan kolonda işaret korunarak logaritma."),
+    ("karekok", "Karekök", "tekli", "Değerin karekökü; logaritmadan yumuşak sıkıştırma."),
+    ("ters", "Tersi (1 bölü değer)", "tekli", "1 bölü değer; küçük değerlerdeki farkı büyütür."),
+    ("yeo", "Yeo-Johnson", "tekli", "Dağılımı simetriğe yaklaştıran güç dönüşümü; gücü eğitimden öğrenilir."),
+    ("winsor", "Uç kırpma", "tekli", "Eğitimdeki %1 ve %99 sınırlarının dışındaki değer sınıra çekilir."),
+    ("rank", "Yüzdelik sıra", "tekli", "Değerin eğitim dağılımındaki yüzdeliği (0 ile 1 arası)."),
     ("isaret", "İşaret (eksi 1, 0, 1)", "tekli", "Değerin negatif, sıfır ya da pozitif olması."),
     ("sifir", "Sıfır bayrağı", "tekli", "Değer sıfırsa 1, değilse 0 (hiç işlem yok ile az işlem ayrımı)."),
     ("esik", "Eşik bayrağı", "tekli", "Değer verilen eşiğin üstündeyse (ya da altındaysa) 1."),
@@ -69,6 +77,10 @@ KATALOG = [
      "Her kısa pencere bölü her uzun pencere (yalnız sıradaki değil: 3/30, 7/90 gibi)."),
     ("fark_tum", "Fark (bütün pencere çiftleri)", "aile",
      "Her kısa pencere eksi her uzun pencere (yalnız sıradaki değil)."),
+    ("toplam_tum", "Toplam (bütün pencere çiftleri)", "aile",
+     "Her pencere çiftinin toplamı."),
+    ("carpim_tum", "Çarpım (bütün pencere çiftleri)", "aile",
+     "Her pencere çiftinin çarpımı."),
     ("donem", "Dönem parçaları", "aile",
      "Pencerelerin arasında kalan her dönemin kendi değeri (7 günlük eksi 3 günlük: 4. ile 7. gün)."),
     ("donem_pay", "Dönem payları", "aile",
@@ -189,10 +201,11 @@ ACIKLAMA_UZUN = {
 # KARAR ASAMALARI: once kolonun kendi donusumu, sonra aile ici (pencere ve
 # icerik), en son aileler arasi.
 ASAMA = {}
-for _k in ("kare", "isaret", "sifir", "esik", "dilim", "kova", "frekans", "onehot", "woe", "hedef_ort"):
+for _k in ("kare", "kup", "log", "islog", "karekok", "ters", "yeo", "winsor", "rank", "isaret", "sifir", "esik",
+           "dilim", "kova", "frekans", "onehot", "woe", "hedef_ort"):
     ASAMA[_k] = 1
 for _k in ("oran", "fark", "norm", "buyume", "egim", "dk", "ardisik", "en_yogun", "oran_tum", "fark_tum",
-           "donem", "donem_pay", "donem_oran"):
+           "toplam_tum", "carpim_tum", "donem", "donem_pay", "donem_oran"):
     ASAMA[_k] = 2
 for _k in ("net", "cift_oran", "ort", "pay", "carpim", "kesisim", "yogunlasma", "segment",
            "grup_oran", "eksik_sayi"):
@@ -210,7 +223,31 @@ _OLCEK = ("Doğrusal modelde ölçeği düzeltir; ağaç modeli yalnız sıralam
           "zarar da vermez.")
 _IKI = "İki model türünde de yeni bilgi verir."
 _ETK = "Doğrusal modelde gerekir; ağaç modeli bunu kendisi bulur, ağaçta zararsızdır."
+_EGRI = ("Doğrusal modelde ilişkinin biçimini değiştirir (eğriyi düzeltir); ağaç modeli yalnız sıralamaya "
+         "baktığı için etkilenmez. Değer katıp katmadığı ölçümle görülür.")
 SADE = {
+    "kup": ("Küp alma", "Değerin küpünü ekler; kare ile birlikte eğrinin yönünü de yakalar.",
+            "Değer 2 iken 8, eksi 2 iken eksi 8.", "İlişki tek yönde ama hızlanarak artıyorsa.", _EGRI),
+    "log": ("Logaritma", "Değerin logaritmasını alır: ln(1 + değer). Çok büyük değerler birbirine yaklaşır.",
+            "Tutar 1.000 iken 6,9; 1.000.000 iken 13,8.", "Tutar, bakiye, adet gibi sağa çarpık kolonlarda.", _EGRI),
+    "islog": ("İşaretli logaritma", "Negatif değeri de olan kolonda işareti koruyarak logaritma alır.",
+              "Net akış eksi 1.000 iken eksi 6,9; 1.000 iken 6,9.", "Fark ve net akış gibi iki yönlü, çarpık kolonlarda.", _EGRI),
+    "karekok": ("Karekök", "Değerin karekökünü alır; logaritmadan daha yumuşak sıkıştırır.",
+                "Adet 4 iken 2; 100 iken 10.", "Adet gibi sağa çarpık ama sıfırı çok olan kolonlarda.", _EGRI),
+    "ters": ("Tersi (1 bölü değer)", "1 bölü değer; küçük değerler arasındaki farkı büyütür. Sıfırda boş kalır.",
+             "Gün sayısı 1 iken 1; 10 iken 0,1.", "Etki küçük değerlerde yoğunsa (süre, sıklık).", _EGRI),
+    "yeo": ("Yeo-Johnson", "Dağılımı simetriğe yaklaştıran güç dönüşümü; gücü eğitim satırlarından öğrenilir. "
+            "Negatif değerde de çalışır.", "Çarpık bir tutar kolonu çan eğrisine yaklaşır.",
+            "Logaritma ya da karekökten hangisinin uygun olduğu belli değilse.", _EGRI),
+    "winsor": ("Uç değerleri kırpma", "Eğitimdeki %1 ve %99 sınırlarının dışında kalan değerleri sınıra çeker.",
+               "Tek bir satırdaki 5 milyarlık tutar %99 sınırına iner.", "Birkaç aşırı değer ilişkiyi bozuyorsa.", _EGRI),
+    "rank": ("Yüzdelik sıra", "Değerin eğitim dağılımında kaçıncı yüzdelikte olduğunu yazar (0 ile 1 arası).",
+             "Medyandaki değer 0,5 olur.", "Değerin büyüklüğü değil sırası önemliyse.", _EGRI),
+    "toplam_tum": ("Bütün pencere çiftlerinin toplamı", "Her pencere çiftini toplar.",
+                   "Son 3 gün artı son 30 gün.", "İki ufkun birlikte büyüklüğü önemliyse (doğrusal modelde "
+                   "iki kolonun toplamı yeni bilgi vermez; ağaçta verebilir).", _IKI),
+    "carpim_tum": ("Bütün pencere çiftlerinin çarpımı", "Her pencere çiftini çarpar.",
+                   "Son 3 gün çarpı son 30 gün.", "İki ufuk birlikte yüksekse risk ayrıca artıyorsa.", _IKI),
     "kare": ("Kare alma", "Değerin karesini ekler; risk hem çok düşük hem çok yüksek değerde artıyorsa "
              "(U şekli) bunu yakalar.", "Müşteri yaşı 20 iken 400, 60 iken 3.600: hem gençte hem yaşlıda "
              "yüksek riski doğrusal model görebilir.", "U şeklinde ilişki beklenen kolonlarda (yaş, kullanım "
@@ -330,10 +367,13 @@ KATALOG_HARITA = {k: {"kod": k, "ad": a, "grup": g, "aciklama": c} for k, a, g, 
 # duzeltirler. Her degiskenin (02.2'nin urettikleri dahil) modele hangi
 # haliyle girecegine 03.1 Tek Degisken Analizi karar verir (eksik, uc deger,
 # donusum, araliklar). Eski kayitlardaki bu kodlar kararlardan sessizce duser.
-OLCEK_KODLARI = ("log", "islog", "karekok", "yeo", "winsor", "rank", "zskor", "robust")
-OLCEK_NOTU = ("Logaritma, karekök, uç kırpma, sıraya çevirme ve standartlaştırma gibi ölçek dönüşümleri bu "
-              "adımda üretilmez: yeni bilgi taşımazlar. Her değişkenin modele hangi hâliyle gireceğine "
-              "03.1 Tek Değişken Analizi'nde karar verilir.")
+# (Logaritma, karekok, Yeo-Johnson, kirpma ve sira GERI GELDI: bicimi degistirdikleri icin dogrusal
+# modelde deger katabilirler; olcum karar verir. Yalniz z-skor ve robust olcekleme disarida: kolonun
+# sabit kati ve kaymasidir, hicbir modelde yeni bilgi veremez.)
+OLCEK_KODLARI = ("zskor", "robust")
+OLCEK_NOTU = ("Standartlaştırma (z-skor) bu adımda üretilmez: kolonun sabit katı ve kaymasıdır, hiçbir "
+              "modelde yeni bilgi veremez. Logaritma, karekök, Yeo-Johnson, kırpma ve sıra denenir; "
+              "değer katıp katmadığına ölçüm karar verir.")
 ACIKLAMA_UZUN = {k: (v[1], v[2], v[3]) for k, v in SADE.items()}
 MODEL_NOTU = {k: v[4] for k, v in SADE.items()}
 
@@ -341,7 +381,8 @@ MODEL_NOTU = {k: v[4] for k, v in SADE.items()}
 # modeller tek kolonun monoton dönüşümünden etkilenmez (aynı bölünmeyi ham
 # kolonla bulur); eşik ve işaret bayraklarını da kendisi bulur. Bu
 # dönüşümler ağaç modelinde gereksizdir; doğrusal modelde işe yarar.
-AGAC_GEREKSIZ = ("kare", "dilim", "isaret", "sifir", "esik", "kova", "carpim")
+AGAC_GEREKSIZ = ("kare", "kup", "log", "islog", "karekok", "ters", "yeo", "winsor", "rank", "dilim", "isaret",
+                 "sifir", "esik", "kova", "carpim")
 AGAC_NEDENI = ("Ağaç modeli (platformda HistGradientBoosting) tek kolonun sıralamayı koruyan "
                "dönüşümünden etkilenmez; aynı bölünmeyi ham kolonla bulur.")
 MODEL_TURLERI = {"agac": "Ağaç (HistGradientBoosting)", "dogrusal": "Doğrusal (lojistik, skorkart)"}
@@ -888,6 +929,14 @@ def uygunluk(b, hedef_ikili, segmentler=()):
     sifir = oz.get("sifir_pay") or 0
     ekle("kare", tekil >= 3, "Farklı değer sayısı az (%s); kare terimi yeni bilgi taşımaz." % tekil)
     az = "Farklı değer sayısı az (%s); dağılım dönüşümü anlamsız." % tekil
+    ekle("kup", tekil >= 3, az)
+    ekle("log", tekil >= 3 and not neg, az if tekil < 3 else "Negatif değer var; işaretli logaritma kullanılır.")
+    ekle("islog", tekil >= 3 and neg, az if tekil < 3 else "Negatif değer yok; logaritma kullanılır.")
+    ekle("karekok", tekil >= 3 and not neg, az if tekil < 3 else "Negatif değer var; karekök alınamaz.")
+    ekle("ters", tekil >= 3, az)
+    ekle("yeo", tekil >= TEKIL_EN_AZ, az)
+    ekle("winsor", tekil >= TEKIL_EN_AZ, az)
+    ekle("rank", tekil >= TEKIL_EN_AZ, az)
     ekle("isaret", neg, "Negatif değer yok; işaret sıfır bayrağıyla aynı bilgiyi verir.")
     ekle("sifir", 0.01 <= sifir <= 0.99, "Sıfırın payı %%%s; bayrak bilgi taşımaz."
          % ("%.1f" % (100 * sifir)).replace(".", ","))
@@ -911,6 +960,8 @@ def uygunluk(b, hedef_ikili, segmentler=()):
              "En az 3 pencere ve toplanabilir, negatif olmayan ölçü gerekir.")
         ekle("oran_tum", n >= 3, "Bütün çiftler için en az 3 pencere gerekir (2 pencerede Oran ile aynı).")
         ekle("fark_tum", n >= 3, "Bütün çiftler için en az 3 pencere gerekir (2 pencerede Fark ile aynı).")
+        ekle("toplam_tum", n >= 2, "En az 2 pencere gerekir.")
+        ekle("carpim_tum", n >= 2, "En az 2 pencere gerekir.")
         dn = "Toplanabilir (toplam ya da adet) ve negatif olmayan birikimli ölçü gerekir."
         ekle("donem", topl and not neg, dn)
         ekle("donem_pay", topl and not neg, dn)
@@ -1212,6 +1263,19 @@ def _birim_uygula(df, b, kod, param, tr, y, koy):
                         "%s kolonunun, %s içinde kalan önceki dönemin aynı uzunluğa (%s gün) düşen "
                         "değerine göre büyümesi. Önceki dönem sıfırsa boş." % (a, c, ga))
             return
+        if kod in ("toplam_tum", "carpim_tum"):
+            for i in range(len(kol)):
+                for j in range(i + 1, len(kol)):
+                    a, c = kol[i], kol[j]
+                    if kod == "toplam_tum":
+                        koy("%s__PLUS__%s" % (a, c), x[i] + x[j], kod, b, [a, c],
+                            _kodla("%s__PLUS__%s" % (a, c), '_s(df, "%s") + _s(df, "%s")' % (a, c)),
+                            "%s artı %s." % (a, c))
+                    else:
+                        koy("%s__X__%s" % (a, c), x[i] * x[j], kod, b, [a, c],
+                            _kodla("%s__X__%s" % (a, c), '_s(df, "%s") * _s(df, "%s")' % (a, c)),
+                            "%s çarpı %s." % (a, c))
+            return
         if kod in ("oran_tum", "fark_tum"):
             for i in range(len(kol)):
                 for j in range(i + 1, len(kol)):
@@ -1325,6 +1389,48 @@ def _birim_uygula(df, b, kod, param, tr, y, koy):
         _tekli_uygula(df, b, k, kod, param, tr, y, koy)
 
 
+YEO_IZGARA = [round(v, 2) for v in np.arange(-2.0, 2.0001, 0.25)]
+
+
+def yeo_johnson(x, lam):
+    """Yeo-Johnson donusumu (seri; bos bos kalir). x >= 0: ((x + 1)^lam - 1) /
+    lam (lam 0 ise ln(1 + x)); x < 0: -((1 - x)^(2 - lam) - 1) / (2 - lam)
+    (lam 2 ise -ln(1 - x))."""
+    v = pd.to_numeric(x, errors="coerce").astype("float64")
+    poz, neg = v.clip(lower=0), (-v).clip(lower=0)
+    a = np.log1p(poz) if lam == 0 else ((poz + 1.0) ** lam - 1.0) / lam
+    c = -np.log1p(neg) if lam == 2 else -((neg + 1.0) ** (2.0 - lam) - 1.0) / (2.0 - lam)
+    return pd.Series(np.where(v >= 0, a, c), index=v.index).where(v.notna())
+
+
+def yeo_lambda(xt):
+    """Gucun (lam) egitim satirlarindan secimi: YEO_IZGARA'daki degerlerden
+    donusmus dagilimin normal olabilirligini en cok artiran. Kolon bos ya
+    da sabitse 1 (donusum degeri degistirmez)."""
+    v = pd.to_numeric(xt, errors="coerce").dropna().astype("float64")
+    if len(v) < 3 or v.min() == v.max():
+        return 1.0
+    sabit = float((np.sign(v) * np.log1p(v.abs())).sum())
+    en, en_l = None, 1.0
+    for lam in YEO_IZGARA:
+        t = yeo_johnson(v, lam).to_numpy(dtype=float)
+        var = float(np.var(t))
+        if not np.isfinite(var) or var <= 0:
+            continue
+        ll = -0.5 * len(v) * math.log(var) + (lam - 1.0) * sabit
+        if en is None or ll > en:
+            en, en_l = ll, lam
+    return float(en_l)
+
+
+def yeo_ifadesi(s_, lam):
+    """Uretim kodundaki ifade (yalniz numpy ve pandas; guc sabit yazilir)."""
+    poz, neg = "%s.clip(lower=0)" % s_, "(-%s).clip(lower=0)" % s_
+    a = "np.log1p(%s)" % poz if lam == 0 else "((%s + 1.0) ** %r - 1.0) / %r" % (poz, lam, lam)
+    c = "-np.log1p(%s)" % neg if lam == 2 else "-((%s + 1.0) ** %r - 1.0) / %r" % (neg, 2.0 - lam, 2.0 - lam)
+    return "pd.Series(np.where(%s >= 0, %s, %s), index=df.index).where(%s.notna())" % (s_, a, c, s_)
+
+
 def _tekli_uygula(df, b, k, kod, param, tr, y, koy):
     if KATALOG_HARITA[kod]["grup"] == "kategorik":
         c = _kategori(df[k])
@@ -1358,6 +1464,45 @@ def _tekli_uygula(df, b, k, kod, param, tr, y, koy):
     if kod == "kare":
         koy(k + "__KARE", x ** 2, kod, b, [k], _kodla(k + "__KARE", "%s ** 2" % s_),
             "%s kolonunun karesi." % k)
+    elif kod == "kup":
+        koy(k + "__KUP", x ** 3, kod, b, [k], _kodla(k + "__KUP", "%s ** 3" % s_),
+            "%s kolonunun küpü." % k)
+    elif kod == "log":
+        koy(k + "__LOG", np.log1p(x.clip(lower=0)), kod, b, [k],
+            _kodla(k + "__LOG", "np.log1p(%s.clip(lower=0))" % s_),
+            "%s kolonunun logaritması: ln(1 + değer). Negatif değer 0 sayılır." % k)
+    elif kod == "islog":
+        koy(k + "__SLOG", np.sign(x) * np.log1p(x.abs()), kod, b, [k],
+            _kodla(k + "__SLOG", "np.sign(%s) * np.log1p(%s.abs())" % (s_, s_)),
+            "%s kolonunun işaretli logaritması: işaret çarpı ln(1 + mutlak değer)." % k)
+    elif kod == "karekok":
+        koy(k + "__KOK", np.sqrt(x.clip(lower=0)), kod, b, [k],
+            _kodla(k + "__KOK", "np.sqrt(%s.clip(lower=0))" % s_),
+            "%s kolonunun karekökü. Negatif değer 0 sayılır." % k)
+    elif kod == "ters":
+        koy(k + "__TERS", 1.0 / x.replace(0, np.nan), kod, b, [k],
+            _kodla(k + "__TERS", "1.0 / %s.replace(0, np.nan)" % s_),
+            "1 bölü %s. Değer sıfırsa boş." % k)
+    elif kod == "yeo":
+        lam = yeo_lambda(xt)
+        koy(k + "__YEO", yeo_johnson(x, lam), kod, b, [k], _kodla(k + "__YEO", yeo_ifadesi(s_, lam)),
+            "%s kolonunun Yeo-Johnson dönüşümü (güç %s, eğitim satırlarından öğrenildi)."
+            % (k, _sayi_yaz(lam)), {"lambda": lam})
+    elif kod == "winsor":
+        if len(xt):
+            lo, hi = (round(float(v), 6) for v in np.nanpercentile(xt.to_numpy(dtype=float), [1, 99]))
+            koy(k + "__WNS", x.clip(lo, hi), kod, b, [k], _kodla(k + "__WNS", "%s.clip(%r, %r)" % (s_, lo, hi)),
+                "%s kolonunda eğitimdeki %%1 (%s) ve %%99 (%s) sınırlarının dışı sınıra çekilir."
+                % (k, _sayi_yaz(lo), _sayi_yaz(hi)), {"alt": lo, "ust": hi})
+    elif kod == "rank":
+        if len(xt):
+            izg = sorted(set(round(float(v), 6) for v in np.nanpercentile(xt.to_numpy(dtype=float),
+                                                                       np.linspace(1, 100, 100))))
+            koy(k + "__RNK", pd.Series(np.searchsorted(np.array(izg), x.to_numpy(dtype=float), side="right")
+                                       / float(len(izg)), index=df.index).where(x.notna()), kod, b, [k],
+                _kodla(k + "__RNK", 'pd.Series(np.searchsorted(np.array(%r), %s.to_numpy(dtype=float), '
+                       'side="right") / %r, index=df.index).where(%s.notna())' % (izg, s_, float(len(izg)), s_)),
+                "%s değerinin eğitim dağılımındaki yüzdeliği (0 ile 1 arası)." % k, {"izgara": izg})
     elif kod == "isaret":
         koy(k + "__ISR", np.sign(x), kod, b, [k], _kodla(k + "__ISR", "np.sign(%s)" % s_),
             "%s negatifse eksi 1, sıfırsa 0, pozitifse 1." % k)
@@ -1500,7 +1645,7 @@ def ozet_metni(b):
 # kategorikte her deger bir aralik. Siralamayi koruyan donusumde aralik
 # ayni kalir, IV degismez (agacta gereksiz olmalarinin sayisal karsiligi).
 # ---------------------------------------------------------------------------
-KATKI_SURUM = 4
+KATKI_SURUM = 5
 KATKI_DILIM = 10
 KATKI_ARTIS = 0.02          # IV artisi bundan azsa belirgin katki yok
 KATKI_ILISKI = 0.95         # kaynakla sira iliskisi bundan cok ise ayni bilgi
@@ -1534,6 +1679,14 @@ UYUM_EN_AZ = 50             # bundan az dolu satirda uyum olculmez
 # sans ihtimali sinirin (TESADUF; 02.1.1'deki Tesaduf Olasiligi) altinda VE
 # artis iki katin ikisinde de arti (kararlilik).
 ABL_ARTIS = 0.002           # C-value artisi bundan azsa belirgin katki yok (0,4 Gini puani)
+# UYUM (log-loss) ARTISI, yalniz dogrusal modelde: logaritma, karekok, Yeo-Johnson gibi SIRAYI
+# KORUYAN donusumlerde tek kaynakli modelin siralamasi, dolayisiyla C-value'su degismez; degerleri
+# iliskinin BICIMINI duzeltmeleridir (cok degiskenli modelde siralamaya da yansir). Bu, kat disi
+# tahmin hatasindaki (log-loss) goreli azalmayla olculur: (kaynakla hata - kaynak + yeni kolonla
+# hata) / kaynakla hata. Sans ihtimali satir bazindaki hata farklarinin eslestirilmis testinden.
+# Dogrusal modelde "belirgin": C-value kurali YA DA uyum kurali (artis en az LL_ARTIS, sans
+# ihtimali sinirin altinda, iki katta da arti).
+LL_ARTIS = 0.005            # log-loss'ta goreli azalma bundan azsa belirgin katki yok (%0,5)
 UYUM_ARTIS = 0.01           # sans ihtimali olmayan (eski, 02.3) olcumde dogrusal uyum esigi
 TESADUF = 0.05              # sinir verilmezse: artisin sans eseri olma ihtimali ust siniri
 ABL_EN_AZ = 200             # bundan az dolu satirda capraz olcum yapilmaz
@@ -1612,6 +1765,9 @@ def _auc(skor, y):
     return float((buyuk.sum() + 0.5 * esit.sum()) / (float(n1) * n0))
 
 
+LOJISTIK_CEZA = 1.0
+
+
 def _lojistik_katsayi(X, y, tur=25, bas=None):
     """Sabitli lojistik regresyonun katsayilari (Newton; X standart). Doner:
     [sabit, b1, ...] ya da None."""
@@ -1622,14 +1778,35 @@ def _lojistik_katsayi(X, y, tur=25, bas=None):
     b[0] = np.log(oran / (1 - oran))
     if bas is not None and len(bas) <= p + 1:      # onceki (daha az kolonlu) modelin cozumunden basla
         b[:len(bas)] = bas
+    ceza = np.diag([1e-8] + [LOJISTIK_CEZA] * p)
+
+    def kayip(b_):
+        """Cezali eksi log-olabilirlik (adim kontrolu icin)."""
+        z = A @ b_
+        return float(np.sum(np.logaddexp(0.0, z) - y * z) + 0.5 * b_ @ ceza @ b_)
+
+    onceki = kayip(b)
     for _ in range(tur):
         pr = 1.0 / (1.0 + np.exp(-np.clip(A @ b, -30, 30)))
         w = pr * (1 - pr)
+        # Hafif L2 cezasi (sabit haric; standart kolonlarda katsayi basina 1): birbirine cok
+        # benzeyen kolonlarda (x ile kare koku gibi) katsayilarin zit yonde sismesini onler.
         try:
-            adim = np.linalg.solve((A * w[:, None]).T @ A + 1e-8 * np.eye(p + 1), A.T @ (y - pr))
+            adim = np.linalg.solve((A * w[:, None]).T @ A + ceza, A.T @ (y - pr) - ceza @ b)
         except np.linalg.LinAlgError:
             return None
-        b += adim
+        # ADIM KONTROLU: tam Newton adimi kaybi artiriyorsa adim yariya iner (birbirine cok
+        # benzeyen kolonlarda tam adim sacilir, cozum iraksar). Kayip azalmadan adim atilmaz.
+        yeni_k = kayip(b + adim)
+        yari = 0
+        while not (yeni_k <= onceki) and yari < 20:
+            adim = adim * 0.5
+            yeni_k = kayip(b + adim)
+            yari += 1
+        if not (yeni_k <= onceki):
+            break                        # iyilestiren adim yok: eldeki cozum
+        b = b + adim
+        onceki = yeni_k
         if np.max(np.abs(adim)) < 1e-4:        # C-value icin yeterli; fazlasi sureyi uzatir
             break
     return b if np.all(np.isfinite(b)) else None
@@ -1733,8 +1910,8 @@ def _kat(n):
 
 def _dogrusal_puan(X, y, bas=None, kayit=None):
     """Lojistik modelin KAT DISI puani: model bir katta kurulur (kolonlar o
-    katin ortalama ve sapmasiyla standartlasir, +-10 sapmada kirpilir), obur
-    kat puanlanir. X: (n, p) dolu dizi; p = 0 ise sabit puan. None: kurulamadi.
+    katin binde 1 / binde 999 sinirina kirpilir, ortalama ve sapmasiyla
+    standartlasir), obur kat puanlanir. X: (n, p) dolu dizi; p = 0 ise sabit puan. None: kurulamadi.
     bas: X'in ILK kolonlariyla kurulmus modelin kat basina katsayilari
     ([b_kat0, b_kat1]); verilirse cozum oradan baslar (ayni sonuca daha az
     adimda varir). kayit (sozluk) verilirse katsayilar "b" altina yazilir."""
@@ -1744,16 +1921,17 @@ def _dogrusal_puan(X, y, bas=None, kayit=None):
     kat, puan, bs = _kat(n), np.zeros(n), []
     for k in (0, 1):
         egit = kat != k
-        Xe = X[egit]
+        # Asiri uclar once o katin binde 1 ve binde 999 sinirina cekilir: tek tuk dev deger
+        # ortalama ve sapmayi bozmasin, obur katta tahmini ucurmasin (log-loss buna duyarlidir).
+        alt, ust = np.quantile(X[egit], [0.001, 0.999], axis=0)
+        Xe = np.clip(X[egit], alt, ust)
         mu, sd = Xe.mean(axis=0), Xe.std(axis=0)
         sd = np.where(sd > 0, sd, 1.0)
         Ze = (Xe - mu) / sd
-        np.clip(Ze, -10.0, 10.0, out=Ze)
         b = _lojistik_katsayi(Ze, y[egit], bas=None if bas is None else bas[k])
         if b is None:
             return None
-        Zt = (X[~egit] - mu) / sd
-        np.clip(Zt, -10.0, 10.0, out=Zt)
+        Zt = (np.clip(X[~egit], alt, ust) - mu) / sd
         puan[~egit] = b[0] + Zt @ b[1:]
         bs.append(b)
     if kayit is not None:
@@ -1799,7 +1977,35 @@ def dogrusal_olc(kaynak, yeni, y, onbellek=None, anahtar=None):
     r = _capraz_fark(yy, s0, s1, _kat(len(yy)), onbellek if sakla else None, ("dl", anahtar) if sakla else None)
     if r is not None:
         r["n"] = int(len(yy))
+        r.update(_ll_fark(yy, s0, s1, _kat(len(yy)), K.shape[1] == 0))
     return r
+
+
+def _ll_fark(y, s0, s1, kat, taban_bos=False):
+    """Kat disi log-loss karsilastirmasi (puanlar logit). Doner: {"ll":
+    goreli azalma ((l0 - l1) / l0), "ll_p": azalmanin sans eseri olma
+    ihtimali (satir bazinda farklarin eslestirilmis testi, tek yonlu),
+    "ll_iki": iki katta da azalma}. taban_bos: kaynak modele giremiyor;
+    taban tahmin obur kattaki olay oranidir."""
+    s0 = np.asarray(s0, dtype=float).copy()
+    if taban_bos:
+        for k in (0, 1):
+            o = min(max(float(y[kat != k].mean()), 1e-9), 1 - 1e-9)
+            s0[kat == k] = math.log(o / (1 - o))
+    s0, s1 = np.clip(s0, -30.0, 30.0), np.clip(np.asarray(s1, dtype=float), -30.0, 30.0)
+    l0 = np.logaddexp(0.0, s0) - y * s0
+    l1 = np.logaddexp(0.0, s1) - y * s1
+    d = l0 - l1
+    taban = float(l0.mean())
+    if not np.isfinite(d).all() or taban <= 0 or len(d) < 3:
+        return {"ll": None, "ll_p": None, "ll_iki": None}
+    g, sd = float(d.mean()), float(d.std(ddof=1))
+    if sd > 0:
+        pd_ = 0.5 * math.erfc((g / (sd / math.sqrt(len(d)))) / math.sqrt(2.0))
+    else:
+        pd_ = 0.0 if g > 0 else 1.0
+    return {"ll": g / taban, "ll_p": float(pd_),
+            "ll_iki": bool(all(float(d[kat == k].mean()) > 0 for k in (0, 1)))}
 
 
 _HGB = {}
@@ -2162,6 +2368,10 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
                                 ek["dp"] = round(dr["p"], 5)
                                 ek["dc"] = [round(dr["c0"], 4), round(dr["c1"], 4)]
                                 ek["di"] = 1 if dr["iki"] else 0
+                                if dr.get("ll") is not None:
+                                    ek["dl"] = round(dr["ll"], 4)
+                                    ek["dlp"] = round(dr["ll_p"], 5)
+                                    ek["dli"] = 1 if dr["ll_iki"] else 0
                         if agac_iyi and len(yeni) > 1:
                             ar = _capraz_fark(yv, _agac_karisik_puan(modeller, X1, X1.shape[1] - len(yeni) + sira_),
                                               s1a, kat)
@@ -2195,6 +2405,10 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
                                  "uyum_p": None if en_d is None else en_d[5].get("dp"),
                                  "uyum_c": None if en_d is None else en_d[5].get("dc"),
                                  "uyum_iki": None if en_d is None else bool(en_d[5].get("di")),
+                             "uyum_ll": None if en_d is None else en_d[5].get("dl"),
+                             "uyum_ll_p": None if en_d is None else en_d[5].get("dlp"),
+                             "uyum_ll_iki": None if en_d is None or en_d[5].get("dli") is None
+                             else bool(en_d[5].get("dli")),
                                  "uyum_kolon": None if en_d is None else en_d[0],
                                  "dog_degerli": sum(1 for r_ in satirlar if kolon_dogrusal(r_)),
                                  "agac": None if agac is None else round(agac["artis"], 4),
@@ -2284,12 +2498,12 @@ AGAC_YOK_ADI = {"tek_kaynak": "tek kolonun dönüşümü: ağaç aynı bölmeler
                 "cok_kaynak": "kaynak kolon sayısı çok", "hata": "model kurulamadı"}
 
 
-def _duzey(artis, p_, iki, sinir):
+def _duzey(artis, p_, iki, sinir, esik=None):
     """Bir modeldeki artisin duzeyi (kod hesaplar; dil modeline ve karta bu gider)."""
     if artis is None:
         return "olculemedi"
     p_ = 1.0 if p_ is None else p_
-    if artis >= ABL_ARTIS:
+    if artis >= (ABL_ARTIS if esik is None else esik):
         return "belirgin" if (p_ < sinir and iki is not False) else "sans"
     return "kucuk" if (artis > 0 and p_ < sinir and iki is not False) else "yok"
 
@@ -2301,6 +2515,12 @@ def model_duzeyleri(m, sinir=None):
         return "olculemedi", "olculemedi"
     dz = _duzey(m.get("uyum"), m.get("uyum_p"), m.get("uyum_iki"), sn) if m.get("uyum_p") is not None \
         else ("olculemedi" if m.get("uyum") is None else ("belirgin" if m["uyum"] >= UYUM_ARTIS else "yok"))
+    if dz != "belirgin" and m.get("uyum_ll") is not None:
+        # Uyum (log-loss) duzeyi: C-value duzeyinden iyiyse o gecerli.
+        lz = _duzey(m["uyum_ll"], m.get("uyum_ll_p"), m.get("uyum_ll_iki"), sn, LL_ARTIS)
+        sira = ("belirgin", "sans", "kucuk", "yok", "olculemedi")
+        if sira.index(lz) < sira.index(dz):
+            dz = lz
     if m.get("agac") is None:
         az = "olculmez" if m.get("agac_yok") == "tek_kaynak" else "olculemedi"
     else:
@@ -2504,7 +2724,12 @@ def uyum_degerli(m, sinir=None):
         return False
     if m.get("uyum_p") is None:
         return m["uyum"] >= UYUM_ARTIS
-    return m["uyum"] >= ABL_ARTIS and m["uyum_p"] < _sn(sinir, m) and m.get("uyum_iki") is not False
+    sn = _sn(sinir, m)
+    if m["uyum"] >= ABL_ARTIS and m["uyum_p"] < sn and m.get("uyum_iki") is not False:
+        return True
+    # Uyum (log-loss): sirayi koruyan donusumlerde C-value artmaz, bicim duzelir.
+    return m.get("uyum_ll") is not None and m["uyum_ll"] >= LL_ARTIS \
+        and (m.get("uyum_ll_p") if m.get("uyum_ll_p") is not None else 1.0) < sn and m.get("uyum_ll_iki") is not False
 
 
 def agac_degerli(m, sinir=None):
@@ -2530,7 +2755,11 @@ def kolon_dogrusal(r, sinir=None):
         return False
     if ek is None or ek.get("dp") is None:
         return uyum >= UYUM_ARTIS
-    return uyum >= ABL_ARTIS and ek.get("di") != 0 and ek["dp"] < float(sinir or ek.get("sn") or TESADUF)
+    sn = float(sinir or ek.get("sn") or TESADUF)
+    if uyum >= ABL_ARTIS and ek.get("di") != 0 and ek["dp"] < sn:
+        return True
+    return ek.get("dl") is not None and ek["dl"] >= LL_ARTIS and ek.get("dli") != 0 \
+        and (ek.get("dlp") if ek.get("dlp") is not None else 1.0) < sn
 
 
 def kolon_agac(r, sinir=None):
@@ -3420,7 +3649,7 @@ def kolon_sayisi(b, sec, haric=None):
             t += n - 1
         elif c in ("egim", "dk", "ardisik", "en_yogun"):
             t += 1
-        elif c in ("oran_tum", "fark_tum"):
+        elif c in ("oran_tum", "fark_tum", "toplam_tum", "carpim_tum"):
             t += n * (n - 1) // 2
         elif c in ("donem", "donem_oran"):
             t += n - 1

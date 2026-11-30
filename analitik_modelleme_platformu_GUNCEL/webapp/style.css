@@ -6593,3 +6593,5 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .gl-olcum-uyari code { display: block; margin-top: 3px; font-size: var(--fs-ustbar); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gl-olcum-uyari.bilgi { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 7%, var(--yuzey)); }
 .gl-ad-hata { color: var(--kirmizi, #c0392b); font-size: var(--fs-ustbar); overflow-wrap: anywhere; }
+
+.gl-olc-uyum { flex: 0 0 100%; padding-left: 72px; font-size: var(--fs-ustbar); color: var(--metin-soluk); text-align: left; font-variant-numeric: tabular-nums; }

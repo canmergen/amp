@@ -464,7 +464,7 @@ def geleneksel_karti(durum, kilitli=False):
                                 if k not in ("imza", "surum")} or None}
                      for b in birimler],
         "katki_esik": {"artis": G.KATKI_ARTIS, "iliski": G.KATKI_ILISKI, "dilim": G.KATKI_DILIM,
-                       "uyum": G.UYUM_ARTIS, "abl": G.ABL_ARTIS,
+                       "uyum": G.UYUM_ARTIS, "abl": G.ABL_ARTIS, "ll": G.LL_ARTIS,
                        "sinir": next((k_.get("sinir") for k_ in (g.get("katki") or {}).values()
                                       if isinstance(k_, dict) and k_.get("sinir")), G.TESADUF),
                        "agac_var": G.agac_var()},
