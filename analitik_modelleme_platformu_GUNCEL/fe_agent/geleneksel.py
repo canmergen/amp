@@ -1612,7 +1612,7 @@ def _auc(skor, y):
     return float((buyuk.sum() + 0.5 * esit.sum()) / (float(n1) * n0))
 
 
-def _lojistik_katsayi(X, y, tur=25):
+def _lojistik_katsayi(X, y, tur=25, bas=None):
     """Sabitli lojistik regresyonun katsayilari (Newton; X standart). Doner:
     [sabit, b1, ...] ya da None."""
     n, p = X.shape
@@ -1620,6 +1620,8 @@ def _lojistik_katsayi(X, y, tur=25):
     oran = min(max(float(y.mean()), 1e-9), 1 - 1e-9)
     b = np.zeros(p + 1)
     b[0] = np.log(oran / (1 - oran))
+    if bas is not None and len(bas) <= p + 1:      # onceki (daha az kolonlu) modelin cozumunden basla
+        b[:len(bas)] = bas
     for _ in range(tur):
         pr = 1.0 / (1.0 + np.exp(-np.clip(A @ b, -30, 30)))
         w = pr * (1 - pr)
@@ -1659,10 +1661,22 @@ def _delong_parca(y, s_):
     m, n = int(bir.sum()), int((~bir).sum())
     if m < 2 or n < 2:
         return None
-    X, Y = s_[bir], s_[~bir]
-    tx, ty, tz = _orta_sira(X), _orta_sira(Y), _orta_sira(np.concatenate([X, Y]))
-    return (float(tz[:m].sum() / m / n - (m + 1.0) / (2.0 * n)), (tz[:m] - tx) / n,
-            1.0 - (tz[m:] - ty) / m, m, n)
+    # TEK SIRALAMA: puanin essiz degerleri (grup) ve grup basina kotu / iyi
+    # sayisi. Orta sira = kendinden kucuklerin sayisi + (esitlerin sayisi + 1)
+    # / 2; hepsinde, yalniz kotulerde ve yalniz iyilerde ayni gruplardan
+    # hesaplanir (uc ayri siralama yerine bir; sonuc ayni).
+    _u, g, adet = np.unique(s_, return_inverse=True, return_counts=True)
+    g = g.ravel()
+    adet = adet.astype(float)
+    poz = np.bincount(g[bir], minlength=len(adet)).astype(float)
+    neg = adet - poz
+    onceki = lambda c_: np.concatenate([[0.0], np.cumsum(c_)[:-1]])
+    tz = onceki(adet) + (adet + 1.0) / 2.0
+    tx = onceki(poz) + (poz + 1.0) / 2.0
+    ty = onceki(neg) + (neg + 1.0) / 2.0
+    gp, gn = g[bir], g[~bir]
+    return (float(tz[gp].sum() / m / n - (m + 1.0) / (2.0 * n)), (tz[gp] - tx[gp]) / n,
+            1.0 - (tz[gn] - ty[gn]) / m, m, n)
 
 
 def _delong(y, s0, s1, p0=None):
@@ -1717,23 +1731,33 @@ def _kat(n):
     return np.arange(n) % 2
 
 
-def _dogrusal_puan(X, y):
+def _dogrusal_puan(X, y, bas=None, kayit=None):
     """Lojistik modelin KAT DISI puani: model bir katta kurulur (kolonlar o
     katin ortalama ve sapmasiyla standartlasir, +-10 sapmada kirpilir), obur
-    kat puanlanir. X: (n, p) dolu dizi; p = 0 ise sabit puan. None: kurulamadi."""
+    kat puanlanir. X: (n, p) dolu dizi; p = 0 ise sabit puan. None: kurulamadi.
+    bas: X'in ILK kolonlariyla kurulmus modelin kat basina katsayilari
+    ([b_kat0, b_kat1]); verilirse cozum oradan baslar (ayni sonuca daha az
+    adimda varir). kayit (sozluk) verilirse katsayilar "b" altina yazilir."""
     n = len(y)
     if X.shape[1] == 0:
         return np.zeros(n)
-    kat, puan = _kat(n), np.zeros(n)
+    kat, puan, bs = _kat(n), np.zeros(n), []
     for k in (0, 1):
         egit = kat != k
-        mu, sd = X[egit].mean(axis=0), X[egit].std(axis=0)
+        Xe = X[egit]
+        mu, sd = Xe.mean(axis=0), Xe.std(axis=0)
         sd = np.where(sd > 0, sd, 1.0)
-        Z = np.clip((X - mu) / sd, -10.0, 10.0)
-        b = _lojistik_katsayi(Z[egit], y[egit])
+        Ze = (Xe - mu) / sd
+        np.clip(Ze, -10.0, 10.0, out=Ze)
+        b = _lojistik_katsayi(Ze, y[egit], bas=None if bas is None else bas[k])
         if b is None:
             return None
-        puan[~egit] = b[0] + Z[~egit] @ b[1:]
+        Zt = (X[~egit] - mu) / sd
+        np.clip(Zt, -10.0, 10.0, out=Zt)
+        puan[~egit] = b[0] + Zt @ b[1:]
+        bs.append(b)
+    if kayit is not None:
+        kayit["b"] = bs
     return puan
 
 
@@ -1757,13 +1781,19 @@ def dogrusal_olc(kaynak, yeni, y, onbellek=None, anahtar=None):
     if t.std() == 0 or yy.min() == yy.max():
         return None
     sakla = onbellek is not None and anahtar is not None and ayni_kume
+    bas = None
     if sakla:
         if anahtar not in onbellek:
-            onbellek[anahtar] = _dogrusal_puan(K, yy)
+            kayit = {}
+            onbellek[anahtar] = _dogrusal_puan(K, yy, kayit=kayit)
+            onbellek[("b", anahtar)] = kayit.get("b")
         s0 = onbellek[anahtar]
+        bas = onbellek.get(("b", anahtar))
     else:
-        s0 = _dogrusal_puan(K, yy)
-    s1 = _dogrusal_puan(np.column_stack([K, t]), yy)
+        kayit = {}
+        s0 = _dogrusal_puan(K, yy, kayit=kayit)
+        bas = kayit.get("b")
+    s1 = _dogrusal_puan(np.column_stack([K, t]), yy, bas=bas)
     if s0 is None or s1 is None:
         return None
     r = _capraz_fark(yy, s0, s1, _kat(len(yy)), onbellek if sakla else None, ("dl", anahtar) if sakla else None)
