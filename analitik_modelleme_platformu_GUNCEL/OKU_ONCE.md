@@ -3868,3 +3868,10 @@ Sorun: kararların çoğunda gerekçe gelirken bir kısmında (1.477 kararın 15
 - **İstem:** her karar tek satır; her satır kendi başına okunur ("aynı", "yukarıdaki gibi" yazılmaz; benzer kolonlarda gerekçe baştan yazılır); seçim seçeneğin koduyla yazılır. Gerekçesi için yeniden sorulan kararın satırında neyin eksik olduğunu söyleyen uyarı yazar.
 - **Yazdığı şey saklanır ve gösterilir.** Gerekçe üç sözcükten azsa dil modelinin o karar için yazdığı metin `ham` alanında tutulur; kartta "Dil modeli bu karar için gerekçe yazmadı. Yanıtında yalnız şunu yazdı: «…»." diye görünür (`akis_faz02._dm_gerekce`). Böylece yalnız seçimi mi yazdığı, "kodla aynı" gibi kısa bir şey mi yazdığı görülür.
 - **Test.** `gerekce_test.py` (28).
+
+## 02.2 dağılım çubuğu: sayı her dilimde
+
+- Önce sayı yalnız toplamın en az %5'i olan dilimde yazıyordu; küçük dilim (ör. «Üretime girmeyen») sayısız kalıyordu.
+- Şimdi kolonu olan HER dilimde sayı yazar. Çubuğun genişliği, yüksekliği, renkleri ve lejant aynıdır.
+- Yalnız sayısı sığmayacak kadar dar dilim, sayısının harf sayısı kadar genişler (`min-width: calc(<harf>ch + 12px)`); öteki dilimler o kadar daralır. Oranlar lejanttaki yüzdelerden okunur.
+- Aynı çizici (`grafik`, `webapp/app.js`) karttaki bütün yığılmış çubuklarda kullanıldığı için hepsi için geçerlidir.

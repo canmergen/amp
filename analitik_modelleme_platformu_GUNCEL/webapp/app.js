@@ -19925,8 +19925,13 @@ function gelenekselKartiEkle(alan, blok) {
                 dl.setAttribute("aria-label", ipucu);
                 dl.style.flexGrow = String(Math.max(d.n, 0));
                 if (!d.n) dl.hidden = true;
-                /* Dilim yeterince genişse sayısı içinde yazar. */
-                if (toplam && d.n / toplam >= 0.05) dl.appendChild(elYap("span", "gl-dg-dilim-sayi", ftBinlik(d.n)));
+                /* Sayı HER dilimde yazar (küçük dilimde de). Çubuğun boyu ve yüksekliği aynı kalır;
+                   yalnız çok dar dilim, sayısı sığacak kadar genişler (öteki dilimler o kadar daralır). */
+                if (d.n) {
+                    const yazi_ = ftBinlik(d.n);
+                    dl.appendChild(elYap("span", "gl-dg-dilim-sayi", yazi_));
+                    dl.style.minWidth = "calc(" + yazi_.length + "ch + 12px)";
+                }
                 dl.onclick = () => sec(d.a);
                 cubuk.appendChild(dl);
                 if (d.grup !== undefined && d.grup !== sonGrup) {
