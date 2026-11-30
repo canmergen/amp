@@ -17790,9 +17790,12 @@ function profilKartiEkle(alan, blok, devamdan) {
                    «giren → kalan» yalnız incelenen kolonları sayar; bunlar onun
                    üstüne eklenir. Onaylanan ya da gösterilen kontrolde yazılır. */
                 const yeniN = Number(((asama.yeni || {})[String(x.no)]) || 0);
-                if (yeniN > 0 && (onayli || !kararModu)) {
-                    const y_ = elYap("div", "pf-asama-yeni", "+" + (asama.yeni_kesin === false && Number(x.no) === 1 ? "en az " : "") + ftBinlik(yeniN) + " yeni kolon");
-                    y_.title = "Bu kontrolde seçilen düzeltme ve çözümlerin ürettiği kolonlar (ör. 1 / 0 bayrak). Kalan kolonların üstüne eklenir.";
+                /* Çıkan gibi üretilen de HER kontrolde yazar (yoksa «yeni kolon yok»): durum tam görünsün. */
+                if (giren !== null && kalan !== null && !acik && (onayli || !kararModu)) {
+                    const y_ = elYap("div", "pf-asama-yeni" + (yeniN ? "" : " yok"), yeniN
+                        ? "+" + (asama.yeni_kesin === false && Number(x.no) === 1 ? "en az " : "") + ftBinlik(yeniN) + " yeni kolon"
+                        : "yeni kolon yok");
+                    y_.title = "Bu kontrolde seçilen düzeltme ve çözümlerin ürettiği kolonlar (ör. 1 / 0 bayrak, gün farkı). Kalan kolonların üstüne eklenir.";
                     oge.appendChild(y_);
                 }
                 const cubuk = elYap("div", "pf-asama-cubuk");
@@ -17810,17 +17813,25 @@ function profilKartiEkle(alan, blok, devamdan) {
         };
         seritCiz(!!(blok && blok.kilit));
         asamaUst.push(serit);
-        /* SON TABLO: onaylanmış kartta kalan kolon + üretilen yeni kolon. */
-        const yeniTop = Object.values(asama.yeni || {}).reduce((t, n) => t + Number(n || 0), 0);
-        const sonAd = (asama.adlar || [])[(asama.adlar || []).length - 1];
-        if (!kararModu && yeniTop > 0 && sonAd && sonAd.kalan !== null && sonAd.kalan !== undefined) {
-            const son = elYap("div", "pf-asama-son");
-            son.append(elYap("span", "pf-asama-son-ad", "Son tablo"),
-                       elYap("b", "", ftBinlik(Number(sonAd.kalan))), elYap("span", "", "kalan kolon"),
-                       elYap("span", "pf-asama-son-isaret", "+"), elYap("b", "pf-asama-son-yeni", ftBinlik(yeniTop)), elYap("span", "", "yeni kolon"),
-                       elYap("span", "pf-asama-son-isaret", "="), elYap("b", "", ftBinlik(Number(sonAd.kalan) + yeniTop)), elYap("span", "", "kolon"),
-                       elYap("span", "pf-asama-son-not", "(kimlik, hedef gibi rol kolonları ayrıca)"));
-            asamaUst.push(son);
+        /* TOPLAM: başlangıç − çıkan + üretilen = şu anki kolon sayısı. Onaylanmış kartta son
+           tablo; karar sürerken onaylanan kontrollere kadar. Hep yazar (yeni kolon 0 olsa da). */
+        {
+            const adlar_ = asama.adlar || [];
+            const bilinen = adlar_.filter(x => x.giren !== null && x.giren !== undefined && x.kalan !== null && x.kalan !== undefined
+                && (!kararModu || x.onayli));
+            if (bilinen.length) {
+                const ilk = Number(bilinen[0].giren), sonK = Number(bilinen[bilinen.length - 1].kalan);
+                const yeniTop = bilinen.reduce((t, x) => t + Number(((asama.yeni || {})[String(x.no)]) || 0), 0);
+                const hepsi = bilinen.length === adlar_.length;
+                const son = elYap("div", "pf-asama-son");
+                son.append(elYap("span", "pf-asama-son-ad", hepsi ? "Son tablo" : "Kontrol " + bilinen[bilinen.length - 1].no + " sonunda"),
+                           elYap("b", "", ftBinlik(ilk)), elYap("span", "", "kolon"),
+                           elYap("span", "pf-asama-son-cikan", "−"), elYap("b", "pf-asama-son-cikan", ftBinlik(Math.max(0, ilk - sonK))), elYap("span", "", "çıkan"),
+                           elYap("span", "pf-asama-son-isaret", "+"), elYap("b", "pf-asama-son-yeni", ftBinlik(yeniTop)), elYap("span", "", "yeni"),
+                           elYap("span", "", "="), elYap("b", "pf-asama-son-toplam", ftBinlik(sonK + yeniTop)), elYap("span", "", "kolon"),
+                           elYap("span", "pf-asama-son-not", "(kimlik, hedef gibi rol kolonları ayrıca)"));
+                asamaUst.push(son);
+            }
         }
         asamaUst.push(seritHata);
         /* Açık kontrolün ne baktığı: tek kısa satır (sayılar şeritte). */
