@@ -4934,6 +4934,11 @@ dönüşüm için ölçtüğü sonuç SÖZLE verilir:
 - Düzeyler: "belirgin artış" (artış yeterince büyük, şans eseri değil ve
   verinin iki yarısında da var), "artış şans payı içinde", "artış var ama
   çok küçük", "artış yok".
+- bütün kolonlarla aynı modelde: üretilen kolonlar, veri setindeki BÜTÜN
+  ham kolonlarla aynı ağaç modeline kondu ve elendi. "yeni bilgi veriyor":
+  model o kolondan başka hiçbir kolonda olmayan bilgi alıyor. "yeni bilgi
+  vermiyor": başka kolonlar aynı bilgiyi taşıyor. "tekrar": sırası üretilen
+  başka bir kolonla aynı. Bu bilgi varsa ağaç tarafında kodun kararı budur.
 - Ek bilgiler: kaynakla aynı sıra, IV kaynaktan yüksek mi, boş oranı,
   başka bir dönüşümle aynı sıra.
 Ölçümler yalnız eğitim satırlarında, örneklemesiz ve model kurulduğu
@@ -4950,9 +4955,10 @@ SENİN İŞİN: her dönüşüm için ÜRET ya da ÜRETME kararı ve gerekçesi.
   numarası, tarihin sayıya çevrilmiş hâli, hedefi doğrudan yansıtan kolon,
   açıklamasına göre o dönüşümün anlamı olmayan kolon): ÜRETME.
 - Kod ÜRETME diyor ama anlamca güçlü bir risk göstergesi ve ölçümün
-  göremeyeceği bir nedeni var (ör. başka birimlerdeki kolonlarla birlikte
-  anlam kazanır; ölçüm yalnız birimin kendi kaynaklarıyla yapılır): ÜRET.
-  "Artış yok" ölçümüne rağmen ÜRET diyorsan nedeni bu olmalı ve açıkça yaz.
+  göremeyeceği bir nedeni var (ör. iş kuralı gereği izlenmesi gereken bir
+  gösterge; "bütün kolonlarla aynı modelde" ölçümü yapılamamış bir birimde
+  başka kolonlarla birlikte anlam kazanması): ÜRET. "Artış yok" ya da "yeni
+  bilgi vermiyor" ölçümüne rağmen ÜRET diyorsan nedenini açıkça yaz.
 - Aynı bilgiyi veren iki dönüşümden (aynı çiftte oran, normalize oran ve
   büyüme aynı sırayı verir) yalnız birini ÜRET.
 Emin değilsen kodla aynı kararı ver.
@@ -4975,8 +4981,9 @@ PARAMETRELER:
 - segment ve grup_oran yalnız verilen segment kolonlarından biriyle:
   "param": {"segment": {"segment": "KOLON"}} ya da
   "param": {"grup_oran": {"segment": "KOLON"}}.
-- Ölçek dönüşümleri (logaritma, karekök, kırpma, sıra, standartlaştırma) bu
-  adımda YOKTUR; 03.1 Tek Değişken Analizi'nde kararlaştırılır.
+- Standartlaştırma (z-skor) bu adımda YOKTUR: kolonun sabit katıdır, yeni
+  bilgi veremez. Logaritma, karekök, Yeo-Johnson, kırpma ve sıra denenir;
+  değer katıp katmadığını ölçüm söyler.
 
 HANGİ DÖNÜŞÜMLER İÇİN KAYIT YAZILIR:
 - Kodun ÜRET dediği HER dönüşüm için bir kayıt (kararın "uret" ya da

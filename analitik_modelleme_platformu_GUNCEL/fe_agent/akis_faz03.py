@@ -432,6 +432,7 @@ def geleneksel_karti(durum, kilitli=False):
         bekliyor = {"biten": d.get("biten", 0), "toplam": d.get("toplam", g["oneri_is"].get("toplam", 0)),
                     "tur": d.get("tur", 1), "evre": d.get("evre", "birim"),
                     "olcum_biten": d.get("olcum_biten", 0), "olcum_toplam": d.get("olcum_toplam", 0),
+                    "birlikte_biten": d.get("birlikte_biten", 0), "birlikte_toplam": d.get("birlikte_toplam", 0),
                     "gecen": int(time.time() - float(g["oneri_is"].get("baslangic") or time.time())),
                     "arasi_sor": bool(g["oneri_is"].get("arasi_sor")),
                     # Ilk acilista kart beklenir; sonraki islerde (model turu
@@ -467,7 +468,7 @@ def geleneksel_karti(durum, kilitli=False):
                        "uyum": G.UYUM_ARTIS, "abl": G.ABL_ARTIS, "ll": G.LL_ARTIS,
                        "sinir": next((k_.get("sinir") for k_ in (g.get("katki") or {}).values()
                                       if isinstance(k_, dict) and k_.get("sinir")), G.TESADUF),
-                       "agac_var": G.agac_var()},
+                       "agac_var": G.agac_var(), "birlikte": G.BIRLIKTE_ARTIS, "tekrar": G.TEKRAR_ILISKI},
         "duzey_adi": G.DUZEY_ADI, "agac_yok_adi": G.AGAC_YOK_ADI,
         # OLCUM SORUNLARI (kartin ustunde gosterilir): olcumun tamami
         # yapilamadiysa nedeni; hata veren birimler; hata veren donusumler.
@@ -476,6 +477,10 @@ def geleneksel_karti(durum, kilitli=False):
         "model_cift": dict(g.get("arasi_model_bilgi") or {},
                            birim=sum(1 for b in birimler if b.get("bulan") == "model"),
                            en_cok=G.ARASI_MODEL_CIFT) if g.get("arasi_model_imza") else None,
+        # BIRLIKTE OLCUM (uretilen kolonlar butun kolonlarla ayni modelde): ham kolon, aday,
+        # yeni bilgi veren, tekrar, elenen sayilari; modelin C-value'su once ve sonra; yapilamadiysa neden.
+        "birlikte": dict(g.get("birlikte_bilgi") or {}) or None,
+        "birlikte_adi": G.BIRLIKTE_ADI,
         "uyum_kodlari": list(G.UYUM_KODLARI), "olcek_notu": G.OLCEK_NOTU,
         "oneri": {i: _oneri_goster(o, (g.get("katki") or {}).get(i)) for i, o in oneri.items()},
         "karar": karar,
@@ -714,7 +719,19 @@ def _veri_al(durum):
         tr, _te = maskeler(d, df)
         return df, pd.Series(tr, index=df.index), (d.get("meta") or {}).get("target")
     al.sinir = _tesaduf_siniri(durum)
+    al.ek_kolonlar = _bayrak_kolonlari((durum.get("geleneksel") or {}).get("girmeyen"))
     return al
+
+
+def _bayrak_kolonlari(girmeyen):
+    """Birime girmeyen ama modele giren 0 / 1 bayrak kolonlari: 3. adimin ve
+    birlikte olcumun taban modeline eklenir (uretilen kolon, modelin bu
+    kolonlardan zaten bildigini yeni bilgi diye gostermesin)."""
+    cikti = []
+    for x in girmeyen or []:
+        if str(x.get("neden") or "").startswith("İki değerli"):
+            cikti += [str(k) for k in x.get("kolonlar") or []]
+    return cikti
 
 
 def _tesaduf_siniri(durum):
@@ -728,7 +745,8 @@ def _tesaduf_siniri(durum):
         return None
 
 
-MODEL_CIFT_SURUM = 1
+# 2: butun kolon ciftlerinin taranmasi eklendi; bulunan kolon ciftinin kendisi de uretilir.
+MODEL_CIFT_SURUM = 2
 
 
 def _model_cift_imzasi(birimler):
@@ -751,10 +769,12 @@ def _oneri_baslat(g, birimler, segmentler, model_turu, onceki, veri_al=None):
     eksik = G.katki_eksik(birimler, katki, model_turu, sinir) if veri_al else []
     # Modelin yol gosterdigi ciftler: birimler degistiyse (ya da hic aranmadiysa) yeniden aranir.
     model_cift = bool(veri_al) and g.get("arasi_model_imza") != _model_cift_imzasi(birimler)
+    # Birlikte olcum (uretilen kolonlar butun kolonlarla ayni modelde): damgasi eskiyse yeniden.
+    birlikte = bool(veri_al) and G.birlikte_eksik(birimler, katki, sinir)
     g.pop("oneri_is", None)
-    if sor or arasi_sor or eksik or model_cift:
+    if sor or arasi_sor or eksik or model_cift or birlikte:
         kimlik = G.oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor, veri_al, katki, sinir,
-                                    model_cift)
+                                    model_cift, getattr(veri_al, "ek_kolonlar", ()))
         g["oneri_is"] = {"kimlik": kimlik, "model_turu": model_turu, "arasi_imza": arasi_imza,
                          "arasi_sor": arasi_sor, "baslangic": time.time(), "toplam": len(sor),
                          "model_cift": model_cift, "model_imza": _model_cift_imzasi(birimler)}
@@ -786,6 +806,13 @@ def geleneksel_is_durumu(durum):
     if d.get("katki") is not None:
         yeni_kolonlar = _kolonlari_ayir(d["katki"])     # durumda yalniz ozet kalir
         g["katki"] = d["katki"]
+    # BIRLIKTE OLCUM: kolon bazindaki sonuc butun birimlerin kolon satirlarina yazilir
+    # (bu iste olculmeyen, dosyadaki birimler dahil).
+    if d.get("birlikte") is not None:
+        tum = dict(kolonlari_oku(durum))
+        tum.update(yeni_kolonlar or {})
+        yeni_kolonlar = G.birlikte_kolonlara_yaz(tum, d["birlikte"], g.get("katki"))
+        g["birlikte_bilgi"] = d.get("birlikte_bilgi") or {}
     # Olcumun tamami yapilamadiysa nedeni kartta gosterilir (yoksa silinir).
     g["olcum_hata"] = d.get("olcum_hata") or ""
     katki = g.get("katki") or {}
@@ -793,7 +820,7 @@ def geleneksel_is_durumu(durum):
     # birlesmeden once: dil modelinin bu birimler icin kararlari da "sonuc"ta).
     if d.get("model_cift") is not None:
         birimler = [b for b in birimler if b.get("bulan") != "model"]
-        birimler = birimler + G.arasi_ekle(birimler, d["model_cift"], segmentler, "model", en_cok=None)
+        birimler = birimler + G.model_birimleri(birimler, d["model_cift"], segmentler)
         g["arasi_model"] = d["model_cift"]
         g["arasi_model_bilgi"] = d.get("model_bilgi") or {}
         g["arasi_model_imza"] = i.get("model_imza") or _model_cift_imzasi(birimler)
@@ -923,7 +950,7 @@ def kural_plan(durum):
     # Modelin yol gosterdigi ciftler: kaynak birimler ayniysa kayitli ciftler yeniden kurulur.
     model_eklenen = []
     if g.get("arasi_model_imza") == _model_cift_imzasi(birimler):
-        model_eklenen = G.arasi_ekle(birimler, g.get("arasi_model") or [], segmentler, "model", en_cok=None)
+        model_eklenen = G.model_birimleri(birimler, g.get("arasi_model") or [], segmentler)
     if g.get("arasi_imza") == G.arasi_imzasi(birimler, model_turu):
         eklenen += G.arasi_ekle(birimler + model_eklenen, g.get("arasi_dm") or [], segmentler, "dil modeli")
     eklenen += G.arasi_ekle(birimler + model_eklenen + eklenen, g.get("arasi_sohbet") or [], segmentler, "sohbet")
@@ -942,7 +969,14 @@ def kural_plan(durum):
     tr, _te = maskeler(durum, df)
     hedef = (durum.get("meta") or {}).get("target")
     veri = (df, pd.Series(tr, index=df.index), hedef)
-    oneri = _oneri_baslat(g, birimler, segmentler, model_turu, onceki, lambda: veri)
+
+    def veri_al():
+        return veri
+    # (Onceden burada sinir verilmiyordu: ilk acilista olcum 02.1.1'deki Tesadüf
+    # Olasiligi yerine kodun varsayilaniyla yapiliyor, sonraki acilista yeniden olculuyordu.)
+    veri_al.sinir = _tesaduf_siniri(durum)
+    veri_al.ek_kolonlar = _bayrak_kolonlari(girmeyen)
+    oneri = _oneri_baslat(g, birimler, segmentler, model_turu, onceki, veri_al)
     for b in eklenen:
         if b["id"] in onceki:
             oneri[b["id"]] = onceki[b["id"]]

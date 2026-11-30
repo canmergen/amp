@@ -110,6 +110,14 @@ KATALOG = [
     # Satir
     ("eksik_sayi", "Satırdaki eksik sayısı ve oranı", "satir",
      "Satırda boş olan kolon sayısı ve oranı (eksik bilgi profili)."),
+    # Hedefe bakan dilimler (sayisal kolon ve kolon cifti)
+    ("dilim_woe", "Dilimin risk puanı", "tekli", "Değer dilimlere bölünür, her dilim risk puanına çevrilir."),
+    ("hucre", "İki kolonun birlikte risk puanı", "cift", "İki kolonun dilimlerinin kesiştiği hücrenin risk puanı."),
+    # Cok kolonlu (kolonlar birlikte): pencere ailesi, modelin en cok kullandigi kolonlar, satir
+    ("kume", "Benzer müşteri kümesine uzaklık", "coklu", "Kolonlara birlikte bakan kümelerin merkezine uzaklık."),
+    ("kume_hedef", "Kümenin temerrüt oranı", "coklu", "Müşterinin kümesindeki temerrüt oranı."),
+    ("svd", "Ana bileşenler", "coklu", "Kolonların birlikte değişimini özetleyen bileşenler."),
+    ("aykiri", "Tipik müşteriden uzaklık", "coklu", "Değerlerin tipik değerlerden uzaklığı."),
 ]
 KATALOG_HARITA = {k: {"kod": k, "ad": a, "grup": g, "aciklama": c} for k, a, g, c in KATALOG}
 
@@ -209,8 +217,11 @@ for _k in ("oran", "fark", "norm", "buyume", "egim", "dk", "ardisik", "en_yogun"
            "toplam_tum", "carpim_tum", "donem", "donem_pay", "donem_oran"):
     ASAMA[_k] = 2
 for _k in ("net", "cift_oran", "ort", "pay", "carpim", "cift_toplam", "kesisim", "yogunlasma", "segment",
-           "grup_oran", "eksik_sayi"):
+           "grup_oran", "eksik_sayi", "hucre"):
     ASAMA[_k] = 3
+ASAMA["dilim_woe"] = 1
+for _k in ("kume", "kume_hedef", "svd", "aykiri"):       # ailede aile ici; satir duzeyinde 3. adim
+    ASAMA[_k] = 2
 ASAMA_ADI = {1: "1. Kolonun kendi dönüşümü", 2: "2. Aile içi üretim",
              3: "3. Aileler arası üretim"}
 
@@ -364,6 +375,33 @@ SADE = {
     "eksik_sayi": ("Satırdaki boş alan sayısı", "Her müşteri satırında kaç kolonun boş olduğunu ve oranını "
                    "yazar.", "60 kolondan 12'si boş müşteri: 12 ve 0,2; yeni ya da ürünü olmayan müşteri "
                    "olabilir.", "Eksik bilginin kendisi riskle ilişkiliyse.", _IKI),
+    "dilim_woe": ("Dilimin risk puanı", "Değeri eğitimde 10 eşit sayıda müşteriye bölünmüş dilimlere ayırır ve "
+                  "her dilimi o dilimdeki temerrüt oranından hesaplanan risk puanına çevirir; boş değer ayrı "
+                  "dilimdir; eğitimde kat dışı hesaplanır.", "Riski yüksek dilim eksi, düşük dilim artı puan "
+                  "alır; risk değerle düz bir çizgide artmasa da yakalanır.", "Risk değerle düzgün artıp "
+                  "azalmıyorsa (ortada düşük, uçlarda yüksek gibi); skorkartın standart yolu.", _ETK),
+    "hucre": ("İki kolonun birlikte risk puanı", "İki kolonu dörder dilime böler; iki dilimin kesiştiği her "
+              "hücreyi o hücredeki temerrüt oranından hesaplanan risk puanına çevirir; eğitimde kat dışı "
+              "hesaplanır.", "Birinci kolonu düşük, ikincisi yüksek olan hücre eksi puan alır: iki kolona tek "
+              "tek bakınca görünmeyen birlikte etki yakalanır.", "İki kolonun etkisi birbirine bağlıysa ve "
+              "oran ya da fark bunu tam vermiyorsa.", _IKI),
+    "kume": ("Benzer müşteri kümesine uzaklık", "Kolonlara birlikte bakarak müşterileri 4 kümeye ayırır "
+             "(eğitim satırlarından) ve her müşterinin her kümenin merkezine uzaklığını yazar.", "Bütün "
+             "pencerelerde az hareketli müşteriler bir küme, son günlerde hareketi artanlar başka bir küme "
+             "olur.", "Kolonların tek tek değil, birlikte çizdiği profil önemliyse.", _IKI),
+    "kume_hedef": ("Kümenin temerrüt oranı", "Müşteriyi en yakın olduğu kümeye atar ve o kümedeki temerrüt "
+                   "oranını yazar; eğitimde kat dışı hesaplanır.", "Bir kümede temerrüt %6, ötekinde %2 ise "
+                   "0,06 ve 0,02.", "Profil kümeleri riskte belirgin ayrışıyorsa.", _IKI),
+    "svd": ("Ana bileşenler", "Kolonların birlikte değişimini en iyi özetleyen birkaç yeni kolon üretir "
+            "(eğitim satırlarından): ilki genel düzeyi, sonrakiler kolonlar arasındaki farkı taşır.",
+            "8 pencereli bir ailede birinci bileşen genel hacim, ikincisi yakın dönem ile uzak dönemin farkı "
+            "olur.", "Kolonlar birbirine çok benziyorsa ve aradaki küçük farklar bilgi taşıyorsa.",
+            "Doğrusal modelde kaynak kolonların doğrusal birleşimidir, yeni bilgi vermez; ağaç modelinde eğik "
+            "ayrımı kolaylaştırabilir."),
+    "aykiri": ("Tipik müşteriden uzaklık", "Müşterinin kolonlardaki değerlerinin eğitimdeki tipik değerlerden "
+               "ne kadar uzak olduğunu tek sayıyla yazar; satır düzeyinde ayrıca kaç kolonda uç değer olduğunu "
+               "sayar.", "Bütün kolonlarda ortalamaya yakın müşteri 0'a yakın, birkaç kolonda çok sıra dışı "
+               "müşteri yüksek değer alır.", "Sıra dışı profilin kendisi riskle ilişkiliyse.", _IKI),
 }
 KATALOG = [(k, SADE[k][0], g, SADE[k][1]) for k, _a, g, _c in KATALOG]
 KATALOG_HARITA = {k: {"kod": k, "ad": a, "grup": g, "aciklama": c} for k, a, g, c in KATALOG}
@@ -386,7 +424,7 @@ MODEL_NOTU = {k: v[4] for k, v in SADE.items()}
 # kolonla bulur); eşik ve işaret bayraklarını da kendisi bulur. Bu
 # dönüşümler ağaç modelinde gereksizdir; doğrusal modelde işe yarar.
 AGAC_GEREKSIZ = ("kare", "kup", "log", "islog", "karekok", "ters", "yeo", "winsor", "rank", "dilim", "isaret",
-                 "sifir", "esik", "kova", "carpim")
+                 "sifir", "esik", "kova", "carpim", "dilim_woe")
 AGAC_NEDENI = ("Ağaç modeli (platformda HistGradientBoosting) tek kolonun sıralamayı koruyan "
                "dönüşümünden etkilenmez; aynı bölünmeyi ham kolonla bulur.")
 MODEL_TURLERI = {"agac": "Ağaç (HistGradientBoosting)", "dogrusal": "Doğrusal (lojistik, skorkart)"}
@@ -398,9 +436,14 @@ def model_mumkun(b, model_turu):
     # "hepsi" (varsayilan): model turu ayrimi yok, uretilenler iki modele de uygun.
     return [c for c in m if not (model_turu == "agac" and c in AGAC_GEREKSIZ)]
 GRUP_ADI = {"tekli": "Tek değişkenli", "aile": "Pencere ailesi", "cift": "Kolon çifti",
-            "kategorik": "Kategorik", "satir": "Satır düzeyi"}
+            "kategorik": "Kategorik", "satir": "Satır düzeyi", "coklu": "Çok kolonlu"}
 
 DILIM_SAYI = 10
+HUCRE_DILIM = 4              # iki kolonun birlikte risk puaninda kolon basina dilim
+KUME_SAYI = 4                # cok kolonlu kumelemede kume sayisi
+ANA_SAYI = 3                 # en cok bu kadar ana bilesen
+COKLU_EN_AZ = 3              # cok kolonlu donusum icin en az kolon
+COKLU_KOLON = 12             # modelin en cok kullandigi kolonlardan kurulan birimin kolon sayisi
 ONEHOT_EN_COK = 10           # one-hot en cok bu kadar degerli kolonda
 KATEGORIK_EN_COK = 200       # daha cok degerli metin kolon uretime girmez
 TEKIL_EN_AZ = 10             # dagilim donusumleri icin en az farkli deger
@@ -678,9 +721,10 @@ def birimleri_kur(durum, df, haric=(), arasi=()):
                          "kok_adlar": {al[0]: t for t, al in liste}, "tip": "sayisal"})
     # Satir duzeyi
     bosu_olan = [k for k in sayisal + kategorik if ozet[k]["bos_pay"] > 0]
-    if bosu_olan:
+    if bosu_olan or len(sayisal) >= COKLU_EN_AZ:
         birimler.append({"id": "satir", "tur": "satir", "kolonlar": sayisal + kategorik,
-                         "ad": "Satır düzeyi", "tip": "satir", "bosu_olan": len(bosu_olan)})
+                         "ad": "Satır düzeyi", "tip": "satir", "bosu_olan": len(bosu_olan),
+                         "sayisal_sayi": len(sayisal)})
     birimler += arasi_birimleri(birimler, arasi, ozet)
     for b in birimler:
         k0 = b["kolonlar"][0]
@@ -715,7 +759,7 @@ ARASI_MODEL_HIPER = {"max_iter": 100, "max_depth": 4, "learning_rate": 0.1, "max
 ARASI_MODEL_ISLEMLER = ("oran", "fark", "carpim", "toplam")
 
 
-def kolon_cifti_puanlari(X, y, adlar):
+def kolon_cifti_puanlari(X, y, adlar, kolon_kazanc=None):
     """{(kolon a, kolon b): puan}: agac modelinin ayni karar yolunda birlikte
     kullandigi kolon ciftleri. X: (n, p) dizi (bos NaN), y: 0 / 1, adlar: p
     kolon adi. Model kurulamazsa ya da agac yapisi okunamazsa ({}, neden)."""
@@ -747,6 +791,8 @@ def kolon_cifti_puanlari(X, y, adlar):
                     continue
                 f = int(d["feature_idx"])
                 g = max(float(d["gain"]), 0.0)
+                if kolon_kazanc is not None:      # kolonun modeldeki toplam kazanci
+                    kolon_kazanc[adlar[f]] = kolon_kazanc.get(adlar[f], 0.0) + g
                 for u in set(ust):
                     if u != f:
                         anahtar = (min(u, f), max(u, f))
@@ -759,17 +805,126 @@ def kolon_cifti_puanlari(X, y, adlar):
     return {(adlar[a], adlar[b]): round(v, 6) for (a, b), v in puan.items()}, ""
 
 
-def model_ciftleri(df, birimler, tr, hedef, en_cok_cift=None):
-    """Modelin birlikte kullandigi kolon ciftlerinden aileler / kolonlar arasi
-    BIRIM cifti onerileri. Kolon ciftlerinin puani birim ciftine toplanir
-    (aile ile aile, aile ile tek kolon, tek kolon ile tek kolon); ayni
-    birimin icindeki cift (aile ici) 2. adimin isidir, alinmaz. En yuksek
-    puanli birim ciftleri, urettikleri kolon cifti sayisi en_cok_cift'e
-    ulasana kadar alinir; her biri icin dort islem onerilir. Doner:
-    (oneriler [{"islem", "a", "b", "gerekce", "puan"}], bilgi {"kolon",
-    "kolon_cifti", "birim_cifti", "alinan", "neden"})."""
+# BUTUN KOLON CIFTLERININ TARANMASI (3. adim). Agac modelinin birlikte kullandigi ciftler
+# yaninda, sayisal kolonlarin BUTUN ciftleri (755 kolonda yaklasik 285.000) tek tek taranir:
+# her kolon TARAMA_DILIM esit dilime bolunur (bos hucre ayri dilim), her kolon ciftinin dilim
+# x dilim tablosunda MODELIN ACIKLAYAMADIGI kisim (kat disi artik: gercek eksi tahmin)
+# toplanir. Iki kolonun tek tek etkisi cikarildiktan sonra kalan ortak etki (z puani) buyukse
+# model o iki kolonun BIRLIKTE tasidigi bilgiyi yakalayamiyordur: bol, cikar, carp, topla
+# islemleri o cift icin uretilir ve tam olculur. Orneklem yok, on eleme yok: her cift hesaplanir.
+TARAMA_DILIM = 8
+TARAMA_BLOK = 96                 # bir seferde islenen kolon sayisi (bellek icin)
+TARAMA_CIFT = 2000               # taramadan alinacak en cok kolon cifti
+TARAMA_HUCRE_EN_AZ = 5           # bundan az satirli hucre hesaba girmez
+CIFT_BIRIM_EN_COK = 12           # bir birim ciftinde adiyla tasinan en cok kolon cifti
+
+
+def _z_siniri(p_):
+    """Tek yonlu normal dagilimda p_ ihtimaline karsilik gelen z (ikiye bolerek)."""
+    p_ = min(max(float(p_), 1e-300), 0.5)
+    alt, ust = 0.0, 40.0
+    for _ in range(80):
+        orta = (alt + ust) / 2.0
+        if 0.5 * math.erfc(orta / math.sqrt(2.0)) > p_:
+            alt = orta
+        else:
+            ust = orta
+    return (alt + ust) / 2.0
+
+
+def _dilimle(X, dilim=TARAMA_DILIM):
+    """(n, p) dizi -> her kolonun dilim numarasi (0 .. dilim - 1; bos hucre
+    dilim). Sinirlar kolonun kendi yuzdelikleri."""
+    n, p = X.shape
+    K = np.full((n, p), dilim, dtype=np.uint8)
+    for j in range(p):
+        x = X[:, j]
+        dolu = np.isfinite(x)
+        if int(dolu.sum()) < 2:
+            continue
+        q = np.unique(np.quantile(x[dolu], np.linspace(0.0, 1.0, dilim + 1)[1:-1]))
+        K[dolu, j] = np.searchsorted(q, x[dolu], side="right")
+    return K
+
+
+def _ortak_etki_z(S, N, V):
+    """Kolon ciftlerinin dilim tablolarinda ortak etkinin z puani. S, N, V:
+    (mi, mj, B, B) hucre basina artik toplami, satir sayisi ve artigin
+    varyans toplami. Her kolonun tek basina etkisi (satir ve sutun ortalamasi)
+    agirlikli olarak cikarilir; kalan, ki-kare dagilimina gore z'ye cevrilir
+    (Wilson-Hilferty). Doner: (mi, mj) dizi."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gec = (N >= TARAMA_HUCRE_EN_AZ) & (V > 0)
+        N = np.where(gec, N, 0.0)
+        M = np.where(gec, S / np.where(gec, N, 1.0), 0.0)
+        W = np.where(gec, N * N / np.where(gec, V, 1.0), 0.0)        # hucre ortalamasinin agirligi
+        Wa, Wb = W.sum(axis=3, keepdims=True), W.sum(axis=2, keepdims=True)
+        a_, b_ = np.zeros_like(Wa), np.zeros_like(Wb)
+        for _ in range(8):
+            a_ = np.where(Wa > 0, (W * (M - b_)).sum(axis=3, keepdims=True) / np.where(Wa > 0, Wa, 1.0), 0.0)
+            b_ = np.where(Wb > 0, (W * (M - a_)).sum(axis=2, keepdims=True) / np.where(Wb > 0, Wb, 1.0), 0.0)
+        T = (W * (M - a_ - b_) ** 2).sum(axis=(2, 3))
+        sd = gec.sum(axis=(2, 3)) - (Wa[..., 0] > 0).sum(axis=2) - (Wb[..., 0, :] > 0).sum(axis=2) + 1
+        sd_ = np.where(sd > 0, sd, 1).astype(float)
+        z = ((T / sd_) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * sd_))) / np.sqrt(2.0 / (9.0 * sd_))
+        return np.where((sd > 0) & np.isfinite(z), z, 0.0)
+
+
+def tum_cift_taramasi(X, artik, varyans, ilerleme=None):
+    """Butun kolon ciftlerinde modelin aciklayamadigi ortak etki. X: (n, p)
+    (bos NaN), artik: gercek eksi tahmin (kat disi), varyans: tahmin x (1 -
+    tahmin). Doner: (p, p) z puanlari (ust ucgen; kosegen ve alt 0)."""
+    n, p = X.shape
+    B = TARAMA_DILIM + 1
+    K = _dilimle(X)
+    r32 = (np.asarray(artik, dtype=float) - float(np.mean(artik))).astype(np.float32)[:, None]
+    v32 = np.asarray(varyans, dtype=np.float32)[:, None]
+    satir = np.arange(n)[:, None]
+
+    def tek_sicak(j0, j1):
+        m = j1 - j0
+        O = np.zeros((n, B * m), dtype=np.float32)
+        O[satir, np.arange(m)[None, :] * B + K[:, j0:j1].astype(np.int64)] = 1.0
+        return O
+    Z = np.zeros((p, p), dtype=np.float32)
+    bloklar = [(i, min(i + TARAMA_BLOK, p)) for i in range(0, p, TARAMA_BLOK)]
+    for bi, (i0, i1) in enumerate(bloklar):
+        OI = tek_sicak(i0, i1)
+        OIr, OIv = (OI * r32).T, (OI * v32).T
+        OIt = OI.T
+        mi = i1 - i0
+        for j0, j1 in bloklar[bi:]:
+            OJ = OI if j0 == i0 else tek_sicak(j0, j1)
+            mj = j1 - j0
+            bic = lambda A: A.reshape(mi, B, mj, B).transpose(0, 2, 1, 3).astype(float)
+            z = _ortak_etki_z(bic(OIr @ OJ), bic(OIt @ OJ), bic(OIv @ OJ))
+            if j0 == i0:
+                z = np.triu(z, 1)
+            Z[i0:i1, j0:j1] = z
+        if ilerleme:
+            ilerleme(bi + 1, len(bloklar))
+    return Z
+
+
+def model_ciftleri(df, birimler, tr, hedef, en_cok_cift=None, sinir=None, ek_kolonlar=(), en_cok_tarama=None):
+    """3. ADIMIN ADAYLARI: aileler / kolonlar arasi BIRIM cifti onerileri, iki
+    yoldan. (1) MODELIN BIRLIKTE KULLANDIGI kolon ciftleri (agacta ayni karar
+    yolunda). (2) BUTUN KOLON CIFTLERININ TARANMASI: modelin aciklayamadigi
+    ortak etkisi sans payinin (sinir, cift sayisina bolunmus) disinda olan
+    ciftler. Kolon ciftlerinin puani birim ciftine toplanir (aile ile aile,
+    aile ile tek kolon, tek kolon ile tek kolon); ayni birimin icindeki cift
+    (aile ici) 2. adimin isidir, alinmaz. Her yolda en guclu birim ciftleri,
+    urettikleri kolon cifti sayisi sinira ulasana kadar alinir; her biri icin
+    dort islem onerilir. Bulunan kolon ciftinin KENDISI de ("ciftler")
+    uretilir (iki ailenin ayni gunlu pencereleri yaninda). Doner: (oneriler
+    [{"islem", "a", "b", "gerekce", "puan", "ciftler"}], bilgi {"kolon",
+    "kolon_cifti", "birim_cifti", "alinan", "neden", "tarama": {"cift",
+    "belirgin", "birim_cifti", "alinan", "z_sinir", "neden"}})."""
     en_cok_cift = ARASI_MODEL_CIFT if en_cok_cift is None else int(en_cok_cift)
-    bilgi = {"kolon": 0, "kolon_cifti": 0, "birim_cifti": 0, "alinan": 0, "neden": ""}
+    en_cok_tarama = TARAMA_CIFT if en_cok_tarama is None else int(en_cok_tarama)
+    sinir = float(sinir) if sinir else TESADUF
+    bilgi = {"kolon": 0, "kolon_cifti": 0, "birim_cifti": 0, "alinan": 0, "neden": "",
+             "tarama": {"cift": 0, "belirgin": 0, "birim_cifti": 0, "alinan": 0, "z_sinir": None, "neden": ""}}
     if not hedef_ikili_mi(df, hedef):
         bilgi["neden"] = "hedef iki sınıflı değil"
         return [], bilgi
@@ -789,35 +944,106 @@ def model_ciftleri(df, birimler, tr, hedef, en_cok_cift=None):
     if len(adlar) < 2 or len(yv) < ABL_EN_AZ or yv.min() == yv.max():
         bilgi["neden"] = "yeterli kolon ya da satır yok"
         return [], bilgi
-    puan, neden = kolon_cifti_puanlari(_dizi(d, adlar), yv, adlar)
+    X = _dizi(d, adlar)
+    kazanc = {}
+    puan, neden = kolon_cifti_puanlari(X, yv, adlar, kazanc)
     bilgi["kolon_cifti"], bilgi["neden"] = len(puan), neden
-    birim_puan = {}
-    for (a, c), v in puan.items():
-        ba, bc = kaynak[a], kaynak[c]
-        if ba is bc:
-            continue
-        anahtar = tuple(sorted((ba["id"], bc["id"])))
-        birim_puan[anahtar] = birim_puan.get(anahtar, 0.0) + v
-    bilgi["birim_cifti"] = len(birim_puan)
     harita = {b["id"]: b for b in birimler}
 
-    def cift_sayisi(a, c):
+    def birime_topla(kolon_puan, birlestir):
+        """{(birim a, birim c): [puan, [(kolon a, kolon c, puan), ...]]}"""
+        cikti = {}
+        for (a, c), v in kolon_puan.items():
+            ba, bc = kaynak[a], kaynak[c]
+            if ba is bc:
+                continue
+            if ba["id"] > bc["id"]:
+                a, c, ba, bc = c, a, bc, ba
+            kayit = cikti.setdefault((ba["id"], bc["id"]), [0.0, []])
+            kayit[0] = birlestir(kayit[0], v)
+            kayit[1].append((a, c, v))
+        return cikti
+
+    def cift_sayisi(a, c, ek):
         if a["tur"] == "aile" and c["tur"] == "aile":
-            return len(set(a.get("gunler") or []) & set(c.get("gunler") or []))
-        return max(len(a["kolonlar"]) if a["tur"] == "aile" else 1, len(c["kolonlar"]) if c["tur"] == "aile" else 1)
-    oneriler, toplam = [], 0
-    for sira, ((ia, ic), v) in enumerate(sorted(birim_puan.items(), key=lambda x: -x[1]), 1):
-        if toplam >= en_cok_cift:
-            break
-        n_ = cift_sayisi(harita[ia], harita[ic])
-        if not n_:
-            continue                          # iki ailenin ortak penceresi yok
-        toplam += n_
-        bilgi["alinan"] += 1
-        ger = ("Ağaç modeli bu iki ölçüyü aynı karar yolunda birlikte kullandı (%s birim çifti içinde %s. sırada)."
-               % (len(birim_puan), sira))
-        for islem in ARASI_MODEL_ISLEMLER:
-            oneriler.append({"islem": islem, "a": ia, "b": ic, "gerekce": ger, "puan": round(v, 4)})
+            n_ = len(set(a.get("gunler") or []) & set(c.get("gunler") or []))
+        else:
+            n_ = max(len(a["kolonlar"]) if a["tur"] == "aile" else 1, len(c["kolonlar"]) if c["tur"] == "aile" else 1)
+        return n_ + ek
+    oneriler, alinan = [], {}
+
+    def al(birim_puan, en_cok, gerekce, sayac):
+        toplam = 0
+        for sira, ((ia, ic), (v, kc)) in enumerate(sorted(birim_puan.items(), key=lambda x: -x[1][0]), 1):
+            if toplam >= en_cok:
+                break
+            ciftler = [[a, c] for a, c, _v in sorted(kc, key=lambda x: -x[2])[:CIFT_BIRIM_EN_COK]]
+            if (ia, ic) in alinan:
+                # Oteki yolun buldugu birim cifti: kolon ciftleri eklenir, gerekce birlesir.
+                for o in alinan[(ia, ic)]:
+                    o["ciftler"] = o["ciftler"] + [x for x in ciftler if x not in o["ciftler"]]
+                    o["gerekce"] = (o["gerekce"] + " " + gerekce(len(birim_puan), sira)).strip()
+                continue
+            n_ = cift_sayisi(harita[ia], harita[ic], len(ciftler))
+            toplam += n_
+            sayac["alinan"] += 1
+            ger = gerekce(len(birim_puan), sira)
+            alinan[(ia, ic)] = []
+            for islem in ARASI_MODEL_ISLEMLER:
+                o = {"islem": islem, "a": ia, "b": ic, "gerekce": ger, "puan": round(float(v), 4),
+                     "ciftler": ciftler}
+                oneriler.append(o)
+                alinan[(ia, ic)].append(o)
+    birim_puan = birime_topla(puan, lambda x, v: x + v)
+    bilgi["birim_cifti"] = len(birim_puan)
+    al(birim_puan, en_cok_cift,
+       lambda n_, sira: "Ağaç modeli bu iki ölçüyü aynı karar yolunda birlikte kullandı (%s birim çifti içinde "
+       "%s. sırada)." % (n_, sira), bilgi)
+    # (2) BUTUN CIFTLERIN TARANMASI
+    tb = bilgi["tarama"]
+    try:
+        ix = [np.flatnonzero(_kat(len(yv)) == 0), np.flatnonzero(_kat(len(yv)) == 1)]
+        Xk = _bos_kolon_duzelt([X[ix[0]], X[ix[1]]])
+        modeller, puanlar = _iki_kat_model(Xk, [yv[ix[0]], yv[ix[1]]], ARASI_MODEL_HIPER)
+        if modeller is None:
+            tb["neden"] = puanlar
+        else:
+            s_ = np.zeros(len(yv))
+            s_[ix[0]], s_[ix[1]] = puanlar[0], puanlar[1]
+            tahmin = 1.0 / (1.0 + np.exp(-np.clip(s_, -30, 30)))
+            Z = tum_cift_taramasi(X, yv - tahmin, tahmin * (1.0 - tahmin))
+            p_ = len(adlar)
+            capraz = sum(1 for i in range(p_) for j in range(i + 1, p_)
+                         if kaynak[adlar[i]] is not kaynak[adlar[j]]) if p_ <= 400 else None
+            if capraz is None:                # cok kolonda sayim: toplam eksi ayni birimin icindeki ciftler
+                ic_ = {}
+                for k in adlar:
+                    ic_[kaynak[k]["id"]] = ic_.get(kaynak[k]["id"], 0) + 1
+                capraz = p_ * (p_ - 1) // 2 - sum(v * (v - 1) // 2 for v in ic_.values())
+            tb["cift"] = int(capraz)
+            zs = _z_siniri(sinir / max(capraz, 1))
+            tb["z_sinir"] = round(zs, 2)
+            ii, jj = np.nonzero(Z >= zs)
+            tara = {(adlar[i], adlar[j]): float(Z[i, j]) for i, j in zip(ii.tolist(), jj.tolist())
+                    if kaynak[adlar[i]] is not kaynak[adlar[j]]}
+            tb["belirgin"] = len(tara)
+            tara_birim = birime_topla(tara, max)
+            tb["birim_cifti"] = len(tara_birim)
+            al(tara_birim, en_cok_tarama,
+               lambda n_, sira: "Bütün kolon çiftleri tarandı: model bu iki ölçünün birlikte etkisini "
+               "açıklayamıyor (%s birim çifti içinde %s. sırada)." % (n_, sira), tb)
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        iz = traceback.format_exc()
+        print("02.2 çift taraması yapılamadı: %s" % iz[-1500:], flush=True)
+        tb["neden"] = _hata_ozeti(e, iz)
+    # COK KOLONLU BIRIM: modelin en cok kullandigi kolonlar birlikte (kume, ana bilesen, uzaklik).
+    onemli = [k for k, v in sorted(kazanc.items(), key=lambda x: -x[1]) if v > 0][:COKLU_KOLON]
+    bilgi["coklu"] = len(onemli) if len(onemli) >= COKLU_EN_AZ else 0
+    if bilgi["coklu"]:
+        oneriler.append({"islem": "coklu", "kolonlar": onemli,
+                         "gerekce": "Ağaç modelinin en çok kullandığı %d kolon; birlikte çizdikleri profil (küme, "
+                                    "ana bileşen, tipik müşteriden uzaklık) denenir." % len(onemli)})
     return oneriler, bilgi
 
 
@@ -860,6 +1086,17 @@ def arasi_birimleri(birimler, oneriler, ozet=None, en_cok=ARASI_EN_COK):
                 ciftler = [(a["kolonlar"][0], k) for k in c["kolonlar"]]
             else:
                 ciftler = [(a["kolonlar"][0], c["kolonlar"][0])]
+            # Adiyla verilen kolon ciftleri (modelin buldugu, taramanin buldugu): iki
+            # birimin kolonlari olmak sartiyla eklenir (farkli gunlu pencereler de).
+            ka, kc = set(a["kolonlar"]), set(c["kolonlar"])
+            for ek in o.get("ciftler") or []:
+                if not isinstance(ek, (list, tuple)) or len(ek) != 2:
+                    continue
+                u, w = str(ek[0]), str(ek[1])
+                if u in kc and w in ka:
+                    u, w = w, u
+                if u in ka and w in kc and (u, w) not in ciftler:
+                    ciftler.append((u, w))
             ciftler = [x for x in ciftler if x not in var and (x[1], x[0]) not in var]
             tip = "sayisal"
         if not ciftler:
@@ -878,6 +1115,10 @@ def arasi_birimleri(birimler, oneriler, ozet=None, en_cok=ARASI_EN_COK):
                           "kaynak_birimler": [a["id"], c["id"]]}
             sira.append(bid)
         u = cikti[bid]
+        for x in ciftler:                 # ayni birime sonradan gelen kolon ciftleri
+            if list(x) not in u["ciftler"]:
+                u["ciftler"].append(list(x))
+                u["kolonlar"] = list(dict.fromkeys(u["kolonlar"] + list(x)))
         if islem not in u["oneri_islem"]:
             u["oneri_islem"].append(islem)
         if o.get("puan") is not None:
@@ -906,7 +1147,37 @@ def arasi_ekle(birimler, oneriler, segmentler=(), bulan="dil modeli", en_cok=ARA
         b["olcu"] = " ile ".join(x.get("olcu") or "-" for x in kb)
         b["istat"] = ""
         b["ozet"] = _birim_ozeti(b, tek)
-        b["mumkun"], b["imkansiz"] = uygunluk(b, False, segmentler)
+        b["mumkun"], b["imkansiz"] = uygunluk(b, _hedef_ikili_birimlerden(birimler), segmentler)
+    return yeni
+
+
+def _hedef_ikili_birimlerden(birimler):
+    """Kurulu birimlerden: hedef iki sinifli mi (hedefe bakan bir donusum
+    mumkun gorunuyorsa evet)."""
+    return any(c in (b.get("mumkun") or []) for b in birimler for c in ("woe", "hedef_ort", "dilim_woe"))
+
+
+def model_birimleri(birimler, oneriler, segmentler=()):
+    """Modelin yol gosterdigi birimler: aileler / kolonlar arasi ciftler ve
+    (oneri {"islem": "coklu", "kolonlar": [...]}) modelin en cok kullandigi
+    kolonlardan kurulan cok kolonlu birim."""
+    yeni = arasi_ekle(birimler, oneriler, segmentler, "model", en_cok=None)
+    sayisal = {k for b in birimler if b["tur"] in ("kolon", "aile") and b.get("tip") == "sayisal"
+               for k in b["kolonlar"]}
+    for o in oneriler or []:
+        if not isinstance(o, dict) or o.get("islem") != "coklu":
+            continue
+        kol = [str(k) for k in o.get("kolonlar") or [] if str(k) in sayisal]
+        if len(kol) < COKLU_EN_AZ:
+            continue
+        b = {"id": "satir:onem", "tur": "satir", "coklu": True, "tip": "satir", "kolonlar": kol,
+             "ad": "Modelin en çok kullandığı %d kolon birlikte" % len(kol), "bulan": "model", "asama": 3,
+             "aciklama": str(o.get("gerekce") or ""), "gerekce": str(o.get("gerekce") or ""), "olcu": "",
+             "istat": "", "bosu_olan": 0, "sayisal_sayi": len(kol)}
+        b["ozet"] = _birim_ozeti(b, {})
+        b["mumkun"], b["imkansiz"] = uygunluk(b, _hedef_ikili_birimlerden(birimler), segmentler)
+        yeni.append(b)
+        break
     return yeni
 
 
@@ -1016,7 +1287,15 @@ def uygunluk(b, hedef_ikili, segmentler=()):
         else:
             imkansiz[kod] = neden
     if b["tur"] == "satir":
-        ekle("eksik_sayi", True)
+        if b.get("coklu"):               # modelin en cok kullandigi kolonlar birlikte
+            ekle("kume", True)
+            ekle("kume_hedef", hedef_ikili, "Hedef iki sınıflı (0 ve 1) değil.")
+            ekle("svd", True)
+            ekle("aykiri", True)
+            return mumkun, imkansiz
+        ekle("eksik_sayi", b.get("bosu_olan", 1) > 0, "Hiçbir kolonda boş değer yok.")
+        ekle("aykiri", (b.get("sayisal_sayi") or 0) >= COKLU_EN_AZ,
+             "En az %s sayısal kolon gerekir." % COKLU_EN_AZ)
         return mumkun, imkansiz
     if b["tur"] == "grup":
         ekle("yogunlasma", True)
@@ -1034,12 +1313,14 @@ def uygunluk(b, hedef_ikili, segmentler=()):
                 ekle("cift_oran", True)
                 ekle("carpim", True)
                 ekle("cift_toplam", True)
+                ekle("hucre", hedef_ikili, "Hedef iki sınıflı (0 ve 1) değil.")
             return mumkun, imkansiz
         ekle("net", t == "yon", "Yalnız gelen ile giden gibi yön çiftinde.")
         ekle("cift_oran", t == "yon", "Yalnız gelen ile giden gibi yön çiftinde.")
         ekle("ort", t == "ort", "Yalnız tutar ile adet çiftinde.")
         ekle("pay", t == "pay", "Yalnız alt kırılım ile toplam çiftinde.")
         ekle("carpim", True)
+        ekle("hucre", hedef_ikili, "Hedef iki sınıflı (0 ve 1) değil.")
         return mumkun, imkansiz
     if b["tip"] == "kategorik":
         tekil = oz.get("tekil") or 0
@@ -1067,6 +1348,8 @@ def uygunluk(b, hedef_ikili, segmentler=()):
          % ("%.1f" % (100 * sifir)).replace(".", ","))
     ekle("esik", True)
     ekle("dilim", tekil >= TEKIL_EN_AZ, az)
+    ekle("dilim_woe", hedef_ikili and tekil >= TEKIL_EN_AZ,
+         az if tekil < TEKIL_EN_AZ else "Hedef iki sınıflı (0 ve 1) değil.")
     ekle("kova", True)
     ekle("segment", bool(segmentler), "Segment olarak kullanılabilecek az değerli kategorik kolon yok.")
     ekle("grup_oran", bool(segmentler) and not neg,
@@ -1093,6 +1376,12 @@ def uygunluk(b, hedef_ikili, segmentler=()):
         ekle("donem_oran", topl and not neg, dn)
         ekle("en_yogun", n >= 2 and topl and not neg,
              "Toplanabilir ve negatif olmayan ölçü gerekir.")
+        cn = "En az %s pencere gerekir (%s var)." % (COKLU_EN_AZ, n)
+        ekle("kume", n >= COKLU_EN_AZ, cn)
+        ekle("kume_hedef", n >= COKLU_EN_AZ and hedef_ikili,
+             cn if n < COKLU_EN_AZ else "Hedef iki sınıflı (0 ve 1) değil.")
+        ekle("svd", n >= COKLU_EN_AZ, cn)
+        ekle("aykiri", n >= COKLU_EN_AZ, cn)
     return mumkun, imkansiz
 
 
@@ -1126,6 +1415,9 @@ def kural_onerisi(b, model_turu="agac", katki=None):
     mm = set(model_mumkun(b, model_turu))
     sec, neden = [], []
     if b["tur"] == "satir":
+        if "eksik_sayi" not in mm:
+            return {"sec": [], "param": {}, "secilmeyen": "",
+                    "gerekce": "Kolonların birlikte çizdiği profil ölçümle seçilir."}
         return {"sec": ["eksik_sayi"], "param": {}, "secilmeyen": "",
                 "gerekce": "%s kolonda boş hücre var; satırdaki eksik sayısı eksik bilgi profilini taşır."
                 % oz.get("bosu_olan", 0)}
@@ -1217,7 +1509,180 @@ def _kategori(s):
     return s.astype(object).where(s.notna(), "__BOS__").astype(str)
 
 
-def kat_disi_hedef_kodu(df, kaynaklar, tur, hedef, tr):
+def _dilim_sinirlari(xt, dilim):
+    """Egitim degerlerinden esit sayili dilim sinirlari (tekrarsiz; 10 anlamli hane)."""
+    if not len(xt):
+        return []
+    q = np.unique(xt.quantile(np.linspace(0.0, 1.0, dilim + 1)[1:-1]).to_numpy(dtype=float))
+    return sorted({float("%.10g" % v) for v in q if np.isfinite(v)})
+
+
+def _dilim_kategori(x, sinirlar):
+    """Sayisal seri -> dilim etiketi (metin): "0", "1", ...; bos deger "B"."""
+    kod = np.searchsorted(np.asarray(sinirlar, dtype=float), x.to_numpy(dtype=float), side="right")
+    return pd.Series(kod, index=x.index).astype(str).where(x.notna(), "B")
+
+
+def _dilim_ifadesi(s_, sinirlar):
+    """_dilim_kategori'nin uretim kodundaki karsiligi."""
+    return ('pd.Series(np.searchsorted(np.array(%r), %s.to_numpy(dtype=float), side="right"), index=df.index)'
+            '.astype(str).where(%s.notna(), "B")' % (list(sinirlar), s_, s_))
+
+
+def _yuvarla10(v):
+    return float("%.10g" % float(v))
+
+
+def coklu_z(df, og):
+    """Cok kolonlu donusumlerin ortak tabani: kolonlar egitimdeki %1 ve %99
+    sinirlarina kirpilir, egitim ortalamasi cikarilir, standart sapmaya
+    bolunur; bos hucre 0 (ortalama). og: {"kolonlar", "alt", "ust", "ort",
+    "olcek"}. Doner: (n, p) dizi."""
+    X = np.column_stack([_sayi(df[k]).to_numpy(dtype=float) for k in og["kolonlar"]])
+    X = np.clip(X, np.array(og["alt"], dtype=float), np.array(og["ust"], dtype=float))
+    return np.nan_to_num((X - np.array(og["ort"], dtype=float)) / np.array(og["olcek"], dtype=float))
+
+
+def _coklu_ogren(df, kol, tr):
+    """coklu_z'nin ogrenilen degerleri (egitim satirlarindan) ve uretim
+    kodundaki ifadesi. Sabit ya da bos kolon disarida kalir. Doner: (og,
+    ifade) ya da (None, "") (en az iki kolon kalmadiysa)."""
+    og = {"kolonlar": [], "alt": [], "ust": [], "ort": [], "olcek": []}
+    for k in kol:
+        if k not in df.columns or not pd.api.types.is_numeric_dtype(df[k]):
+            continue
+        x = _sayi(df[k])
+        xt = x[tr].dropna()
+        if len(xt) < 2:
+            continue
+        a, u = _yuvarla10(xt.quantile(0.01)), _yuvarla10(xt.quantile(0.99))
+        xc = xt.clip(a, u)
+        m, sd = _yuvarla10(xc.mean()), _yuvarla10(xc.std(ddof=0))
+        if not np.isfinite(sd) or sd <= 0:
+            continue
+        og["kolonlar"].append(k)
+        og["alt"].append(a)
+        og["ust"].append(u)
+        og["ort"].append(m)
+        og["olcek"].append(sd)
+    if len(og["kolonlar"]) < 2:
+        return None, ""
+    ifade = ("np.nan_to_num((np.clip(pd.concat([%s], axis=1).to_numpy(dtype=float), np.array(%r), np.array(%r)) "
+             "- np.array(%r)) / np.array(%r))"
+             % (", ".join('_s(df, "%s")' % k for k in og["kolonlar"]), og["alt"], og["ust"], og["ort"], og["olcek"]))
+    return og, ifade
+
+
+def _ana_bilesenler(Zt, adet):
+    """Egitim satirlarindan ilk `adet` ana bilesenin agirliklari ((adet, p);
+    her bilesenin en buyuk agirligi arti)."""
+    w, V = np.linalg.eigh(Zt.T @ Zt / float(max(len(Zt), 1)))
+    cikti = []
+    for i in np.argsort(-w)[:adet]:
+        v = V[:, i]
+        if v[int(np.argmax(np.abs(v)))] < 0:
+            v = -v
+        cikti.append([_yuvarla10(x) for x in v])
+    return np.array(cikti, dtype=float)
+
+
+def _kume_merkezleri(Zt, k=KUME_SAYI, tur=25):
+    """k-ortalama kume merkezleri (egitim satirlarindan). Belirlenimci
+    baslangic: satirlar ilk ana bilesene gore siralanir, esit aralikli k
+    satir alinir. Doner: (k, p) dizi ya da None (satir azsa)."""
+    n = len(Zt)
+    if n < 10 * k:
+        return None
+    sira = np.argsort(Zt @ _ana_bilesenler(Zt, 1)[0], kind="stable")
+    C = Zt[sira[((np.arange(k) + 0.5) * n / k).astype(int)]].copy()
+    z2 = (Zt ** 2).sum(axis=1)[:, None]
+    for _ in range(tur):
+        et = np.argmin(z2 - 2.0 * (Zt @ C.T) + (C ** 2).sum(axis=1)[None, :], axis=1)
+        yeni = np.vstack([Zt[et == j].mean(axis=0) if (et == j).any() else C[j] for j in range(k)])
+        if np.allclose(yeni, C, atol=1e-7):
+            break
+        C = yeni
+    return np.array([[_yuvarla10(x) for x in c] for c in C], dtype=float)
+
+
+def kume_no(Z, C):
+    """Her satirin en yakin kumesi (0 .. k - 1)."""
+    return np.argmin(((Z[:, None, :] - np.asarray(C, dtype=float)[None, :, :]) ** 2).sum(axis=2), axis=1)
+
+
+def _coklu_uygula(df, b, kod, tr, y, koy):
+    """Cok kolonlu donusumler (kolonlar BIRLIKTE): kume, kume_hedef, svd,
+    aykiri. Pencere ailesinde, modelin en cok kullandigi kolonlarda ve
+    (yalniz aykiri) butun sayisal kolonlarda."""
+    kol = [k for k in b["kolonlar"] if k in df.columns and pd.api.types.is_numeric_dtype(df[k])]
+    og, zif = _coklu_ogren(df, kol, tr)
+    if og is None:
+        return
+    kul = og["kolonlar"]
+    Z = coklu_z(df, og)
+    tumu = b["tur"] == "satir" and not b.get("coklu")
+    kok = "SATIR" if tumu else ("ONEMLI" if b["tur"] == "satir" else b["ad"])
+    # Kaynak kolonlarinin hepsi bos olan satir bos kalir (butun kolonlarda gerek yok: kod uzamasin).
+    dolu = None if tumu else pd.concat([_sayi(df[k]) for k in kul], axis=1).notna().any(axis=1)
+    mask_kod = "" if tumu else ".where(pd.concat([%s], axis=1).notna().any(axis=1))" % ", ".join(
+        '_s(df, "%s")' % k for k in kul)
+
+    def seri(v):
+        s_ = pd.Series(v, index=df.index).astype(float)
+        return s_ if dolu is None else s_.where(dolu)
+    Zt = Z[tr.to_numpy(dtype=bool)]
+    if kod == "aykiri":
+        koy(kok + "__AYKIRI" if not tumu else "SATIR_AYKIRI", seri(np.sqrt((Z ** 2).mean(axis=1))), kod, b, kul,
+            _kodla(kok + "__AYKIRI" if not tumu else "SATIR_AYKIRI",
+                   "pd.Series(np.sqrt((%s ** 2).mean(axis=1)), index=df.index)%s" % (zif, mask_kod)),
+            "%s kolonun değerlerinin eğitimdeki tipik değerlerden uzaklığı (ölçekli farkların karelerinin "
+            "ortalamasının karekökü; 0'a yakınsa tipik)." % len(kul), {"coklu": og})
+        if tumu:
+            X = np.column_stack([_sayi(df[k]).to_numpy(dtype=float) for k in kul])
+            with np.errstate(invalid="ignore"):
+                uc = ((X < np.array(og["alt"])) | (X > np.array(og["ust"]))).sum(axis=1).astype(float)
+            koy("SATIR_UC_SAYISI", uc, kod, b, kul,
+                _kodla("SATIR_UC_SAYISI", "pd.Series((lambda _t: ((_t < np.array(%r)) | (_t > np.array(%r)))"
+                       ".sum(axis=1).astype(float))(pd.concat([%s], axis=1).to_numpy(dtype=float)), index=df.index)"
+                       % (og["alt"], og["ust"], ", ".join('_s(df, "%s")' % k for k in kul))),
+                "Satırda değeri eğitimdeki %%1 ve %%99 sınırlarının dışında olan kolon sayısı (%s kolon "
+                "üzerinden)." % len(kul), {"coklu": og})
+        return
+    if kod == "svd":
+        W = _ana_bilesenler(Zt, max(1, min(ANA_SAYI, len(kul) - 1)))
+        for i, w in enumerate(W, 1):
+            ad = "%s__ANA%d" % (kok, i)
+            koy(ad, seri(Z @ w), kod, b, kul,
+                _kodla(ad, "pd.Series(%s @ np.array(%r), index=df.index)%s" % (zif, w.tolist(), mask_kod)),
+                "%s kolonun %s. ana bileşeni (ölçekli değerlerin ağırlıklı toplamı; ağırlıklar eğitimden)."
+                % (len(kul), i), {"coklu": og, "agirlik": w.tolist()})
+        return
+    C = _kume_merkezleri(Zt)
+    if C is None:
+        return
+    if kod == "kume":
+        for j in range(len(C)):
+            ad = "%s__KUME_UZ%d" % (kok, j + 1)
+            koy(ad, seri(np.sqrt(((Z - C[j]) ** 2).sum(axis=1))), kod, b, kul,
+                _kodla(ad, "pd.Series(np.sqrt(((%s - np.array(%r)) ** 2).sum(axis=1)), index=df.index)%s"
+                       % (zif, C[j].tolist(), mask_kod)),
+                "%s kolona birlikte bakan %s kümeden %s.'sinin merkezine uzaklık (kümeler eğitimden)."
+                % (len(kul), len(C), j + 1), {"coklu": og, "merkez": C[j].tolist()})
+        return
+    if kod == "kume_hedef" and y is not None:
+        kat = pd.Series(kume_no(Z, C), index=df.index).astype(str)
+        deger, hm, vars_ = _hedef_kodla(kat, y, tr, "hedef_ort")
+        ad = "%s__KUME_ORAN" % kok
+        koy(ad, deger if dolu is None else deger.where(dolu), kod, b, kul,
+            _kodla(ad, "pd.Series(np.argmin(((%s[:, None, :] - np.array(%r)[None, :, :]) ** 2).sum(axis=2), axis=1), "
+                   "index=df.index).astype(str).map(%r).fillna(%r)%s" % (zif, C.tolist(), hm, vars_, mask_kod)),
+            "%s kolona birlikte bakan %s kümeden müşterinin kümesindeki yumuşatılmış hedef oranı (eğitimden; "
+            "eğitimde kat dışı, %s kat)." % (len(kul), len(C), KAT_SAYISI),
+            {"harita": hm, "varsayilan": vars_, "coklu": og,
+             "hedef_kodlama": {"tur": "hedef_ort", "kaynaklar": kul, "kume": {"coklu": og, "merkez": C.tolist()}}})
+
+
+def kat_disi_hedef_kodu(df, kaynaklar, tur, hedef, tr, sinirlar=None, kume=None):
     """Hedef kodlamali kolonun (WoE / hedef ortalamasi) degerleri: train
     satirlarinda KAT DISI, digerlerinde tam train haritasi. Tablo kod
     satirlarindan yeniden kurulurken train satirlarina tam harita
@@ -1225,9 +1690,18 @@ def kat_disi_hedef_kodu(df, kaynaklar, tur, hedef, tr):
     [a, c] (kesisim). Doner: seri ya da None."""
     if not hedef or hedef not in df.columns or any(k not in df.columns for k in kaynaklar):
         return None
-    k = _kategori(df[kaynaklar[0]])
-    for c in kaynaklar[1:]:
-        k = k + "|" + _kategori(df[c])
+    if kume:
+        # Kumenin hedef orani: kategori, satirin en yakin kumesi (ogrenilen merkezlerle).
+        k = pd.Series(kume_no(coklu_z(df, kume["coklu"]), kume["merkez"]), index=df.index).astype(str)
+    elif sinirlar:
+        # Dilimin / hucrenin risk puani: kategori, kolonun dilimi (ogrenilen sinirlarla).
+        k = _dilim_kategori(_sayi(df[kaynaklar[0]]), sinirlar[kaynaklar[0]])
+        for c in kaynaklar[1:]:
+            k = k + "|" + _dilim_kategori(_sayi(df[c]), sinirlar[c])
+    else:
+        k = _kategori(df[kaynaklar[0]])
+        for c in kaynaklar[1:]:
+            k = k + "|" + _kategori(df[c])
     y = pd.to_numeric(df[hedef], errors="coerce")
     tr = pd.Series(tr, index=df.index).fillna(False).astype(bool)
     seri, _h, _v = _hedef_kodla(k, y, tr, "woe" if tur == "woe" else "hedef_ort")
@@ -1290,6 +1764,9 @@ def _f(v):
 def _birim_uygula(df, b, kod, param, tr, y, koy):
     kol = b["kolonlar"]
     ad_ = KATALOG_HARITA[kod]["ad"]
+    if KATALOG_HARITA[kod]["grup"] == "coklu":
+        _coklu_uygula(df, b, kod, tr, y, koy)
+        return
     if b["tur"] == "satir":
         alt = df[kol]
         sayi = alt.isna().sum(axis=1).astype(float)
@@ -1341,6 +1818,20 @@ def _birim_uygula(df, b, kod, param, tr, y, koy):
     if b["tur"] == "cift":
         for a, c in (b.get("ciftler") or [kol[:2]]):
             xa, xc = _sayi(df[a]), _sayi(df[c])
+            if kod == "hucre":
+                if y is None:
+                    continue
+                sa, sc = _dilim_sinirlari(xa[tr].dropna(), HUCRE_DILIM), _dilim_sinirlari(xc[tr].dropna(), HUCRE_DILIM)
+                seri, hm, vars_ = _hedef_kodla(_dilim_kategori(xa, sa) + "|" + _dilim_kategori(xc, sc), y, tr, "woe")
+                ad = "%s__HCR__%s" % (a, c)
+                koy(ad, seri, kod, b, [a, c],
+                    _kodla(ad, '(%s + "|" + %s).map(%r).fillna(%r)' % (
+                        _dilim_ifadesi('_s(df, "%s")' % a, sa), _dilim_ifadesi('_s(df, "%s")' % c, sc), hm, vars_)),
+                    "%s ve %s kolonlarının dilimlerinin (%s'er dilim; boş ayrı) kesiştiği hücrenin WoE'si "
+                    "(eğitimden; eğitimde kat dışı, %s kat)." % (a, c, HUCRE_DILIM, KAT_SAYISI),
+                    {"harita": hm, "varsayilan": vars_, "sinirlar": {a: sa, c: sc},
+                     "hedef_kodlama": {"tur": "woe", "kaynaklar": [a, c], "sinirlar": {a: sa, c: sc}}})
+                continue
             if kod == "carpim":
                 koy("%s__X__%s" % (a, c), xa * xc, kod, b, [a, c],
                     _kodla("%s__X__%s" % (a, c), '_s(df, "%s") * _s(df, "%s")' % (a, c)),
@@ -1591,6 +2082,18 @@ def _tekli_uygula(df, b, k, kod, param, tr, y, koy):
     x = _sayi(df[k])
     xt = x[tr].dropna()
     s_ = '_s(df, "%s")' % k
+    if kod == "dilim_woe":
+        if y is None:
+            return
+        sin = _dilim_sinirlari(xt, DILIM_SAYI)
+        seri, hm, vars_ = _hedef_kodla(_dilim_kategori(x, sin), y, tr, "woe")
+        koy(k + "__DWOE", seri, kod, b, [k],
+            _kodla(k + "__DWOE", "%s.map(%r).fillna(%r)" % (_dilim_ifadesi(s_, sin), hm, vars_)),
+            "%s kolonunun diliminin (eğitimde %s eşit dilim; boş ayrı) WoE'si: ln(olay olmayan payı / olay "
+            "payı), eğitim satırlarından; eğitimde kat dışı (%s kat)." % (k, DILIM_SAYI, KAT_SAYISI),
+            {"harita": hm, "varsayilan": vars_, "sinirlar": sin,
+             "hedef_kodlama": {"tur": "woe", "kaynaklar": [k], "sinirlar": {k: sin}}})
+        return
     if kod == "kare":
         koy(k + "__KARE", x ** 2, kod, b, [k], _kodla(k + "__KARE", "%s ** 2" % s_),
             "%s kolonunun karesi." % k)
@@ -1752,6 +2255,8 @@ def _sayi_yaz(v):
 def ozet_metni(b):
     oz = b.get("ozet") or {}
     if b["tur"] == "satir":
+        if b.get("coklu"):
+            return "%s sayısal kolon birlikte" % oz.get("kolon")
         return "%s kolon, %s kolonda boş hücre var" % (oz.get("kolon"), oz.get("bosu_olan"))
     if b.get("tip") == "kategorik":
         return "%s farklı değer, boş payı %%%s, örnek: %s" % (
@@ -2400,7 +2905,7 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
                 eski = {}
             kodlar = dict(eski.get("kodlar") or {})
             olculmeyen = dict(eski.get("olculmeyen") or {})
-            kaynak = [k for k in b["kolonlar"] if k in d.columns] if b["tur"] != "satir" else []
+            kaynak = [k for k in b["kolonlar"] if k in d.columns] if (b["tur"] != "satir" or b.get("coklu")) else []
             sayisal = [k for k in kaynak if pd.api.types.is_numeric_dtype(d[k])]
             sayisal_k = set(sayisal)
             kiv = [(kol_iv(k), k) for k in kaynak]
@@ -2601,6 +3106,502 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
     return cikti
 
 
+# ---------------------------------------------------------------------------
+# BIRLIKTE OLCUM: uretilen kolonlar BUTUN kolonlarla ayni modelde
+# ---------------------------------------------------------------------------
+# katki_olc her donusumu YALNIZ kendi kaynak kolonlarinin ustune ne kattigiyla olcer. Burada
+# uretilen kolonlar, butun ham kolonlarla AYNI agac modeline konur ve defalarca elenir:
+#   1. Taban: butun ham sayisal kolonlarla model (kat disi C-value).
+#   2. Aday kolonlar parti parti (BIRLIKTE_PARTI) modele eklenir: ham kolonlar + o ana kadar
+#      kalanlar + parti. Model kolonu hic kullanmadiysa kolon yeni bilgi vermiyordur. Kullandiysa
+#      kolon KARISTIRILIR (degerleri satirlar arasinda yer degistirir): C-value sans payinin
+#      disinda dusuyorsa kolon o modelde yeni bilgi tasiyordur. Bir donusumun kolonlari tek tek
+#      degil ama birlikte dusuruyorsa hepsi kalir.
+#   3. TEKRAR: sirasi baska bir aday kolonla neredeyse ayni olan (sira iliskisi en az
+#      TEKRAR_ILISKI) kolon modele konmaz; agac ikisini ayni gorur, biri yeter.
+#   4. SON ELEME: kalanlarin hepsi ham kolonlarla tek modele girer; artik bilgi vermeyen duser,
+#      model yeniden kurulur (en cok BIRLIKTE_TUR_EN_COK tur). Birbirine benzeyen iki kolon ayni
+#      turda birlikte dusmez (biri dusunce oteki bir tur daha denenir).
+#   5. CIKARARAK SINAMA: karistirma, modelin kolona DAYANDIGINI gosterir; kolon olmasa model ayni
+#      bilgiyi baska kolonlardan alabilir. Bu yuzden dususu kucuk kalan (BIRLIKTE_KESIN'in alti)
+#      her donusumun kolonlari modelden CIKARILIR ve model yeniden kurulur: C-value sans payinin
+#      disinda dusmuyorsa donusum gereksizdir, duser (en zayiftan baslayarak, en cok
+#      BIRLIKTE_SINAMA_EN_COK donusum).
+# Tek sayisal kolonun donusumleri (logaritma, kare ...) buraya girmez: agac ayni bolmeleri ham
+# kolonla kurar; onlar dogrusal modelde olculur. Yalniz egitim satirlari, orneklem yok.
+BIRLIKTE_SURUM = 1
+BIRLIKTE_PARTI = 400
+BIRLIKTE_TUR_EN_COK = 6
+BIRLIKTE_ARTIS = 0.0002          # karistirilinca C-value dususu en az bu kadar olmali
+BIRLIKTE_HIPER = dict(ARASI_MODEL_HIPER)
+TEKRAR_ILISKI = 0.98
+BIRLIKTE_YAKIN = 0.70            # son elemede: bu kadar benzeyen iki kolon ayni turda birlikte dusmez
+BIRLIKTE_KESIN = 0.002           # karistirinca dususu bundan buyuk olan cikarilarak sinanmaz (gerekli)
+BIRLIKTE_SINAMA_EN_COK = 80      # cikarilarak sinanan en cok donusum
+BIRLIKTE_ADI = {"d": "yeni bilgi veriyor", "g": "kolonları birlikte yeni bilgi veriyor",
+                "y": "yeni bilgi vermiyor", "e": "öteki üretilen kolonlar aynı bilgiyi veriyor",
+                "t": "üretilen başka bir kolonla aynı sırada (tekrar)"}
+
+
+def _hgb_kur(hiper):
+    """Verilen ayarlarla agac modeli (o surumde gecerli ayarlarla); kutuphane yoksa None."""
+    sinif, _ayar, _neden = _hgb_sinifi()
+    if sinif is None:
+        return None
+    import inspect
+    gecerli = set(inspect.signature(sinif.__init__).parameters)
+    ayar = {k: v for k, v in hiper.items() if k in gecerli}
+    if "early_stopping" not in gecerli and "n_iter_no_change" in gecerli:
+        ayar["n_iter_no_change"] = None
+    return sinif(**ayar)
+
+
+def _bos_kolon_duzelt(Xk):
+    """Iki katin birinde hic dolu hucresi olmayan kolon sabit (0) sayilir
+    (model o katta kolonu dilimleyemez). Xk: [kat 0, kat 1] dizileri."""
+    bos = ~np.isfinite(Xk[0]).any(axis=0) | ~np.isfinite(Xk[1]).any(axis=0)
+    if bos.any():
+        for X in Xk:
+            X[:, bos] = 0.0
+    return Xk
+
+
+def _iki_kat_model(Xk, yk, hiper):
+    """Iki katli model: k. katin modeli OTEKI katta kurulur, k. kati puanlar.
+    Doner: (modeller, [kat 0 puani, kat 1 puani]) ya da (None, neden)."""
+    modeller, puan = [], []
+    for k in (0, 1):
+        ye = yk[1 - k]
+        if len(ye) < 2 or ye.min() == ye.max():
+            return None, "bir katta tek sınıf"
+        m = _hgb_kur(hiper)
+        if m is None:
+            return None, "ağaç modeli kütüphanesi yok"
+        m.fit(Xk[1 - k], ye)
+        modeller.append(m)
+        puan.append(m.decision_function(Xk[k]))
+    return modeller, puan
+
+
+def _kullanilan_kolonlar(modeller):
+    """Modellerin en az bir bolmede kullandigi kolon numaralari; agac yapisi
+    okunamazsa None (o zaman her kolon denenir)."""
+    try:
+        k = set()
+        for m in modeller:
+            for tur in m._predictors:        # pylint: disable=protected-access
+                for t in tur:
+                    d = t.nodes
+                    k.update(int(f) for f in d["feature_idx"][d["is_leaf"] == 0])
+        return k
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def _karistir_puanla(modeller, Xk, kolonlar):
+    """Verilen kolonlar karistirilinca (ayni satir karisimi; sabit tohum) iki
+    katin puanlari. Diziler yerinde degisir ve geri konur."""
+    kolonlar = list(kolonlar)
+    cikti = []
+    for k in (0, 1):
+        X = Xk[k]
+        sira = np.random.RandomState(17 + k).permutation(len(X))
+        eski = X[:, kolonlar].copy()
+        X[:, kolonlar] = eski[sira]
+        try:
+            cikti.append(modeller[k].decision_function(X))
+        finally:
+            X[:, kolonlar] = eski
+    return cikti
+
+
+def _dusus(yk, tam_parca, sk):
+    """Karistirilmis puanla tam modelin puani arasindaki C-value farki (iki
+    katin ortalamasi; DeLong). Doner: {"d" dusus, "p" sans ihtimali, "i" iki
+    katta da dustu} ya da None."""
+    fark, var = [], 0.0
+    for k in (0, 1):
+        a, b = _delong_parca(yk[k], sk[k]), tam_parca[k]
+        if a is None or b is None:
+            return None
+        sx, sy = np.cov(np.vstack([a[1], b[1]])), np.cov(np.vstack([a[2], b[2]]))
+        var += max(float((sx[0, 0] + sx[1, 1] - 2 * sx[0, 1]) / a[3]
+                         + (sy[0, 0] + sy[1, 1] - 2 * sy[0, 1]) / a[4]), 0.0)
+        fark.append(b[0] - a[0])
+    d_ = float(np.mean(fark))
+    var /= 4.0
+    p_ = 0.5 * math.erfc((d_ / math.sqrt(var)) / math.sqrt(2.0)) if var > 0 else (0.0 if d_ > 0 else 1.0)
+    return {"d": d_, "p": float(p_), "i": bool(all(f > 0 for f in fark))}
+
+
+def _birlikte_iyi(r, sinir):
+    return r is not None and r["d"] >= BIRLIKTE_ARTIS and r["p"] < sinir and r["i"]
+
+
+def _sira_olcekli(X):
+    """Kolonlarin orta sirasi, ortalamasi 0 ve boyu 1 (bos hucre 0): (n, p)
+    float32 ve sabit / bos kolon maskesi. Iki kolonun carpim toplami sira
+    iliskisidir."""
+    R = np.array(pd.DataFrame(X).rank(method="average").to_numpy(), dtype=np.float32)      # yazilabilir kopya
+    dolu = np.isfinite(R)
+    say = np.maximum(dolu.sum(axis=0), 1)
+    R[~dolu] = 0.0
+    R = R - (R.sum(axis=0) / say)[None, :] * dolu
+    boy = np.sqrt((R * R).sum(axis=0))
+    sabit = boy == 0
+    boy[sabit] = 1.0
+    return R / boy[None, :], sabit
+
+
+def birlikte_imzasi(birimler, sinir=None):
+    """Birlikte olcumun gecerli oldugu durum: olculen birimler (dil modelinin
+    ve sohbetin ekledikleri disinda), sans siniri ve surum."""
+    import hashlib
+    t = "|".join(sorted(b["id"] + "#" + _imza(b) for b in birimler if b.get("bulan") not in ("dil modeli", "sohbet")))
+    return "b%d:%s:%s" % (BIRLIKTE_SURUM, ("%.6f" % float(sinir or TESADUF)),
+                          hashlib.sha1(t.encode("utf-8")).hexdigest()[:16])
+
+
+def birlikte_eksik(birimler, katki, sinir=None):
+    """Birlikte olcum yapilmali mi: olcumu olan en az bir birimde guncel damga yok."""
+    if not agac_var():
+        return False
+    imza = birlikte_imzasi(birimler, sinir)
+    for b in birimler:
+        if b.get("bulan") in ("dil modeli", "sohbet"):
+            continue
+        k = (katki or {}).get(b["id"]) or {}
+        if k.get("kodlar") and k.get("birlikte") != imza:
+            return True
+    return False
+
+
+def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_kolonlar=()):
+    """Uretilen kolonlari BUTUN ham kolonlarla ayni agac modelinde olcer (bkz.
+    yukaridaki aciklama). katki: katki_olc'un kayitlari; olcumu olan her
+    donusume "bir" ozeti yazilir ({"n" denenen kolon, "kul" modelin
+    kullandigi, "d" yeni bilgi veren, "g" birlikte (1), "t" tekrar, "e" son
+    elemede dusen, "en" en yuksek C-value dususu, "p" sans ihtimali}) ve
+    birime "birlikte" damgasi. Doner: (kolon sonuclari {birim id: {kod: {kolon
+    adi: [dusus, sans ihtimali, iki katta da (1 / 0), durum, tekrar ettigi
+    kolon, dogrusal modelde de ayni (1 / 0)]}}}, bilgi {"kolon" ham kolon, "aday", "kullanilan", "degerli",
+    "tekrar", "elenen", "parti", "tur", "taban_c", "son_c", "sure", "neden"}).
+    durum: "d" yeni bilgi veriyor, "g" donusumun kolonlari birlikte, "y"
+    vermiyor, "e" son elemede dustu, "t" tekrar."""
+    bas = time.time()
+    sinir = float(sinir) if sinir else TESADUF
+    bilgi = {"surum": BIRLIKTE_SURUM, "sinir": sinir, "kolon": 0, "aday": 0, "kullanilan": 0, "degerli": 0,
+             "tekrar": 0, "elenen": 0, "parti": 0, "tur": 0, "taban_c": None, "son_c": None, "sure": 0,
+             "neden": ""}
+    sonuc = {}
+
+    def bitir(neden=""):
+        bilgi["neden"], bilgi["sure"] = neden, int(time.time() - bas)
+        return sonuc, bilgi
+    if not hedef_ikili_mi(df, hedef):
+        return bitir("hedef iki sınıflı değil")
+    if not agac_var():
+        return bitir("ağaç modeli kütüphanesi bu ortamda yok")
+    trm = pd.Series(tr, index=df.index).fillna(False).astype(bool)
+    d = df.loc[trm]
+    y = pd.to_numeric(d[hedef], errors="coerce")
+    d = d.loc[y.notna()]
+    yv = y.loc[d.index].to_numpy(dtype=float)
+    n = len(yv)
+    if n < ABL_EN_AZ or yv.min() == yv.max():
+        return bitir("eğitim satırı az ya da hedef tek değerli")
+    kat = _kat(n)
+    ix = [np.flatnonzero(kat == 0), np.flatnonzero(kat == 1)]
+    yk = [yv[ix[0]], yv[ix[1]]]
+    hep = pd.Series(True, index=d.index)
+    ham = []
+    for b in birimler:
+        if b["tur"] in ("kolon", "aile") and b.get("tip") == "sayisal":
+            ham += [k for k in b["kolonlar"] if k in d.columns and pd.api.types.is_numeric_dtype(d[k])]
+    ham += [k for k in ek_kolonlar if k in d.columns and pd.api.types.is_numeric_dtype(d[k]) and k != hedef]
+    ham = list(dict.fromkeys(ham))
+    bilgi["kolon"] = len(ham)
+    X0 = _dizi(d, ham)
+    X0k = _bos_kolon_duzelt([X0[ix[0]], X0[ix[1]]])
+    del X0
+    p0 = len(ham)
+
+    def model_kur(ekler):
+        """ekler: [(n,) dizi]. Doner: (Xk, modeller, tam_parca, C-value) ya da None."""
+        if ekler:
+            E = np.column_stack(ekler)
+            E[~np.isfinite(E)] = np.nan
+            Xk = _bos_kolon_duzelt([np.hstack([X0k[0], E[ix[0]]]), np.hstack([X0k[1], E[ix[1]]])])
+        else:
+            Xk = X0k
+        if Xk[0].shape[1] == 0:
+            return None
+        modeller, puan = _iki_kat_model(Xk, yk, BIRLIKTE_HIPER)
+        if modeller is None:
+            return None
+        parca = [_delong_parca(yk[k], puan[k]) for k in (0, 1)]
+        if parca[0] is None or parca[1] is None:
+            return None
+        return Xk, modeller, parca, float((parca[0][0] + parca[1][0]) / 2.0), puan
+
+    taban = model_kur([])
+    if p0 and taban is None:
+        return bitir("taban model kurulamadı")
+    bilgi["taban_c"] = None if taban is None else round(taban[3], 4)
+    # Kalanlar (o ana kadar yeni bilgi verdigi gorulen kolonlar)
+    kalan = []          # {"anahtar": (birim id, ad), "x": dizi, "r": sira (float32), "grup": (bid, kod) ya da None}
+    sonuc_kolon = {}    # (birim id, ad) -> [dusus, p, iki, durum, tekrar]
+    kolon_kodlari = {}  # (birim id, ad) -> [kod]
+
+    def yaz(anahtar, r, durum, tekrar=None, dogrusal_ayni=0):
+        sonuc_kolon[anahtar] = [None if r is None else round(r["d"], 5), None if r is None else round(r["p"], 5),
+                                None if r is None else (1 if r["i"] else 0), durum, tekrar, dogrusal_ayni]
+
+    def dogrusal_ayni(x1, x2):
+        """Iki kolon dogrusal modelde de ayni mi (degerlerin iliskisi en az TEKRAR_ILISKI)."""
+        m_ = np.isfinite(x1) & np.isfinite(x2)
+        if int(m_.sum()) < 3:
+            return 0
+        a_, b_ = x1[m_], x2[m_]
+        if a_.std() == 0 or b_.std() == 0:
+            return 0
+        return 1 if abs(float(np.corrcoef(a_, b_)[0, 1])) >= TEKRAR_ILISKI else 0
+
+    def parti_isle(parti):
+        """parti: [{"anahtar", "x", "onem", "grup"}]"""
+        bilgi["parti"] += 1
+        Xb = np.column_stack([a["x"] for a in parti])
+        Xb[~np.isfinite(Xb)] = np.nan
+        Rb, sabit = _sira_olcekli(Xb)
+        az = np.isfinite(Xb).sum(axis=0) < ABL_EN_AZ
+        tut = []
+        Rk = np.column_stack([a["r"] for a in kalan]) if kalan else None
+        ck = (Rb.T @ Rk) if Rk is not None else None
+        cb = Rb.T @ Rb
+        for j in sorted(range(len(parti)), key=lambda j: -parti[j]["onem"]):
+            a = parti[j]
+            if sabit[j] or az[j]:
+                yaz(a["anahtar"], None, "y")
+                continue
+            if ck is not None and ck.shape[1]:
+                i_ = int(np.argmax(np.abs(ck[j])))
+                if abs(float(ck[j, i_])) >= TEKRAR_ILISKI:
+                    yaz(a["anahtar"], None, "t", kalan[i_]["anahtar"][1], dogrusal_ayni(a["x"], kalan[i_]["x"]))
+                    bilgi["tekrar"] += 1
+                    continue
+            ayni = [t for t in tut if abs(float(cb[j, t])) >= TEKRAR_ILISKI]
+            if ayni:
+                yaz(a["anahtar"], None, "t", parti[ayni[0]]["anahtar"][1], dogrusal_ayni(a["x"], parti[ayni[0]]["x"]))
+                bilgi["tekrar"] += 1
+                continue
+            tut.append(j)
+        if not tut:
+            return
+        kur = model_kur([a["x"] for a in kalan] + [parti[j]["x"] for j in tut])
+        if kur is None:
+            for j in tut:
+                yaz(parti[j]["anahtar"], None, "y")
+            return
+        Xk, modeller, parca, _c, _puan = kur
+        kul = _kullanilan_kolonlar(modeller)
+        yer = {j: p0 + len(kalan) + s_ for s_, j in enumerate(tut)}
+        olcum, gruplar = {}, {}
+        for j in tut:
+            a = parti[j]
+            if kul is not None and yer[j] not in kul:
+                yaz(a["anahtar"], {"d": 0.0, "p": 1.0, "i": False}, "y")
+                continue
+            bilgi["kullanilan"] += 1
+            r = _dusus(yk, parca, _karistir_puanla(modeller, Xk, [yer[j]]))
+            olcum[j] = r
+            gruplar.setdefault(a["grup"], []).append(j)
+        for grup, js in gruplar.items():
+            iyi = [j for j in js if _birlikte_iyi(olcum[j], sinir)]
+            if iyi:
+                for j in js:
+                    yaz(parti[j]["anahtar"], olcum[j], "d" if j in iyi else "y")
+                    if j in iyi:
+                        kalan.append({"anahtar": parti[j]["anahtar"], "x": parti[j]["x"], "r": Rb[:, j].copy(),
+                                      "grup": None, "kod": grup})
+                continue
+            rg = _dusus(yk, parca, _karistir_puanla(modeller, Xk, [yer[j] for j in js])) if len(js) > 1 else None
+            if _birlikte_iyi(rg, sinir):
+                for j in js:
+                    yaz(parti[j]["anahtar"], rg, "g")
+                    kalan.append({"anahtar": parti[j]["anahtar"], "x": parti[j]["x"], "r": Rb[:, j].copy(),
+                                  "grup": grup, "kod": grup})
+            else:
+                for j in js:
+                    yaz(parti[j]["anahtar"], olcum[j], "y")
+
+    olculecek = [b for b in birimler if ((katki or {}).get(b["id"]) or {}).get("kodlar")
+                 and not ((katki or {}).get(b["id"]) or {}).get("hata")]
+    olculecek.sort(key=lambda b: b.get("asama") or 3)
+    parti = []
+    for no, b in enumerate(olculecek):
+        k = katki[b["id"]]
+        try:
+            gorulen = {}
+            for c, m in k["kodlar"].items():
+                if not isinstance(m, dict) or m.get("agac_yok") == "tek_kaynak" or c not in (b.get("mumkun") or []):
+                    continue
+                param = {c: {"segment": m["segment"]}} if c in ("segment", "grup_oran") and m.get("segment") else {}
+                yeni, _kayit, _hata = uygula(d, [b], {b["id"]: {"sec": [c], "param": param}}, hep, hedef)
+                onem = float(m.get("agac") or 0.0) + 1e-6 * float(m.get("iv") or 0.0)
+                for ad, sr in yeni.items():
+                    anahtar = (b["id"], ad)
+                    kolon_kodlari.setdefault(anahtar, []).append(c)
+                    if ad in gorulen:
+                        continue
+                    gorulen[ad] = 1
+                    parti.append({"anahtar": anahtar, "onem": onem, "grup": (b["id"], c),
+                                  "x": pd.to_numeric(sr, errors="coerce").to_numpy(dtype=float)})
+                    bilgi["aday"] += 1
+        except Exception as e:      # pylint: disable=broad-except
+            print("02.2 birlikte ölçüm, birim atlandı (%s): %s" % (b["id"], str(e)[:160]), flush=True)
+        if len(parti) >= BIRLIKTE_PARTI:
+            parti_isle(parti)
+            parti = []
+        if ilerleme:
+            ilerleme(no + 1, len(olculecek))
+    if parti:
+        parti_isle(parti)
+    # SON ELEME
+    son_c = bilgi["taban_c"]
+    while kalan and bilgi["tur"] < BIRLIKTE_TUR_EN_COK:
+        bilgi["tur"] += 1
+        kur = model_kur([a["x"] for a in kalan])
+        if kur is None:
+            break
+        Xk, modeller, parca, son_c, _puan = kur
+        kul = _kullanilan_kolonlar(modeller)
+        zayif = []                        # (dusus, sira no)
+        gruplar = {}
+        for s_, a in enumerate(kalan):
+            if a["grup"] is not None:
+                gruplar.setdefault(a["grup"], []).append(s_)
+                continue
+            if kul is not None and (p0 + s_) not in kul:
+                r = {"d": 0.0, "p": 1.0, "i": False}
+            else:
+                r = _dusus(yk, parca, _karistir_puanla(modeller, Xk, [p0 + s_]))
+            a["son"] = r
+            if not _birlikte_iyi(r, sinir):
+                zayif.append((r["d"] if r else 0.0, s_))
+        for grup, ss in gruplar.items():
+            r = _dusus(yk, parca, _karistir_puanla(modeller, Xk, [p0 + s_ for s_ in ss]))
+            for s_ in ss:
+                kalan[s_]["son"] = r
+            if not _birlikte_iyi(r, sinir):
+                zayif += [((r["d"] if r else 0.0), s_) for s_ in ss]
+        if not zayif:
+            break
+        # Birbirine benzeyen iki kolon ayni turda birlikte dusmez: zayiflar en zayiftan
+        # baslayarak duser; dusen bir kolona benzeyen (grubu baska) kolon bir tur daha denenir.
+        dusen = []
+        for _d, s_ in sorted(zayif):
+            a = kalan[s_]
+            yakin = any(kalan[t]["grup"] != a["grup"] or a["grup"] is None
+                        for t in dusen if abs(float(a["r"] @ kalan[t]["r"])) >= BIRLIKTE_YAKIN)
+            if yakin and bilgi["tur"] < BIRLIKTE_TUR_EN_COK:
+                continue
+            dusen.append(s_)
+        if not dusen:
+            break
+        for s_ in dusen:
+            yaz(kalan[s_]["anahtar"], kalan[s_].get("son"), "e")
+            bilgi["elenen"] += 1
+        kalan = [a for s_, a in enumerate(kalan) if s_ not in set(dusen)]
+        if not kalan:
+            son_c = bilgi["taban_c"]
+    # CIKARARAK SINAMA: dususu kucuk kalan donusumler modelden cikarilip model yeniden kurulur.
+    bilgi["sinanan"] = 0
+    if kalan:
+        mevcut = model_kur([a["x"] for a in kalan])
+        if mevcut is not None:
+            son_c = mevcut[3]
+            guc = {}
+            for a in kalan:
+                guc[a["kod"]] = max(guc.get(a["kod"], 0.0), float((a.get("son") or {}).get("d") or 0.0))
+            for kod_ in sorted((g_ for g_, v in guc.items() if v < BIRLIKTE_KESIN), key=lambda g_: guc[g_])[
+                    :BIRLIKTE_SINAMA_EN_COK]:
+                geri = [a for a in kalan if a["kod"] != kod_]
+                if not geri and not p0:
+                    continue
+                cikmis = model_kur([a["x"] for a in geri])
+                if cikmis is None:
+                    continue
+                bilgi["sinanan"] += 1
+                r = _dusus(yk, mevcut[2], cikmis[4])
+                if _birlikte_iyi(r, sinir):
+                    continue                  # cikarinca model belirgin kotulesti: gerekli
+                for a in kalan:
+                    if a["kod"] == kod_:
+                        yaz(a["anahtar"], r, "e")
+                        bilgi["elenen"] += 1
+                kalan, mevcut, son_c = geri, cikmis, cikmis[3]
+    for a in kalan:
+        if a.get("son") is not None:
+            yaz(a["anahtar"], a["son"], "g" if a["grup"] is not None else "d")
+    bilgi["degerli"] = len(kalan)
+    bilgi["son_c"] = None if son_c is None else round(float(son_c), 4)
+    # Donusum ozetleri ve damga
+    for (bid, ad), r in sonuc_kolon.items():
+        for c in kolon_kodlari.get((bid, ad)) or []:
+            sonuc.setdefault(bid, {}).setdefault(c, {})[ad] = r
+    imza = birlikte_imzasi(birimler, sinir)
+    for b in birimler:
+        k = (katki or {}).get(b["id"])
+        if not isinstance(k, dict) or not k.get("kodlar"):
+            continue
+        k["birlikte"] = imza
+        for c, m in k["kodlar"].items():
+            if not isinstance(m, dict):
+                continue
+            rs = list(((sonuc.get(b["id"]) or {}).get(c) or {}).values())
+            if not rs:
+                m.pop("bir", None)
+                continue
+            iyi = [r for r in rs if r[3] in ("d", "g")]
+            en = max(iyi or rs, key=lambda r: (r[0] or 0.0))
+            m["bir"] = {"n": len(rs), "kul": sum(1 for r in rs if r[0] is not None and not (r[0] == 0.0 and r[1] == 1.0)),
+                        "d": len(iyi), "g": 1 if any(r[3] == "g" for r in rs) else 0,
+                        "t": sum(1 for r in rs if r[3] == "t"), "e": sum(1 for r in rs if r[3] == "e"),
+                        "td": sum(1 for r in rs if r[3] == "t" and r[5]),
+                        "en": en[0], "p": en[1]}
+    return bitir()
+
+
+def birlikte_kolonlara_yaz(kolonlar, sonuc, katki=None):
+    """Kolon bazindaki olcum satirlarina ({birim id: {kod: [[ad, iv, artis,
+    iliski, uyum, ek], ...]}}) birlikte olcumun sonucunu yazar: ek["bd"]
+    dusus, "bp" sans ihtimali, "bi" iki katta da, "bk" durum, "bt" tekrar
+    ettigi kolon. Sonucu olmayan satirdan eski birlikte alanlari silinir."""
+    for bid, kodlar in (kolonlar or {}).items():
+        for c, satirlar in (kodlar or {}).items():
+            rs = ((sonuc or {}).get(bid) or {}).get(c) or {}
+            for r in satirlar or []:
+                if len(r) < 6 or not isinstance(r[5], dict):
+                    continue
+                for alan in ("bd", "bp", "bi", "bk", "bt", "btd"):
+                    r[5].pop(alan, None)
+                v = rs.get(r[0])
+                if v:
+                    r[5]["bk"] = v[3]
+                    if v[0] is not None:
+                        r[5]["bd"], r[5]["bp"], r[5]["bi"] = v[0], v[1], v[2]
+                    if v[4]:
+                        r[5]["bt"] = v[4]
+                    if len(v) > 5 and v[5]:
+                        r[5]["btd"] = 1
+            # Ozetteki degerli kolon sayilari (kartta "N kolonun M tanesi degerli") yeni karara gore
+            m = (((katki or {}).get(bid) or {}).get("kodlar") or {}).get(c)
+            if isinstance(m, dict) and satirlar:
+                m["degerli"] = sum(1 for r in satirlar if kolon_degerli(r))
+                m["ag_degerli"] = sum(1 for r in satirlar if kolon_agac(r))
+    return kolonlar
+
+
 def _iv_yaz(v):
     return "-" if v is None else ("%.3f" % v).replace(".", ",")
 
@@ -2673,6 +3674,9 @@ def katki_satiri(c, m):
         par.append("kaynağa göre %s" % _artis_yaz(m["artis"]))
     if m.get("iliski") is not None:
         par.append("kaynakla sıra ilişkisi %s" % ("%.2f" % m["iliski"]).replace(".", ","))
+    bir = m.get("bir") or {}
+    if bir.get("n"):
+        par.append("bütün kolonlarla aynı modelde %s kolonun %s tanesi yeni bilgi veriyor" % (bir["n"], bir.get("d") or 0))
     return "%s: %s" % (KATALOG_HARITA[c]["ad"], ", ".join(par))
 
 
@@ -2695,6 +3699,9 @@ def katki_metni(k, b=None, model_turu="hepsi"):
             ek.append("üretilen kolonun yarıdan çoğu boş")
         if m.get("benzer"):
             ek.append("%s ile aynı sıra" % "/".join(sorted(m["benzer"])))
+        bd = birlikte_durumu(m)
+        if bd:
+            ek.append("bütün kolonlarla aynı modelde " + BIRLIKTE_ADI["g" if bd == "d" and m["bir"].get("g") else bd])
         par.append("%s: KOD %s; doğrusal modelde %s; ağaç modelinde %s%s%s" % (
             c, "ÜRET" if (kk.get(c) or {}).get("k") else "ÜRETME", DUZEY_ADI[dz], DUZEY_ADI[az],
             (" (%s)" % AGAC_YOK_ADI.get(m.get("agac_yok"), "")) if az in ("olculmez", "olculemedi") and m.get("agac_yok") else "",
@@ -2731,22 +3738,33 @@ def kod_kararlari(b, k, model_turu="hepsi"):
                     else "Ölçüm yok; kural bu birimde önermiyor."
             else:
                 n_ = "Ölçülmedi."
-            cikti[c] = {"k": 1 if uret else 0, "n": n_, "d": "olculemedi", "a": "olculemedi"}
+            cikti[c] = {"k": 1 if uret else 0, "n": n_, "d": "olculemedi", "a": "olculemedi", "b": None}
             continue
         dz, az = model_duzeyleri(m, sn)
         deger = katki_degerli(m, sn)
+        bdur = birlikte_durumu(m)
         if uret:
             if not model_olculdu(m):
                 n_ = "Modelde ölçülemedi; IV kaynağa göre belirgin arttığı için önerildi."
-            elif dz == "belirgin" and az == "belirgin":
+            elif bdur == "d" and dz == "belirgin":
+                n_ = "Doğrusal modelde belirgin artış var; bütün kolonlarla kurulan ağaç modelinde de yeni bilgi veriyor."
+            elif bdur == "d" and az == "belirgin":
+                n_ = "Kendi kaynak kolonlarına göre belirgin artış var; bütün kolonlarla kurulan modelde de yeni bilgi veriyor."
+            elif bdur == "d":
+                n_ = ("Kendi kaynak kolonlarına göre belirgin artış yok; ama bütün kolonlarla kurulan modelde yeni "
+                      "bilgi veriyor (başka kolonlarla birlikte değerli).")
+            elif dz == "belirgin" and az == "belirgin" and bdur is None:
                 n_ = "İki model türünde de belirgin artış var."
             elif dz == "belirgin":
                 n_ = "Doğrusal modelde belirgin artış var" + (
-                    "; ağaç bu dönüşümü kendisi bulur." if az == "olculmez" else "; ağaç modelinde yok.")
+                    "; ağaç bu dönüşümü kendisi bulur." if az == "olculmez" else
+                    "; bütün kolonlarla kurulan ağaç modelinde yeni bilgi vermiyor." if bdur else "; ağaç modelinde yok.")
             else:
                 n_ = "Ağaç modelinde belirgin artış var; doğrusal modelde yok."
                 if m.get("ag_birlikte") and (m.get("kolon_sayisi") or 0) > 1:
                     n_ = "Kolonlar tek tek değil, birlikte ağaç modelinde belirgin artış getiriyor."
+            if bdur == "d" and (m.get("bir") or {}).get("g"):
+                n_ += " Kolonlar tek tek değil, birlikte değerli."
             ks, dg = m.get("kolon_sayisi") or 0, m.get("degerli") or 0
             if ks > 1 and 0 < dg < ks:
                 n_ += " %d kolonun %d tanesi değerli; kalanı üretilmez." % (ks, dg)
@@ -2761,6 +3779,16 @@ def kod_kararlari(b, k, model_turu="hepsi"):
                 n_ = "Artış var ama seçili başka bir dönüşümle aynı bilgi."
         elif not model_olculdu(m):
             n_ = "Modelde ölçülemedi; IV kaynağa göre belirgin artmıyor."
+        elif bdur == "t":
+            n_ = "Üretilen başka bir kolonla aynı sırayı veriyor; tekrar olur."
+        elif bdur == "e":
+            n_ = ("Tek başına bilgi veriyor; ama bütün üretilenler aynı modele girince öteki kolonlar aynı bilgiyi "
+                  "veriyor, bu gerekmiyor.")
+        elif bdur == "y" and az == "belirgin":
+            n_ = ("Kendi kaynak kolonlarına göre artış var; ama bütün kolonlarla kurulan modelde yeni bilgi "
+                  "vermiyor (başka kolonlar aynı bilgiyi taşıyor).")
+        elif bdur == "y":
+            n_ = "Ne kendi kaynak kolonlarına göre ne de bütün kolonlarla kurulan modelde yeni bilgi veriyor."
         elif "sans" in (dz, az):
             n_ = "Artış görünüyor ama şans payı içinde."
         elif "kucuk" in (dz, az):
@@ -2769,8 +3797,23 @@ def kod_kararlari(b, k, model_turu="hepsi"):
             n_ = "Doğrusal modelde artış yok; ağaç bu dönüşümü kendisi bulur."
         else:
             n_ = "İki model türünde de artış yok."
-        cikti[c] = {"k": 1 if uret else 0, "n": n_, "d": dz, "a": az}
+        cikti[c] = {"k": 1 if uret else 0, "n": n_, "d": dz, "a": az, "b": bdur}
     return cikti
+
+
+def birlikte_durumu(m):
+    """Donusumun birlikte olcumdeki durumu: "d" en az bir kolonu (ya da
+    kolonlari birlikte) butun kolonlarla ayni modelde yeni bilgi veriyor;
+    "t" kolonlarinin hepsi uretilen baska kolonlarin tekrari; "e" son
+    elemede dustu; "y" yeni bilgi vermiyor; None olculmedi."""
+    bir = (m or {}).get("bir") or {}
+    if not bir.get("n"):
+        return None
+    if bir.get("d"):
+        return "d"
+    if bir.get("t") == bir["n"]:
+        return "t"
+    return "e" if bir.get("e") else "y"
 
 
 DM_GEREKCE_EN_AZ = 15       # koddan ayrilan kararin "sonuc" cumlesi en az bu kadar harf
@@ -2863,7 +3906,12 @@ def uyum_degerli(m, sinir=None):
 
 
 def agac_degerli(m, sinir=None):
-    """Agac modelinde belirgin artis: donusumun kolonlari birlikte eklenince."""
+    """Agac modelinde yeni bilgi. BIRLIKTE OLCUM yapildiysa ("bir"): butun
+    kolonlarla ayni modelde en az bir kolonu (ya da kolonlari birlikte) yeni
+    bilgi veriyor. Yapilmadiysa: donusumun kolonlari kendi kaynaklarina
+    eklenince belirgin artis."""
+    if m and (m.get("bir") or {}).get("n"):
+        return (m["bir"].get("d") or 0) > 0
     return bool(m) and m.get("agac") is not None and m["agac"] >= ABL_ARTIS and m.get("agac_iki") is not False \
         and (m.get("agac_p") if m.get("agac_p") is not None else 1.0) < _sn(sinir, m)
 
@@ -2896,6 +3944,10 @@ def kolon_agac(r, sinir=None):
     """Kolon satiri agac modelinde tek basina degerli mi (karistirilinca
     C-value belirgin dusuyor)."""
     ek = _ek(r) or {}
+    if ek.get("bk") is not None:
+        # BIRLIKTE OLCUM yapildiysa agac karari odur: kolon butun kolonlarla ayni modelde
+        # yeni bilgi veriyor mu ("d"), donusumun kolonlari birlikte veriyor mu ("g").
+        return ek["bk"] in ("d", "g")
     return ek.get("ag") is not None and ek["ag"] >= ABL_ARTIS and ek.get("ai") != 0 \
         and (ek.get("ap") if ek.get("ap") is not None else 1.0) < float(sinir or ek.get("sn") or TESADUF)
 
@@ -2905,12 +3957,14 @@ def kolon_degerli(r, sinir=None):
     bilgi tasiyor mu: dogrusal modelde ya da agac modelinin artiginda
     belirgin artis. Modelde olculduyse karar yalniz buna gore; olculemediyse
     (ek yok: eski kayit, az satir) IV kuralina gore."""
+    ek = _ek(r)
+    if ek is not None and ek.get("bk") == "t" and ek.get("btd"):
+        return False                 # uretilen baska bir kolonun tekrari (sirasi da degerleri de ayni)
     if kolon_dogrusal(r, sinir) or kolon_agac(r, sinir):
         return True
-    ek = _ek(r)
-    if ek is not None and ek.get("at"):
+    if ek is not None and ek.get("at") and ek.get("bk") is None:
         return True
-    if ek is not None and (ek.get("dp") is not None or ek.get("ag") is not None):
+    if ek is not None and (ek.get("dp") is not None or ek.get("ag") is not None or ek.get("bk") is not None):
         return False
     _ad, iv, artis, iliski, uyum = (list(r) + [None] * 5)[:5]
     if iv is None:
@@ -2951,6 +4005,9 @@ def katki_degerli(m, sinir=None):
     ayni sira degil; kaynak IV'si yoksa IV en az KATKI_ARTIS."""
     if not m:
         return False
+    bir = m.get("bir") or {}
+    if bir.get("n") and bir.get("td") == bir["n"]:
+        return False                 # butun kolonlari uretilen baska kolonlarin tekrari
     if uyum_degerli(m, sinir) or agac_degerli(m, sinir):
         return True
     if model_olculdu(m):
@@ -2996,7 +4053,8 @@ def katki_gerekcesi(b, k, sec, model_turu):
 # sayili ornek cumle kaldirildi (dil modeli onu gerekce diye kopyaliyordu).
 # 3: dil modeli her donusum icin ayri karar verir (Üret / Üretme, anlam ve
 # sonuc cumlesi); sayi yazmaz, olcumun duzeylerini ve kodun kararini gorur.
-ONERI_SURUM = 3
+# 4: kodun karari birlikte olcume de dayanir (butun kolonlarla ayni modelde); dil modeli bunu da gorur.
+ONERI_SURUM = 4
 
 
 def _oneri_imza(b, model_turu):
@@ -3028,8 +4086,11 @@ def _sayili(metin):
 
 # Donusumun uygulandigi birim turu (katalogdaki "nerede" bilgisi).
 _YER_GRUP = {"tekli": "Tek kolon ve pencere ailesinin her penceresi", "aile": "Pencere ailesi (en az 2 pencere)",
-             "kategorik": "Kategorik tek kolon", "satir": "Satır düzeyi"}
-_YER_KOD = {"net": "Gelen ve giden çifti; aileler arası çift", "cift_oran": "Gelen ve giden çifti; aileler arası çift",
+             "kategorik": "Kategorik tek kolon", "satir": "Satır düzeyi",
+             "coklu": "Pencere ailesi (en az 3 pencere); modelin en çok kullandığı kolonlar"}
+_YER_KOD = {"hucre": "Kolon çiftleri; aileler arası çift", "aykiri": "Pencere ailesi (en az 3 pencere); modelin "
+            "en çok kullandığı kolonlar; satır düzeyi",
+            "net": "Gelen ve giden çifti; aileler arası çift", "cift_oran": "Gelen ve giden çifti; aileler arası çift",
             "ort": "Tutar ve adet çifti", "pay": "Alt kırılım ve toplam çifti", "carpim": "Kolon çiftleri",
             "kesisim": "İki az değerli kategorik kolon", "yogunlasma": "Aynı toplamın en az iki alt kırılımı",
             "oran_tum": "Pencere ailesi (en az 3 pencere)", "fark_tum": "Pencere ailesi (en az 3 pencere)",
@@ -3103,13 +4164,25 @@ def ornek_bu_veride(kod, birimler, segmentler=()):
         "hedef_ort": "%s her değeri için temerrüt oranı: %s__TE" % (k, k),
         "eksik_sayi": "satırdaki boş kolon sayısı ve oranı (%s kolon üzerinden): SATIR_EKSIK_SAYISI, SATIR_EKSIK_ORANI"
                       % len(kol),
+        "dilim_woe": "%s 10 dilime bölünür, her dilim risk puanına çevrilir: %s__DWOE" % (k, k),
+        "hucre": "%s ve %s dörder dilime bölünür, kesişen hücre risk puanına çevrilir: %s__HCR__%s" % (a_, c_, a_, c_),
+        "kume": "%s kolona birlikte bakan 4 kümenin merkezine uzaklık: %s__KUME_UZ1 ... UZ4"
+                % (len(kol), "ONEMLI" if b["tur"] == "satir" else aile),
+        "kume_hedef": "müşterinin kümesindeki temerrüt oranı (%s kolon birlikte): %s__KUME_ORAN"
+                      % (len(kol), "ONEMLI" if b["tur"] == "satir" else aile),
+        "svd": "%s kolonun birlikte değişimini özetleyen bileşenler: %s__ANA1, __ANA2 ..."
+               % (len(kol), "ONEMLI" if b["tur"] == "satir" else aile),
+        "aykiri": ("değerlerin tipik değerlerden uzaklığı (%s kolon birlikte): %s"
+                   % (len(kol), "SATIR_AYKIRI, SATIR_UC_SAYISI" if b["tur"] == "satir" and not b.get("coklu")
+                      else ("ONEMLI" if b["tur"] == "satir" else aile) + "__AYKIRI")),
     }.get(kod, "")
     if not sablon:
         return ""
     return sablon + (" (%s: %s)" % (k, acik[:120]) if acik and b["tur"] in ("kolon", "aile") else "")
 
 
-_YOK_NEDEN = {"aile": "Veride bu dönüşüme uygun pencere ailesi yok.",
+_YOK_NEDEN = {"coklu": "Veride en az 3 pencereli aile yok.", "hucre": "Veride kolon çifti yok.",
+              "aile": "Veride bu dönüşüme uygun pencere ailesi yok.",
               "kategorik": "Veride üretime giren kategorik kolon yok.",
               "satir": "Hiçbir kolonda boş değer yok.",
               "net": "Veride gelen ve giden çifti yok.", "cift_oran": "Veride gelen ve giden çifti yok.",
@@ -3343,10 +4416,14 @@ IS_SINIRI = 20
 
 
 def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri_al=None,
-                     katki=None, sinir=None, model_cift=False):
-    """Arka plan isi: (1) olcumu eksik birimlerde katki olcumu (veri_al():
-    (df, egitim maskesi, hedef)), (2) sorulacak birimler dil modeline
-    (olcumle), (3) aileler arasi oneriler ve onlarin olcumu."""
+                     katki=None, sinir=None, model_cift=False, ek_kolonlar=()):
+    """Arka plan isi: (0) 3. adimin adaylari (modelin birlikte kullandigi
+    ciftler ve butun ciftlerin taranmasi), (1) olcumu eksik birimlerde katki
+    olcumu (veri_al(): (df, egitim maskesi, hedef)), (1b) BIRLIKTE OLCUM
+    (uretilen kolonlar butun kolonlarla ayni modelde), (2) sorulacak birimler
+    dil modeline (olcumle), (3) aileler arasi oneriler ve onlarin olcumu.
+    ek_kolonlar: birime girmeyen ama modele giren sayisal kolonlar (0 / 1
+    bayraklar); taban modele eklenir."""
     import uuid
     from fe_agent import llm as llm_mod
     kimlik = uuid.uuid4().hex[:12]
@@ -3364,7 +4441,10 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                           "katki": None,
                           "sorulan": [b["id"] for b in sor], "arasi_sor": bool(arasi_sor),
                           # Modelin yol gosterdigi ciftler: oneriler (None: aranmadi) ve bilgi
-                          "model_cift": None, "model_bilgi": None}
+                          "model_cift": None, "model_bilgi": None,
+                          # Birlikte olcum: kolon sonuclari ve bilgi (None: yapilmadi)
+                          "birlikte": None, "birlikte_bilgi": None,
+                          "birlikte_biten": 0, "birlikte_toplam": 0}
 
     def ilerle(biten, tur):
         with _IS_KILIT:
@@ -3387,12 +4467,15 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                 try:
                     veri = veri_al()
                     bas = time.time()
-                    on_m, bilgi_m = model_ciftleri(veri[0], birimler, veri[1], veri[2])
-                    yeni_m = arasi_ekle(birimler, on_m, segmentler, "model", en_cok=None)
-                    print("02.2 model çiftleri: %s kolon, %s kolon çifti, %s birim çifti, alınan %s, kurulan "
-                          "%s birim, %.0f sn%s" % (bilgi_m["kolon"], bilgi_m["kolon_cifti"], bilgi_m["birim_cifti"],
-                                                  bilgi_m["alinan"], len(yeni_m), time.time() - bas,
-                                                  (", neden: " + bilgi_m["neden"]) if bilgi_m["neden"] else ""),
+                    on_m, bilgi_m = model_ciftleri(veri[0], birimler, veri[1], veri[2], None, sinir, ek_kolonlar)
+                    yeni_m = model_birimleri(birimler, on_m, segmentler)
+                    bilgi_m["sure"] = int(time.time() - bas)
+                    tb_ = bilgi_m.get("tarama") or {}
+                    print("02.2 model çiftleri: %s kolon, %s kolon çifti, %s birim çifti, alınan %s; tarama: %s "
+                          "çift, belirgin %s, alınan %s; kurulan %s birim, %.0f sn%s"
+                          % (bilgi_m["kolon"], bilgi_m["kolon_cifti"], bilgi_m["birim_cifti"], bilgi_m["alinan"],
+                             tb_.get("cift"), tb_.get("belirgin"), tb_.get("alinan"), len(yeni_m),
+                             time.time() - bas, (", neden: " + bilgi_m["neden"]) if bilgi_m["neden"] else ""),
                           flush=True)
                     birimler = list(birimler) + yeni_m
                     sor = list(sor) + yeni_m
@@ -3423,6 +4506,32 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     print("02.2 katkı ölçümü yapılamadı: %s" % iz[-2500:], flush=True)
                     with _IS_KILIT:
                         _ISLER[kimlik]["olcum_hata"] = _hata_ozeti(e, iz)
+            if veri_al and birlikte_eksik(birimler, katki, sinir):
+                # BIRLIKTE OLCUM: hata isi durdurmaz (kararlar kendi kaynaklarina gore olcumle kalir).
+                with _IS_KILIT:
+                    _ISLER[kimlik].update(evre="birlikte", birlikte_biten=0, birlikte_toplam=len(birimler))
+
+                def bir_ilerle(biten, toplam):
+                    with _IS_KILIT:
+                        _ISLER[kimlik].update(birlikte_biten=biten, birlikte_toplam=toplam)
+                try:
+                    veri = veri or veri_al()
+                    bir_sonuc, bir_bilgi = birlikte_olc(veri[0], birimler, katki, veri[1], veri[2], sinir,
+                                                        bir_ilerle, ek_kolonlar)
+                    print("02.2 birlikte ölçüm: %s ham kolon, %s aday, modelin kullandığı %s, yeni bilgi veren "
+                          "%s, tekrar %s, son elemede düşen %s, C-value %s -> %s, %s sn%s"
+                          % (bir_bilgi["kolon"], bir_bilgi["aday"], bir_bilgi["kullanilan"], bir_bilgi["degerli"],
+                             bir_bilgi["tekrar"], bir_bilgi["elenen"], bir_bilgi["taban_c"], bir_bilgi["son_c"],
+                             bir_bilgi["sure"], (", neden: " + bir_bilgi["neden"]) if bir_bilgi["neden"] else ""),
+                          flush=True)
+                    with _IS_KILIT:
+                        _ISLER[kimlik].update(birlikte=bir_sonuc, birlikte_bilgi=bir_bilgi)
+                except Exception as e:      # pylint: disable=broad-except
+                    import traceback
+                    iz = traceback.format_exc()
+                    print("02.2 birlikte ölçüm yapılamadı: %s" % iz[-2500:], flush=True)
+                    with _IS_KILIT:
+                        _ISLER[kimlik].update(birlikte={}, birlikte_bilgi={"neden": _hata_ozeti(e, iz)})
             with _IS_KILIT:
                 _ISLER[kimlik].update(evre="birim", katki=dict(katki))
             ogeler = [llm_ogesi(b, model_turu, katki) for b in sor]

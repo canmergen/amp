@@ -2615,7 +2615,7 @@ def _hedef_kodlarini_kat_disi_yap(durum, df, kaynak):
     for ad, spec in isler.items():
         try:
             seri = G.kat_disi_hedef_kodu(df, list(spec.get("kaynaklar") or []), spec.get("tur"),
-                                         hedef, tr)
+                                         hedef, tr, spec.get("sinirlar"), spec.get("kume"))
         except Exception:
             seri = None
         if seri is not None:

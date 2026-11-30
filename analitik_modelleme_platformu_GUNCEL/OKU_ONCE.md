@@ -3875,3 +3875,45 @@ Sorun: kararların çoğunda gerekçe gelirken bir kısmında (1.477 kararın 15
 - Şimdi kolonu olan HER dilimde sayı yazar. Çubuğun genişliği, yüksekliği, renkleri ve lejant aynıdır.
 - Yalnız sayısı sığmayacak kadar dar dilim, sayısının harf sayısı kadar genişler (`min-width: calc(<harf>ch + 12px)`); öteki dilimler o kadar daralır. Oranlar lejanttaki yüzdelerden okunur.
 - Aynı çizici (`grafik`, `webapp/app.js`) karttaki bütün yığılmış çubuklarda kullanıldığı için hepsi için geçerlidir.
+
+## 02.2: birlikte ölçüm, bütün çiftlerin taranması, tekrar eleme, yeni dönüşümler
+
+Amaç: kural tabanlı adımda denenmemiş bir şey kalmasın; üretilen kolon, veri setindeki bütün kolonlarla aynı modelde sınansın.
+
+**1. Birlikte ölçüm** (`geleneksel.birlikte_olc`, iş evresi `birlikte`)
+- Önce: her dönüşüm yalnız kendi kaynak kolonlarının üstüne ne kattığıyla ölçülüyordu.
+- Şimdi ayrıca: üretilen kolonlar parti parti (`BIRLIKTE_PARTI`), bütün ham sayısal kolonlarla (0 / 1 bayraklar dahil) aynı ağaç modeline konur.
+  - Model kolonu hiç kullanmadıysa: yeni bilgi vermiyor.
+  - Kullandıysa kolon karıştırılır; C-value şans payının dışında düşüyorsa (iki katta da) yeni bilgi veriyor.
+  - Bir dönüşümün kolonları tek tek değil ama birlikte düşürüyorsa hepsi kalır.
+  - Son eleme: kalanların hepsi tek modele girer, bilgi vermeyen düşer, model yeniden kurulur.
+  - Çıkararak sınama: düşüşü küçük kalan dönüşüm modelden çıkarılır, model yeniden kurulur; model kötüleşmiyorsa dönüşüm gereksizdir.
+- Kodun kararı: ağaç tarafında birlikte ölçüm geçerlidir (yapılamadıysa eski ağaç ölçümü). Doğrusal taraf değişmedi. İkisinden biri «değerli» ise kod «Üret» der.
+- Tek sayısal kolonun dönüşümleri (logaritma, kare ...) birlikte ölçüme girmez: ağaç onları kendisi bulur; doğrusal ölçümle karar verilir.
+- Sonuç: dönüşümde `bir` özeti, kolon satırında `bk` (d yeni bilgi, g kolonlar birlikte, t tekrar, e son elemede düştü, y yok), `bd`, `bp`, `bt`.
+
+**2. Bütün kolon çiftlerinin taranması** (`geleneksel.tum_cift_taramasi`)
+- Önce: 3. adımın adayları yalnız ağaç modelinin birlikte kullandığı çiftlerdi.
+- Şimdi ayrıca: sayısal kolonların bütün çiftleri taranır. Her kolon 8 dilime bölünür; her çiftin dilim tablosunda modelin açıklayamadığı kısım (kat dışı artık) toplanır; iki kolonun tek tek etkisi çıkarıldıktan sonra kalan ortak etki şans payının (çift sayısına bölünmüş sınır) dışındaysa çift aday olur.
+- Bulunan kolon çiftinin kendisi de üretilir (iki ailenin farklı günlü pencereleri dahil).
+- Örneklem yok; her çift hesaplanır. Tam ölçüm (model kurarak) adaylara yapılır: bütçe `ARASI_MODEL_CIFT` + `TARAMA_CIFT`.
+
+**3. Tekrar eleme**
+- Sırası üretilen başka bir kolonla neredeyse aynı olan kolon (sıra ilişkisi en az `TEKRAR_ILISKI`) «tekrar» sayılır; değerleri de aynıysa (`btd`) doğrusal tarafta da üretilmez.
+
+**4. Yeni dönüşümler**
+- `dilim_woe` Dilimin risk puanı (sayısal kolon 10 dilim, her dilim risk puanı).
+- `hucre` İki kolonun birlikte risk puanı (4 x 4 dilim, hücrenin risk puanı).
+- `kume`, `kume_hedef`, `svd`, `aykiri`: kolonlar birlikte (küme merkezine uzaklık, kümenin temerrüt oranı, ana bileşenler, tipik müşteriden uzaklık). Pencere ailesinde (en az 3 pencere), modelin en çok kullandığı 12 kolonda (`satir:onem` birimi) ve `aykiri` bütün sayısal kolonlarda.
+- Hepsinin üretim kodu tek satırdır; hedefe bakanlar eğitimde kat dışıdır (`kat_disi_hedef_kodu` dilim ve küme için de çalışır).
+- «Satır düzeyi» birimi artık her veride vardır.
+
+**Bulunan ve düzeltilen hata**
+- 02.2 ilk açılışta ölçüm, 02.1.1'deki Tesadüf Olasılığı yerine kodun varsayılanıyla (0,05) yapılıyordu; sonraki açılışta yeniden ölçülüyordu. Artık ilk açılışta da ayar kullanılır (`kural_plan`).
+- Dil modeli talimatında «logaritma, karekök, kırpma bu adımda yoktur» yazıyordu; bu dönüşümler vardı. Talimat düzeltildi.
+
+**Bilinmesi gerekenler**
+- Bu sürümden sonraki ilk açılışta bütün birimler yeniden ölçülür ve dil modeline yeniden sorulur.
+- İzolasyon ormanı (aykırılık), metin dönüşümleri ve zaman serisi gecikmeleri alınmadı: ilkinin üretim kodu tek satır yazılamaz; öteki ikisi bu veri biçimine (müşteri başına tek satır, metin kolonu üretime girmiyor) uymuyor.
+- Canlı ortamda ve gerçek dil modeliyle denenmedi; süre gerçek veride ölçülmedi.
+- Henüz yapılmadı: ekrandaki «birim» sözcüğünün kaldırılması; 02.3'ün yeni ölçüme geçirilmesi.
