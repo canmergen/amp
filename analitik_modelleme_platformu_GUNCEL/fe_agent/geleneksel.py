@@ -1959,8 +1959,39 @@ def _hata_ozeti(e, iz=""):
     return ("%s: %s" % (type(e).__name__, str(e)[:160])) + yer
 
 
+# PARALEL OLCUM: birimler birbirinden bagimsizdir; en cok OLCUM_IS_EN_COK
+# birim ayni anda olculur (is parcaciklari; veri kopyalanmaz). Her kolon ve
+# her donusum yine ayni sekilde olculur, sonuc sirali calismayla aynidir.
+# Model kutuphanelerinin kendi ic paralelligi is sayisina bolunur ki sunucu
+# cekirdek sayisindan fazla yuklenmesin.
+OLCUM_IS_EN_COK = 4
+# Az satirda paralel calisma kazandirmaz (is parcaciklari birbirini bekler;
+# 30.000 satirda olculen: biraz daha yavas), cok satirda kazandirir (120.000
+# satirda olculen: 1,36 kat). Bu satir sayisinin altinda sirali calisilir.
+OLCUM_PARALEL_EN_AZ_SATIR = 50000
+
+
+def olcum_is_sayisi(birim_sayisi):
+    """Ayni anda olculecek birim sayisi: en cok OLCUM_IS_EN_COK, cekirdek
+    sayisi ve birim sayisi."""
+    import os
+    return int(max(1, min(OLCUM_IS_EN_COK, os.cpu_count() or 1, int(birim_sayisi or 1))))
+
+
+def _ic_paralellik_siniri(is_sayisi):
+    """Model kutuphanelerinin (OpenMP, BLAS) ic is parcacigi sayisini
+    cekirdek / is sayisina indiren baglam; kutuphane yoksa hicbir sey yapmaz."""
+    import os
+    try:
+        from threadpoolctl import threadpool_limits
+        return threadpool_limits(limits=max(1, (os.cpu_count() or 1) // max(1, is_sayisi)))
+    except Exception:           # pylint: disable=broad-except
+        import contextlib
+        return contextlib.suppress()
+
+
 def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, ilerleme=None,
-              sinir=None):
+              sinir=None, is_sayisi=None):
     """{birim id: {"imza", "surum", "sinir", "kaynak_iv", "kaynak_kolon",
     "kodlar": {kod: olcum}, "olculmeyen": {kod: neden}}}.
 
@@ -1997,23 +2028,31 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
     model_olur = len(yv) >= ABL_EN_AZ and yv.min() != yv.max()
     agac_olur = model_olur and agac_var()
     hep = pd.Series(True, index=d.index)
-    iv_bel, sira_bel = {}, {}
-
-    def kol_iv(k):
-        if k not in iv_bel:
-            iv_bel[k] = iv_hesapla(d[k], y) if k in d.columns else None
-        return iv_bel[k]
-
-    def kol_sira(k):
-        if k not in sira_bel:
-            sira_bel[k] = _sira(d[k])
-        return sira_bel[k]
-
+    iv_bel = {}                          # kolon IV'leri (sayi; birimler arasinda ortak)
     # Segment: hedefle iliskisi en yuksek olan (dil modeli baskasini secebilir)
-    seg_iv = sorted(((kol_iv(sg) or 0.0, sg) for sg in segmentler if sg in d.columns), reverse=True)
+    for sg in segmentler:
+        if sg in d.columns:
+            iv_bel[sg] = iv_hesapla(d[sg], y)
+    seg_iv = sorted(((iv_bel.get(sg) or 0.0, sg) for sg in segmentler if sg in d.columns), reverse=True)
     seg = seg_iv[0][1] if seg_iv else None
-    cikti = {}
-    for no, b in enumerate(birimler):
+    tablo = d
+
+    def birim_olc(b, d):
+        """Bir birimin olcumu (kayit doner). d: tablonun bu ise ozel YUZEYSEL
+        kopyasi (veri ortak, kolon onbellegi ayri: isler ayni anda okuyabilir).
+        Sira onbellegi birime ozeldir (bellekte butun kolonlarin sirasi birikmez)."""
+        sira_bel = {}
+
+        def kol_iv(k):
+            if k not in iv_bel:
+                iv_bel[k] = iv_hesapla(d[k], y) if k in d.columns else None
+            return iv_bel[k]
+
+        def kol_sira(k):
+            if k not in sira_bel:
+                sira_bel[k] = _sira(d[k])
+            return sira_bel[k]
+
         # BIR BIRIMDEKI HATA OTEKILERI DURDURMAZ: hata o birime yazilir
         # ("hata"), kartta gorunur; birim sonraki acilista yeniden olculur.
         try:
@@ -2186,18 +2225,35 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
                     if v is not None and v >= KATKI_ILISKI:
                         kodlar[c1].setdefault("benzer", {})[c2] = round(v, 3)
                         kodlar[c2].setdefault("benzer", {})[c1] = round(v, 3)
-            cikti[b["id"]] = {"imza": imza, "surum": KATKI_SURUM, "sinir": sinir,
+            return {"imza": imza, "surum": KATKI_SURUM, "sinir": sinir,
                               "kaynak_iv": None if kaynak_iv is None else round(kaynak_iv, 4),
                               "kaynak_kolon": kaynak_kolon, "kodlar": kodlar, "olculmeyen": olculmeyen}
         except Exception as e:      # pylint: disable=broad-except
             import traceback
             iz = traceback.format_exc()
             print("02.2 ölçüm hatası (%s): %s" % (b.get("id"), iz[-1500:]), flush=True)
-            cikti[b["id"]] = {"imza": None, "surum": KATKI_SURUM, "sinir": sinir, "kaynak_iv": None,
+            return {"imza": None, "surum": KATKI_SURUM, "sinir": sinir, "kaynak_iv": None,
                               "kaynak_kolon": None, "kodlar": {}, "olculmeyen": {},
                               "hata": _hata_ozeti(e, iz)}
-        if ilerleme:
-            ilerleme(no + 1)
+
+    if is_sayisi is None:
+        is_sayisi = olcum_is_sayisi(len(birimler)) if len(yv) >= OLCUM_PARALEL_EN_AZ_SATIR else 1
+    is_sayisi = max(1, int(is_sayisi))
+    cikti = {}
+    if is_sayisi <= 1 or len(birimler) <= 1:
+        for no, b in enumerate(birimler):
+            cikti[b["id"]] = birim_olc(b, tablo)
+            if ilerleme:
+                ilerleme(no + 1)
+        return cikti
+    from concurrent import futures as _futures
+    with _ic_paralellik_siniri(is_sayisi):
+        with _futures.ThreadPoolExecutor(max_workers=is_sayisi) as ex:
+            isler = ex.map(lambda b: birim_olc(b, tablo.copy(deep=False)), birimler)
+            for no, (b, kayit) in enumerate(zip(birimler, isler)):
+                cikti[b["id"]] = kayit
+                if ilerleme:
+                    ilerleme(no + 1)
     return cikti
 
 
@@ -2365,6 +2421,61 @@ def kod_kararlari(b, k, model_turu="hepsi"):
             n_ = "İki model türünde de artış yok."
         cikti[c] = {"k": 1 if uret else 0, "n": n_, "d": dz, "a": az}
     return cikti
+
+
+DM_GEREKCE_EN_AZ = 15       # koddan ayrilan kararin "sonuc" cumlesi en az bu kadar harf
+
+
+def dm_denetle(o, b, k, model_turu="hepsi"):
+    """DIL MODELININ KARARLARINI KODUN KARARIYLA KARSILASTIRIR (her donusum):
+      - Kodun «Üret» dedigi donusum icin dil modeli KAYIT YAZMADIYSA bu
+        «Üretme» sayilmaz: karar yazilmamistir ("yazmadi"), kodun onerisi
+        gecerlidir.
+      - Dil modeli KODDAN AYRILDIYSA (kod Üret, o Üretme; ya da tersi) ama
+        nedenini yazmadiysa ("sonuc" bos, cok kisa ya da olcum sayisi
+        yazdigi icin gizlenmis) karar KABUL EDILMEZ ("gecersiz", istedigi
+        "istenen"de kalir), kodun onerisi gecerlidir.
+    Secili gelen (sec) buna gore yeniden kurulur: gecerli dil modeli karari,
+    yoksa kodun karari. Yalniz dil modelinin her donusum icin karar verdigi
+    onerilerde ("dm") calisir; tekrar calistirilinca sonuc degismez."""
+    if not isinstance(o, dict) or o.get("dm") is None or o.get("kaynak") not in (None, "dil modeli"):
+        return o
+    kk = kod_kararlari(b, k, model_turu)
+    dm = {c: dict(r) for c, r in (o.get("dm") or {}).items() if isinstance(r, dict)}
+    kod_olcum = (k or {}).get("kodlar") or {}
+    sec, param = [], dict(o.get("param") or {})
+    for c in model_mumkun(b, model_turu):
+        kod_uret = bool((kk.get(c) or {}).get("k"))
+        r = dm.get(c)
+        if r is None:
+            if kod_uret:
+                dm[c] = r = {"karar": "uret", "anlam": "", "sonuc": "", "sayi": False, "yazmadi": True}
+        elif r.get("yazmadi"):
+            r["karar"] = "uret" if kod_uret else "uretme"
+        else:
+            istenen = r.get("istenen") or r.get("karar")
+            ayri = (istenen == "uret") != kod_uret
+            gerekce = len(re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]", str(r.get("sonuc") or ""))) >= DM_GEREKCE_EN_AZ
+            if r.get("dustu"):
+                pass                     # degeri gecersiz oldugu icin uretilemiyor; karar "uretme"
+            elif ayri and not gerekce:
+                r["gecersiz"], r["istenen"] = True, istenen
+                r["karar"] = "uret" if kod_uret else "uretme"
+            else:
+                r.pop("gecersiz", None)
+                r.pop("istenen", None)
+                r["karar"] = istenen
+        if r is not None and r.get("karar") == "uret":
+            if c in ("segment", "grup_oran") and c not in param:
+                sg = (kod_olcum.get(c) or {}).get("segment")
+                if not sg:
+                    continue             # segment kolonu bilinmiyor: uretilemez
+                param[c] = {"segment": sg}
+            if c in _PARAMLI and c not in param:
+                continue                 # deger yok: uretilemez
+            sec.append(c)
+    return dict(o, dm=dm, sec=sec, param={c: v for c, v in param.items() if c in sec},
+                haric={c: v for c, v in (o.get("haric") or {}).items() if c in sec})
 
 
 _DM_SAYI = re.compile(r"(?<![\w.,])\d+[.,]\d+|%\s?\d|\d\s?%")
@@ -2819,7 +2930,8 @@ def oneri_onbellek(birimler, onceki=None, model_turu="agac", katki=None):
                      gerekce=k.get("gerekce") or SECENEK_YOK)
             cikti[b["id"]] = olcum_ekle(o, b, kk, model_turu)
         elif o.get("kaynak") in ("dil modeli", "sohbet") and o.get("imza") == _oneri_imza(b, model_turu):
-            cikti[b["id"]] = o
+            # Kayitli oneri de denetlenir (kural sonradan geldi; yeniden sorulmaz).
+            cikti[b["id"]] = dm_denetle(o, b, (katki or {}).get(b["id"]), model_turu)
         else:
             sor.append(b)
     return cikti, sor
@@ -2844,6 +2956,8 @@ def oneri_birlestir(birimler, cikti, alinan, model_turu, sorulan=None, katki=Non
             # kartta ayri sutundadir (kod_kararlari), ayrisanlar isaretlenir.
             o = dict(o)
             o.setdefault("dm", {})
+            # Karar yazmadigi ya da gerekcesiz ayrildigi donusumlerde kodun onerisi gecerli.
+            o = dm_denetle(dict(o, kaynak="dil modeli"), b, kk, model_turu)
             cikti[b["id"]] = olcum_ekle(dict(o, kaynak="dil modeli", imza=_oneri_imza(b, model_turu)),
                                         b, kk, model_turu)
         else:

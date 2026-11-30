@@ -772,7 +772,8 @@ def geleneksel_is_durumu(durum):
     katki = g.get("katki") or {}
     # Dil modelinin her donusum icin ayri karar verdigi onerilere ("dm") kod
     # dokunmaz; eski bicimdeki kayitlarda ayni bilgiyi verenler ayiklanir.
-    cikti = {k: G.olcum_ekle(o if o.get("dm") is not None else G.tekrar_ele(o, b, katki.get(k), model_turu)[0],
+    cikti = {k: G.olcum_ekle(G.dm_denetle(o, b, katki.get(k), model_turu) if o.get("dm") is not None
+                             else G.tekrar_ele(o, b, katki.get(k), model_turu)[0],
                              b, katki.get(k), model_turu)
              for b in birimler for k, o in [(b["id"], (g.get("oneri") or {}).get(b["id"]))]
              if o and o.get("kaynak") in ("dil modeli", "secenek yok", "sohbet")}

@@ -4956,6 +4956,11 @@ SENİN İŞİN: her dönüşüm için ÜRET ya da ÜRETME kararı ve gerekçesi.
 - Aynı bilgiyi veren iki dönüşümden (aynı çiftte oran, normalize oran ve
   büyüme aynı sırayı verir) yalnız birini ÜRET.
 Emin değilsen kodla aynı kararı ver.
+KODDAN AYRILAN KARAR GEREKÇESİZ KABUL EDİLMEZ: kod ÜRET derken "uretme" ya da
+kod ÜRETME derken "uret" diyorsan "sonuc" alanında nedenini açıkça yaz.
+"sonuc" boşsa ya da ölçüm sayısı içeriyorsa kararın yok sayılır, kodun kararı
+geçerli olur. Kodun ÜRET dediği dönüşüm için kayıt yazmazsan bu "uretme"
+sayılmaz; karar yazmamış olursun ve kodun kararı geçerli olur.
 
 SAYI YAZMA: gerekçelerde ölçüm sayısı (IV, C-value, artış, yüzde, ondalık
 sayı) YAZMA, uydurma, tahmin etme. Sana sayı verilmedi; sayılar ekranda

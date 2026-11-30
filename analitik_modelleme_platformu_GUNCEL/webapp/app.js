@@ -21566,14 +21566,19 @@ function gelenekselKartiEkle(alan, blok) {
         const m = ((b.katki || {}).kodlar || {})[c];
         const a = String(kodAsama(c));
         const dm = o.kaynak === "dil modeli" || o.kaynak === "sohbet";
-        const oneren = !onerili ? (secili ? "siz" : "") : kodEk ? "olcum" : o.kaynak === "dil modeli" ? "dm" : o.kaynak === "sohbet" ? "sohbet" : (m ? "olcum" : "kural");
         /* İKİ KAYNAK: kk kodun kararı (ölçüme göre; sunucu hesaplar), dmK dil
-           modelinin kararı (o.dm; kayıt yazmadığı dönüşümde «Üretme», kodla
-           aynı). dmVar: dil modeli bu birimde karar verdi mi. */
+           modelinin kararı (o.dm; kodun «Üretme» dediği dönüşümde kayıt
+           yazmadıysa kodla aynı). dmVar: dil modeli bu birimde karar verdi mi.
+           dmGecersiz: dil modelinin bu dönüşümde geçerli kararı yok; kodun
+           «Üret» dediği dönüşüm için karar yazmamış (yazmadi) ya da koddan
+           ayrılmış ama nedenini yazmamış (gecersiz). İkisinde de kodun
+           önerisi geçerlidir (sunucu: geleneksel.dm_denetle). */
         const kk = (b.kod_karar || {})[c] || null;
         const dmVar = o.kaynak === "dil modeli" && !!o.dm;
         const dmKayit = dmVar ? (o.dm[c] || null) : null;
-        const dmK = dmVar ? !!(dmKayit && dmKayit.karar === "uret") : null;
+        const dmGecersiz = !!(dmKayit && (dmKayit.yazmadi || dmKayit.gecersiz));
+        const dmK = dmVar && !dmGecersiz ? !!(dmKayit && dmKayit.karar === "uret") : null;
+        const oneren = !onerili ? (secili ? "siz" : "") : kodEk ? "olcum" : o.kaynak === "dil modeli" ? (dmGecersiz ? "olcum" : "dm") : o.kaynak === "sohbet" ? "sohbet" : (m ? "olcum" : "kural");
         const kodK = kk ? !!kk.k : null;
         const fark = dmVar && kk !== null && dmK !== kodK;
         let ger = "";
@@ -21591,7 +21596,7 @@ function gelenekselKartiEkle(alan, blok) {
         else if (elenen) ger = "Kod ayıkladı: " + (elenen.neden || "ölçüm yeni bilgi göstermedi.");
         else if (secili) ger = "Siz eklediniz; öneride yoktu.";
         else ger = o.dm_yok ? "Dil modelinden karar alınamadı; kod da önermedi." : dm ? "Dil modeli bu birimde seçmedi." : "Kod bu birimde önermedi.";
-        return { secili, onerili, oneren, ger, m, kk, kodK, dmVar, dmK, dmKayit, fark, o };
+        return { secili, onerili, oneren, ger, m, kk, kodK, dmVar, dmK, dmKayit, dmGecersiz, fark, o };
     };
     const ONEREN_ADI = { dm: "Dil modeli", sohbet: "sohbette", olcum: "ölçümle", kural: "kuralla", siz: "Siz" };
     /* Dönüşümü birimde seçer. Parametreli dönüşümde (eşik, kova, segment)
@@ -21999,7 +22004,9 @@ function gelenekselKartiEkle(alan, blok) {
             const t3 = kayHucre("kod", y.kodK, td_ => {
                 td_.appendChild(elYap("div", "pf-kay-gerekce", (y.kk || {}).n || ""));
             }, "Kod bu dönüşümde öneri vermedi.");
-            const dmYok = y.o.kaynak === "sohbet" ? "Sohbette eklendi; dil modelinin bu birim için ayrı kararı yok."
+            const dmYok = y.dmGecersiz && y.dmKayit.yazmadi ? "Dil modeli bu dönüşüm için karar yazmadı; kodun önerisi geçerli."
+                : y.dmGecersiz ? "Dil modeli «" + (y.dmKayit.istenen === "uret" ? "Üret" : "Üretme") + "» dedi ama nedenini yazmadı" + (y.dmKayit.sayi ? " (gerekçesine ölçüm sayısı yazdığı için gösterilmiyor)" : "") + ". Koddan ayrılan karar gerekçesiz kabul edilmez; kodun önerisi geçerli."
+                : y.o.kaynak === "sohbet" ? "Sohbette eklendi; dil modelinin bu birim için ayrı kararı yok."
                 : y.o.dm_yok ? "Dil modelinden karar alınamadı; kodun önerisi seçili geldi."
                 : "Dil modeli kararı yok; kodun önerisi geçerli.";
             const t4 = kayHucre("dm", y.dmK, td_ => {
