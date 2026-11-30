@@ -472,6 +472,10 @@ def geleneksel_karti(durum, kilitli=False):
         # OLCUM SORUNLARI (kartin ustunde gosterilir): olcumun tamami
         # yapilamadiysa nedeni; hata veren birimler; hata veren donusumler.
         "olcum_sorun": _olcum_sorunlari(g),
+        # Modelin yol gosterdigi ciftler: kac kolon, kac cift bulundu, kaci alindi; bulunamadiysa neden.
+        "model_cift": dict(g.get("arasi_model_bilgi") or {},
+                           birim=sum(1 for b in birimler if b.get("bulan") == "model"),
+                           en_cok=G.ARASI_MODEL_CIFT) if g.get("arasi_model_imza") else None,
         "uyum_kodlari": list(G.UYUM_KODLARI), "olcek_notu": G.OLCEK_NOTU,
         "oneri": {i: _oneri_goster(o, (g.get("katki") or {}).get(i)) for i, o in oneri.items()},
         "karar": karar,
@@ -724,6 +728,17 @@ def _tesaduf_siniri(durum):
         return None
 
 
+MODEL_CIFT_SURUM = 1
+
+
+def _model_cift_imzasi(birimler):
+    """Modelin yol gosterdigi ciftlerin gecerli oldugu durum: kaynak (tek kolon
+    ve aile) birimleri ve arama surumu. Bulunan cift birimleri imzaya girmez."""
+    import hashlib
+    t = "|".join(sorted(b["id"] for b in birimler if b["tur"] in ("aile", "kolon")))
+    return "m%d:%s" % (MODEL_CIFT_SURUM, hashlib.sha1(t.encode("utf-8")).hexdigest()[:16])
+
+
 def _oneri_baslat(g, birimler, segmentler, model_turu, onceki, veri_al=None):
     """Onbellekte olmayan birimler icin arka plan isini baslatir (olcum,
     dil modeli, aileler arasi). Doner: oneri (bekleyenlerde gecici kural)."""
@@ -734,11 +749,15 @@ def _oneri_baslat(g, birimler, segmentler, model_turu, onceki, veri_al=None):
     arasi_sor = g.get("arasi_imza") != arasi_imza
     sinir = getattr(veri_al, "sinir", None)
     eksik = G.katki_eksik(birimler, katki, model_turu, sinir) if veri_al else []
+    # Modelin yol gosterdigi ciftler: birimler degistiyse (ya da hic aranmadiysa) yeniden aranir.
+    model_cift = bool(veri_al) and g.get("arasi_model_imza") != _model_cift_imzasi(birimler)
     g.pop("oneri_is", None)
-    if sor or arasi_sor or eksik:
-        kimlik = G.oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor, veri_al, katki, sinir)
+    if sor or arasi_sor or eksik or model_cift:
+        kimlik = G.oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor, veri_al, katki, sinir,
+                                    model_cift)
         g["oneri_is"] = {"kimlik": kimlik, "model_turu": model_turu, "arasi_imza": arasi_imza,
-                         "arasi_sor": arasi_sor, "baslangic": time.time(), "toplam": len(sor)}
+                         "arasi_sor": arasi_sor, "baslangic": time.time(), "toplam": len(sor),
+                         "model_cift": model_cift, "model_imza": _model_cift_imzasi(birimler)}
     return G.oneri_birlestir(birimler, cikti, {}, model_turu, [], katki)
 
 
@@ -770,6 +789,14 @@ def geleneksel_is_durumu(durum):
     # Olcumun tamami yapilamadiysa nedeni kartta gosterilir (yoksa silinir).
     g["olcum_hata"] = d.get("olcum_hata") or ""
     katki = g.get("katki") or {}
+    # MODELIN YOL GOSTERDIGI CIFTLER: is bulduysa birimlere eklenir (oneriler
+    # birlesmeden once: dil modelinin bu birimler icin kararlari da "sonuc"ta).
+    if d.get("model_cift") is not None:
+        birimler = [b for b in birimler if b.get("bulan") != "model"]
+        birimler = birimler + G.arasi_ekle(birimler, d["model_cift"], segmentler, "model", en_cok=None)
+        g["arasi_model"] = d["model_cift"]
+        g["arasi_model_bilgi"] = d.get("model_bilgi") or {}
+        g["arasi_model_imza"] = i.get("model_imza") or _model_cift_imzasi(birimler)
     # Dil modelinin her donusum icin ayri karar verdigi onerilere ("dm") kod
     # dokunmaz; eski bicimdeki kayitlarda ayni bilgiyi verenler ayiklanir.
     cikti = {k: G.olcum_ekle(G.dm_denetle(o, b, katki.get(k), model_turu) if o.get("dm") is not None
@@ -893,10 +920,14 @@ def kural_plan(durum):
     model_turu = "hepsi"
     onceki = dict(g.get("oneri") or {})
     eklenen = []
+    # Modelin yol gosterdigi ciftler: kaynak birimler ayniysa kayitli ciftler yeniden kurulur.
+    model_eklenen = []
+    if g.get("arasi_model_imza") == _model_cift_imzasi(birimler):
+        model_eklenen = G.arasi_ekle(birimler, g.get("arasi_model") or [], segmentler, "model", en_cok=None)
     if g.get("arasi_imza") == G.arasi_imzasi(birimler, model_turu):
-        eklenen += G.arasi_ekle(birimler, g.get("arasi_dm") or [], segmentler, "dil modeli")
-    eklenen += G.arasi_ekle(birimler + eklenen, g.get("arasi_sohbet") or [], segmentler, "sohbet")
-    birimler = birimler + eklenen
+        eklenen += G.arasi_ekle(birimler + model_eklenen, g.get("arasi_dm") or [], segmentler, "dil modeli")
+    eklenen += G.arasi_ekle(birimler + model_eklenen + eklenen, g.get("arasi_sohbet") or [], segmentler, "sohbet")
+    birimler = birimler + model_eklenen + eklenen
     for b in eklenen:
         o = onceki.get(b["id"])
         if o:

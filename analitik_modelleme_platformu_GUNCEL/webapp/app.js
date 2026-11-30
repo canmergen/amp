@@ -19627,12 +19627,17 @@ function gelenekselBekleKarti(alan, blok) {
         dolgu.style.width = Math.round(oran * 100) + "%";
         const dk = Math.floor((b.gecen || 0) / 60), sn = (b.gecen || 0) % 60;
         const sure = (dk ? dk + " dk " : "") + sn + " sn";
-        if (b.evre === "olcum") {
+        if (b.evre === "cift") {
+            dolgu.style.width = "0%";
+            baslik.textContent = "Birlikte işe yarayan kolon çiftleri aranıyor";
+            ayrinti.textContent = "Bütün kolonlarla bir ağaç modeli kuruluyor; modelin aynı karar yolunda birlikte kullandığı kolon çiftleri "
+                + "3. adımın adayları olacak. Geçen süre " + sure + ".";
+        } else if (b.evre === "olcum") {
             const t = Number(b.olcum_toplam || 0), n = Number(b.olcum_biten || 0);
             dolgu.style.width = (t ? Math.round(100 * n / t) : 0) + "%";
-            baslik.textContent = "Dönüşümlerin katkısı ölçülüyor: " + ftBinlik(n) + " / " + ftBinlik(t) + " birim";
-            ayrinti.textContent = "Her dönüşümün ürettiği kolonun IV'si ve kaynak kolonlarla benzerliği eğitim satırlarında, örneklemesiz hesaplanıyor; "
-                + "dil modeli kararını bu sayılara göre verecek. Geçen süre " + sure + ".";
+            baslik.textContent = "Dönüşümlerin modele katkısı ölçülüyor: " + ftBinlik(n) + " / " + ftBinlik(t);
+            ayrinti.textContent = "Her dönüşümün ürettiği kolon doğrusal ve ağaç modeline eklenip ayırma gücündeki artış eğitim satırlarında, "
+                + "örneklemesiz ölçülüyor; dil modeli kararını bu sonuçlara göre verecek. Geçen süre " + sure + ".";
         } else if (b.evre === "arasi") {
             baslik.textContent = "Dil modeli aileler arası ilişkileri öneriyor";
             ayrinti.textContent = ftBinlik(biten) + " birimin kararı alındı. Geçen süre " + sure + ".";
@@ -20826,7 +20831,8 @@ function gelenekselKartiEkle(alan, blok) {
                      : b.tur === "cift" ? (CIFT_ADI[b.cift] || "")
                      : b.tur === "grup" ? (b.kolonlar || []).length + " kolon" : "",
                      b.tip === "kategorik" ? "kategorik" : "",
-                     b.bulan && b.bulan !== "kod" ? "birimi " + (b.bulan === "sohbet" ? "sohbet" : "dil modeli") + " buldu" : ""]
+                     b.bulan === "model" ? "ağaç modeli bu ikisini birlikte kullandı"
+                     : b.bulan && b.bulan !== "kod" ? "birimi " + (b.bulan === "sohbet" ? "sohbet" : "dil modeli") + " buldu" : ""]
             .filter(Boolean).join(", ");
         if (tur) ust.appendChild(elYap("span", "gl-tur", tur));
         if (farkli(b.id)) ust.appendChild(elYap("span", "gl-fark", "Öneriden farklı"));
@@ -21498,7 +21504,8 @@ function gelenekselKartiEkle(alan, blok) {
         { no: 2, ad: "Aile İçi: Pencereler Arası",
           ne: "Aynı ölçünün farklı pencereleri (son 3, 7, 30 gün gibi) birbiriyle birleştirilir: bütün pencere çiftlerinde böl, çıkar, topla, çarp; ayrıca büyüme, eğilim, dalgalanma, dönem payı." },
         { no: 3, ad: "Aileler ve Kolonlar Arası",
-          ne: "Farklı ölçüler birbiriyle kıyaslanır: gelen ile giden, tutar ile adet, alt kırılım ile toplam, segmente göre konum, satırdaki eksik sayısı." },
+          ne: "Farklı ölçüler birbiriyle birleştirilir: böl, çıkar, çarp, topla. Bütün çiftleri tek tek denemek olanaksız olduğu için adayları model seçer: bütün kolonlarla bir ağaç modeli kurulur, modelin birlikte kullandığı kolon çiftleri alınır (tek başına zayıf ama birlikte işe yarayan kolonlar da). Ayrıca gelen ile giden, tutar ile adet gibi anlamca eşleşenler, segmente göre konum ve satırdaki eksik sayısı."
+              + (alan.model_cift ? " Bu veride: " + ftBinlik(Number(alan.model_cift.kolon || 0)) + " kolonda modelin birlikte kullandığı " + ftBinlik(Number(alan.model_cift.kolon_cifti || 0)) + " kolon çifti bulundu; en güçlü " + ftBinlik(Number(alan.model_cift.birim || 0)) + " ölçü çifti aday oldu" + (alan.model_cift.neden ? " (" + alan.model_cift.neden + ")" : "") + "." : "") },
         { no: 4, ad: "Özet ve Onay",
           ne: "Üç adımda seçilenlerin toplamı. Onayladığınızda seçili dönüşümler üretilir; önceki üretim kaldırılır." }];
     const amacEl = elYap("div", "gl-amac", "Bu adım elinizdeki kolonlardan yeni değişkenler üretir ve yalnız yeni bilgi taşıyanları önerir. "
