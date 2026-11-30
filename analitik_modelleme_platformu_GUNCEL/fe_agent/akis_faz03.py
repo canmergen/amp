@@ -353,6 +353,34 @@ def _oneri_goster(o, k):
     return c
 
 
+def _olcum_sorunlari(g):
+    """Kartin ustundeki olcum uyarisi icin: {"genel": olcumun tamami
+    yapilamadiysa nedeni, "birim": hata veren birim sayisi, "donusum": hata
+    veren (birim, donusum) sayisi, "agac": agac modeli kurulamayan donusum
+    sayisi, "ornekler": [en sik hata metinleri, adetleriyle], "agac_neden"}."""
+    from fe_agent import geleneksel as G
+    from collections import Counter
+    say = Counter()
+    birim = donusum = agac = olculen = 0
+    for k_ in (g.get("katki") or {}).values():
+        if not isinstance(k_, dict):
+            continue
+        if k_.get("hata"):
+            birim += 1
+            say[str(k_["hata"])] += 1
+        for n_ in (k_.get("olculmeyen") or {}).values():
+            if str(n_).startswith("ölçüm hatası"):
+                donusum += 1
+                say[str(n_)] += 1
+        for m in (k_.get("kodlar") or {}).values():
+            olculen += 1
+            if isinstance(m, dict) and m.get("agac_yok") in ("hata", "kutuphane"):
+                agac += 1
+    return {"genel": g.get("olcum_hata") or "", "birim": birim, "donusum": donusum, "agac": agac,
+            "olculen": olculen, "ornekler": [[t, n] for t, n in say.most_common(3)],
+            "agac_neden": "" if G.agac_var() else (G._hgb_sinifi()[2] or "kütüphane yok")}
+
+
 def _kolon_aciklamalari(durum, kolonlar):
     """{kolon: sozluk aciklamasi}: verilen kolonlardan aciklamasi olanlar.
     Adi 01'de degisen kolonda aciklama eski adla kayitli olabilir."""
@@ -441,6 +469,9 @@ def geleneksel_karti(durum, kilitli=False):
                                       if isinstance(k_, dict) and k_.get("sinir")), G.TESADUF),
                        "agac_var": G.agac_var()},
         "duzey_adi": G.DUZEY_ADI, "agac_yok_adi": G.AGAC_YOK_ADI,
+        # OLCUM SORUNLARI (kartin ustunde gosterilir): olcumun tamami
+        # yapilamadiysa nedeni; hata veren birimler; hata veren donusumler.
+        "olcum_sorun": _olcum_sorunlari(g),
         "uyum_kodlari": list(G.UYUM_KODLARI), "olcek_notu": G.OLCEK_NOTU,
         "oneri": {i: _oneri_goster(o, (g.get("katki") or {}).get(i)) for i, o in oneri.items()},
         "karar": karar,
@@ -736,6 +767,8 @@ def geleneksel_is_durumu(durum):
     if d.get("katki") is not None:
         yeni_kolonlar = _kolonlari_ayir(d["katki"])     # durumda yalniz ozet kalir
         g["katki"] = d["katki"]
+    # Olcumun tamami yapilamadiysa nedeni kartta gosterilir (yoksa silinir).
+    g["olcum_hata"] = d.get("olcum_hata") or ""
     katki = g.get("katki") or {}
     # Dil modelinin her donusum icin ayri karar verdigi onerilere ("dm") kod
     # dokunmaz; eski bicimdeki kayitlarda ayni bilgiyi verenler ayiklanir.
@@ -889,7 +922,7 @@ def kural_plan(durum):
     tur = {}
     for b in birimler:
         tur[b["tur"]] = tur.get(b["tur"], 0) + 1
-    metin = ("Geleneksel değişken üretimi için %s birim hazırlandı (%s tek kolon, %s pencere ailesi, "
+    metin = ("Kural tabanlı değişken üretimi için %s birim hazırlandı (%s tek kolon, %s pencere ailesi, "
              "%s kolon çifti ve grubu%s). Model türü: %s. "
              % (_sayi(len(birimler)), _sayi(tur.get("kolon", 0)), _sayi(tur.get("aile", 0)),
                 _sayi(tur.get("cift", 0) + tur.get("grup", 0)), ", satır düzeyi" if tur.get("satir") else "",

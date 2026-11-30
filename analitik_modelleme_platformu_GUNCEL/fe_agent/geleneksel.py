@@ -1465,6 +1465,10 @@ def _sayi_yaz(v):
         f = float(v)
     except (TypeError, ValueError):
         return str(v)
+    if f != f:
+        return "-"
+    if f in (float("inf"), float("-inf")):      # kolonda sonsuz deger: tam sayiya cevrilemez
+        return "sonsuz" if f > 0 else "eksi sonsuz"
     if abs(f) >= 100:
         return "{:,}".format(int(round(f))).replace(",", ".")
     return ("%.3g" % f).replace(".", ",")
@@ -1768,13 +1772,37 @@ def dogrusal_olc(kaynak, yeni, y, onbellek=None, anahtar=None):
     return r
 
 
+_HGB = {}
+
+
+def _hgb_sinifi():
+    """HistGradientBoostingClassifier sinifi ve o surumde gecerli ayarlar.
+    Eski scikit-learn surumlerinde sinif deneysel modulden acilir ve bazi
+    ayarlar (early_stopping) yoktur: olmayan ayar gonderilmez. Kutuphane
+    yoksa (None, {}, neden)."""
+    if "sinif" in _HGB:
+        return _HGB["sinif"], _HGB["ayar"], _HGB["neden"]
+    sinif, ayar, neden = None, {}, ""
+    try:
+        try:
+            from sklearn.ensemble import HistGradientBoostingClassifier as sinif
+        except ImportError:
+            from sklearn.experimental import enable_hist_gradient_boosting   # noqa: F401
+            from sklearn.ensemble import HistGradientBoostingClassifier as sinif
+        import inspect
+        gecerli = set(inspect.signature(sinif.__init__).parameters)
+        ayar = {k: v for k, v in AGAC_HIPER.items() if k in gecerli}
+        if "early_stopping" not in gecerli and "n_iter_no_change" in gecerli:
+            ayar["n_iter_no_change"] = None      # eski surumde erken durdurmayi kapatmanin yolu
+    except Exception as e:      # pylint: disable=broad-except
+        sinif, ayar, neden = None, {}, "%s: %s" % (type(e).__name__, str(e)[:120])
+    _HGB.update(sinif=sinif, ayar=ayar, neden=neden)
+    return sinif, ayar, neden
+
+
 def agac_var():
     """Agac modeli olcumu yapilabilir mi (kutuphane kurulu mu)."""
-    try:
-        from sklearn.ensemble import HistGradientBoostingClassifier     # noqa: F401
-        return True
-    except Exception:           # pylint: disable=broad-except
-        return False
+    return _hgb_sinifi()[0] is not None
 
 
 def _agac_puan(X, y, modeller=None, tur=None):
@@ -1785,14 +1813,21 @@ def _agac_puan(X, y, modeller=None, tur=None):
     n = len(y)
     if X.shape[1] == 0:
         return np.zeros(n)
-    from sklearn.ensemble import HistGradientBoostingClassifier
+    sinif, ayar, _neden = _hgb_sinifi()
+    if sinif is None:
+        return None
     kat, puan = _kat(n), np.zeros(n)
     for k in (0, 1):
         egit = kat != k
         if y[egit].min() == y[egit].max():
             return None
-        model = HistGradientBoostingClassifier(**dict(AGAC_HIPER, max_iter=int(tur or agac_tur(X.shape[1])))
-                                               ).fit(X[egit], y[egit])
+        Xe = X[egit]
+        bos = ~np.isfinite(Xe).any(axis=0)      # o katta tamamen bos kolon: sabit sayilir
+        if bos.any():
+            X = X.copy()
+            X[:, bos] = 0.0
+            Xe = X[egit]
+        model = sinif(**dict(ayar, max_iter=int(tur or agac_tur(X.shape[1])))).fit(Xe, y[egit])
         puan[~egit] = model.decision_function(X[~egit])
         if modeller is not None:
             modeller.append(model)
@@ -1817,7 +1852,7 @@ def _dizi(d, kolonlar):
     """Kolonlar sayiya cevrilmis (n, p) dizi; sonsuz NaN olur."""
     if not kolonlar:
         return np.zeros((len(d), 0))
-    X = np.column_stack([pd.to_numeric(d[k], errors="coerce").to_numpy(dtype=float) for k in kolonlar])
+    X = np.column_stack([pd.to_numeric(d[k], errors="coerce").astype("float64").to_numpy() for k in kolonlar])
     X[~np.isfinite(X)] = np.nan
     return X
 
@@ -1886,6 +1921,14 @@ def _yuvarla(v, h=4):
     return None if v is None else round(float(v), h)
 
 
+def _hata_ozeti(e, iz=""):
+    """Hata tek satir: tur, mesaj ve fe_agent icindeki son satir (dosya:satir)."""
+    yer = ""
+    for m_ in re.finditer(r'File "[^"]*?(fe_agent[/\\][^"]+)", line (\d+), in (\w+)', iz or ""):
+        yer = " [%s:%s %s]" % (m_.group(1).replace("\\", "/"), m_.group(2), m_.group(3))
+    return ("%s: %s" % (type(e).__name__, str(e)[:160])) + yer
+
+
 def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, ilerleme=None,
               sinir=None):
     """{birim id: {"imza", "surum", "sinir", "kaynak_iv", "kaynak_kolon",
@@ -1941,166 +1984,188 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
     seg = seg_iv[0][1] if seg_iv else None
     cikti = {}
     for no, b in enumerate(birimler):
-        en_sira = {}                     # kod -> en iyi kolonun sirasi (kodlar arasi benzerlik)
-        eski = onceki.get(b["id"]) or {}
-        imza = _imza(b)
-        if eski.get("imza") != imza or eski.get("surum") != KATKI_SURUM \
-                or abs(float(eski.get("sinir") or 0) - sinir) > 1e-12:
-            eski = {}
-        kodlar = dict(eski.get("kodlar") or {})
-        olculmeyen = dict(eski.get("olculmeyen") or {})
-        kaynak = [k for k in b["kolonlar"] if k in d.columns] if b["tur"] != "satir" else []
-        sayisal = [k for k in kaynak if pd.api.types.is_numeric_dtype(d[k])]
-        sayisal_k = set(sayisal)
-        kiv = [(kol_iv(k), k) for k in kaynak]
-        kiv = [(v, k) for v, k in kiv if v is not None]
-        kaynak_iv, kaynak_kolon = (max(kiv) if kiv else (None, None))
-        dog_bel, taban = {}, {}          # birim bazinda: kaynak modellerinin puanlari
+        # BIR BIRIMDEKI HATA OTEKILERI DURDURMAZ: hata o birime yazilir
+        # ("hata"), kartta gorunur; birim sonraki acilista yeniden olculur.
+        try:
+            en_sira = {}                     # kod -> en iyi kolonun sirasi (kodlar arasi benzerlik)
+            eski = onceki.get(b["id"]) or {}
+            imza = _imza(b)
+            if eski.get("imza") != imza or eski.get("surum") != KATKI_SURUM \
+                    or abs(float(eski.get("sinir") or 0) - sinir) > 1e-12:
+                eski = {}
+            kodlar = dict(eski.get("kodlar") or {})
+            olculmeyen = dict(eski.get("olculmeyen") or {})
+            kaynak = [k for k in b["kolonlar"] if k in d.columns] if b["tur"] != "satir" else []
+            sayisal = [k for k in kaynak if pd.api.types.is_numeric_dtype(d[k])]
+            sayisal_k = set(sayisal)
+            kiv = [(kol_iv(k), k) for k in kaynak]
+            kiv = [(v, k) for v, k in kiv if v is not None]
+            kaynak_iv, kaynak_kolon = (max(kiv) if kiv else (None, None))
+            dog_bel, taban = {}, {}          # birim bazinda: kaynak modellerinin puanlari
 
-        def agac_taban():
-            """Birimin kaynak kolonlariyla agac modelinin kat disi puani (bir kez)."""
-            if "s0" not in taban:
-                taban["X"] = _dizi(d, sayisal)
-                taban["s0"] = _agac_puan(taban["X"], yv, None, agac_tur(len(sayisal)))
-            return taban["X"], taban["s0"]
+            def agac_taban():
+                """Birimin kaynak kolonlariyla agac modelinin kat disi puani (bir kez)."""
+                if "s0" not in taban:
+                    taban["X"] = _dizi(d, sayisal)
+                    taban["s0"] = _agac_puan(taban["X"], yv, None, agac_tur(len(sayisal)))
+                return taban["X"], taban["s0"]
 
-        for c in katki_kodlari(b, model_turu):
-            if c in kodlar or c in olculmeyen:
-                continue
-            param = {}
-            if c in ("segment", "grup_oran"):
-                if not seg:
-                    olculmeyen[c] = "segment kolonu yok"
+            for c in katki_kodlari(b, model_turu):
+                if c in kodlar or c in olculmeyen:
                     continue
-                param = {c: {"segment": seg}}
-            try:
-                yeni, kayit_, hata = uygula(d, [b], {b["id"]: {"sec": [c], "param": param}}, hep, hedef)
-            except Exception as e:      # pylint: disable=broad-except
-                olculmeyen[c] = str(e)[:80]
-                continue
-            if not len(d):
-                olculmeyen[c] = "eğitim satırı yok"
-                continue
-            if not yeni:
-                olculmeyen[c] = (hata[0] if hata else "kolon üretilmedi")[:120]
-                continue
-            iv_hepsi = {ad: iv_hesapla(sr, y) for ad, sr in yeni.items()}
-            ivs = [(v, a) for a, v in iv_hepsi.items() if v is not None]
-            if not ivs:
-                olculmeyen[c] = "IV hesaplanamadı (kolon boş ya da sabit)"
-                continue
-            en_iv, en_ad = max(ivs)
-            iliski = None
-            rs = _sira(yeni[en_ad])
-            en_sira[c] = rs
-            if kaynak and len(kaynak) <= 40:
-                il = [_iliski(rs, kol_sira(k)) for k in kaynak]
-                il = [v for v in il if v is not None]
-                iliski = max(il) if il else None
-            # Kategorik kolon modele ancak kodlanarak girer: artis yerine IV'nin kendisi.
-            artis_yok = kaynak_iv is None or b.get("tip") == "kategorik" and b["tur"] == "kolon"
-            kay = {r_["ad"]: r_["kaynaklar"] for r_ in kayit_}
-            dizi = {ad: pd.to_numeric(sr, errors="coerce").to_numpy(dtype=float) for ad, sr in yeni.items()}
-            # AGAC, donusum bazinda: kolonlarin hepsi birlikte. Her kolon tek bir
-            # sayisal kaynagin fonksiyonuysa olculmez: agac ayni bolmeleri ham
-            # kolonla kurar (kuramsal olarak sifir).
-            agac, agac_yok, s0a, s1a, modeller, X1 = None, None, None, None, [], None
-            tek_kaynak = all(len(kay.get(ad) or []) == 1 and (kay.get(ad) or [None])[0] in sayisal_k
-                             for ad in yeni)
-            if tek_kaynak:
-                agac_yok = "tek_kaynak"
-            elif not agac_olur:
-                agac_yok = "kutuphane" if model_olur else "az_satir"
-            elif len(sayisal) > ABL_KAYNAK_EN_COK:
-                agac_yok = "cok_kaynak"
-            else:
+                param = {}
+                if c in ("segment", "grup_oran"):
+                    if not seg:
+                        olculmeyen[c] = "segment kolonu yok"
+                        continue
+                    param = {c: {"segment": seg}}
                 try:
-                    X0, s0a = agac_taban()
-                    X1 = np.column_stack([X0] + [dizi[ad] for ad in yeni])
-                    s1a = None if s0a is None else _agac_puan(X1, yv, modeller, agac_tur(len(sayisal)))
-                    agac = None if s1a is None else _capraz_fark(yv, s0a, s1a, kat, taban, "dl")
-                    if agac is None:
-                        agac_yok, s0a = "hata", None
+                    yeni, kayit_, hata = uygula(d, [b], {b["id"]: {"sec": [c], "param": param}}, hep, hedef)
                 except Exception as e:      # pylint: disable=broad-except
-                    print("02.2 ağaç ölçümü yapılamadı (%s, %s): %s" % (b["id"], c, str(e)[:160]), flush=True)
-                    agac, agac_yok, s0a = None, "hata", None
-            # KOLON BAZINDA: IV, kaynaga gore artis, kaynakla iliski, dogrusal
-            # modelde artis (kendi kaynaklariyla); donusum agacta degerliyse o
-            # kolon karistirilinca agac modelinin C-value dususu.
-            agac_iyi = agac is not None and len(modeller) == 2 and agac["artis"] >= ABL_ARTIS \
-                and agac["p"] < sinir and agac["iki"]
-            satirlar = []
-            for sira_, (ad, sr) in enumerate(yeni.items()):
-                v = iv_hepsi.get(ad)
-                art = None if (v is None or artis_yok) else v - kaynak_iv
-                x = dizi[ad]
-                ek = {"bos": round(1.0 - float(np.isfinite(x).mean()), 4) if len(x) else None, "sn": sinir}
-                uy = None
-                tek = [x_ for x_ in kay.get(ad) or [] if x_ in sayisal_k]
-                if model_olur and len(tek) <= ABL_KAYNAK_EN_COK:
-                    dr = dogrusal_olc(_dizi(d, tek), x, yv, dog_bel, tuple(tek))
-                    if dr is not None:
-                        uy = round(dr["artis"], 4)
-                        ek["dp"] = round(dr["p"], 5)
-                        ek["dc"] = [round(dr["c0"], 4), round(dr["c1"], 4)]
-                        ek["di"] = 1 if dr["iki"] else 0
-                if agac_iyi and len(yeni) > 1:
-                    ar = _capraz_fark(yv, _agac_karisik_puan(modeller, X1, X1.shape[1] - len(yeni) + sira_),
-                                      s1a, kat)
-                    if ar is not None:
-                        ek["ag"] = round(ar["artis"], 4)
-                        ek["ap"] = round(ar["p"], 5)
-                        ek["ai"] = 1 if ar["iki"] else 0
-                elif agac_iyi:
-                    ek["ag"], ek["ap"], ek["ai"] = round(agac["artis"], 4), round(agac["p"], 5), 1
-                il = iliski if ad == en_ad else None
-                if ad != en_ad and art is not None and art >= KATKI_ARTIS and kaynak and len(kaynak) <= 40:
-                    rs_ = _sira(sr)
-                    ils = [_iliski(rs_, kol_sira(k)) for k in kaynak]
-                    ils = [x_ for x_ in ils if x_ is not None]
-                    il = max(ils) if ils else None
-                satirlar.append([ad, _yuvarla(v), _yuvarla(art), _yuvarla(il, 3), uy, ek])
-            # Agacta degerli ama hicbir kolon tek basina belirgin degil: birlikte degerli, hepsi kalir.
-            birlikte = agac_iyi and not any(kolon_agac(r_) for r_ in satirlar)
-            if birlikte:
-                for r_ in satirlar:
-                    r_[5]["at"] = 1
-            # Dogrusalda en iyi kolon: degerli olanlardan artisi en yuksek; yoksa artisi en yuksek.
-            dog = [r_ for r_ in satirlar if r_[4] is not None]
-            en_d = max(dog, key=lambda r_: (kolon_dogrusal(r_), r_[4])) if dog else None
-            en_r = next(r_ for r_ in satirlar if r_[0] == en_ad)
-            kodlar[c] = {"iv": round(en_iv, 4), "kolon": en_ad, "kolon_sayisi": len(yeni),
-                         "artis": None if artis_yok else round(en_iv - kaynak_iv, 4),
-                         "iliski": None if iliski is None else round(iliski, 3),
-                         "bos": en_r[5].get("bos"),
-                         "uyum": None if en_d is None else en_d[4],
-                         "uyum_p": None if en_d is None else en_d[5].get("dp"),
-                         "uyum_c": None if en_d is None else en_d[5].get("dc"),
-                         "uyum_iki": None if en_d is None else bool(en_d[5].get("di")),
-                         "uyum_kolon": None if en_d is None else en_d[0],
-                         "dog_degerli": sum(1 for r_ in satirlar if kolon_dogrusal(r_)),
-                         "agac": None if agac is None else round(agac["artis"], 4),
-                         "agac_p": None if agac is None else round(agac["p"], 5),
-                         "agac_c": None if agac is None else [round(agac["c0"], 4), round(agac["c1"], 4)],
-                         "agac_iki": None if agac is None else agac["iki"],
-                         "agac_yok": agac_yok,
-                         "ag_degerli": sum(1 for r_ in satirlar if kolon_agac(r_)),
-                         "ag_birlikte": bool(birlikte),
-                         "degerli": sum(1 for r_ in satirlar if kolon_degerli(r_)),
-                         "sinir": sinir,
-                         "segment": (param.get(c) or {}).get("segment"), "kolonlar": satirlar}
-        # Kodlar arasi benzerlik: ayni pencere ciftinde oran, normalize oran
-        # ve buyume ayni siradadir; biri yeter.
-        ad_ = list(en_sira)
-        for i_, c1 in enumerate(ad_):
-            for c2 in ad_[i_ + 1:]:
-                v = _iliski(en_sira[c1], en_sira[c2])
-                if v is not None and v >= KATKI_ILISKI:
-                    kodlar[c1].setdefault("benzer", {})[c2] = round(v, 3)
-                    kodlar[c2].setdefault("benzer", {})[c1] = round(v, 3)
-        cikti[b["id"]] = {"imza": imza, "surum": KATKI_SURUM, "sinir": sinir,
-                          "kaynak_iv": None if kaynak_iv is None else round(kaynak_iv, 4),
-                          "kaynak_kolon": kaynak_kolon, "kodlar": kodlar, "olculmeyen": olculmeyen}
+                    olculmeyen[c] = str(e)[:80]
+                    continue
+                if not len(d):
+                    olculmeyen[c] = "eğitim satırı yok"
+                    continue
+                if not yeni:
+                    olculmeyen[c] = (hata[0] if hata else "kolon üretilmedi")[:120]
+                    continue
+                # BIR DONUSUMDEKI HATA OTEKILERI DURDURMAZ: nedeni o donusume yazilir.
+                try:
+                    iv_hepsi = {ad: iv_hesapla(sr, y) for ad, sr in yeni.items()}
+                    ivs = [(v, a) for a, v in iv_hepsi.items() if v is not None]
+                    if not ivs:
+                        olculmeyen[c] = "IV hesaplanamadı (kolon boş ya da sabit)"
+                        continue
+                    en_iv, en_ad = max(ivs)
+                    iliski = None
+                    rs = _sira(yeni[en_ad])
+                    en_sira[c] = rs
+                    if kaynak and len(kaynak) <= 40:
+                        il = [_iliski(rs, kol_sira(k)) for k in kaynak]
+                        il = [v for v in il if v is not None]
+                        iliski = max(il) if il else None
+                    # Kategorik kolon modele ancak kodlanarak girer: artis yerine IV'nin kendisi.
+                    artis_yok = kaynak_iv is None or b.get("tip") == "kategorik" and b["tur"] == "kolon"
+                    kay = {r_["ad"]: r_["kaynaklar"] for r_ in kayit_}
+                    dizi = {ad: pd.to_numeric(sr, errors="coerce").astype("float64").to_numpy()
+                            for ad, sr in yeni.items()}
+                    # AGAC, donusum bazinda: kolonlarin hepsi birlikte. Her kolon tek bir
+                    # sayisal kaynagin fonksiyonuysa olculmez: agac ayni bolmeleri ham
+                    # kolonla kurar (kuramsal olarak sifir).
+                    agac, agac_yok, s0a, s1a, modeller, X1 = None, None, None, None, [], None
+                    tek_kaynak = all(len(kay.get(ad) or []) == 1 and (kay.get(ad) or [None])[0] in sayisal_k
+                                     for ad in yeni)
+                    if tek_kaynak:
+                        agac_yok = "tek_kaynak"
+                    elif not agac_olur:
+                        agac_yok = "kutuphane" if model_olur else "az_satir"
+                    elif len(sayisal) > ABL_KAYNAK_EN_COK:
+                        agac_yok = "cok_kaynak"
+                    else:
+                        try:
+                            X0, s0a = agac_taban()
+                            X1 = np.column_stack([X0] + [dizi[ad] for ad in yeni])
+                            s1a = None if s0a is None else _agac_puan(X1, yv, modeller, agac_tur(len(sayisal)))
+                            agac = None if s1a is None else _capraz_fark(yv, s0a, s1a, kat, taban, "dl")
+                            if agac is None:
+                                agac_yok, s0a = "hata", None
+                        except Exception as e:      # pylint: disable=broad-except
+                            print("02.2 ağaç ölçümü yapılamadı (%s, %s): %s" % (b["id"], c, str(e)[:160]), flush=True)
+                            agac, agac_yok, s0a = None, "hata", None
+                    # KOLON BAZINDA: IV, kaynaga gore artis, kaynakla iliski, dogrusal
+                    # modelde artis (kendi kaynaklariyla); donusum agacta degerliyse o
+                    # kolon karistirilinca agac modelinin C-value dususu.
+                    agac_iyi = agac is not None and len(modeller) == 2 and agac["artis"] >= ABL_ARTIS \
+                        and agac["p"] < sinir and agac["iki"]
+                    satirlar = []
+                    for sira_, (ad, sr) in enumerate(yeni.items()):
+                        v = iv_hepsi.get(ad)
+                        art = None if (v is None or artis_yok) else v - kaynak_iv
+                        x = dizi[ad]
+                        ek = {"bos": round(1.0 - float(np.isfinite(x).mean()), 4) if len(x) else None, "sn": sinir}
+                        uy = None
+                        tek = [x_ for x_ in kay.get(ad) or [] if x_ in sayisal_k]
+                        if model_olur and len(tek) <= ABL_KAYNAK_EN_COK:
+                            dr = dogrusal_olc(_dizi(d, tek), x, yv, dog_bel, tuple(tek))
+                            if dr is not None:
+                                uy = round(dr["artis"], 4)
+                                ek["dp"] = round(dr["p"], 5)
+                                ek["dc"] = [round(dr["c0"], 4), round(dr["c1"], 4)]
+                                ek["di"] = 1 if dr["iki"] else 0
+                        if agac_iyi and len(yeni) > 1:
+                            ar = _capraz_fark(yv, _agac_karisik_puan(modeller, X1, X1.shape[1] - len(yeni) + sira_),
+                                              s1a, kat)
+                            if ar is not None:
+                                ek["ag"] = round(ar["artis"], 4)
+                                ek["ap"] = round(ar["p"], 5)
+                                ek["ai"] = 1 if ar["iki"] else 0
+                        elif agac_iyi:
+                            ek["ag"], ek["ap"], ek["ai"] = round(agac["artis"], 4), round(agac["p"], 5), 1
+                        il = iliski if ad == en_ad else None
+                        if ad != en_ad and art is not None and art >= KATKI_ARTIS and kaynak and len(kaynak) <= 40:
+                            rs_ = _sira(sr)
+                            ils = [_iliski(rs_, kol_sira(k)) for k in kaynak]
+                            ils = [x_ for x_ in ils if x_ is not None]
+                            il = max(ils) if ils else None
+                        satirlar.append([ad, _yuvarla(v), _yuvarla(art), _yuvarla(il, 3), uy, ek])
+                    # Agacta degerli ama hicbir kolon tek basina belirgin degil: birlikte degerli, hepsi kalir.
+                    birlikte = agac_iyi and not any(kolon_agac(r_) for r_ in satirlar)
+                    if birlikte:
+                        for r_ in satirlar:
+                            r_[5]["at"] = 1
+                    # Dogrusalda en iyi kolon: degerli olanlardan artisi en yuksek; yoksa artisi en yuksek.
+                    dog = [r_ for r_ in satirlar if r_[4] is not None]
+                    en_d = max(dog, key=lambda r_: (kolon_dogrusal(r_), r_[4])) if dog else None
+                    en_r = next(r_ for r_ in satirlar if r_[0] == en_ad)
+                    kodlar[c] = {"iv": round(en_iv, 4), "kolon": en_ad, "kolon_sayisi": len(yeni),
+                                 "artis": None if artis_yok else round(en_iv - kaynak_iv, 4),
+                                 "iliski": None if iliski is None else round(iliski, 3),
+                                 "bos": en_r[5].get("bos"),
+                                 "uyum": None if en_d is None else en_d[4],
+                                 "uyum_p": None if en_d is None else en_d[5].get("dp"),
+                                 "uyum_c": None if en_d is None else en_d[5].get("dc"),
+                                 "uyum_iki": None if en_d is None else bool(en_d[5].get("di")),
+                                 "uyum_kolon": None if en_d is None else en_d[0],
+                                 "dog_degerli": sum(1 for r_ in satirlar if kolon_dogrusal(r_)),
+                                 "agac": None if agac is None else round(agac["artis"], 4),
+                                 "agac_p": None if agac is None else round(agac["p"], 5),
+                                 "agac_c": None if agac is None else [round(agac["c0"], 4), round(agac["c1"], 4)],
+                                 "agac_iki": None if agac is None else agac["iki"],
+                                 "agac_yok": agac_yok,
+                                 "ag_degerli": sum(1 for r_ in satirlar if kolon_agac(r_)),
+                                 "ag_birlikte": bool(birlikte),
+                                 "degerli": sum(1 for r_ in satirlar if kolon_degerli(r_)),
+                                 "sinir": sinir,
+                                 "segment": (param.get(c) or {}).get("segment"), "kolonlar": satirlar}
+                except Exception as e:      # pylint: disable=broad-except
+                    import traceback
+                    iz = traceback.format_exc()
+                    print("02.2 ölçüm hatası (%s, %s): %s" % (b.get("id"), c, iz[-1500:]), flush=True)
+                    kodlar.pop(c, None)
+                    en_sira.pop(c, None)
+                    olculmeyen[c] = "ölçüm hatası: " + _hata_ozeti(e, iz)
+            # Kodlar arasi benzerlik: ayni pencere ciftinde oran, normalize oran
+            # ve buyume ayni siradadir; biri yeter.
+            ad_ = list(en_sira)
+            for i_, c1 in enumerate(ad_):
+                for c2 in ad_[i_ + 1:]:
+                    if c1 not in kodlar or c2 not in kodlar:
+                        continue
+                    v = _iliski(en_sira[c1], en_sira[c2])
+                    if v is not None and v >= KATKI_ILISKI:
+                        kodlar[c1].setdefault("benzer", {})[c2] = round(v, 3)
+                        kodlar[c2].setdefault("benzer", {})[c1] = round(v, 3)
+            cikti[b["id"]] = {"imza": imza, "surum": KATKI_SURUM, "sinir": sinir,
+                              "kaynak_iv": None if kaynak_iv is None else round(kaynak_iv, 4),
+                              "kaynak_kolon": kaynak_kolon, "kodlar": kodlar, "olculmeyen": olculmeyen}
+        except Exception as e:      # pylint: disable=broad-except
+            import traceback
+            iz = traceback.format_exc()
+            print("02.2 ölçüm hatası (%s): %s" % (b.get("id"), iz[-1500:]), flush=True)
+            cikti[b["id"]] = {"imza": None, "surum": KATKI_SURUM, "sinir": sinir, "kaynak_iv": None,
+                              "kaynak_kolon": None, "kodlar": {}, "olculmeyen": {},
+                              "hata": _hata_ozeti(e, iz)}
         if ilerleme:
             ilerleme(no + 1)
     return cikti
@@ -2223,6 +2288,8 @@ def kod_kararlari(b, k, model_turu="hepsi"):
                 n_ = "Değer ister (eşik ya da aralık); iş kuralından gelir, ölçülmez."
             elif c in olcm:
                 n_ = "Ölçülemedi: %s." % str(olcm[c]).rstrip(".")
+            elif (k or {}).get("hata"):
+                n_ = "Ölçüm bu birimde hata verdi; karar ölçümsüz, veriye bakan kuraldan."
             elif not kod:
                 n_ = (oner.get("gerekce") or "Ölçüm yok; veriye bakan kuralla önerildi.") if uret \
                     else "Ölçüm yok; kural bu birimde önermiyor."
@@ -2790,7 +2857,8 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
         _ISLER[kimlik] = {"durum": "calisiyor", "zaman": time.time(), "biten": 0,
                           "toplam": len(sor), "tur": 1, "evre": "olcum" if eksik else "birim",
                           "olcum_biten": 0, "olcum_toplam": len(eksik), "sonuc": {},
-                          "arasi": None, "hata": None, "model_turu": model_turu, "katki": None,
+                          "arasi": None, "hata": None, "olcum_hata": None, "model_turu": model_turu,
+                          "katki": None,
                           "sorulan": [b["id"] for b in sor], "arasi_sor": bool(arasi_sor)}
 
     def ilerle(biten, tur):
@@ -2815,8 +2883,11 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     print("02.2 katkı ölçümü: %d birim, %.0f sn" % (len(eksik), time.time() - bas),
                           flush=True)
                 except Exception as e:      # pylint: disable=broad-except
-                    print("02.2 katkı ölçümü yapılamadı: %s: %s" % (type(e).__name__, str(e)[:200]),
-                          flush=True)
+                    import traceback
+                    iz = traceback.format_exc()
+                    print("02.2 katkı ölçümü yapılamadı: %s" % iz[-2500:], flush=True)
+                    with _IS_KILIT:
+                        _ISLER[kimlik]["olcum_hata"] = _hata_ozeti(e, iz)
             with _IS_KILIT:
                 _ISLER[kimlik].update(evre="birim", katki=dict(katki))
             ogeler = [llm_ogesi(b, model_turu, katki) for b in sor]

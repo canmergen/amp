@@ -6565,3 +6565,31 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .pf-asama-son-ad { font-weight: var(--fw-kalin); margin-right: 6px; }
 .pf-asama-son-yeni, .pf-asama-son-isaret { color: var(--mavi); }
 .pf-asama-son-not { color: var(--metin-tamam); font-size: var(--fs-ustbar); margin-left: 6px; }
+
+/* 02.2 KOLONLAR NASIL BİRİME DÖNÜŞÜYOR: kolon sayısı → birim sayısı, satır satır. */
+.gl-dg-akis .gl-dg-ozet { flex-basis: 100%; }
+.dg-tablo.gl-akis-tablo { width: 100%; margin-top: 6px; table-layout: fixed; }
+.dg-tablo.gl-akis-tablo th { font-size: var(--fs-ustbar); color: var(--metin-tamam); font-weight: var(--fw-normal); }
+.dg-tablo.gl-akis-tablo td { padding: 6px 8px; vertical-align: middle; overflow-wrap: anywhere; }
+.dg-tablo.gl-akis-tablo td.gl-akis-tip { font-weight: var(--fw-kalin); text-align: left; }
+.gl-akis-tip .gl-dg-kare { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.gl-akis-kolon { font-variant-numeric: tabular-nums; }
+.gl-akis-kolon.soluk { color: var(--metin-tamam); font-size: var(--fs-ustbar); }
+.gl-akis-ok { color: var(--metin-tamam); }
+.dg-tablo.gl-akis-tablo td.gl-akis-birim { font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
+.gl-akis-cubuk-kap { display: inline-block; width: 38%; height: 10px; margin-right: 8px; border-radius: 5px; vertical-align: middle;
+    background: color-mix(in srgb, var(--metin-tamam) 12%, var(--yuzey)); overflow: hidden; }
+.gl-akis-cubuk-kap > .gl-akis-cubuk { display: block; height: 100%; border-radius: 5px; margin: 0; }
+.dg-tablo.gl-akis-tablo td.gl-akis-nasil { color: var(--metin-soluk); font-size: var(--fs-ustbar); line-height: 1.4; text-align: left; }
+.gl-akis-satir.tikla { cursor: pointer; }
+.gl-akis-satir.tikla:hover > td, .gl-akis-satir.tikla:focus-visible > td { background: color-mix(in srgb, var(--mavi) 6%, var(--yuzey)); }
+.gl-akis-toplam > td { border-top: 2px solid var(--kenar-guclu); font-weight: var(--fw-kalin); }
+.dg-tablo.gl-akis-tablo .gl-akis-toplam td.gl-akis-nasil { font-weight: var(--fw-normal); }
+@media (max-width: 900px) { .dg-tablo.gl-akis-tablo { table-layout: auto; } .gl-akis-cubuk-kap { display: none; } }
+/* 02.2 ÖLÇÜM UYARISI: ölçüm yapılamadıysa ya da bazı birimlerde hata verdiyse nedeni. */
+.gl-olcum-uyari { margin: var(--b-2) 0; padding: 8px 12px; border-left: 4px solid var(--kirmizi, #c0392b); border-radius: 6px;
+    background: color-mix(in srgb, var(--kirmizi, #c0392b) 7%, var(--yuzey)); text-align: left; line-height: 1.45; }
+.gl-olcum-uyari b { display: block; margin-bottom: 2px; }
+.gl-olcum-uyari code { display: block; margin-top: 3px; font-size: var(--fs-ustbar); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gl-olcum-uyari.bilgi { border-left-color: var(--amber); background: color-mix(in srgb, var(--amber) 7%, var(--yuzey)); }
+.gl-ad-hata { color: var(--kirmizi, #c0392b); font-size: var(--fs-ustbar); overflow-wrap: anywhere; }

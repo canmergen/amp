@@ -19580,7 +19580,7 @@ function ornekTablosu(v) {
     return kutu;
 }
 
-/* ==================== 02.2 GELENEKSEL DEĞİŞKEN ÜRETİMİ ====================
+/* ==================== 02.2 KURAL TABANLI DEĞİŞKEN ÜRETİMİ ====================
    Tek sütun. ÜSTTE süzgeç çubuğu: birim tipi (tek kolon, pencere ailesi,
    kolon çifti, kolon grubu, satır düzeyi), durum (üretilecek, üretilmeyecek,
    öneriden farklı), dönüşüm ve arama; çiplerdeki sayılar canlıdır. DÖRT
@@ -19603,7 +19603,7 @@ const GL_ADIM = { no: 1, acik: new Set(), tum: new Set(), fark: new Set(), ayrin
 function gelenekselBekleKarti(alan, blok) {
     const kart = elYap("div", "secim-kart pf-kart gl-kart gl-bekle-kart");
     const bas = elYap("div", "pf-bas");
-    bas.appendChild(elYap("b", "pf-baslik", "Geleneksel Değişken Üretimi"));
+    bas.appendChild(elYap("b", "pf-baslik", "Kural Tabanlı Değişken Üretimi"));
     kart.appendChild(bas);
     const baslik = elYap("div", "gl-bekle-baslik", "");
     const cubuk = elYap("div", "gl-bekle-cubuk");
@@ -19834,7 +19834,7 @@ function gelenekselKartiEkle(alan, blok) {
 
     /* Başlık */
     const bas = elYap("div", "pf-bas");
-    bas.appendChild(elYap("b", "pf-baslik", "Geleneksel Değişken Üretimi"));
+    bas.appendChild(elYap("b", "pf-baslik", "Kural Tabanlı Değişken Üretimi"));
     bas.appendChild(bolmeBilgiSimgesi(
         "Kart dört adımdır. Adım 1 kolonun kendi dönüşümleri, Adım 2 aynı ölçünün pencereleri arası (aile içi), "
         + "Adım 3 farklı ölçüler arası dönüşümlerdir; Adım 4 özet ve onaydır. Her adımda satır bir dönüşümdür: ne "
@@ -19862,7 +19862,7 @@ function gelenekselKartiEkle(alan, blok) {
         + "Öğrenilen her şey (dilim sınırları, segment ortalaması ve medyanı, frekans, WoE, hedef "
         + "ortalaması) yalnız Train (MS) satırlarından öğrenilir; WoE ve hedef ortalaması Train'de kat "
         + "dışı (5 kat) hesaplanır.",
-        "Geleneksel Değişken Üretimi"));
+        "Kural Tabanlı Değişken Üretimi"));
     kart.appendChild(bas);
 
     /* ---- KOLON VE BİRİM DAĞILIMI (kartın başında, grafik) ----
@@ -20026,23 +20026,103 @@ function gelenekselKartiEkle(alan, blok) {
             KOLON_DILIM, nKolon, "kolon", kolonSec);
         kolonIsaretle = kIs;
         dg.append(kolonBlok, ayrinti);
-        /* 2) Birimler: tek kolonlu ve birden fazla kolonlu. */
-        const turSay = t => birimler.filter(b => b.tur === t).length;
-        const nCok = birimler.length - nTek;
-        const BIRIM_DILIM = [
-            { a: "kolon", ad: "Tek kolon", n: nTek, sinif: "dg-tek", grup: "Tek kolonlu " + ftBinlik(nTek) },
-            { a: "aile", ad: "Pencere ailesi", n: turSay("aile"), sinif: "dg-aile", grup: "Birden fazla kolonlu " + ftBinlik(nCok) },
-            { a: "cift", ad: "Kolon çifti", n: turSay("cift"), sinif: "dg-cift", grup: "Birden fazla kolonlu " + ftBinlik(nCok) },
-            { a: "grup", ad: "Kolon grubu", n: turSay("grup"), sinif: "dg-grup", grup: "Birden fazla kolonlu " + ftBinlik(nCok) },
-            { a: "satir", ad: "Satır düzeyi", n: turSay("satir"), sinif: "dg-satir", grup: "Birden fazla kolonlu " + ftBinlik(nCok) }];
-        /* Dilime basınca o birim tipinin adımı açılır: tek kolon 1, pencere
-           ailesi 2, çift, grup ve satır düzeyi 3. */
-        const birimSec = a => adimaGit(a === "kolon" ? 1 : a === "aile" ? 2 : 3);
-        const [birimBlok, bIs] = grafik("Birimler", "Dilime basınca o birim tipinin adımı açılır.",
-            BIRIM_DILIM, birimler.length, "birim", birimSec);
-        dg.appendChild(birimBlok);
-        dgSenk = () => bIs("");
+        /* 2) KOLONLAR NASIL BİRİME DÖNÜŞÜYOR: satır satır, kolon sayısı →
+              birim sayısı. Birim: üzerinde dönüşüm kararı verilen şey. Tek kolon
+              kendi başına bir birimdir; aynı ölçünün farklı pencereleri tek
+              birimde (aile) toplanır; çift, grup ve satır düzeyi birimler
+              aynı kolonları yeniden kullanır (kolon saymaz); üretime girmeyen
+              kolon birim olmaz. Toplam satırı kolon ve birim sayılarını verir.
+              Satıra basınca o birim tipinin adımı açılır. */
+        const turB = t => birimler.filter(b => b.tur === t);
+        const farkliKolon = bs => new Set(bs.reduce((l, b) => l.concat(b.kolonlar || []), [])).size;
+        const AKIS = [
+            { a: "kolon", ad: "Tek kolon", sinif: "dg-tek", kolon: nTek, kolonYazi: ftBinlik(nTek) + " kolon", birim: nTek,
+              nasil: "Her kolon kendi başına bir birim." },
+            { a: "aile", ad: "Pencere ailesi", sinif: "dg-aile", kolon: nAile, kolonYazi: ftBinlik(nAile) + " kolon", birim: aileB.length,
+              nasil: "Aynı ölçünün farklı pencereleri (ör. son 3, 7, 30 gün) tek birimde toplanır"
+                  + (aileB.length ? ": aile başına ortalama " + (nAile / aileB.length).toFixed(1).replace(".", ",") + " kolon." : ".") },
+            { a: "cift", ad: "Kolon çifti", sinif: "dg-cift", kolon: 0, kolonYazi: turB("cift").length ? ftBinlik(farkliKolon(turB("cift"))) + " kolonu yeniden kullanır" : "-", birim: turB("cift").length,
+              nasil: "Birbiriyle ilişkili iki aile ya da kolon (gelen ile giden, tutar ile adet). Yukarıdaki kolonlardan kurulur; yeni kolon saymaz." },
+            { a: "grup", ad: "Kolon grubu", sinif: "dg-grup", kolon: 0, kolonYazi: turB("grup").length ? ftBinlik(farkliKolon(turB("grup"))) + " kolonu yeniden kullanır" : "-", birim: turB("grup").length,
+              nasil: "Aynı toplamın alt kırılımları. Yukarıdaki kolonlardan kurulur; yeni kolon saymaz." },
+            { a: "satir", ad: "Satır düzeyi", sinif: "dg-satir", kolon: 0, kolonYazi: turB("satir").length ? "bütün kolonlar" : "-", birim: turB("satir").length,
+              nasil: "Satırdaki boş hücre sayısı gibi, bütün kolonlara birlikte bakan tek birim." },
+            { a: "dis", ad: "Üretime girmeyen", sinif: "dg-dis", kolon: nDis, kolonYazi: ftBinlik(nDis) + " kolon", birim: 0,
+              nasil: "Kural tabanlı üretime girmez (kimlik, hedef, tarih, sabit gibi); birim olmaz." }];
+        const akisBlok = elYap("div", "gl-dg-blok gl-dg-akis");
+        const akisBas = elYap("div", "gl-dg-bas");
+        akisBas.appendChild(elYap("b", "gl-dg-ad", "Kolonlar nasıl birime dönüşüyor"));
+        akisBas.appendChild(elYap("span", "gl-dg-toplam", ftBinlik(nKolon) + " kolon → " + ftBinlik(birimler.length) + " birim"));
+        akisBas.appendChild(elYap("span", "gl-dg-ozet", "Birim: üzerinde dönüşüm kararı verilen şey. Satıra basınca o birim tipinin adımı açılır."));
+        akisBlok.appendChild(akisBas);
+        const at = elYap("table", "dg-tablo gl-akis-tablo");
+        const acg = document.createElement("colgroup");
+        [16, 15, 3, 22, 44].forEach(w => { const col = document.createElement("col"); col.style.width = w + "%"; acg.appendChild(col); });
+        at.appendChild(acg);
+        const ath = elYap("thead"), athr = elYap("tr");
+        ["Birim tipi", "Kolon", "", "Birim", "Nasıl"].forEach(x => athr.appendChild(elYap("th", "", x)));
+        ath.appendChild(athr); at.appendChild(ath);
+        const atb = elYap("tbody");
+        const enCokBirim = Math.max(1, ...AKIS.map(x => x.birim));
+        AKIS.forEach(x => {
+            if (!x.birim && !x.kolon) return;
+            const r = elYap("tr", "gl-akis-satir" + (x.birim ? " tikla" : ""));
+            r.dataset.tip = x.a;
+            const t1 = elYap("td", "gl-akis-tip");
+            t1.append(elYap("span", "gl-dg-kare " + x.sinif), elYap("span", "", x.ad));
+            const t2 = elYap("td", "gl-akis-kolon" + (x.kolon ? "" : " soluk"), x.kolonYazi);
+            const t3 = elYap("td", "gl-akis-ok", "→");
+            const t4 = elYap("td", "gl-akis-birim");
+            const cubuk = elYap("span", "gl-akis-cubuk gl-dg-kare " + x.sinif);
+            cubuk.style.width = (x.birim ? Math.max(3, 100 * x.birim / enCokBirim) : 0).toFixed(1) + "%";
+            const sayi_ = elYap("b", "", x.birim ? ftBinlik(x.birim) + " birim" : "birim olmaz");
+            t4.append(elYap("span", "gl-akis-cubuk-kap", ""), sayi_);
+            t4.firstChild.appendChild(cubuk);
+            const t5 = elYap("td", "gl-akis-nasil", x.nasil);
+            r.append(t1, t2, t3, t4, t5);
+            if (x.birim) {
+                r.tabIndex = 0;
+                r.setAttribute("role", "button");
+                r.setAttribute("aria-label", x.ad + ": " + ftBinlik(x.birim) + " birim. Adımı aç.");
+                r.onclick = () => adimaGit(x.a === "kolon" ? 1 : x.a === "aile" ? 2 : 3);
+                r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); r.onclick(); } };
+            }
+            atb.appendChild(r);
+        });
+        const top = elYap("tr", "gl-akis-toplam");
+        top.append(elYap("td", "gl-akis-tip", "Toplam"), elYap("td", "gl-akis-kolon", ftBinlik(nKolon) + " kolon"), elYap("td", "gl-akis-ok", "→"),
+                   elYap("td", "gl-akis-birim", ""), elYap("td", "gl-akis-nasil", "Kolon toplamı: tek kolon + pencere ailesi + üretime girmeyen. Birim toplamı: üretime girmeyen dışındaki satırlar."));
+        top.children[3].appendChild(elYap("b", "", ftBinlik(birimler.length) + " birim"));
+        atb.appendChild(top);
+        at.appendChild(atb);
+        akisBlok.appendChild(at);
+        dg.appendChild(akisBlok);
+        dgSenk = () => {};
         kart.appendChild(dg);
+    }
+
+    /* ÖLÇÜM UYARISI: ölçümün tamamı yapılamadıysa, bazı birim ya da
+       dönüşümlerde hata verdiyse ya da ağaç modeli kurulamıyorsa nedeni
+       (sunucunun hata metni, dosya ve satırıyla) burada yazar. */
+    {
+        const os = alan.olcum_sorun || {};
+        const uyari = (sinif, baslik, metin, kodlar) => {
+            const u = elYap("div", "gl-olcum-uyari" + (sinif ? " " + sinif : ""));
+            u.setAttribute("role", "alert");
+            u.appendChild(elYap("b", "", baslik));
+            if (metin) u.appendChild(elYap("span", "", metin));
+            (kodlar || []).forEach(k_ => u.appendChild(elYap("code", "", k_)));
+            kart.appendChild(u);
+        };
+        if (os.genel) uyari("", "Ölçüm yapılamadı",
+            "Kod, dönüşümlerin modele katkısını ölçemedi; kodun önerileri ölçümsüz, yalnız veriye bakan kuraldan geliyor. Hata:", [os.genel]);
+        if (Number(os.birim || 0) + Number(os.donusum || 0) > 0) uyari("", "Ölçüm bazı yerlerde hata verdi",
+            ftBinlik(Number(os.birim || 0)) + " birimde ve " + ftBinlik(Number(os.donusum || 0)) + " dönüşümde ölçüm yapılamadı; ötekiler ölçüldü. En sık hatalar:",
+            (os.ornekler || []).map(x => ftBinlik(x[1]) + " kez: " + x[0]));
+        if (os.agac_neden) uyari("bilgi", "Ağaç modeli ölçümü yapılamıyor",
+            "Bu ortamda ağaç modeli kurulamadı; kodun kararları yalnız doğrusal model ölçümüne göre.", [os.agac_neden]);
+        else if (Number(os.agac || 0) > 0) uyari("bilgi", "Ağaç modeli bazı dönüşümlerde kurulamadı",
+            ftBinlik(Number(os.agac)) + " dönüşümde ağaç modeli ölçümü yapılamadı; o dönüşümlerde karar doğrusal model ölçümüne göre.", []);
     }
 
     /* Sayılar */
@@ -20990,7 +21070,7 @@ function gelenekselKartiEkle(alan, blok) {
         sekmeDugme.birim.title = "Birim: tek kolon, pencere ailesi, kolon çifti, kolon grubu ya da satır düzeyi. Sayı: bütün birimler.";
         sekmeDugme.plan.title = "Hangi kolon hangi birimden hangi dönüşümle üretilecek. Sayı: kolon bazında görünümde üretilecek kolon, "
             + "dönüşüm bazında görünümde seçili (birim, dönüşüm) satırı.";
-        sekmeDugme.dis.title = "Geleneksel üretime hiç girmeyen kaynak kolonlar ve nedeni. Sayı: kolon.";
+        sekmeDugme.dis.title = "Kural tabanlı üretime hiç girmeyen kaynak kolonlar ve nedeni. Sayı: kolon.";
         sekmeDugme.kat.title = "Dönüşümlerin ne yaptığı, örneği ve bu veride kaç birimde uygulanabildiği. Sayı: dönüşüm.";
         SEKMELER.forEach(([ad]) => {
             sekmeDugme[ad].classList.toggle("secili", ad === aktif);
@@ -21004,7 +21084,7 @@ function gelenekselKartiEkle(alan, blok) {
         if (aktif === "plan") { planCiz(); return; }
         if (aktif === "kat") { liste.appendChild(aciklamaKutu); return; }
         if (aktif === "dis") {
-            sekmeNot.textContent = "Bu kolonlar geleneksel üretime hiç girmez; neden kod tarafından belirlenir.";
+            sekmeNot.textContent = "Bu kolonlar kural tabanlı üretime hiç girmez; neden kod tarafından belirlenir.";
             (alan.girmeyen || []).forEach(g => {
                 const d = document.createElement("details");
                 d.className = "gl-birim";
@@ -21878,7 +21958,8 @@ function gelenekselKartiEkle(alan, blok) {
             } else {
                 t2.appendChild(elYap("div", "gl-ad-deger", "Ölçülmedi"));
                 const nd = ((b.katki || {}).olculmeyen || {})[c];
-                if (nd) t2.appendChild(elYap("div", "gl-ad-olcum-alt", nd));
+                if (nd) t2.appendChild(elYap("div", "gl-ad-olcum-alt" + (String(nd).startsWith("ölçüm hatası") ? " gl-ad-hata" : ""), nd));
+                if ((b.katki || {}).hata) t2.appendChild(elYap("div", "gl-ad-hata", "Bu birimde ölçüm hata verdi: " + b.katki.hata));
             }
             /* İKİ KAYNAK, İKİ SÜTUN (02.1.2 ile aynı düzen): her hücrede o
                kaynağın kararı ve kendi gerekçesi; seçiminizle aynı olan hücre

@@ -244,7 +244,7 @@ ADIMLAR = {
     "kural": {
         "baslik": "Kural Tabanlı Değişken Üretimi",
         "aciklama": "Her pencere ailesi, tek kolon ve anlamlı kolon çifti için "
-                    "geleneksel dönüşümler (log, oran, büyüme, eğim, WoE, hedef "
+                    "kural tabanlı dönüşümler (log, oran, büyüme, eğim, WoE, hedef "
                     "ortalaması gibi) önerilir; solda karar verir, sağda sohbetle "
                     "tartışırsınız, onayda üretilir.",
         "girdi": None, "plan": kural_plan, "uygula": kural_uygula},

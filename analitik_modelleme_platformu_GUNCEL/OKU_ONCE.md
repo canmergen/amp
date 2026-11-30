@@ -2829,6 +2829,15 @@ tanıtır; sayfalar sol bardan açılır.
 - Karşılıkları: birim birim seçim adım tablolarında; kolon kolon seçim ve değer girişi «Ayrıntı»da; üretime girmeyen kolonlar baştaki kolon grafiğinde; dönüşümlerin açıklaması açılan dönüşüm satırında; «Hepsini Önerilere Döndür» özet adımında.
 - **Karşılığı olmayan:** Üretim Planı'nın tek tabloda üretilecek BÜTÜN kolonların listesi (kolon kolon, ölçümüyle) ve süzgeç çubuğundaki «öneren» / «durum» süzgeçleri. Özet adımındaki sayı karoları artık yalnız bilgidir (kısayol değil).
 
+**02.2: ölçüm sağlamlığı, hatanın kartta görünmesi, kolon → birim tablosu, adlandırma**
+
+- **Adlandırma:** bu adımın adı her yerde «kural tabanlı değişken üretimi»dir; «geleneksel» sözcüğü ekranda, mesajlarda ve dil modeli talimatlarında kullanılmaz (dosya ve fonksiyon adları iç adlardır, değişmedi). Dil modeli cevabında yazarsa `llm.kural_tabanli_de` düzeltir.
+- **Kolon → birim tablosu** (kartın başı, «Kolonlar nasıl birime dönüşüyor»): her birim tipi için kolon sayısı → birim sayısı ve kısa «nasıl» açıklaması; toplam satırı. Tek kolon kendi başına birimdir; pencere ailesi aynı ölçünün pencerelerini tek birimde toplar; çift, grup ve satır düzeyi birimler aynı kolonları yeniden kullanır (kolon saymaz); üretime girmeyen kolon birim olmaz. Eski «Birimler» çubuğunun yerini aldı.
+- **Bir yerdeki hata ötekileri durdurmaz** (`geleneksel.katki_olc`): bir dönüşümün ölçümü hata verirse nedeni o dönüşüme yazılır (`olculmeyen[kod] = "ölçüm hatası: Tür: mesaj [dosya:satır fonksiyon]"`); bir birim hata verirse o birime (`hata`) yazılır ve sonraki açılışta yeniden ölçülür. Önceden tek hata bütün ölçümü düşürüyor, kart «ölçüm yok» diyordu ve neden yalnız sunucu günlüğündeydi.
+- **Hata kartta görünür** (`akis_faz03._olcum_sorunlari`, kartta `olcum_sorun`): ölçümün tamamı yapılamadıysa nedeni, hata veren birim ve dönüşüm sayısı, en sık hata metinleri, ağaç modeli kurulamıyorsa nedeni. Sunucu günlüğüne tam iz yazılır («02.2 ölçüm hatası», «02.2 katkı ölçümü yapılamadı»).
+- **Düzeltilen hatalar:** kolonda sonsuz değer varken birim özeti çöküyordu (`_sayi_yaz`); bir katta tamamen boş kolon ağaç modelini düşürüyordu (`_agac_puan`); bir dönüşüm hata verince benzerlik hesabı birimin tamamını düşürüyordu.
+- **Eski kütüphane sürümleri** (`_hgb_sinifi`): ağaç modeli sınıfı deneysel modülden de açılır; o sürümde olmayan ayar (ör. `early_stopping`) gönderilmez.
+
 **02.1.2 şeridi: kontrollerin ürettiği yeni kolonlar**
 
 - Şeritteki «giren → kalan» yalnız incelenen kolonları sayar. Düzeltme bayrakları (ör. «Kodu boş say ve bayrak üret» seçilen her kolon için bir 1 / 0 kolonu) ve çözüm kolonları (gün farkı, gruplama, dolu bayrağı, metinden özellik) bunların üstüne eklenir; şeritte görünmüyordu.
