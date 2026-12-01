@@ -6412,6 +6412,17 @@ details.pf-dokum > summary:focus-visible { outline: 2px solid var(--kirmizi-halk
 .gl-dg-dilim.dg-cift, .gl-dg-kare.dg-cift { background: color-mix(in srgb, var(--mavi) 60%, var(--yuzey)); color: var(--metin); box-shadow: inset 0 0 0 1px var(--mavi); }
 .gl-dg-dilim.dg-grup, .gl-dg-kare.dg-grup { background: color-mix(in srgb, var(--mavi) 30%, var(--yuzey)); color: var(--metin); box-shadow: inset 0 0 0 1px var(--mavi); }
 .gl-dg-dilim.dg-satir, .gl-dg-kare.dg-satir { background: var(--metin-tamam); color: var(--yuzey); }
+.gl-dg-dilim.dg-sari, .gl-dg-kare.dg-sari { background: var(--amber); color: var(--yuzey); }
+/* 02.2 sağlamlık: kolon tablosunda engel (kırmızı) ve izle (sarı); model sınamaları tablosu */
+.gl-k-engel, td.gl-s-engel { color: var(--kirmizi); font-weight: var(--fw-kalin); }
+td.gl-s-izle { color: var(--amber); }
+.gl-sinama-tablo { width: 100%; table-layout: fixed; }
+.gl-sinama-tablo th, .gl-sinama-tablo td { text-align: center; vertical-align: middle; }
+.gl-sinama-tablo th:first-child, .gl-sinama-tablo td:first-child { width: 34%; }
+.gl-sinama-tablo th:last-child, .gl-sinama-tablo td:last-child { width: 30%; }
+.gl-nesil-tablo th:first-child, .gl-nesil-tablo td:first-child { width: 22%; }
+.gl-nesil-tablo th:last-child, .gl-nesil-tablo td:last-child { width: 20%; }
+.gl-sinama-tablo tr.gl-sinama-sec > td { font-weight: var(--fw-kalin); box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--yesil) 10%, transparent); }
 .gl-dg-dilim:hover { filter: brightness(1.08); }
 .gl-dg-dilim:focus-visible, .gl-dg-lj:focus-visible { outline: 2px solid var(--metin); outline-offset: -2px; }
 .gl-dg-blok.secimli .gl-dg-dilim:not(.secili) { opacity: 0.5; }

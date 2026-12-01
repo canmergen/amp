@@ -466,6 +466,7 @@ def geleneksel_karti(durum, kilitli=False):
                     "tur": d.get("tur", 1), "evre": d.get("evre", "birim"),
                     "olcum_biten": d.get("olcum_biten", 0), "olcum_toplam": d.get("olcum_toplam", 0),
                     "birlikte_biten": d.get("birlikte_biten", 0), "birlikte_toplam": d.get("birlikte_toplam", 0),
+                    "nesil_no": d.get("nesil_no", 0), "nesil_asama": d.get("nesil_asama", ""),
                     # Kolon gruplarinin O ANKI sayisi (is yeni ciftler buldukca degisir; mesajda sabit sayi yazilmaz)
                     "grup_sayim": d.get("grup_sayim") or G.grup_sayimi(birimler),
                     "gecen": int(time.time() - float(g["oneri_is"].get("baslangic") or time.time())),
@@ -491,6 +492,8 @@ def geleneksel_karti(durum, kilitli=False):
                       "ciftler": b.get("ciftler"), "gruplar": b.get("gruplar"),
                       "asama": b.get("asama") or G.birim_asamasi(b),
                       "bulan": b.get("bulan") or "kod",
+                      # Ust nesil (uretilmis kolon yeniden girdi): 2, 3; ham kolonlardan kurulan grupta 0
+                      "katman": int(b.get("katman") or 0),
                       "aciklama": b.get("aciklama") or "", "ozet": G.ozet_metni(b),
                       "tekil": (b.get("ozet") or {}).get("tekil"),
                       "mumkun": b.get("mumkun") or [], "imkansiz": b.get("imkansiz") or {},
@@ -503,7 +506,9 @@ def geleneksel_karti(durum, kilitli=False):
                        "uyum": G.UYUM_ARTIS, "abl": G.ABL_ARTIS, "ll": G.LL_ARTIS,
                        "sinir": next((k_.get("sinir") for k_ in (g.get("katki") or {}).values()
                                       if isinstance(k_, dict) and k_.get("sinir")), G.TESADUF),
-                       "agac_var": G.agac_var(), "birlikte": G.BIRLIKTE_ARTIS, "tekrar": G.TEKRAR_ILISKI},
+                       "agac_var": G.agac_var(), "birlikte": G.BIRLIKTE_ARTIS, "tekrar": G.TEKRAR_ILISKI,
+                       "psi_izle": G.PSI_IZLE, "psi_kayma": G.PSI_KAYMA, "sizinti_c": G.SIZINTI_C,
+                       "set_adi": G.SET_ADI},
         "duzey_adi": G.DUZEY_ADI, "agac_yok_adi": G.AGAC_YOK_ADI,
         # OLCUM SORUNLARI (kartin ustunde gosterilir): olcumun tamami
         # yapilamadiysa nedeni; hata veren birimler; hata veren donusumler.
@@ -753,8 +758,26 @@ def _veri_al(durum):
         df, _y = _uretim_kaynagi(d)
         tr, _te = maskeler(d, df)
         return df, pd.Series(tr, index=df.index), (d.get("meta") or {}).get("target")
+    return _veri_ek(al, durum, (durum.get("geleneksel") or {}).get("girmeyen"))
+
+
+def _veri_ek(al, durum, girmeyen):
+    """Veri okuyucusuna olcumun gerek duydugu ekleri baglar: sans siniri (02.1.1), taban modele
+    giren 0 / 1 bayrak kolonlari, egitim disindaki setlerin maskeleri (saglamlik: yalniz kolonun
+    dagilimi, hedef kullanilmaz) ve donem kolonu."""
+    d = dict(durum)
     al.sinir = _tesaduf_siniri(durum)
-    al.ek_kolonlar = _bayrak_kolonlari((durum.get("geleneksel") or {}).get("girmeyen"))
+    al.ek_kolonlar = _bayrak_kolonlari(girmeyen)
+
+    def set_al(df):
+        try:
+            from fe_agent.akis_durum import setler
+            return {k: v for k, v in (setler(d, df) or {}).items() if k != "egitim"}
+        except Exception as e:      # pylint: disable=broad-except
+            print("02.2 set maskeleri okunamadı: %s" % str(e)[:160], flush=True)
+            return None
+    al.setler = set_al
+    al.donem = (durum.get("meta") or {}).get("donem")
     return al
 
 
@@ -781,7 +804,7 @@ def _tesaduf_siniri(durum):
 
 
 # 2: butun kolon ciftlerinin taranmasi eklendi; bulunan kolon ciftinin kendisi de uretilir.
-MODEL_CIFT_SURUM = 2
+MODEL_CIFT_SURUM = 3
 
 
 def _model_cift_imzasi(birimler):
@@ -859,6 +882,12 @@ def geleneksel_is_durumu(durum):
         g["arasi_model"] = d["model_cift"]
         g["arasi_model_bilgi"] = d.get("model_bilgi") or {}
         g["arasi_model_imza"] = i.get("model_imza") or _model_cift_imzasi(birimler)
+    # NESILLER: is yeni ust nesil birimleri kurduysa (birlikte olcum yeniden yapildi) eskilerin
+    # yerine onlar gecer; gecerli olduklari birlikte olcumun damgasi saklanir.
+    if d.get("katman") is not None:
+        birimler = [b for b in birimler if not b.get("katman")] + list(d["katman"])
+        g["katman"] = list(d["katman"])
+        g["katman_imza"] = G.birlikte_imzasi(birimler, _tesaduf_siniri(durum))
     # Dil modelinin her donusum icin ayri karar verdigi onerilere ("dm") kod
     # dokunmaz; eski bicimdeki kayitlarda ayni bilgiyi verenler ayiklanir.
     cikti = {k: G.olcum_ekle(G.dm_denetle(o, b, katki.get(k), model_turu) if o.get("dm") is not None
@@ -989,7 +1018,13 @@ def kural_plan(durum):
     if g.get("arasi_imza") == G.arasi_imzasi(birimler, model_turu):
         eklenen += G.arasi_ekle(birimler + model_eklenen, g.get("arasi_dm") or [], segmentler, "dil modeli")
     eklenen += G.arasi_ekle(birimler + model_eklenen + eklenen, g.get("arasi_sohbet") or [], segmentler, "sohbet")
-    birimler = birimler + model_eklenen + eklenen
+    # Ust nesil birimleri: 1. neslin birlikte olcumu gecerliyse (damga ayni) kayitli birimler geri konur;
+    # degilse is birlikte olcumu yeniden yapar ve nesilleri yeniden kurar.
+    katman_eklenen = []
+    if g.get("katman") and g.get("katman_imza") == G.birlikte_imzasi(birimler + model_eklenen + eklenen,
+                                                                     _tesaduf_siniri(durum)):
+        katman_eklenen = [dict(b) for b in g["katman"]]
+    birimler = birimler + model_eklenen + katman_eklenen + eklenen
     for b in eklenen:
         o = onceki.get(b["id"])
         if o:
@@ -1009,8 +1044,7 @@ def kural_plan(durum):
         return veri
     # (Onceden burada sinir verilmiyordu: ilk acilista olcum 02.1.1'deki Tesadüf
     # Olasiligi yerine kodun varsayilaniyla yapiliyor, sonraki acilista yeniden olculuyordu.)
-    veri_al.sinir = _tesaduf_siniri(durum)
-    veri_al.ek_kolonlar = _bayrak_kolonlari(girmeyen)
+    _veri_ek(veri_al, durum, girmeyen)
     oneri = _oneri_baslat(g, birimler, segmentler, model_turu, onceki, veri_al)
     for b in eklenen:
         if b["id"] in onceki:
@@ -1307,7 +1341,31 @@ def _kural_olcum_ozetleri(durum, g, kayit):
                           "sans": ek.get("bp"), "tekrar_ettigi": ek.get("bt")}
         if bk:
             o["butun_kolonlarla"] = bk
-        o["sonuc"] = ("yeni bilgi veriyor" if G.kolon_degerli(s_) else "ölçüme göre yeni bilgi vermiyor (seçiminizle üretildi)")
+        # SAGLAMLIK: dagilim kaymasi (hangi sette), tek basina guc, yon ve ek model sinamalari
+        sg = {}
+        if ek.get("psi") is not None:
+            sg["kayma_psi"], sg["kayma_seti"] = ek["psi"], G.SET_ADI.get(ek.get("pss"), ek.get("pss"))
+        if ek.get("c") is not None:
+            sg["tek_basina_c_value"] = ek["c"]
+        if ek.get("yon"):
+            sg["yon"] = "değer arttıkça risk artıyor" if ek["yon"] > 0 else "değer arttıkça risk azalıyor"
+            if ek.get("mono") is not None:
+                sg["ayni_yonde_ilerleyen_dilim_payi"] = ek["mono"]
+        if ek.get("ce") is not None and ek.get("cg") is not None:
+            sg["donemin_ilk_yarisinda_c_value"], sg["donemin_son_yarisinda_c_value"] = ek["ce"], ek["cg"]
+        if ek.get("at"):
+            sg["model_ayari"] = "%s ayarın %s tanesinde yeni bilgi veriyor" % (ek["at"], ek.get("as") or 0)
+        if ek.get("ok"):
+            sg["rastgele_orman"] = "yeni bilgi veriyor" if ek["ok"] == "d" else "yeni bilgi vermiyor"
+        if ek.get("yk") in (0, 1):
+            sg["yon_kisitli_agac"] = "yeni bilgi veriyor" if ek["yk"] else "yeni bilgi vermiyor"
+        if G.saglam_degil(ek):
+            sg["engel"] = G.saglamlik_nedeni(ek)
+        if sg:
+            o["saglamlik"] = sg
+        o["sonuc"] = ("yeni bilgi veriyor" if G.kolon_degerli(s_) else
+                      "sağlam değil: %s (seçiminizle üretildi)" % G.saglamlik_nedeni(ek) if G.saglam_degil(ek) else
+                      "ölçüme göre yeni bilgi vermiyor (seçiminizle üretildi)")
         cikti[r["ad"]] = o
     return cikti
 

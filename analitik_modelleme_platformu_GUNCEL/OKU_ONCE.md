@@ -3969,3 +3969,39 @@ Amaç: kural tabanlı adımda denenmemiş bir şey kalmasın; üretilen kolon, v
 - Şimdi: iş sürerken mesajda sayı yazmaz. Kolon gruplarının sayısı (toplam ve tipe göre) bekleme kartında her yoklamada sunucudan gelir (`grup_sayimi`, iş alanı `grup_sayim`).
 - Bekleme kartındaki eski liste («Ölçüm: IV …») işin gerçek evreleriyle değişti: Aday çiftler, Ölçüm, Birlikte ölçüm, Dil modeli, Ek ilişkiler. Sıradaki evre kalın, bitenler işaretli.
 - İş yokken (kart açıkken) mesajdaki sayılar o anki gruplardan hesaplanır.
+
+## 02.2: sağlamlık, model sınamaları, nesiller ve yeni dönüşümler (14 madde)
+
+Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil modeliyle çalıştırılmadı; sonuçlar uydurma veriyle (gösterim amaçlıdır) yazılmış testlerden.
+
+### Değerlendirme
+
+- **Kararlılık (madde 10).** Üretilen her kolonun eğitim satırlarındaki dağılımı Test, Doğrulama ve OOT satırlarındaki dağılımıyla karşılaştırılır (`saglamlik_tani`, PSI, 10 dilim; en az 200 satırlı setler). Bu setlerin **hedefi kullanılmaz**, yalnız kolonun dağılımı (kaçak sınırı korunur). 0,10 üstü izlenir, 0,25 üstü «kayıyor». Dönem kolonu varsa riskle ilişkinin yönü eğitim döneminin ilk ve son yarısında karşılaştırılır; ters dönüyorsa «yönü değişiyor». Set maskeleri ve dönem `_veri_ek` ile ölçüme verilir.
+  - Katkının doğrulama döneminde sürüp sürmediği doğrulama setinin hedefiyle **ölçülmez** (kaçak olurdu); yerine eğitim döneminin iki yarısı kullanılır.
+- **Sızıntı (madde 11).** Kolon tek başına C-value 0,90 ve üstündeyse ya da bütün ham kolonlarla kurulan modelden güçlüyse (en az 0,75 ve taban modelden 0,01 fazla) sızıntı şüphesi.
+- **Yön (madde 14).** Her kolon için yön (değer arttıkça risk artıyor / azalıyor) ve tek yönlülük (komşu dilimlerin aynı yönde olan payı) yazılır. Yeni bilgi veren kolonlar ayrıca **yön kısıtlı** ağaçta sınanır (kolon kendi yönünde tek yönlü olmaya zorlanır). İş kuralından gelen «beklenen yön» platformda tanımlı değildir; karşılaştırma kolonun kendi yönüyledir.
+- **Karar.** Kayan, yönü değişen ya da sızıntı şüpheli kolon **ortak modele alınmaz** (alınsa sağlam bir kolonun bilgisini üstlenir) ve üretilmez (`saglam_degil`, `kolon_degerli`, `katki_degerli`). Kartta kırmızı; kullanıcı kutuyu işaretleyip üretebilir.
+- **Model ayarı araması (madde 12).** Birlikte ölçüm dört ağaç ayarının (`AYAR_IZGARA`: orta, sığ, derin, düzenli) ham kolonlarda en iyi C-value vereniyle yapılır; sonunda kalan kolonlar öteki ayarlarda da sınanır (`as` / `at`). Ayar ve değişken seti sırayla aranır (ayar, ölçüm, yeniden sınama); aynı anda ortak arama değildir.
+- **Üçüncü model ailesi (madde 13).** Kalan kolonlar rastgele ormanda da sınanır (`_orman_sinama`): taban ve son C-value, kolon bazında `ok`. Bilgi içindir; karar seçilen ağaç ayarındaki ve doğrusal modeldeki ölçüme göredir.
+- Kart: «Üretilen kolonların sağlamlığı» grafiği, «Model sınamaları» tablosu, kolon tablosunda «Sağlamlık» sütunu (11 sütun).
+
+### Üretim
+
+- **Nesiller (madde 1, 2, 5).** Yeni bilgi veren, sağlam ve yalnız aritmetik (eğitimden öğrenilen değeri olmayan) üretilmiş kolonlar sonraki neslin girdisidir (`nesilleri_uret`, `nesil_ebeveynleri`, `nesil_birimleri`): kendi dönüşümleri (tur `ara`) ve başka kolonlarla / birbirleriyle çiftleri. Böylece üç ve dört kolonun etkileşimi (oran çarpı kolon, iki oranın çarpımı) ve dönüşümün dönüşümü üretilir.
+  - Her nesil, önceki nesillerin yeni bilgi veren kolonları **taban modeldeyken** ölçülür.
+  - En çok 3 nesil (`KATMAN_EN_COK`); nesil başına en çok 30 girdi kolon ve her yoldan 200 kolon çifti; nesil C-value'yu 0,001'den az artırırsa durur. Bu bütçe süre içindir (bütçesiz deneme küçük veride 8 dakika sürdü, bütçeyle 2,5 dakika).
+  - Rastgele mutasyon yoktur: H2O'nun evrimsel aramasının birebir karşılığı değildir; her nesilde adaylar model ve taramayla seçilir, hepsi ölçülür.
+  - Üst nesil kolonunun kod satırı kendi başına çalışır (girdinin ifadesi yerine konur); kaynakları ham kolonlardır; açıklamasında girdinin tanımı vardır. 96 karakterden uzun ad kısaltılır (sonuna damga).
+  - Üst nesil birimleri `g["katman"]` içinde saklanır; 1. neslin birlikte ölçümü yeniden yapılırsa yeniden kurulur.
+- **Kategorik × sayısal (madde 3).** Kategorik kolonlar da aday aramasına girer (kat dışı hedef oranıyla kodlanıp). Bir kategorik ile bir sayısalın birlikte etkisi bulunursa sayısalın o kategorideki ortalaması, yayılımı ve en büyük değeri üretilir (`grup_ort`, `grup_sapma`, `grup_maks`; grup `kxs:`). Her kategorik × her sayısal üretilmez: aday sayısı on binleri bulurdu.
+- **Kategorik birleşimleri (madde 4).** İkili ve üçlü birleşimler otomatik (`kat:birlesim`); birleşik değer sayısı 2.000'i aşan kurulmaz; en çok 300 ikili, 200 üçlü.
+- **Tarih parçaları (madde 6).** Tarih tipindeki kolon artık grup: ay, haftanın günü, ayın günü, çeyrek, ay sonu. Yıl üretilmez. Yalnız tarih tipinde okunan kolonlarda (metin ya da sayı olarak tutulan tarih 02.1'de çözülür).
+- **Metin (madde 7).** 200'den çok değerli metin kolon artık grup: uzunluk, sözcük sayısı, rakam payı. İçerik (sözcük puanı, bayrak sözcükleri, konular) zaten 02.1'deki metin çözümündedir; buraya yeniden yazılmadı.
+- **İzolasyon ormanı (madde 8).** `izo`: kendi yazımımız (30 ağaç, 128 satır, derinlik 5), üretim kodu tek ifadedir, yardımcı fonksiyon gerektirmez. Satır düzeyinde ve modelin en çok kullandığı kolonlarda. Kod satırı yaklaşık 30.000 karakterdir (defterde 4.000 karakterde kesilir). Hazır kütüphanenin ayırma gücüne yakın ama biraz altındadır (denemede 0,978'e karşı 0,994).
+- **Önceki dönem ve son üç dönem (madde 9).** `gecikme`, `kayan`: yalnız aynı müşterinin birden çok dönemde satırı varsa (kimlik tekrar ediyor, kimlik + dönem tekil). Müşteri başına tek satırda kartta «uygulanamaz» görünür. Puanlamada müşterinin önceki dönem satırları da verilmelidir. Ölçüm eğitim satırlarıyla yapılır; önceki dönemi başka sette olan satırda değer boş kalır.
+
+### Sürümler ve etkisi
+
+- `BIRLIKTE_SURUM` 3, `MODEL_CIFT_SURUM` 3: ilk açılışta aday çiftler ve birlikte ölçüm yeniden yapılır, dil modeline yeniden sorulur.
+- Süre: model sınamaları 30.000 satırda birlikte ölçüme yaklaşık 9 saniye ekledi. Nesiller ayrıca süre ekler (her nesil: aday çiftler, kendi kaynaklarıyla ölçüm, birlikte ölçüm).
+- Bekleme kartında yeni evre: «Üst nesiller».

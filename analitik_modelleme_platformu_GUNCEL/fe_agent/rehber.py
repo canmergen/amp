@@ -195,6 +195,42 @@ KURAL_URETIM = (
      "kolon modelde kalır, sonraki kolon onun da üstüne ne kattığıyla ölçülür; aynı bilgiyi veren ikincisi "
      "elenir. Çok sayıda aday aynı anda sınandığı için şans sınırı aday sayısına göre sıkılaşır. Kodun kararı bu "
      "ölçüme göredir; yapılamadıysa kendi kaynak kolonlarıyla ölçüme bakılır."),
+    ("02.2 sağlamlık: kararlılık, sızıntı, yön", "saglamlik kararlilik kayma psi sizinti yon donem oot uretilmez",
+     "Üretilen her kolon üç açıdan sınanır. (1) Kararlılık: kolonun eğitim satırlarındaki dağılımı ile Test, "
+     "Doğrulama ve OOT satırlarındaki dağılımı karşılaştırılır (PSI; kolon 10 dilime bölünür, dilim paylarının "
+     "farkına bakılır). Yalnız kolonun dağılımına bakılır, bu setlerin hedefi kullanılmaz. Kayma 0,10 ile 0,25 "
+     "arasındaysa izlenir, 0,25 ve üstündeyse kolon dönemler arasında kayıyor sayılır. (2) Yön: değer arttıkça "
+     "risk artıyor mu azalıyor mu ve dilimler aynı yönde mi ilerliyor; dönem kolonu varsa eğitim döneminin ilk "
+     "ve son yarısında ilişkinin yönü karşılaştırılır, ters dönüyorsa kolon kararsızdır. (3) Sızıntı: kolon tek "
+     "başına aşırı güçlüyse (C-value 0,90 ve üstü) ya da bütün ham kolonlarla kurulan modelden güçlüyse hedefi "
+     "sızdırıyor olabilir. Dağılımı kayan, yönü değişen ya da sızıntı şüphesi olan kolon ortak modele alınmaz ve "
+     "üretilmez; kartta kırmızı görünür. Kullanıcı isterse kutusunu işaretleyip üretebilir."),
+    ("02.2 model sınamaları: model ayarı araması, üçüncü model, yön kısıtı",
+     "model ayari arama hiperparametre rastgele orman ucuncu model yon kisiti monoton sinama",
+     "Birlikte ölçüm tek bir model ayarıyla yapılmaz: dört ağaç ayarı (orta, sığ, derin, düzenli) yalnız ham "
+     "kolonlarla denenir, en iyi C-value'yu veren ölçümde kullanılır. Ölçümün sonunda yeni bilgi veren kolonlar "
+     "öteki üç ayarda da sınanır (kaç ayarda değerli olduğu kolon satırında yazar). Ayrıca üçüncü bir model "
+     "ailesi olan rastgele ormanda ve ilişkinin tek yönlü olmaya zorlandığı (yön kısıtlı) ağaç modelinde sınanır. "
+     "Bu sınamalar bilgi içindir; kodun kararı seçilen ayardaki ölçüme ve sağlamlığa göredir."),
+    ("02.2 nesiller: üretilen kolonların yeniden girdi olması", "nesil ust nesil yeniden girdi uc kolon etkilesim oranin logaritmasi evrimsel",
+     "1. nesil ham kolonlardan üretilir. Birlikte ölçümde yeni bilgi veren, sağlam ve yalnız aritmetik olan "
+     "(eğitimden öğrenilen değeri olmayan) üretilmiş kolonlar 2. neslin girdisi olur: kendi dönüşümleri (oranın "
+     "logaritması gibi) ve başka kolonlarla ya da birbirleriyle çiftleri (oran çarpı üçüncü bir kolon: üç "
+     "kolonun etkileşimi; oranların oranı) kurulur. Çiftler yine modelin birlikte kullandıklarından ve bütün "
+     "çiftlerin taranmasından seçilir. 2. nesilde yeni bilgi verenler 3. neslin girdisi olur; yeni bilgi veren "
+     "çıkmayınca ya da 3. nesilde durur. Her nesil, önceki nesillerin yeni bilgi veren kolonları taban "
+     "modeldeyken ölçülür: üst nesil kolonu ancak onların üstüne bilgi katıyorsa kalır. Üst nesil kolonunun "
+     "üretim kodu kendi başına çalışır (girdisi olan kolonun hesabı içine yazılır). Rastgele deneme (mutasyon) "
+     "yoktur; her nesilde adaylar ölçümle seçilir."),
+    ("02.2 öteki dönüşümler: tarih, metin, kategorik birleşimi, kategorik ve sayısal, izolasyon ormanı, önceki dönem",
+     "tarih parcalari metin bicimi kategori kesisimi uclu kategorik sayisal gruplama izolasyon ormani onceki donem gecikme kayan",
+     "Tarih kolonundan ay, haftanın günü, ayın günü, çeyrek ve ay sonu bayrağı üretilir (yıl üretilmez). Çok "
+     "değerli metin kolondan metnin uzunluğu, sözcük sayısı ve rakam payı üretilir (içeriği 02.1'deki metin "
+     "çözümünde işlenir). Kategorik kolonların ikili ve üçlü birleşimleri risk puanına çevrilir. Bir kategorik "
+     "kolonla bir sayısal kolonun birlikte etkisi bulunursa sayısalın o kategorideki ortalaması, yayılımı ve en "
+     "büyük değeri üretilir. Satır düzeyinde izolasyon ormanı puanı üretilir: kolonlarının birleşimi ender "
+     "görülen müşteri yüksek puan alır. Önceki dönem değeri ve son üç dönemin ortalaması yalnız aynı müşterinin "
+     "birden çok dönemde satırı varsa üretilebilir; müşteri başına tek satır varsa kartta «uygulanamaz» görünür."),
     ("Üretilen değişkenin sözlük açıklaması ve değişken defteri", "sozluk aciklama defter json uretilen degisken kayit",
      "Onayda her üretilen kolon veri sözlüğüne yazılır. Kod kolonun kesin tanımını yazar (ör. «A bölü B. Payda "
      "sıfırsa boş.»); dil modeli bu tanımdan ve kaynak kolonların sözlük açıklamalarından değişkenin ne "

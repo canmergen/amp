@@ -4964,8 +4964,16 @@ dönüşüm için ölçtüğü sonuç SÖZLE verilir:
   bir kolonla aynı. Bu bilgi varsa kodun kararı budur.
 - Ek bilgiler: kaynakla aynı sıra, IV kaynaktan yüksek mi, boş oranı,
   başka bir dönüşümle aynı sıra.
+- "üretilen kolonu sağlam değil": kolonun dağılımı dönemler arasında
+  kayıyor, riskle ilişkisinin yönü dönem içinde değişiyor ya da kolon tek
+  başına aşırı güçlü (hedefi sızdırıyor olabilir). Kod böyle kolonu
+  ÜRETMEZ; sen de ÜRETME (anlamca güçlü görünse de modeli bozar).
 Ölçümler yalnız eğitim satırlarında, örneklemesiz ve model kurulduğu
 satırların DIŞINDA puanlanarak yapılır.
+ÜST NESİL: adı "__DIV__", "__X__" gibi parçalar içeren bir kolonun birimi,
+yeni bilgi verdiği için yeniden girdi olmuş ÜRETİLMİŞ bir kolondur (ör. bir
+oranın logaritması; bir oran çarpı üçüncü bir kolon). Açıklamasında girdinin
+nasıl hesaplandığı yazar; anlamı o hesaba göre değerlendir.
 
 SENİN İŞİN: her dönüşüm için ÜRET ya da ÜRETME kararı ve gerekçesi. Kararı
 İKİ şeye dayandır:

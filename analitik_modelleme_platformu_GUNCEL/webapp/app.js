@@ -19673,6 +19673,7 @@ function gelenekselBekleKarti(alan, blok) {
     const EVRELER = [["cift", "Aday çiftler", "Modelin birlikte kullandığı kolon çiftleri alınır; bütün kolon çiftleri taranır."],
                      ["olcum", "Ölçüm", "Her dönüşüm kendi kaynak kolonlarıyla doğrusal ve ağaç modelinde ölçülür."],
                      ["birlikte", "Birlikte ölçüm", "Üretilen kolonlar bütün kolonlarla aynı modelde denenir; tekrar edenler elenir."],
+                     ["nesil", "Üst nesiller", "Yeni bilgi veren üretilmiş kolonlar yeniden girdi olur; onların dönüşümleri ve çiftleri ölçülür."],
                      ["birim", "Dil modeli", "Her dönüşüm için karar ve gerekçe (kodun ölçümüne ve kolonun anlamına bakar)."],
                      ["arasi", "Ek ilişkiler", "Dil modeli anlamca ilişkili ölçü çiftleri önerir; kod doğrular ve ölçer."]];
     const adimlar = elYap("ul", "gl-bekle-adimlar");
@@ -19689,7 +19690,8 @@ function gelenekselBekleKarti(alan, blok) {
         const gs = b.grup_sayim;
         sayim.textContent = gs && gs.toplam ? ftBinlik(gs.toplam) + " kolon grubu: " + ftBinlik(gs.kolon || 0) + " tek kolon, "
             + ftBinlik(gs.aile || 0) + " pencere ailesi, " + ftBinlik(gs.cift || 0) + " kolon çifti ve alt kırılım grubu"
-            + (gs.satir ? ", " + ftBinlik(gs.satir) + " satır düzeyi" : "") + (b.evre === "cift" ? " (çiftler aranıyor; sayı artabilir)" : "") + "." : "";
+            + (gs.satir ? ", " + ftBinlik(gs.satir) + " satır düzeyi" : "") + (gs.nesil ? ", " + ftBinlik(gs.nesil) + " üst nesil grubu" : "")
+            + (b.evre === "cift" ? " (çiftler aranıyor; sayı artabilir)" : "") + "." : "";
         const sira_ = EVRELER.findIndex(x => x[0] === (b.evre || "birim"));
         EVRELER.forEach(([k], i) => { evreEl[k].classList.toggle("aktif", i === sira_); evreEl[k].classList.toggle("bitti", i < sira_); });
         const toplam = Number(b.toplam || 0), biten = Number(b.biten || 0);
@@ -19708,6 +19710,12 @@ function gelenekselBekleKarti(alan, blok) {
             baslik.textContent = "Üretilen kolonlar bütün kolonlarla aynı modelde deneniyor: " + ftBinlik(n) + " / " + ftBinlik(t);
             ayrinti.textContent = "Üretilen kolonlar parti parti, bütün ham kolonlarla aynı ağaç modeline konuyor; yeni bilgi vermeyen ve "
                 + "birbirinin tekrarı olan eleniyor, kalanlar çıkarılıp model yeniden kurularak sınanıyor. Geçen süre " + sure + ".";
+        } else if (b.evre === "nesil") {
+            dolgu.style.width = "100%";
+            baslik.textContent = (b.nesil_no || 2) + ". nesil: üretilen kolonlar yeniden girdi oluyor";
+            ayrinti.textContent = "Yeni bilgi veren üretilmiş kolonların kendi dönüşümleri (oranın logaritması gibi) ve başka kolonlarla çiftleri "
+                + "(oran çarpı üçüncü bir kolon gibi) kuruluyor; " + (b.nesil_asama === "olcum" ? "şimdi ölçülüyorlar" : "şimdi aday çiftler aranıyor")
+                + ". Önceki neslin yeni bilgi veren kolonları taban modeldedir. Geçen süre " + sure + ".";
         } else if (b.evre === "olcum") {
             const t = Number(b.olcum_toplam || 0), n = Number(b.olcum_biten || 0);
             dolgu.style.width = (t ? Math.round(100 * n / t) : 0) + "%";
@@ -19889,15 +19897,17 @@ function gelenekselKartiEkle(alan, blok) {
         else if (h.size) k.haric[c] = Array.from(h); else delete k.haric[c];
         tumunuCiz();
     };
-    const TUR_ADI = { aile: "Pencere ailesi", kolon: "Tek kolon", cift: "Kolon çifti", grup: "Alt kırılım grubu", satir: "Satır düzeyi" };
+    const TUR_ADI = { aile: "Pencere ailesi", kolon: "Tek kolon", cift: "Kolon çifti", grup: "Alt kırılım grubu", satir: "Satır düzeyi", ara: "Üretilmiş kolon" };
     const TUR_ACIK = {
         kolon: "Bir ailede olmayan tek kolon. Kendi dönüşümleri uygulanır.",
         aile: "Aynı ölçünün farklı pencereleri (son 3, 7, 30 gün gibi). Her pencereye kendi dönüşümü ve pencereler arası dönüşümler uygulanır.",
         cift: "Birlikte anlam taşıyan iki kolon ya da iki aile (gelen ve giden, tutar ve adet, alt kırılım ve toplam, dil modelinin önerdiği ilişki).",
         grup: "Aynı toplamın alt kırılımları (kanal, ürün gibi).",
-        satir: "Bütün satır üzerinden hesaplanan değişkenler (satırdaki eksik sayısı)."
+        satir: "Bütün satır üzerinden hesaplanan değişkenler (satırdaki eksik sayısı).",
+        ara: "Yeni bilgi veren üretilmiş bir kolon yeniden girdi oldu (üst nesil): kendi dönüşümleri denenir."
     };
-    const CIFT_ADI = { yon: "gelen ve giden", ort: "tutar ve adet", pay: "alt kırılım ve toplam", arasi: "aileler arası" };
+    const CIFT_ADI = { yon: "gelen ve giden", ort: "tutar ve adet", pay: "alt kırılım ve toplam", arasi: "aileler arası",
+                       kat: "kategorik birleşimi", kxs: "kategorik ve sayısal" };
     const ASAMA_ADI = alan.asama_adlari || { 1: "1. Kolonun kendi dönüşümü", 2: "2. Aile içi (pencere ve içerik)", 3: "3. Aileler arası" };
     const kodAsama = c => Number((katalog[c] || {}).asama || 3);
     const ASAMA_KISA = { 1: "1. aşama", 2: "2. aşama", 3: "3. aşama" };
@@ -20147,6 +20157,91 @@ function gelenekselKartiEkle(alan, blok) {
         if (br_ && !Number(br_.aday || 0) && !Number(br_.dog_aday || 0) && br_.neden) {
             dg.appendChild(elYap("div", "gl-not", "Bütün kolonlarla aynı modelde ölçüm yapılamadı: " + br_.neden));
         }
+        /* 1c) SAĞLAMLIK: üretilen her kolonun dağılımı eğitim ile öteki setler arasında kayıyor mu,
+               riskle ilişkisinin yönü dönem içinde değişiyor mu, tek başına aşırı güçlü mü (sızıntı).
+               Sağlam olmayan kolon ortak modele alınmaz ve üretilmez. Sayılar kodun ölçümünden. */
+        const sg_ = br_ && br_.saglamlik;
+        if (sg_ && Number(sg_.olculen || 0) > 0) {
+            const nO = Number(sg_.olculen), nK = Number(sg_.kayan || 0), nY = Number(sg_.yon || 0), nS = Number(sg_.sizinti || 0), nI = Number(sg_.izle || 0);
+            const setAd = (alan.katki_esik || {}).set_adi || {};
+            const setler_ = (sg_.setler || []).map(x => setAd[x] || x);
+            const [sgBlok] = grafik("Üretilen kolonların sağlamlığı",
+                (setler_.length ? "Kolonun eğitimdeki dağılımı " + setler_.join(" ve ") + " satırlarındaki dağılımıyla karşılaştırıldı (hedefe bakılmaz). "
+                    : "Eğitim dışında set olmadığı için dağılım kayması ölçülemedi. ")
+                + (sg_.donem ? "Riskle ilişkinin yönü eğitim döneminin ilk ve son yarısında karşılaştırıldı. " : "")
+                + "Kırmızı kolonlar ortak modele alınmaz ve üretilmez.",
+                [{ a: "s", ad: "Sağlam", n: Math.max(0, nO - nK - nY - nS - nI), sinif: "dg-tek" },
+                 { a: "i", ad: "Küçük kayma (izlenir)", n: nI, sinif: "dg-sari" },
+                 { a: "k", ad: "Dağılımı kayıyor", n: nK, sinif: "dg-dis" },
+                 { a: "z", ad: "Yönü dönem içinde değişiyor", n: nY, sinif: "dg-dis" },
+                 { a: "sz", ad: "Sızıntı şüphesi", n: nS, sinif: "dg-dis" }],
+                nO, "aday kolon", () => {});
+            sgBlok.classList.add("gl-dg-salt");
+            dg.appendChild(sgBlok);
+        }
+        /* 1d) MODEL SINAMALARI: birlikte ölçüm tek model ayarıyla değil, denenen ayarların en
+               iyisiyle yapılır; kalan kolonlar öteki ayarlarda, üçüncü bir model ailesinde
+               (rastgele orman) ve yön kısıtlı ağaçta da sınanır. */
+        if (br_ && ((br_.ayar || []).length || br_.orman || br_.yon)) {
+            const cv = v => v === null || v === undefined ? "-" : Number(v).toFixed(4).replace(".", ",");
+            const sar_ = elYap("div", "gl-dg-blok gl-dg-salt gl-sinama");
+            const sb_ = elYap("div", "gl-dg-bas");
+            sb_.appendChild(elYap("b", "gl-dg-ad", "Model sınamaları"));
+            sb_.appendChild(elYap("span", "gl-dg-ozet", "Yeni bilgi veren kolonlar başka model ayarlarında, başka bir model ailesinde ve ilişki tek yöne zorlanarak da sınandı. C-value: modelin ayırma gücü."));
+            sar_.appendChild(sb_);
+            const tb_ = elYap("table", "dg-tablo gl-sinama-tablo");
+            const hr_ = document.createElement("tr");
+            ["Model", "Yalnız Ham Kolonlarla", "Yeni Bilgi Verenler Eklenince", "Sonuç"].forEach(x => hr_.appendChild(elYap("th", "", x)));
+            const thd_ = document.createElement("thead"); thd_.appendChild(hr_); tb_.appendChild(thd_);
+            const gv_ = document.createElement("tbody");
+            const satirEkle = (ad, c0, c1, sonuc, sinif) => {
+                const r_ = document.createElement("tr");
+                if (sinif) r_.className = sinif;
+                r_.append(elYap("td", "", ad), elYap("td", "", cv(c0)), elYap("td", "", cv(c1)), elYap("td", "", sonuc));
+                gv_.appendChild(r_);
+            };
+            (br_.ayar || []).forEach(a => satirEkle("Ağaç · " + a.ad + " (" + a.tanim + ")", a.c0, a.c1,
+                a.sec ? "Seçilen ayar (ham kolonlarda en iyi)" : "Denendi", a.sec ? "gl-sinama-sec" : ""));
+            if (br_.orman) satirEkle("Rastgele orman (üçüncü model ailesi)", br_.orman.c0, br_.orman.c1,
+                ftBinlik(br_.orman.n || 0) + " kolonun " + ftBinlik(br_.orman.d || 0) + " tanesi bu modelde de yeni bilgi veriyor");
+            if (br_.yon) satirEkle("Ağaç · yön kısıtlı (ilişki tek yöne zorlandı)", null, br_.yon.c,
+                ftBinlik(br_.yon.n || 0) + " kolonun " + ftBinlik(br_.yon.d || 0) + " tanesi kısıtla da yeni bilgi veriyor");
+            tb_.appendChild(gv_);
+            sar_.appendChild(tb_);
+            ["ayar_neden", "orman_neden", "yon_neden"].forEach(a => { if (br_[a]) sar_.appendChild(elYap("div", "gl-not", "Yapılamayan sınama: " + br_[a])); });
+            dg.appendChild(sar_);
+        }
+        /* 1e) NESİLLER: yeni bilgi veren üretilmiş kolonlar yeniden girdi oldu; her nesil, önceki
+               nesillerin yeni bilgi veren kolonları taban modeldeyken ölçüldü. */
+        if (br_ && ((br_.nesil || []).length || br_.nesil_neden)) {
+            const cv = v => v === null || v === undefined ? "-" : Number(v).toFixed(4).replace(".", ",");
+            const sar_ = elYap("div", "gl-dg-blok gl-dg-salt gl-sinama gl-nesil");
+            const sb_ = elYap("div", "gl-dg-bas");
+            sb_.appendChild(elYap("b", "gl-dg-ad", "Nesiller: üretilen kolonlar yeniden girdi"));
+            sb_.appendChild(elYap("span", "gl-dg-ozet", "1. nesil ham kolonlardan üretilir. Yeni bilgi verenler sonraki neslin girdisidir (oranın logaritması; oran çarpı üçüncü bir kolon). Her nesil, öncekilerin yeni bilgi veren kolonları modeldeyken ölçülür; yeni bilgi veren çıkmayınca durur."));
+            sar_.appendChild(sb_);
+            const tb_ = elYap("table", "dg-tablo gl-sinama-tablo gl-nesil-tablo");
+            const hr_ = document.createElement("tr");
+            ["Nesil", "Girdi Kolon", "Kurulan Grup", "Ağaçta Yeni Bilgi Veren", "Doğrusalda Yeni Bilgi Veren", "Ağaç C-value"].forEach(x => hr_.appendChild(elYap("th", "", x)));
+            const thd_ = document.createElement("thead"); thd_.appendChild(hr_); tb_.appendChild(thd_);
+            const gv_ = document.createElement("tbody");
+            const s1_ = document.createElement("tr");
+            s1_.append(elYap("td", "", "1. nesil (ham kolonlardan)"), elYap("td", "", "-"), elYap("td", "", ftBinlik(birimler.filter(b => !b.katman).length)),
+                elYap("td", "", ftBinlik(br_.degerli || 0) + " / " + ftBinlik(br_.aday || 0)), elYap("td", "", ftBinlik(br_.dog_degerli || 0) + " / " + ftBinlik(br_.dog_aday || 0)),
+                elYap("td", "", cv(br_.taban_c) + " → " + cv(br_.son_c)));
+            gv_.appendChild(s1_);
+            (br_.nesil || []).forEach(x => {
+                const r_ = document.createElement("tr");
+                r_.append(elYap("td", "", x.no + ". nesil"), elYap("td", "", ftBinlik(x.ebeveyn || 0)), elYap("td", "", ftBinlik(x.grup || 0)),
+                    elYap("td", "", ftBinlik(x.degerli || 0) + " / " + ftBinlik(x.aday || 0)), elYap("td", "", ftBinlik(x.dog_degerli || 0) + " / " + ftBinlik(x.dog_aday || 0)),
+                    elYap("td", "", cv(x.taban_c) + " → " + cv(x.son_c)));
+                gv_.appendChild(r_);
+            });
+            tb_.appendChild(gv_);
+            sar_.appendChild(tb_);
+            if (br_.nesil_neden) sar_.appendChild(elYap("div", "gl-not", "Üst nesiller üretilemedi: " + br_.nesil_neden));
+            dg.appendChild(sar_);
+        }
         /* 2) KOLONLAR NASIL BİRİME DÖNÜŞÜYOR: satır satır, kolon sayısı →
               birim sayısı. Birim: üzerinde dönüşüm kararı verilen şey. Tek kolon
               kendi başına bir birimdir; aynı ölçünün farklı pencereleri tek
@@ -20168,6 +20263,8 @@ function gelenekselKartiEkle(alan, blok) {
               nasil: "Aynı toplamın alt kırılımları. Yukarıdaki kolonlardan kurulur; yeni kolon saymaz." },
             { a: "satir", ad: "Satır düzeyi", sinif: "dg-satir", kolon: 0, kolonYazi: turB("satir").length ? "bütün kolonlar" : "-", birim: turB("satir").length,
               nasil: "Satırdaki boş hücre sayısı gibi, bütün kolonlara birlikte bakan tek grup." },
+            { a: "ara", ad: "Üretilmiş kolon (üst nesil)", sinif: "dg-grup", kolon: 0, kolonYazi: turB("ara").length ? ftBinlik(turB("ara").length) + " üretilmiş kolon" : "-", birim: turB("ara").length,
+              nasil: "Yeni bilgi veren üretilmiş kolon yeniden girdi olur: kendi dönüşümleri denenir (başka kolonlarla çiftleri Kolon çifti satırında sayılır)." },
             { a: "dis", ad: "Üretime girmeyen", sinif: "dg-dis", kolon: nDis, kolonYazi: ftBinlik(nDis) + " kolon", birim: 0,
               nasil: "Kural tabanlı üretime girmez (kimlik, hedef, tarih, sabit gibi); grup olmaz." }];
         const akisBlok = elYap("div", "gl-dg-blok gl-dg-akis");
@@ -20796,6 +20893,9 @@ function gelenekselKartiEkle(alan, blok) {
             return r[5] ? ["gl-k-yeni", "Yeni bilgi"] : ivDegerlendir({ iv: r[1], artis: r[2], iliski: r[3] });
         /* bk: birlikte ölçümün sonucu (d yeni bilgi, g kolonlar birlikte, t tekrar, e son elemede düştü, y yok). */
         const at = e.at && !e.bk;
+        if (e.sz) return ["gl-k-engel", "Sızıntı şüphesi: üretilmez"];
+        if (e.kr === "k") return ["gl-k-engel", "Dağılımı kayıyor: üretilmez"];
+        if (e.kr === "z") return ["gl-k-engel", "Yönü değişiyor: üretilmez"];
         if (e.bk === "t" && !r[5]) return ["gl-k-zayif", "Tekrar" + (e.bt ? ": " + e.bt : "")];
         if (e.d && (e.a || at)) return ["gl-k-yeni", "İki modelde değerli"];
         if (e.d) return ["gl-k-yeni", "Doğrusal modelde değerli"];
@@ -20841,6 +20941,23 @@ function gelenekselKartiEkle(alan, blok) {
             : (e.bd === 0 && e.bp === 1) ? "kullanmadı" : dususYaz(e.bd) + " · şans " + yuzdeYaz(e.bp)));
         return par.length ? par.join("\n") : "-";
     };
+    /* Kolon satırının sağlamlık hücresi: [sınıf, metin]. Kayma (PSI) ve hangi sette, yön ve tek
+       yönlülük; yeni bilgi veren kolonda kaç model ayarında, ormanda ve yön kısıtıyla sonuç. */
+    const kolonSaglamYaz = e => {
+        const par = [];
+        const setAd = (alan.katki_esik || {}).set_adi || {};
+        if (e.sz) par.push("Sızıntı şüphesi · C-value " + sayiYaz(e.c, 2));
+        if (e.psi !== null && e.psi !== undefined) par.push("Kayma " + sayiYaz(e.psi, 2) + (e.pss ? " · " + (setAd[e.pss] || e.pss) : ""));
+        if (e.yon) par.push((e.yon > 0 ? "Risk artan" : "Risk azalan") + (e.mono === null || e.mono === undefined ? "" : e.mono >= 0.75 ? " · tek yönlü" : " · dalgalı"));
+        if (e.kr === "z") par.push("İlk yarı " + sayiYaz(e.ce, 2) + " · son yarı " + sayiYaz(e.cg, 2));
+        const sn = [];
+        if (e.at) sn.push("Ayar " + e.as + "/" + e.at);
+        if (e.ok) sn.push("Orman " + (e.ok === "d" ? "✓" : "✗"));
+        if (e.yk === 0 || e.yk === 1) sn.push("Yön kısıtı " + (e.yk ? "✓" : "✗"));
+        if (sn.length) par.push(sn.join(" · "));
+        const sinif = (e.sz || e.kr === "k" || e.kr === "z") ? " gl-s-engel" : e.kr === "i" ? " gl-s-izle" : "";
+        return ["gl-cok-satir" + sinif, par.length ? par.join("\n") : "-"];
+    };
     /* Birimde açık (kolonları görünen) dönüşümler: "id|kod" -> true / false;
        yoksa seçili dönüşüm açık, seçili olmayan kapalı gelir. */
     const kolAcik = {};
@@ -20856,7 +20973,7 @@ function gelenekselKartiEkle(alan, blok) {
             + "Dönüşüm satırına tıklayınca kolonları açılır; seçili dönüşümde kutuyla tek tek üretime alınır ya da dışarıda bırakılır."));
         const t = elYap("table", "dg-tablo gl-katki-tablo gl-kolon-tablo");
         const kcg = document.createElement("colgroup");
-        [25, 6, 6, 7, 7, 12, 12, 11, 10, 4].forEach(w => { const col = document.createElement("col"); col.style.width = w + "%"; kcg.appendChild(col); });
+        [20, 5, 5, 6, 6, 11, 11, 11, 11, 10, 4].forEach(w => { const col = document.createElement("col"); col.style.width = w + "%"; kcg.appendChild(col); });
         t.appendChild(kcg);
         const th = document.createElement("thead"), tr = document.createElement("tr");
         [["Dönüşüm ve Kolon", ""], ["Kolon", "Seçili dönüşümde üretilecek kolon sayısı bölü dönüşümün ürettiği kolon sayısı"], ["IV", ""],
@@ -20864,6 +20981,7 @@ function gelenekselKartiEkle(alan, blok) {
          ["Doğrusal Model", "Kendi kaynak kolonlarıyla birlikte lojistik modelde C-value artışı ve şans ihtimali"],
          ["Ağaç Model", "Grubun kaynak kolonlarıyla birlikte ağaç modelinde C-value artışı ve şans ihtimali"],
          ["Bütün Kolonlarla", "Kolon, bütün ham kolonlarla aynı ağaç modelinde karıştırılınca C-value düşüşü ve şans ihtimali; tekrar: sırası başka bir üretilen kolonla aynı"],
+         ["Sağlamlık", "Kayma: kolonun eğitimdeki dağılımı ile öteki setlerdeki dağılımı arasındaki fark (PSI; hedefe bakılmaz). Yön: değer arttıkça risk artıyor mu. Yeni bilgi veren kolonda: kaç model ayarında değerli, rastgele ormanda ve yön kısıtıyla sonuç"],
          ["Değerlendirme", ""], ["Üret", "Kolon üretilecek mi"]]
             .forEach(([x, bas]) => { const h = elYap("th", "", x); if (bas) h.title = bas; tr.appendChild(h); });
         th.appendChild(tr); t.appendChild(th);
@@ -20888,6 +21006,8 @@ function gelenekselKartiEkle(alan, blok) {
                      elYap("td", "", sayiYaz(m.iliski, 2)), elYap("td", "", modelYaz(m.uyum, m.uyum_p)),
                      elYap("td", "", m.agac === null || m.agac === undefined ? (m.agac_yok === "tek_kaynak" ? "ölçülmez" : "-") : modelYaz(m.agac, m.agac_p)),
                      elYap("td", "gl-cok-satir", birlikteYaz(m.bir, m._b)),
+                     elYap("td", (m.bir && m.bir.sk) ? "gl-s-engel" : "", (m.bir && m.bir.st)
+                         ? (m.bir.sk ? ftBinlik(m.bir.sk) + " / " + ftBinlik(m.bir.st) + " sağlam değil" : "Sağlam") : "-"),
                      elYap("td", sinif, metin), elYap("td", secili ? "gl-k-evet" : "", secili ? "Seçili" : "Hayır"));
             r.onclick = () => { kolAcik[anahtar] = !acik; listeCiz(); };
             tb.appendChild(r);
@@ -20895,14 +21015,14 @@ function gelenekselKartiEkle(alan, blok) {
             if (!satirlar) {
                 const br = elYap("tr", "gl-kolon-satir");
                 const td = elYap("td", "gl-not", kolIstenen.has(anahtar) ? "Kolon ölçümleri yükleniyor." : "Kolon ölçümü yok.");
-                td.colSpan = 10; br.appendChild(td); tb.appendChild(br);
+                td.colSpan = 11; br.appendChild(td); tb.appendChild(br);
                 return;
             }
             /* Toplu seçim: bütün kolonlar ya da yalnız yeni bilgi taşıyanlar. */
             if (secili && !kilitli && satirlar.length > 1) {
                 const ar = elYap("tr", "gl-kolon-satir gl-kolon-arac");
                 const td = elYap("td", "");
-                td.colSpan = 10;
+                td.colSpan = 11;
                 const degersiz = satirlar.filter(x => !x[5]).map(x => x[0]);
                 const dugme = (metin_, baslik, uygula) => {
                     const bt = elYap("button", "dg-toplu-btn", metin_);
@@ -20937,6 +21057,7 @@ function gelenekselKartiEkle(alan, blok) {
                           elYap("td", "", modelYaz(x[4], (x[6] || {}).dp)),
                           elYap("td", "", (x[6] || {}).ag !== null && (x[6] || {}).ag !== undefined ? modelYaz(x[6].ag, x[6].ap) : (x[6] || {}).at ? "birlikte" : "-"),
                           elYap("td", "gl-cok-satir", kolonBirlikteYaz(x[6] || {})),
+                          elYap("td", ...kolonSaglamYaz(x[6] || {})),
                           elYap("td", ks, km), sec);
                 tb.appendChild(kr);
             });
@@ -20944,7 +21065,7 @@ function gelenekselKartiEkle(alan, blok) {
         Object.entries(kt.olculmeyen || {}).forEach(([c, neden]) => {
             const r = document.createElement("tr");
             const td = elYap("td", "", "Ölçülmedi: " + neden);
-            td.colSpan = 8;
+            td.colSpan = 9;
             const secili = (k.sec || []).includes(c);
             r.append(elYap("td", "pf-kolon-ad", kodAdi(c)), td, elYap("td", secili ? "gl-k-evet" : "", secili ? "Seçili" : "Hayır"));
             tb.appendChild(r);
