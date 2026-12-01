@@ -3073,6 +3073,10 @@ PROFIL_ESIKLERI = (
     ("kayma_kat", "Dönemler Arası Değer Kayması",
      "Kolondaki tipik değerler art arda iki dönem arasında aynı yönde en az bu kat "
      "değişiyorsa", "kat", 2, 1000000),
+    # Kisa Sure Uzun Sureden Buyuk: bu sinirin ustunde olcu birikimli sayilmaz, celiski YAZILMAZ
+    ("pencere_dogal", "Kısa Süre Uzun Süreden Büyük",
+     "İki kolonun farklı olduğu satırların en az bu kadarında kısa süre büyükse ölçü birikimli "
+     "sayılmaz ve çelişki yazılmaz", "yuzde", 0.05, 0.95),
 )
 # ONERI ESIKLERI: kolonun yakalanmasini degil, yakalanan kolona hangi
 # secenegin ONERILECEGINI belirler (_veri_onerileri). Formda ayri baslikta.
@@ -3111,6 +3115,7 @@ ESIK_KONTROL = (
     ("kayma_kat", "Dönemden Döneme Bozulan Kolonlar", "Değer kayması"),
     ("donem_tut_pay", "Dönemden Döneme Bozulan Kolonlar", "Dönemde boş ya da sabit: ilk dönemler"),
     ("sicrama_cikar", "Dönemden Döneme Bozulan Kolonlar", "Eksik sıçraması: çıkarma sınırı"),
+    ("pencere_dogal", "Birbirini Tutmayan Kolonlar", "Birikimli olmayan ölçü sınırı"),
     ("gizli", "Boş Yerine Başka Şey Yazılmış", "Özel kod"),
     ("metin_bayrak_pay", "Boş Yerine Başka Şey Yazılmış", "Metin olarak boş: bayrak sınırı"),
     ("negatif_bos_pay", "Eksi Olamayacak Değerler", "Boş sayma sınırı"),
@@ -3404,7 +3409,7 @@ def _esik_varsayilan(durum=None):
     d.update({"cok_bos": COK_BOS_ESIK, "kimlik": 0.95, "kardinalite": sfa_mod.KATEGORIK_MAX})
     d.update({"donem_tut_pay": DONEM_TUT_PAY, "sicrama_cikar": SICRAMA_CIKAR_PAY,
               "negatif_bos_pay": NEGATIF_BOS_PAY,
-              "metin_bayrak_pay": METIN_BAYRAK_PAY})
+              "metin_bayrak_pay": METIN_BAYRAK_PAY, "pencere_dogal": PENCERE_DOGAL_PAY})
     if durum:
         try:
             d.update({k: v for k, (v, _m) in veriye_gore_onerilen(durum).items()})
@@ -3445,6 +3450,8 @@ def _veri_ozeti(durum):
 # hesaplananlarda hesap (veriye_gore_onerilen), bilgi yoksa sabit degerin
 # nedeni; digerlerinde kisa gerekce.
 ONERILEN_DAYANAK = {
+    "pencere_dogal": "Birikimli ölçüde hatalı satırlar azınlıktır, birikimli olmayan ölçüde kısa süre farklı "
+                     "satırların yarısına yakınında büyüktür; %25 ikisinin ortasıdır.",
     "cok_bos": "Kolonun beşte dördü boşsa geriye işe yarar bilgi kalmaz.",
     "kimlik": "Numara gibi kolonlarda her satır farklıdır; %95, arada birkaç tekrar olsa bile "
               "bunları yakalar.",
@@ -3661,7 +3668,7 @@ ESIK_KURAL = {
     "yakin_kor": "yakin_icerik", "sizinti_auc": "birebir",
     "donem_tut_pay": "donem", "sicrama": "sicrama", "sicrama_cikar": "sicrama",
     "kayma_kat": "kayma", "gizli": "gizli_eksik", "metin_bayrak_pay": "metin_bos",
-    "negatif_bos_pay": "negatif", "uc_yayilim": "uc",
+    "negatif_bos_pay": "negatif", "uc_yayilim": "uc", "pencere_dogal": "pencere",
 }
 ONERI_ESIK_AD = {
     "donem_tut_pay": "Baştaki dönem sınırı", "sicrama_cikar": "Çıkarma sınırı",
@@ -3771,8 +3778,25 @@ _ORAN_PARCA = {"RATIO", "RATE", "RT", "SHR", "SHARE", "PCT", "PERCENT", "PRC", "
 # BIRIKIMLI OLMAYAN OLCUNUN VERIDEKI IZI: toplam ya da adet gibi birikimli bir olcude kisa pencere uzun
 # pencereyi ancak hatali satirlarda gecer (farkli olan satirlarin kucuk bir kismi). Iki kolonun farkli
 # oldugu satirlarin en az bu kadarinda kisa pencere buyukse olcu birikimli degildir (adinda ve kartinda
-# iz olmasa da): cift «celiski» sayilmaz, sayisi kartta yazar.
+# iz olmasa da): cift «celiski» sayilmaz, sayisi kartta yazar. ONERILEN deger; kullanici 02.1.1 Kontrol
+# Ayarlari'nda degistirir (esik anahtari "pencere_dogal").
 PENCERE_DOGAL_PAY = 0.25
+PROFIL_ESIK_ACIKLAMA["pencere_dogal"] = _ac(
+    "Kısa süre çok sık büyükse ölçü birikimli sayılmaz.",
+    "«Kısa Süre Uzun Süreden Büyük» kuralı yalnız biriken ölçülerde (toplam, adet) anlamlıdır: son 7 "
+    "günün toplamı son 30 günün toplamından büyük olamaz. Oran, pay, ortalama ya da skor gibi ölçülerde "
+    "ise kısa sürenin büyük olması doğaldır. Kolonun adı ve kolon kartı ölçünün türünü söylemiyorsa "
+    "sistem veriye bakar: iki kolonun farklı olduğu satırların ne kadarında kısa süre büyük?",
+    "İki kolon 1.000 satırda farklı. Kısa süre bunların 20'sinde büyükse (%2) bu bir hatadır, kolonlar "
+    "yakalanır. 400'ünde büyükse (%40) ölçü birikimli değildir; sınır %25 ise çelişki yazılmaz.",
+    "pay sınırın altındaysa kolonlar «birbirini tutmuyor» diye yakalanır ve kararı size sorulur. Sınırın "
+    "üstündeyse yakalanmaz; kaç kolon çiftinin bu yüzden atlandığı kuralın açıklamasında yazar.",
+    "Neden %25 önerildi?",
+    "Birikimli bir ölçüde hatalı satırlar azınlıktır; birikimli olmayan bir ölçüde kısa süre, farklı "
+    "satırların yarısına yakınında büyük çıkar. %25 ikisinin ortasıdır. Sınırı yükseltirseniz daha çok "
+    "kolon çifti yakalanır (oran ve ortalama kolonları da girebilir); düşürürseniz satırlarının çoğu "
+    "bozuk olan gerçek bir toplam kolonu gözden kaçabilir.",
+    sorun="Birikimli olmayan bir ölçü çelişki sayılırsa sağlam kolonlar boşuna yakalanır.")
 _TOPLANMAZ_SOZ = re.compile(r"(?<![a-zçğıöşü])(ortalama\w*|medyan\w*|ortanca\w*|oran\w*|pay|payı|payın\w*|yüzde\w*|"
                             r"günlük|başına|sapma\w*)(?![a-zçğıöşü])|%")
 
@@ -3930,9 +3954,15 @@ def _ad_kontrolleri(durum, df, adaylar, ek):
                 ciftler.append((k1, k2, "azalan" if s1 == "min" else "artan"))
         ek["pencere_cift"] = len(ciftler)
         bulgular_ = [x for x in profil_ek.pencere_tutarliligi(df, ciftler) if x["pay"] >= ILISKI_MIN_PAY]
-        # Farkli olan satirlarin buyuk kisminda kisa pencere buyuk: olcu birikimli degil (dogal), celiski degil
-        ek["pencere_dogal"] = sum(1 for x in bulgular_ if x.get("farkli_pay", 0.0) >= PENCERE_DOGAL_PAY)
-        ek["pencere"] = _cift_iki_yonlu([x for x in bulgular_ if x.get("farkli_pay", 0.0) < PENCERE_DOGAL_PAY])
+        # Farkli olan satirlarin buyuk kisminda kisa pencere buyuk: olcu birikimli degil (dogal), celiski degil.
+        # Sinir: Kontrol Ayarlari'ndaki «Birikimli olmayan ölçü sınırı» (onerilen PENCERE_DOGAL_PAY).
+        try:
+            dogal_ = float(profil_esikleri(durum).get("pencere_dogal") or PENCERE_DOGAL_PAY)
+        except Exception:           # pylint: disable=broad-except
+            dogal_ = PENCERE_DOGAL_PAY
+        ek["pencere_dogal_sinir"] = dogal_
+        ek["pencere_dogal"] = sum(1 for x in bulgular_ if x.get("farkli_pay", 0.0) >= dogal_)
+        ek["pencere"] = _cift_iki_yonlu([x for x in bulgular_ if x.get("farkli_pay", 0.0) < dogal_])
 
         # TUTAR / ADET ve EN BUYUK / ORTALAMA: adin tek parcasiyla ayrilan
         # ciftler.
@@ -4956,7 +4986,9 @@ def _profil_kurallari(esik=None):
         "tarih_kod": "Tarih kolonunda yılı 1901'den önce ya da 2200'den sonra olan uydurma bir "
                      "tarih var.",
         "pencere": "Aynı ölçünün kısa süreli hali uzun süreli halinden büyük (toplam, adet, en "
-                   "büyük) ya da küçük (en küçük); 100 satırın en az 1'inde.",
+                   "büyük) ya da küçük (en küçük); 100 satırın en az 1'inde. Oran, pay, ortalama ve skor "
+                   "kolonları kurala girmez; iki kolonun farklı olduğu satırların en az %s kadarında kısa "
+                   "süre büyükse de ölçü birikimli sayılmaz." % _yuzde_ekli(e.get("pencere_dogal", PENCERE_DOGAL_PAY)),
         "tutar_adet": "Adet 0 ya da boşken tutar dolu, ya da en büyük değer ortalamadan küçük; "
                       "100 satırın en az 1'inde.",
     }
@@ -5120,8 +5152,13 @@ _KONTROL_ACIKLAMA_EK = {
         "Kısa sürenin değeri uzun süreninkinden büyük çıkıyor.",
         "Aynı ölçünün kısa ve uzun süreli hallerini karşılaştırır. Son 7 günün toplamı son 30 "
         "günün toplamından büyük olamaz; oluyorsa yakalanır. Tek tük satırda değil, 100 satırın "
-        "en az 1'inde görülmesi gerekir.",
-        "Son 7 gün toplamı 500, son 30 gün toplamı 300.",
+        "en az 1'inde görülmesi gerekir. Yalnız biriken ölçülere (toplam, adet) bakar: oran, pay, "
+        "ortalama ve skor kolonları kurala girmez. Ölçünün türü kolonun adından anlaşılmıyorsa "
+        "veriye bakılır: iki kolonun farklı olduğu satırların yandaki eşik kadarında ya da daha "
+        "fazlasında kısa süre büyükse ölçü birikimli sayılmaz ve kolonlar yakalanmaz.",
+        "Son 7 gün toplamı 500, son 30 gün toplamı 300. İki kolon 1.000 satırda farklıysa ve kısa "
+        "süre bunların 20'sinde büyükse (%2) hata sayılır; 400'ünde büyükse (%40) ölçü birikimli "
+        "değildir, yakalanmaz.",
         "çelişen iki kolonu tutmak ya da çıkarmak size sorulur. Hangisinin yanlış olduğu veriden "
         "anlaşılamaz. Kodun önerisi: kolon birden fazla kolonla çelişiyorsa Çıkar; tek bir kolonla "
         "çelişiyorsa Tut, iki kolonun nasıl hesaplandığına bakıp siz karar verirsiniz.",
@@ -5977,7 +6014,8 @@ def profil_karti(durum, karar=False):
             k["kural"] = (k.get("kural") or "") + (
                 " %s kolon çiftinde kısa süre, iki kolonun farklı olduğu satırların en az %s kadarında "
                 "büyüktü: ölçü birikimli değil (oran, ortalama, skor gibi) sayıldı, çelişki yazılmadı."
-                % (_sayi(int(ek["pencere_dogal"])), _yuzde_metni(PENCERE_DOGAL_PAY)))
+                % (_sayi(int(ek["pencere_dogal"])),
+                   _yuzde_metni(float(ek.get("pencere_dogal_sinir") or PENCERE_DOGAL_PAY))))
         if a in BILGI_KONTROLLERI:
             k["ne_olacak"] = "Bilgi için gösterilir; işlem yapılmaz"
         # Onerinin kaynagi (kartta bolum basliginda): dil modeli ya da kod.

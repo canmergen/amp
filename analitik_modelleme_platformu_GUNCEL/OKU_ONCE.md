@@ -4111,3 +4111,12 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Kararlar eksikken onay kapalı.** Dil modelinden yanıt alınamayan bulgu varsa onay düğmeleri kapalı kalır; kullanıcı ya «Kalanları Dil Modeline Sor» ya da «Kalan N Bulguda Kodun Önerisiyle Devam Et» seçer. İstek sürerken geçen süre saniye saniye yazar.
 - **Üst şerit.** Bulunulan alt adım da yazar: «02 Değişken Mühendisliği › 02.1 Veri Profili ve Kalite › 02.1.2 Bulgular ve Kararlar».
 - Testler: `pencere_test.py` (16), `denetim2_test.py` (42), `ustbar_ui.js` (10).
+
+## 02.1.1 Kontrol Ayarları: «Birikimli olmayan ölçü sınırı»
+
+- `PENCERE_DOGAL_PAY` artık kullanıcının ayarıdır: eşik anahtarı `pencere_dogal`, «Birbirini Tutmayan Kolonlar» altında «Kısa süre uzun süreden büyük» kuralının satırında. Önerilen %25; %5 ile %95 arasında.
+- Anlamı: iki kolonun farklı olduğu satırların en az bu kadarında kısa süre büyükse ölçü birikimli sayılmaz, çelişki yazılmaz. Yükseltilirse daha çok kolon çifti yakalanır (oran ve ortalama kolonları da girebilir); düşürülürse satırlarının çoğu bozuk olan gerçek bir toplam kolonu gözden kaçabilir.
+- Kural onaylanan değeri kullanır (`_ad_kontrolleri`, `ek["pencere_dogal_sinir"]`); kuralın açıklaması ve atlanan çift sayısının notu da o değeri yazar. Değiştirilirse «Değiştirilen eşikler» notunda görünür.
+- Adında ya da kolon kartında oran, pay, ortalama, skor izi olan kolonlar bu ayardan bağımsız olarak kurala girmez.
+- Not: ayar eklenmeden önce açılmış bir ayar formu yeni alanı içermez; sayfa yenilenince gelir.
+- Testler: `pencere_test.py` (21), `esik_ui.js` (2).
