@@ -259,8 +259,9 @@ def geleneksel_kolonlar(durum, istek=None):
                 # 7. alan: modeldeki olcum (dogrusal ve agac artisi, sans ihtimali, bos orani)
                 cikti.setdefault(str(bid), {})[str(c)] = [
                     list(r)[:5] + [1 if G.kolon_degerli(r) else 0,
-                                   dict(G._ek(r) or {}, d=1 if G.kolon_dogrusal(r) else 0,
-                                        a=1 if G.kolon_agac(r) else 0)]
+                                   # (defter alanlari - ozet, tanim, kaynaklar, formul - ekrana gonderilmez)
+                                   dict({k_: v_ for k_, v_ in (G._ek(r) or {}).items() if k_ not in ("oz", "ta", "ky", "ks")},
+                                        d=1 if G.kolon_dogrusal(r) else 0, a=1 if G.kolon_agac(r) else 0)]
                     for r in satirlar]
     return cikti
 
@@ -1006,6 +1007,15 @@ def kural_plan(durum):
     from fe_agent import geleneksel as G
     df, _yeni = _uretim_kaynagi(durum)
     haric = set(durum.get("haric_kolonlar") or []) | _kusurlu(durum)
+    try:
+        # Degisken defteri icin: tablodaki sayisal kolonlarin yuzdelikleri ve aykiri degerleri (bir kez;
+        # yalniz tanimlayici, hicbir karar buna dayanmaz). Kisisel veri tasiyan kolon yazilmaz.
+        gizli = [str(k.get("ad")) for k in ((durum.get("profil") or {}).get("kolon_ozet") or [])
+                 if isinstance(k, dict) and (k.get("pii_ad") or k.get("pii_deger"))]
+        gizli += [str((durum.get("kolon_yeni_ad") or {}).get(a) or a) for a in gizli]
+        _defter.ham_istatistik_guncelle(durum, df, gizli)
+    except Exception as e:      # pylint: disable=broad-except
+        print("02.2: değişken istatistikleri hesaplanamadı: %s" % str(e)[:160], flush=True)
     birimler, girmeyen, segmentler = G.birimleri_kur(durum, df, haric)
     g = durum.get("geleneksel") or {}
     model_turu = "hepsi"
@@ -1283,7 +1293,7 @@ def kural_uygula(durum, secim=None):
         _olc = _kural_olcum_ozetleri(durum, g, kayit)
         _defter.uretim_kaydet(durum, KURAL_KAYNAK, [
             {"ad": r["ad"], "anlam": r.get("sozluk_aciklama") or r["aciklama"], "kaynak_kolonlar": r["kaynaklar"],
-             "ifade": "", "ozet": _defter.ozet_cikar(df[r["ad"]]),
+             "ifade": "", "ozet": _defter.ozet_cikar(df[r["ad"]], True, "bütün satırlar"),
              # Islem (donusumun adi), kodun kesin tanimi, uretim kodu, aciklamayi kimin yazdigi ve olcum
              "islem": G.KATALOG_HARITA[r["kod"]]["ad"], "hesap": r["aciklama"], "kod_satiri": r["kod_satiri"],
              "aciklama_yazan": "dil modeli" if r.get("dm_aciklama") else "kod",
@@ -1326,6 +1336,16 @@ def _kural_olcum_ozetleri(durum, g, kayit):
         s_ = next((x for x in satirlar if x and x[0] == r["ad"]), None)
         if not s_:
             continue
+        cikti[r["ad"]] = kolon_olcum_ozeti(s_, True)
+    return cikti
+
+
+def kolon_olcum_ozeti(s_, uretildi=False):
+    """Bir kolonun olcum satirindan ([ad, iv, artis, iliski, uyum, ek]) defter icin olcum ozeti. uretildi:
+    kolon uretildi mi (sonuc cumlesi buna gore yazilir)."""
+    from fe_agent import geleneksel as G
+    s_ = list(s_) + [None] * 6
+    if True:
         ek = G._ek(s_) or {}
         o = {"iv": s_[1], "iv_kaynaga_gore": s_[2], "kaynakla_sira_iliskisi": s_[3]}
         if s_[4] is not None:
@@ -1363,11 +1383,11 @@ def _kural_olcum_ozetleri(durum, g, kayit):
             sg["engel"] = G.saglamlik_nedeni(ek)
         if sg:
             o["saglamlik"] = sg
+        son = " (seçiminizle üretildi)" if uretildi else ""
         o["sonuc"] = ("yeni bilgi veriyor" if G.kolon_degerli(s_) else
-                      "sağlam değil: %s (seçiminizle üretildi)" % G.saglamlik_nedeni(ek) if G.saglam_degil(ek) else
-                      "ölçüme göre yeni bilgi vermiyor (seçiminizle üretildi)")
-        cikti[r["ad"]] = o
-    return cikti
+                      "sağlam değil: %s%s" % (G.saglamlik_nedeni(ek), son) if G.saglam_degil(ek) else
+                      "ölçüme göre yeni bilgi vermiyor%s" % son)
+    return o
 
 
 def _yeniden_notu(silinen_kural, silinen_kesif):

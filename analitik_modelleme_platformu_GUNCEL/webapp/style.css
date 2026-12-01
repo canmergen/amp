@@ -5931,9 +5931,17 @@ tr.dg-dy-belirsiz > td { background: var(--amber-acik); }
 .gl-bekle-cubuk { height: 8px; border-radius: 999px; background: var(--yuzey-alt); overflow: hidden; margin: var(--b-2) 0; }
 .gl-bekle-dolgu { height: 100%; width: 0; background: var(--kirmizi-dolgu); border-radius: 999px; transition: width .4s ease; }
 .gl-bekle-adimlar { margin: var(--b-2) 0 0; padding-left: 0; list-style: none; color: var(--metin-soluk); line-height: 1.6; }
+/* Evre işareti: sıradaki boş halka, süren SARI DÖNEN halka, biten YEŞİL tik. */
+.gl-bekle-adimlar li { position: relative; padding-left: 1.7em; }
+.gl-bekle-adimlar li::before { content: ""; position: absolute; left: .3em; top: .5em; width: .62em; height: .62em; box-sizing: border-box;
+  border-radius: 50%; border: 2px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
 .gl-bekle-adimlar li.aktif { color: var(--metin); font-weight: var(--fw-kalin); }
-.gl-bekle-adimlar li.bitti { opacity: 0.55; }
-.gl-bekle-adimlar li.bitti b::before { content: "✓ "; color: var(--yesil); }
+.gl-bekle-adimlar li.aktif::before { left: .12em; top: .3em; width: 1em; height: 1em; border: 3px solid color-mix(in srgb, var(--amber) 28%, transparent);
+  border-top-color: var(--amber); animation: pf-don .9s linear infinite; }
+.gl-bekle-adimlar li.bitti { color: var(--metin-tamam, var(--metin-soluk)); }
+.gl-bekle-adimlar li.bitti::before { content: "✓"; left: .18em; top: 0; width: auto; height: auto; border: 0; border-radius: 0;
+  color: var(--yesil); font-weight: var(--fw-kalin); }
+@media (prefers-reduced-motion: reduce) { .gl-bekle-adimlar li.aktif::before { animation: none; } }
 .gl-bekle-sayim { margin-top: var(--b-2); font-weight: var(--fw-kalin); font-variant-numeric: tabular-nums; }
 /* 02.2: Öneri Özeti */
 .gl-ozet-sar { overflow: auto; max-height: 70vh; }

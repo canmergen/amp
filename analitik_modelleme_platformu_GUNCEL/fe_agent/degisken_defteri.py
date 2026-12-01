@@ -32,7 +32,9 @@ import math
 import re
 
 # 3: uretilenlerde islem, hesap, kod satiri, olcum ve aciklamayi yazan; her degiskende basit analiz (IV).
-DEFTER_SURUMU = 3
+DEFTER_SURUMU = 4
+ISTATISTIK_DOSYA = "degisken_istatistik.json"
+AYKIRI_KAT = 1.5            # aykiri deger: ceyrekler arasi acikligin bu kati kadar disarida
 DEFTER_DOSYA = "degisken_defteri.json"
 EN_SIK_ADET = 5
 # Dil modeline giden liste siniri (istek boyu).
@@ -130,26 +132,112 @@ def _deger(v):
     return str(v)[:120]
 
 
-def ozet_cikar(seri):
-    """Bir kolonun (pandas Series) ozeti: uretilen degiskenler icin, ham
-    kolonlarin profil ozetiyle ayni alanlar."""
+def sayisal_istatistik(x):
+    """Sayisal degerlerin (numpy dizisi; bos ve sonsuz olmayanlar) dagilim ozeti: ortalama, standart sapma,
+    min, %1, %5, %25, medyan, %75, %95, %99, max ve AYKIRI DEGERLER. Aykiri deger: %25'in altinda ya da
+    %75'in ustunde, ceyrekler arasi acikligin AYKIRI_KAT (1,5) katindan uzak olan deger. Yazilanlar: alt ve
+    ust sinir, sinirin altinda / ustunde kalan satir sayisi, toplam, en kucuk ve en buyuk aykiri deger.
+    Ceyrekler arasi aciklik sifirsa (degerlerin cogu ayni) kural uygulanmaz, not dusulur."""
+    import numpy as np
+    x = np.asarray(x, dtype=float)
+    if not len(x):
+        return {}
+    q = np.percentile(x, [1, 5, 25, 50, 75, 95, 99])
+    oz = {"ortalama": _json_sayi(x.mean()), "std": _json_sayi(x.std()), "min": _json_sayi(x.min()),
+          "p1": _json_sayi(q[0]), "p5": _json_sayi(q[1]), "p25": _json_sayi(q[2]), "medyan": _json_sayi(q[3]),
+          "p75": _json_sayi(q[4]), "p95": _json_sayi(q[5]), "p99": _json_sayi(q[6]), "max": _json_sayi(x.max())}
+    aciklik = float(q[4] - q[2])
+    if aciklik > 0:
+        alt, ust = float(q[2]) - AYKIRI_KAT * aciklik, float(q[4]) + AYKIRI_KAT * aciklik
+        a_, u_ = x < alt, x > ust
+        dis = x[a_ | u_]
+        oz.update({"aykiri_alt_sinir": _json_sayi(alt), "aykiri_ust_sinir": _json_sayi(ust),
+                   "aykiri_alt_adet": int(a_.sum()), "aykiri_ust_adet": int(u_.sum()), "aykiri_adet": int(len(dis)),
+                   "aykiri_en_kucuk": _json_sayi(dis.min()) if len(dis) else None,
+                   "aykiri_en_buyuk": _json_sayi(dis.max()) if len(dis) else None})
+    else:
+        oz["aykiri_not"] = "Çeyrekler arası açıklık sıfır (değerlerin çoğu aynı); aykırı değer kuralı uygulanmaz."
+    return oz
+
+
+def ozet_cikar(seri, en_sik=True, kapsam=None):
+    """Bir kolonun (pandas Series) ozeti: tip, satir (toplam), dolu, bos adedi ve orani, tekil (farkli
+    deger), tekrar adedi ve orani (daha once gorulmus degeri tasiyan satir), en sik degerler; sayisalda
+    sayisal_istatistik'in alanlari (ortalama, std, min, yuzdelikler, max, aykiri degerler). kapsam: ozetin
+    hangi satirlardan hesaplandigi (yazilir)."""
     import pandas as pd
     n = int(len(seri))
     bos = int(seri.isna().sum())
     dolu = seri.dropna()
     sayisal = pd.api.types.is_numeric_dtype(seri) and not pd.api.types.is_bool_dtype(seri)
+    tekil = int(dolu.nunique())
+    tekrar = max(0, n - tekil - (1 if bos else 0))      # daha once gorulmus degeri tasiyan satir (bos tek deger sayilir)
     oz = {"tip": "sayısal" if sayisal else ("mantıksal" if pd.api.types.is_bool_dtype(seri) else "kategorik"),
-          "satir": n, "bos_adet": bos, "bos_oran": (bos / float(n)) if n else None,
-          "tekil": int(dolu.nunique()),
-          "tekrar_oran": (float(seri.duplicated().sum()) / n) if n else None,
-          "en_sik": [[_deger(v), int(a)] for v, a in dolu.value_counts().head(EN_SIK_ADET).items()]}
+          "satir": n, "dolu": n - bos, "bos_adet": bos, "bos_oran": (bos / float(n)) if n else None,
+          "tekil": tekil, "tekrar_adet": tekrar,
+          "tekrar_oran": (float(tekrar) / n) if n else None}
+    if kapsam:
+        oz["kapsam"] = kapsam
+    if en_sik:
+        oz["en_sik"] = [[_deger(v), int(a)] for v, a in dolu.value_counts().head(EN_SIK_ADET).items()]
     if sayisal and len(dolu):
-        x = pd.to_numeric(dolu, errors="coerce").dropna()
-        x = x[x.map(math.isfinite)] if len(x) else x
+        import numpy as np
+        x = pd.to_numeric(dolu, errors="coerce").to_numpy(dtype=float)
+        x = x[np.isfinite(x)]
         if len(x):
-            oz.update({"min": _json_sayi(x.min()), "medyan": _json_sayi(x.median()),
-                       "ortalama": _json_sayi(x.mean()), "max": _json_sayi(x.max())})
+            oz.update(sayisal_istatistik(x))
     return oz
+
+
+def istatistik_yolu(durum):
+    from fe_agent.akis_faz01 import amp_klasor_adi
+    return "/%s/%s" % (str(amp_klasor_adi(durum)).strip("/"), ISTATISTIK_DOSYA)
+
+
+_IST_BELLEK = {}
+
+
+def istatistik_oku(durum):
+    """Ham ve 02.1'de uretilen kolonlarin EK istatistikleri ({kolon: sayisal_istatistik alanlari + kapsam});
+    veri profili yalniz ceyrekleri tutar, yuzdelikler ve aykiri degerler burada. Yoksa {}."""
+    try:
+        yol = istatistik_yolu(durum)
+        if yol in _IST_BELLEK:
+            return _IST_BELLEK[yol]
+        from fe_agent import sfa_karar
+        veri = sfa_karar.detay_oku(yol)
+        return veri if isinstance(veri, dict) else {}
+    except Exception:           # pylint: disable=broad-except
+        return {}
+
+
+def ham_istatistik_guncelle(durum, df, gizli=()):
+    """Tablodaki SAYISAL kolonlarin ek istatistiklerini (yuzdelikler, std, aykiri degerler) hesaplar ve
+    calisma klasorune yazar; daha once hesaplanmis kolon yeniden hesaplanmaz. Yalniz TANIMLAYICI
+    istatistiktir (butun satirlardan): hicbir karar ve ogrenilen deger buna dayanmaz. gizli: kisisel veri
+    tasiyan kolonlar (yazilmaz). Doner: yeni hesaplanan kolon sayisi."""
+    import numpy as np
+    import pandas as pd
+    mevcut = dict(istatistik_oku(durum))
+    gizli = set(map(str, gizli or ()))
+    kol = [str(k) for k in df.columns if str(k) not in mevcut and str(k) not in gizli
+           and pd.api.types.is_numeric_dtype(df[k]) and not pd.api.types.is_bool_dtype(df[k])]
+    if not kol:
+        return 0
+    for k in kol:
+        x = pd.to_numeric(df[k], errors="coerce").to_numpy(dtype=float)
+        x = x[np.isfinite(x)]
+        mevcut[k] = dict(sayisal_istatistik(x), kapsam="bütün satırlar") if len(x) else {"kapsam": "bütün satırlar"}
+    try:
+        yol = istatistik_yolu(durum)
+        _IST_BELLEK[yol] = mevcut
+        while len(_IST_BELLEK) > 6:
+            _IST_BELLEK.pop(next(iter(_IST_BELLEK)))
+        from fe_agent import sfa_karar
+        sfa_karar.detay_yaz(yol, mevcut)
+    except Exception as e:      # pylint: disable=broad-except
+        print("Değişken istatistikleri yazılamadı: %s" % str(e)[:160], flush=True)
+    return len(kol)
 
 
 def _profil_ozeti(kp):
@@ -287,10 +375,62 @@ def kural_secilmeyenler(durum):
         kod_adi = {}
     uretilen = set(map(str, g.get("uretilen") or []))
     cikti = []
+    # KOLON BAZINDA (olcum satirlari dosyadaysa): olculup URETILMEYEN her aday kolon ayri kayittir; adi,
+    # kodun tanimi (hesap), formulu (kod satiri), ozet istatistikleri, olcumu ve neden uretilmedigi.
+    try:
+        from fe_agent import akis_faz03 as f3
+        from fe_agent import geleneksel as G
+        satirlar = f3.kolonlari_oku(durum) or {}
+    except Exception:           # pylint: disable=broad-except
+        satirlar = {}
+    islenen = set()
+    gorulen = set()
+    for bid, kodlar in (satirlar.items() if isinstance(satirlar, dict) else ()):
+        b = birim.get(bid) or {}
+        if not b or bid not in katki:
+            continue
+        k_ = karar.get(bid) or {}
+        secili = set(k_.get("sec") or [])
+        for kod, rs in (kodlar or {}).items():
+            if not isinstance(rs, list) or not rs:
+                continue
+            islenen.add((bid, kod))
+            haric = set(map(str, (k_.get("haric") or {}).get(kod) or []))
+            for r in rs:
+                if not isinstance(r, (list, tuple)) or not r or str(r[0]) in uretilen or str(r[0]) in gorulen:
+                    continue
+                ad = str(r[0])
+                gorulen.add(ad)
+                ek = G._ek(r) or {}                      # pylint: disable=protected-access
+                degerli = bool(G.kolon_degerli(r))
+                if G.saglam_degil(ek):
+                    neden = "Sağlam değil: %s; üretilmedi" % G.saglamlik_nedeni(ek)
+                elif kod in secili and ad in haric:
+                    neden = "Dönüşüm seçili; bu kolon dışarıda bırakıldı" + ("" if degerli else " (ölçüme göre yeni bilgi vermiyor)")
+                elif degerli:
+                    neden = "Ölçüme göre yeni bilgi veriyor ama seçilmedi"
+                elif ek.get("bk") == "t":
+                    neden = "Üretilen başka bir kolonun tekrarı%s; üretilmedi" % ((" (%s)" % ek["bt"]) if ek.get("bt") else "")
+                else:
+                    neden = "Ölçüme göre yeni bilgi vermiyor; üretilmedi"
+                kayit = {"ad": ad, "kaynak": "kural", "ifade": "", "imza": "",
+                         "anlam": str(ek.get("ta") or "%s dönüşümü (%s)" % (
+                             kod_adi.get(kod, kod), ", ".join(map(str, (b.get("kolonlar") or [])[:4])) or bid)),
+                         "kaynak_kolonlar": [str(x) for x in (ek.get("ky") or b.get("kolonlar") or [])][:8],
+                         "ozet": dict(ek.get("oz") or {}), "adim": "02.2",
+                         "islem": kod_adi.get(kod, kod), "hesap": str(ek.get("ta") or ""),
+                         "kod_satiri": str(ek.get("ks") or ""), "neden": neden}
+                try:
+                    kayit["olcum"] = f3.kolon_olcum_ozeti(r)
+                except Exception:           # pylint: disable=broad-except
+                    kayit["olcum"] = {"iv": r[1] if len(r) > 1 else None}
+                cikti.append(kayit)
     for bid, kb in katki.items():
         secili = set((karar.get(bid) or {}).get("sec") or [])
         b = birim.get(bid) or {}
         for kod, olc in ((kb or {}).get("kodlar") or {}).items():
+            if (bid, kod) in islenen:
+                continue                          # kolon bazinda yazildi
             if kod in secili or not isinstance(olc, dict) or not olc.get("kolon"):
                 continue
             if str(olc["kolon"]) in uretilen:
@@ -527,6 +667,7 @@ def kur(durum):
     meta = {str(v): k for k, v in (durum.get("meta") or {}).items() if v}
     rol_adi = {"target": "hedef", "id": "kimlik", "donem": "dönem", "segment": "segment"}
     ham_cikan = _ham_cikarilanlar(durum)
+    ist = istatistik_oku(durum)
     ivler = _ham_ivler(durum)
     sonra = _sonraki_elemeler(durum)
     b = bilinenler(durum)
@@ -546,6 +687,13 @@ def kur(durum):
         kayit = {"ad": ad, "kaynak": "ham", "kaynak_adi": KAYNAK_ADI["ham"],
                  "aciklama": str(anlam.get(ad) or anlam.get(eski) or "")[:600],
                  "ozet": _profil_ozeti(kp)}
+        ek_ist = ist.get(ad) or ist.get(eski)
+        if isinstance(ek_ist, dict) and not kayit["ozet"].get("gizli"):
+            # Yuzdelikler, std ve aykiri degerler (02.2 acilirken tablodan hesaplandi)
+            for alan, v in ek_ist.items():
+                kayit["ozet"].setdefault(alan, v)
+            if kayit["ozet"].get("tekrar_oran") is not None and kayit["ozet"].get("satir"):
+                kayit["ozet"].setdefault("tekrar_adet", int(round(kayit["ozet"]["tekrar_oran"] * kayit["ozet"]["satir"])))
         iv_ = ivler.get(ad, ivler.get(eski))
         if iv_ is not None:
             # BASIT ANALIZ: hedefle iliski (IV; 02.2'de, egitim satirlarinda hesaplandi).
@@ -606,9 +754,19 @@ def kur(durum):
                  "hangi adımda ve neden. rol: hedef, kimlik, dönem ve segment kolonları (değişken değildir). "
                  "Her adım ve 02.1.2'nin her aşaması onaylandıkça yeniden yazılır. "
                  "Her kayıtta: aciklama (sözlük açıklaması; üretilende dil modelinin yazdığı anlam ve kodun "
-                 "kesin tanımı), ozet (tip, boş, tekil, en sık değerler, min, medyan, ortalama, max), analiz "
-                 "(hedefle ilişki: IV ve düzeyi; üretilende modele katkının sonucu). Üretilende ayrıca: islem, "
-                 "hesap, kod_satiri, kaynak_kolonlar ve olcum (kodun ölçtüğü sayılar).",
+                 "kesin tanımı), ozet (tip; satir: toplam satır; dolu; bos_adet ve bos_oran; tekil: farklı "
+                 "değer sayısı; tekrar_adet ve tekrar_oran; en sık değerler; sayısalda ortalama, std, min, p1, "
+                 "p5, p25, medyan, p75, p95, p99, max ve aykırı değerler: aykiri_alt_sinir, aykiri_ust_sinir, "
+                 "aykiri_alt_adet, aykiri_ust_adet, aykiri_adet, aykiri_en_kucuk, aykiri_en_buyuk; aykırı "
+                 "değer çeyrekler arası açıklığın 1,5 katından uzak olandır; kapsam: özetin hangi satırlardan "
+                 "hesaplandığı), analiz (hedefle ilişki: IV ve düzeyi; üretilende modele katkının sonucu). "
+                 "Üretilende ve 02.2'de ölçülüp üretilmeyen her aday kolonda ayrıca: islem (dönüşümün adı), "
+                 "hesap (kodun kesin tanımı), kod_satiri (FORMÜL: kolonu üreten kod), kaynak_kolonlar ve olcum "
+                 "(kodun ölçtüğü sayılar: kendi kaynak kolonlarıyla, bütün kolonlarla aynı modelde, sağlamlık). "
+                 "ÖĞRENİLEN HER DEĞER (dilim sınırı, risk puanı haritası, küme merkezi, kategori ortalaması, "
+                 "yüzdelik, izolasyon ormanı) YALNIZ EĞİTİM satırlarından hesaplanır ve formülün içinde sabit "
+                 "olarak yazılıdır; Test, Doğrulama ve OOT satırlarına aynı formül uygulanır. Ölçümler de "
+                 "yalnız eğitim satırlarında yapılır.",
         "veri_seti": durum.get("veri_seti"),
         "hedef": (durum.get("meta") or {}).get("target"),
         "guncelleme": _simdi(),

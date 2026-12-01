@@ -3580,7 +3580,8 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
 # Tek sayisal kolonun donusumleri (logaritma, kare ...) buraya girmez: agac ayni bolmeleri ham
 # kolonla kurar; onlar dogrusal modelde olculur. Yalniz egitim satirlari, orneklem yok.
 # 2: dogrusal modelde de birlikte olcum (tek kolonun donusumleri dahil).
-BIRLIKTE_SURUM = 3
+BIRLIKTE_SURUM = 4
+KOD_SATIRI_OZET = 1500       # kolon olcum satirinda saklanan formulun (kod satiri) en cok boyu
 BIRLIKTE_PARTI = 400
 BIRLIKTE_TUR_EN_COK = 6
 BIRLIKTE_ARTIS = 0.0002          # karistirilinca C-value dususu en az bu kadar olmali
@@ -3650,6 +3651,11 @@ def _psi_sinirlari(x_dolu):
     yer = np.searchsorted(tekil, q, side="left")
     onceki = np.where(yer > 0, tekil[np.maximum(yer - 1, 0)], q - 1.0)
     return np.unique((q + onceki) / 2.0)
+
+
+def _defter_mod():
+    from fe_agent import degisken_defteri
+    return degisken_defteri
 
 
 def _c_tek(x, y):
@@ -4613,6 +4619,7 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
             print("02.2 sağlamlık: dönem kolonu okunamadı: %s" % str(e)[:120], flush=True)
             donem_t = None
     tani = {}                           # (birim id, ad) -> saglamlik tanisi
+    ek_bilgi = {}                       # (birim id, ad) -> defter icin ozet, tanim, kaynaklar, formul
     bilgi["saglamlik"] = {"surum": SAGLAMLIK_SURUM, "setler": sorted(set_yer), "donem": 1 if donem_t is not None else 0,
                           "olculen": 0, "kayan": 0, "yon": 0, "sizinti": 0, "izle": 0}
     ham = []
@@ -4646,6 +4653,7 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
                 yeni, _kayit, _hata = uygula(dd, [b], {b["id"]: {"sec": [c], "param": param}}, hep, hedef)
                 hedefli = {r_["ad"]: r_["kod_satiri"] for r_ in _kayit
                            if isinstance(r_.get("ogrenilen"), dict) and r_["ogrenilen"].get("hedef_kodlama")}
+                kay_ = {r_["ad"]: r_ for r_ in _kayit}
                 onem = float(m.get("agac") or 0.0) + 1e-6 * float(m.get("iv") or 0.0)
                 for ad, sr in yeni.items():
                     anahtar = (b["id"], ad)
@@ -4655,6 +4663,17 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
                     gorulen[ad] = 1
                     xd = pd.to_numeric(sr, errors="coerce").to_numpy(dtype=float)
                     x = xd if egt is None else xd[egt]
+                    try:
+                        # DEFTER ICIN: adayin ozet istatistikleri (EGITIM satirlari), tanimi ve formulu.
+                        # Uretilmeyen aday da deftere bu bilgilerle yazilir.
+                        r_ = kay_.get(ad) or {}
+                        ks_ = str(r_.get("kod_satiri") or "")
+                        ek_bilgi[anahtar] = {
+                            "oz": _defter_mod().ozet_cikar(pd.Series(x), False, "eğitim satırları"),
+                            "ta": str(r_.get("aciklama") or "")[:400], "ky": list(r_.get("kaynaklar") or [])[:8],
+                            "ks": ks_ if len(ks_) <= KOD_SATIRI_OZET else ks_[:KOD_SATIRI_OZET] + " … (kısaltıldı)"}
+                    except Exception as e:      # pylint: disable=broad-except
+                        print("02.2 aday özeti çıkarılamadı (%s): %s" % (ad, str(e)[:120]), flush=True)
                     try:
                         xu = None
                         if ad in hedefli and set_yer:
@@ -4685,9 +4704,10 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
     motor.parti_isle(parti)
     son = motor.bitir()
     sg = bilgi["saglamlik"]
-    for anahtar in set(son) | set(tani):
+    for anahtar in set(son) | set(tani) | set(ek_bilgi):
         r = son.setdefault(anahtar, [None, None, None, None, None, 0, None])
         t = dict(tani.get(anahtar) or {}, **(motor.ek.get(anahtar) or {}))
+        t.update(ek_bilgi.get(anahtar) or {})
         del r[7:]
         r.append(t or None)
         if tani.get(anahtar):
@@ -4844,7 +4864,9 @@ def nesilleri_uret(df, birimler, katki, sonuc, tr, hedef, model_turu, segmentler
 
 
 # Kolon satirinin "ek" alanina yazilan saglamlik ve ek sinama alanlari (bkz. saglamlik_tani, _Birlikte)
-TANI_ALANLARI = ("c", "yon", "mono", "psi", "pss", "ce", "cg", "kr", "sz", "as", "at", "ok", "yk")
+# "oz" ozet istatistikleri (egitim satirlari), "ta" kodun tanimi, "ky" kaynak kolonlar, "ks" formul (kod satiri):
+# degisken defterine, uretilmeyen adaylar icin de yazilir.
+TANI_ALANLARI = ("c", "yon", "mono", "psi", "pss", "ce", "cg", "kr", "sz", "as", "at", "ok", "yk", "oz", "ta", "ky", "ks")
 
 
 def birlikte_kolonlara_yaz(kolonlar, sonuc, katki=None):

@@ -4025,3 +4025,15 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Konu dışı sorular belleğe girmez. Özet alınamazsa önceki özet aynen kalır. «Temizle» konuşmayı ve belleği siler.
   - Sınır: bellek tarayıcıya bağlıdır; başka bilgisayarda ya da tarayıcı verisi silinince sıfırdan başlar.
 - Testler: `rehber2_ui.js` (23), `rehber_yer_ui.js` (23), `rehber_ui.js` (15), `rehber_test.py` (21).
+
+## Değişken defteri sürüm 4: tam istatistik, formül, üretilmeyen her aday; bekleme kartında evre işaretleri
+
+- **Özet istatistikleri** (`ozet_cikar`, `sayisal_istatistik`): satır (toplam), dolu, boş adedi ve oranı, tekil (farklı değer), tekrar adedi ve oranı, en sık değerler; sayısalda ortalama, std, min, p1, p5, p25, medyan, p75, p95, p99, max ve aykırı değerler (alt ve üst sınır, altta ve üstte kalan satır sayısı, toplam, en küçük ve en büyük aykırı değer). Aykırı değer: çeyrekler arası açıklığın 1,5 katından uzak olan. Açıklık sıfırsa kural uygulanmaz, notu yazılır. `kapsam` alanı özetin hangi satırlardan hesaplandığını söyler.
+- **Ham ve 02.1'de üretilen kolonlar:** veri profili yalnız çeyrekleri tutuyordu; yüzdelikler, std ve aykırı değerler 02.2 açılırken tablodan bir kez hesaplanıp çalışma klasörüne yazılır (`degisken_istatistik.json`, `ham_istatistik_guncelle`). Kişisel veri taşıyan kolon yazılmaz. Yalnız tanımlayıcıdır; hiçbir karar buna dayanmaz.
+- **02.2'de ölçülen her aday kolon** (üretilsin üretilmesin): birlikte ölçüm sırasında özet istatistikleri (eğitim satırları), kodun tanımı, kaynak kolonları ve **formülü** (kod satırı; 1.500 karakterden uzunsa kısaltılır) kolon ölçüm dosyasına yazılır (`ek`: `oz`, `ta`, `ky`, `ks`; ekrana gönderilmez).
+- **Defterde reddedilenler:** 02.2'de ölçülüp üretilmeyen her aday kolon ayrı kayıttır (önceden dönüşüm başına tek satırdı, özeti boştu): ad, islem, hesap, kod_satiri, kaynak_kolonlar, ozet, olcum (kendi kaynaklarıyla, bütün kolonlarla, sağlamlık) ve neden (yeni bilgi vermiyor / başka kolonun tekrarı / sağlam değil / yeni bilgi veriyor ama seçilmedi / dönüşüm seçili ama kolon dışarıda).
+- **Yalnız eğitim:** öğrenilen her değer (dilim sınırı, risk puanı haritası, küme merkezi, kategori ortalaması, yüzdelik ızgarası, izolasyon ormanı) eğitim satırlarından hesaplanır ve formülde sabit olarak yazılıdır; Test, Doğrulama ve OOT satırlarına aynı formül uygulanır. Ölçümler de yalnız eğitim satırlarındadır. Bütün satırlara bakan yerler tanımlayıcıdır: veri profili, defterdeki özetler, bir dönüşümün uygulanabilir olup olmadığı (negatif değer var mı gibi; hedefe bakmaz) ve sağlamlıkta öteki setlerin dağılımı (hedefleri kullanılmaz).
+- `BIRLIKTE_SURUM` 4: birlikte ölçüm ve nesiller bir kez yeniden yapılır (aday özetleri ve formüller dosyaya yazılsın diye). Kendi kaynak kolonlarıyla ölçüm yeniden yapılmaz.
+- Sınır: dil modelinin sonradan önerdiği ek ilişkilerin kolonları birlikte ölçüme girmediği için defterde özet ve formül olmadan, yalnız ölçümüyle yer alır.
+- **Bekleme kartı:** biten evrede yeşil tik, süren evrede sarı dönen halka, sıradaki evrede boş halka.
+- Testler: `defter2_test.py` (17), `bekle_ui.js` (6).
