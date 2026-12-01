@@ -6605,3 +6605,49 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 
 .pf-asama-yeni.yok { color: var(--metin-tamam); font-weight: var(--fw-normal); }
 .pf-asama-son-cikan { color: var(--kirmizi); }
+
+
+/* ---------------------------------------------------------------------------
+   ALTTAKİ YAZMA KUTUSU KALDIRILDI: seçim ve onaylar kartlardaki düğmelerle.
+   --------------------------------------------------------------------------- */
+#giris-bolge[hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------------------
+   PLATFORM REHBERİ: sürüklenebilir sohbet düğmesi ve yanında açılan pencere.
+   Yalnız konuşur (işlem yapmaz) ve yalnız bu platformu anlatır.
+   --------------------------------------------------------------------------- */
+#rehber-dugme { position: fixed; left: 16px; top: calc(100vh - 88px); z-index: 60; width: 52px; height: 52px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--mavi); color: var(--yuzey); cursor: grab; touch-action: none;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); }
+#rehber-dugme:hover { filter: brightness(1.08); }
+#rehber-dugme.suruklenir { cursor: grabbing; }
+#rehber-dugme:focus-visible { outline: 2px solid var(--metin); outline-offset: 2px; }
+#rehber-dugme svg { width: 26px; height: 26px; pointer-events: none; }
+#rehber-dugme.acik { background: var(--metin-tamam); }
+#rehber-dugme[hidden] { display: none; }
+#rehber-pencere { font-family: var(--font); font-size: var(--fs-govde); font-weight: var(--fw-normal); position: fixed; z-index: 61; width: 380px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 24px);
+  display: flex; flex-direction: column; background: var(--yuzey); color: var(--metin); border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18));
+  border-radius: 10px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.30); overflow: hidden; }
+#rehber-pencere[hidden] { display: none; }
+.rehber-bas { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.14)); }
+.rehber-bas b { flex: 1 1 auto; font-weight: var(--fw-kalin); }
+.rehber-bas button { border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); background: transparent; color: inherit; border-radius: 6px;
+  padding: 2px 8px; cursor: pointer; font-size: var(--fs-ustbar); }
+.rehber-not { padding: 6px 12px; font-size: var(--fs-ustbar); color: var(--metin-tamam); border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.10)); }
+.rehber-liste { flex: 1 1 auto; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.rehber-msj { max-width: 92%; padding: 8px 10px; border-radius: 10px; overflow-wrap: anywhere; line-height: 1.4; }
+.rehber-msj.kullanici { align-self: flex-end; background: color-mix(in srgb, var(--mavi) 14%, var(--yuzey)); }
+.rehber-msj.rehber { align-self: flex-start; background: color-mix(in srgb, var(--metin) 6%, var(--yuzey)); }
+.rehber-msj.rehber.dis { border-left: 3px solid var(--sari); }
+.rehber-msj.rehber.hata { border-left: 3px solid var(--kirmizi); }
+.rehber-msj.bekle { color: var(--metin-tamam); font-style: italic; }
+.rehber-msj .balon { background: transparent; padding: 0; margin: 0; border: 0; box-shadow: none; max-width: none; }
+.rehber-ornekler { display: flex; flex-wrap: wrap; gap: 6px; }
+.rehber-ornekler button { border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); background: transparent; color: inherit; border-radius: 14px;
+  padding: 3px 10px; cursor: pointer; font-size: var(--fs-ustbar); text-align: left; }
+.rehber-giris { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.14)); }
+.rehber-bas button, .rehber-giris button, .rehber-ornekler button { font-family: inherit; }
+.rehber-giris textarea { flex: 1 1 auto; resize: none; min-height: 36px; max-height: 96px; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); background: var(--yuzey); color: inherit; font: inherit; }
+.rehber-giris button { border: 0; border-radius: 8px; padding: 0 14px; background: var(--mavi); color: var(--yuzey); cursor: pointer; font-weight: var(--fw-kalin); }
+.rehber-giris button:disabled { opacity: 0.5; cursor: default; }

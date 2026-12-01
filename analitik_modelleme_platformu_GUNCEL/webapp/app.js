@@ -24251,3 +24251,189 @@ sifirlaBtn.onclick = (e) => {
    çalışmaya "Arşiv" düğmesinden geçilir. Dosyanın SONUNDA
    çağrılıyor: kullandığı Arşiv sabitleri aşağıda tanımlı. */
 calismaAc();
+
+/* ===========================================================================
+   PLATFORM REHBERİ: sürüklenebilir sohbet düğmesi.
+   Alttaki yazma kutusu kaldırıldı (seçim ve onaylar kartlardaki düğmelerle).
+   Bu düğmeye basınca açılan pencere YALNIZ KONUŞUR: bu platformdaki iş akışını
+   (adımlar, amaçları, analizler, hesaplar, ölçüler, açıklamalar) anlatır;
+   işlem yapmaz, hiçbir şeyi değiştirmez. Konu dışı soruyu sunucu geri çevirir
+   (fe_agent/rehber.py). Konuşma sayfada tutulur, sunucuya kaydedilmez.
+   Düğme fareyle ya da parmakla sürüklenir; yeri tarayıcıda hatırlanır.
+   =========================================================================== */
+(function rehberKur() {
+    if (document.getElementById("rehber-dugme")) return;
+    const KONUM_ANAHTARI = "amp_rehber_konum";
+    const dugme = elYap("button", "", "");
+    dugme.id = "rehber-dugme";
+    dugme.type = "button";
+    dugme.title = "Platform Rehberi: bu iş akışı hakkında soru sorun. Sürükleyerek taşıyabilirsiniz.";
+    dugme.setAttribute("aria-label", "Platform Rehberi sohbetini aç");
+    dugme.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        + '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>';
+    const pencere = elYap("div", "", "");
+    pencere.id = "rehber-pencere";
+    pencere.hidden = true;
+    pencere.setAttribute("role", "dialog");
+    pencere.setAttribute("aria-label", "Platform Rehberi");
+    const bas = elYap("div", "rehber-bas");
+    const temizle = elYap("button", "", "Temizle");
+    temizle.type = "button";
+    temizle.title = "Konuşmayı sil";
+    const kapat = elYap("button", "", "Kapat");
+    kapat.type = "button";
+    bas.append(elYap("b", "", "Platform Rehberi"), temizle, kapat);
+    const not = elYap("div", "rehber-not", "Yalnız bu platformdaki iş akışını anlatır: adımlar, amaçları, analizler, hesaplar, ölçüler. İşlem yapmaz, hiçbir şeyi değiştirmez.");
+    const liste = elYap("div", "rehber-liste");
+    liste.setAttribute("role", "log");
+    liste.setAttribute("aria-live", "polite");
+    const giris = elYap("div", "rehber-giris");
+    const yazi = document.createElement("textarea");
+    yazi.rows = 1;
+    yazi.placeholder = "Bu iş akışı hakkında sorun";
+    yazi.setAttribute("aria-label", "Platform Rehberi'ne soru");
+    yazi.maxLength = 1000;
+    const yolla = elYap("button", "", "Sor");
+    yolla.type = "button";
+    giris.append(yazi, yolla);
+    pencere.append(bas, not, liste, giris);
+    document.body.append(dugme, pencere);
+
+    const gecmis = [];                 // [{rol: "kullanici" | "rehber", metin}]
+    let mesgulR = false;
+    const ORNEKLER = ["Şu an hangi adımdayım, burada ne yapılıyor?", "Bütün iş akışını kısaca anlat.",
+                      "IV nedir, nasıl okunur?", "Kodun kararı ile dil modelinin kararı arasındaki fark ne?"];
+    const asagi = () => { liste.scrollTop = liste.scrollHeight; };
+    const msjEkle = (rol, metin, sinif) => {
+        const m = elYap("div", "rehber-msj " + rol + (sinif ? " " + sinif : ""));
+        if (rol === "rehber" && sinif !== "bekle") m.appendChild(balonIcerikYap("bot", metin, false));
+        else m.textContent = metin;
+        liste.appendChild(m);
+        asagi();
+        return m;
+    };
+    const bosCiz = () => {
+        liste.textContent = "";
+        msjEkle("rehber", "Merhaba. Bu platformdaki iş akışı hakkında sorabilirsiniz: hangi adımda ne yapılıyor, amaç ne, hangi hesap ve ölçü kullanılıyor.");
+        const o = elYap("div", "rehber-ornekler");
+        ORNEKLER.forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.onclick = () => sor(t); o.appendChild(b); });
+        liste.appendChild(o);
+    };
+    function sor(metinDisaridan) {
+        const metin = String(metinDisaridan || yazi.value || "").trim();
+        if (!metin || mesgulR) return;
+        yazi.value = "";
+        yazi.style.height = "auto";
+        const ornek = liste.querySelector(".rehber-ornekler");
+        if (ornek) ornek.remove();
+        msjEkle("kullanici", metin);
+        const bekle = msjEkle("rehber", "Yazıyor…", "bekle");
+        mesgulR = true;
+        yolla.disabled = true;
+        fetch(getWebAppBackendUrl("rehber_sohbet"), {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ oturum_id: OTURUM_ID, mesaj: metin, gecmis: gecmis.slice(-6) })
+        }).then(r => r.json()).then(j => {
+            bekle.remove();
+            if (!j.tamam) { msjEkle("rehber", j.hata || "Rehber şu an cevap veremiyor.", "hata"); return; }
+            msjEkle("rehber", j.cevap, j.konu_disi ? "dis" : "");
+            gecmis.push({ rol: "kullanici", metin: metin }, { rol: "rehber", metin: j.cevap });
+            if (gecmis.length > 20) gecmis.splice(0, gecmis.length - 20);
+        }).catch(() => {
+            bekle.remove();
+            msjEkle("rehber", "Rehbere ulaşılamadı; biraz sonra yeniden deneyin.", "hata");
+        }).finally(() => { mesgulR = false; yolla.disabled = false; if (!pencere.hidden) yazi.focus({ preventScroll: true }); });
+    }
+    yolla.onclick = () => sor();
+    yazi.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sor(); } });
+    yazi.addEventListener("input", () => { yazi.style.height = "auto"; yazi.style.height = Math.min(yazi.scrollHeight, 96) + "px"; });
+    temizle.onclick = () => { gecmis.length = 0; bosCiz(); };
+
+    /* KONUM: düğme ekranın içinde kalır; pencere düğmenin yanında (sığdığı tarafta) açılır.
+       SAYFA ÖLÇEKLİ ÇİZİLEBİLİR (yakınlaştırma): fare ve getBoundingClientRect EKRAN pikseli verir,
+       style.left / top ise ölçeklenmemiş pikseldir. Hesap ekran pikseliyle yapılır, yazarken ölçeğe bölünür. */
+    const olcek = () => { const g = dugme.getBoundingClientRect().width; return (g && dugme.offsetWidth) ? g / dugme.offsetWidth : 1; };
+    const sinirla = (x, y) => { const d = dugme.getBoundingClientRect();
+        return [Math.max(4, Math.min(window.innerWidth - d.width - 4, x)), Math.max(4, Math.min(window.innerHeight - d.height - 4, y))]; };
+    const pencereYerlestir = () => {
+        if (pencere.hidden) return;
+        const z = olcek();
+        const d = dugme.getBoundingClientRect(), pr = pencere.getBoundingClientRect(), pw = pr.width, ph = pr.height, bosluk = 10;
+        let x = d.right + bosluk;
+        if (x + pw > window.innerWidth - 8) x = d.left - bosluk - pw;          // sağa sığmıyorsa sola
+        if (x < 8) x = Math.max(8, Math.min(window.innerWidth - pw - 8, d.left));
+        const y = Math.max(8, Math.min(window.innerHeight - ph - 8, d.bottom - ph));
+        pencere.style.left = (x / z) + "px";
+        pencere.style.top = (y / z) + "px";
+    };
+    /* x, y: ekran pikseli. */
+    const konumKoy = (x, y, kaydet) => {
+        const z = olcek();
+        const [sx, sy] = sinirla(x, y);
+        dugme.style.left = (sx / z) + "px";
+        dugme.style.top = (sy / z) + "px";
+        if (kaydet) { try { localStorage.setItem(KONUM_ANAHTARI, JSON.stringify([sx / z, sy / z])); } catch (e) { /* yer hatırlanmaz */ } }
+        pencereYerlestir();
+    };
+    try {
+        const k = JSON.parse(localStorage.getItem(KONUM_ANAHTARI) || "null");
+        if (Array.isArray(k) && k.length === 2) { const z = olcek(); konumKoy((Number(k[0]) || 16) * z, (Number(k[1]) || 16) * z, false); }
+    } catch (e) { /* varsayılan yer */ }
+    const ac = durum => {
+        pencere.hidden = !durum;
+        dugme.classList.toggle("acik", durum);
+        dugme.setAttribute("aria-expanded", durum ? "true" : "false");
+        if (durum) {
+            if (!liste.childElementCount) bosCiz();
+            pencereYerlestir();
+            yazi.focus({ preventScroll: true });
+        }
+    };
+    kapat.onclick = () => ac(false);
+    /* YALNIZ İŞ AKIŞI EKRANINDA görünür (ana sayfada ve öteki ekranlarda yoktur): iş akışı
+       alanı görünür olunca düğme gelir, kapanınca pencereyle birlikte gider. */
+    const akisAlani = document.getElementById("sohbet-alani");
+    const gorunurluk = () => {
+        const var_ = !akisAlani || akisAlani.getClientRects().length > 0;
+        if (dugme.hidden === !var_) return;
+        dugme.hidden = !var_;
+        if (!var_) ac(false);
+    };
+    gorunurluk();
+    setInterval(gorunurluk, 600);
+    /* SÜRÜKLEME: 5 pikselden az oynadıysa tıklama sayılır (pencere açılır / kapanır). */
+    let surukle = null;
+    dugme.addEventListener("pointerdown", e => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const d = dugme.getBoundingClientRect();
+        surukle = { x: e.clientX, y: e.clientY, dx: e.clientX - d.left, dy: e.clientY - d.top, oynadi: false };
+        try { dugme.setPointerCapture(e.pointerId); } catch (err) { /* eski tarayıcı */ }
+    });
+    dugme.addEventListener("pointermove", e => {
+        if (!surukle) return;
+        if (!surukle.oynadi && Math.hypot(e.clientX - surukle.x, e.clientY - surukle.y) < 5) return;
+        surukle.oynadi = true;
+        dugme.classList.add("suruklenir");
+        konumKoy(e.clientX - surukle.dx, e.clientY - surukle.dy, false);
+    });
+    const birak = e => {
+        if (!surukle) return;
+        const oynadi = surukle.oynadi;
+        surukle = null;
+        dugme.classList.remove("suruklenir");
+        try { dugme.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ }
+        if (oynadi) { const d = dugme.getBoundingClientRect(); konumKoy(d.left, d.top, true); }
+        else ac(pencere.hidden);
+    };
+    dugme.addEventListener("pointerup", birak);
+    dugme.addEventListener("pointercancel", () => { surukle = null; dugme.classList.remove("suruklenir"); });
+    /* Klavye: Enter / boşluk açar; ok tuşları taşır. */
+    dugme.addEventListener("keydown", e => {
+        const adim = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
+        if (adim) { e.preventDefault(); const d = dugme.getBoundingClientRect(); konumKoy(d.left + adim[0], d.top + adim[1], true); }
+        else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ac(pencere.hidden); }
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !pencere.hidden) { ac(false); dugme.focus(); } });
+    window.addEventListener("resize", () => { const d = dugme.getBoundingClientRect(); konumKoy(d.left, d.top, false); });
+})();
+

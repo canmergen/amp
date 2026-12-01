@@ -1033,7 +1033,7 @@ def kural_plan(durum):
     toplam = sum(G.kolon_sayisi(b, (g["karar"].get(b["id"]) or {}).get("sec"),
                                 (g["karar"].get(b["id"]) or {}).get("haric")) for b in birimler)
     return metin + ("Önerilen dönüşümlerle yaklaşık %s yeni kolon üretilecek. Kararları "
-                    "değiştirebilir, alttaki sohbette tartışabilirsiniz; onayladığınızda üretilir."
+                    "değiştirebilirsiniz; onayladığınızda üretilir."
                     % _sayi(toplam))
 
 

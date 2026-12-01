@@ -3950,3 +3950,15 @@ Amaç: kural tabanlı adımda denenmemiş bir şey kalmasın; üretilen kolon, v
 - Zaten vardı: onaylanan / reddedilen / rol; her kayıtta açıklama, özet istatistik, çıkarıldıysa adım ve neden, 02.1.2 kararları.
 - Eklendi, üretilen değişkende: `islem`, `hesap`, `kod_satiri`, `aciklama_yazan`, `olcum` (kendi kaynaklarıyla ve bütün kolonlarla; sayılar kodun).
 - Eklendi, her değişkende: `analiz` (hedefle ilişki: IV ve düzeyi; üretilende modele katkının sonucu). Ham kolonun IV'si 02.2 ölçümünden gelir; 02.2 çalışmadıysa yoktur.
+
+## Platform Rehberi (sürüklenebilir sohbet düğmesi); alttaki yazma kutusu kaldırıldı
+
+- **Alttaki yazma kutusu yok.** Seçim ve onaylar kartlardaki düğmelerle yapılır («Onayla ve Uygula», «Değiştir», «Geri Dön»). Kutu sayfada gizli durur (`#giris-bolge hidden`); kod ona başvurduğu için silinmedi. Adım içi sohbetler ileride kartların içinde kurulacak. 02.2 kartının kendi içindeki sohbete dokunulmadı.
+- **Platform Rehberi** (`fe_agent/rehber.py`, uç: `/rehber_sohbet`, ekran: `app.js` `rehberKur`):
+  - Solda yuvarlak sohbet düğmesi. Sürüklenir (fare, parmak, ok tuşları); yeri tarayıcıda hatırlanır. Yalnız iş akışı ekranında görünür.
+  - Basınca yanında pencere açılır. Konuşma sayfada tutulur, sunucuya kaydedilmez.
+  - **Yalnız konuşur:** durumu okur, hiçbir şeyi kaydetmez, adım ilerletmez, karar değiştirmez.
+  - **Yalnız bu platformu anlatır:** adımlar, amaçları, kontroller, analizler, hesaplar, dönüşümler, ölçüler, o anki durum. Konu dışı soruda dil modeli «dis» işaretler; cevabı kod yazar (sabit cümle), dil modelinin metni gösterilmez. JSON dışı yanıt da gösterilmez.
+  - **Bilgisi koddan kurulur**, ayrı metin dosyası yoktur: adım tanımları (`akis_kayit.ADIMLAR` ve adım fonksiyonlarının notları), 02.1 kontrollerinin açıklamaları (`PROFIL_ESIK_ACIKLAMA`), 02.2 dönüşüm kataloğu ve eşikleri (`geleneksel`), ölçü tanımları ve 02.2 / 02.3 yöntemi (`rehber.KAVRAMLAR`, `KURAL_URETIM`), çalışmanın o anki durumu.
+  - Soruyla en ilgili parçalar sözcük eşleşmesiyle seçilir; iş akışının özeti ve o anki adım her zaman verilir. Bilgi yoksa «Bu bilgi bende yok.» der.
+- Sınır: konu kısıtı dil modeline verilen talimatla ve çıktının denetimiyle sağlanır; kesin bir engel değildir. 03, 04 ve 05 fazlarının bilgisi adım tanımları ve geliştirici notlarıyla sınırlıdır.

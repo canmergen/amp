@@ -2924,6 +2924,28 @@ def kesif_ornek_endpoint():
         return jsonify(_hata_govdesi("kesif_ornek", e, "Örnek satırlar hesaplanamadı."))
 
 
+@app.route("/rehber_sohbet", methods=["POST"])
+def rehber_sohbet_endpoint():
+    """PLATFORM REHBERI (soldaki surüklenebilir sohbet dugmesi): yalniz bu
+    platformdaki is akisi hakkinda KONUSUR; hicbir sey kaydetmez, adim
+    ilerletmez, karar degistirmez. Govde: {oturum_id, mesaj, gecmis:
+    [{rol: "kullanici" | "rehber", metin}]}. Doner: {tamam, cevap,
+    konu_disi}."""
+    try:
+        istek = request.get_json(force=True) or {}
+        anahtar = _oturum_anahtari(_temiz(istek.get("oturum_id")))
+        durum = _durum_al(anahtar)
+        from fe_agent import rehber
+        gecmis = istek.get("gecmis") if isinstance(istek.get("gecmis"), list) else []
+        sonuc = rehber.cevapla(durum, str(istek.get("mesaj") or ""), gecmis[-rehber.GECMIS_EN_COK:])
+        return jsonify({"tamam": True, "cevap": sonuc["cevap"], "konu_disi": bool(sonuc.get("konu_disi"))})
+    except CalismaErisimYok as e:
+        return jsonify({"tamam": False, "hata": str(e)})
+    except Exception as e:
+        _hata_kaydet("rehber_sohbet", e)
+        return jsonify({"tamam": False, "hata": "Rehber şu an cevap veremiyor; biraz sonra yeniden deneyin."})
+
+
 @app.route("/geleneksel_sohbet_temizle", methods=["POST"])
 def geleneksel_sohbet_temizle_endpoint():
     """02.2 sohbetini temizler (gecmis mesajlar silinir; plan ve kararlar
