@@ -24406,11 +24406,19 @@ calismaAc();
     dugme.type = "button";
     dugme.title = "Platform Rehberi: bu iş akışı hakkında soru sorun. Sürükleyerek taşıyabilirsiniz.";
     dugme.setAttribute("aria-label", "Platform Rehberi sohbetini aç");
-    dugme.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    /* TEMEL GÖRÜNÜM SATIR İÇİNDE: stil dosyası eski kalsa da (yalnız kod güncellendiyse) düğme yuvarlak,
+       sabit ve en üstte görünür; stil dosyası yalnız inceltir. */
+    dugme.style.cssText = "position:fixed;left:8px;top:66vh;z-index:950;width:52px;height:52px;padding:0;border:0;border-radius:50%;"
+        + "display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;"
+        + "background:var(--mavi,#1f5fd0);color:var(--yuzey,#ffffff);box-shadow:0 4px 14px rgba(0,0,0,0.28);";
+    dugme.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none">'
         + '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>';
     const pencere = elYap("div", "", "");
     pencere.id = "rehber-pencere";
     pencere.hidden = true;
+    pencere.style.cssText = "position:fixed;z-index:951;width:380px;height:520px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);"
+        + "display:none;flex-direction:column;overflow:hidden;border-radius:10px;border:1px solid rgba(0,0,0,0.18);"
+        + "background:var(--yuzey,#ffffff);color:var(--metin,#1b1b1b);box-shadow:0 10px 32px rgba(0,0,0,0.30);";
     pencere.setAttribute("role", "dialog");
     pencere.setAttribute("aria-label", "Platform Rehberi");
     const bas = elYap("div", "rehber-bas");
@@ -24512,12 +24520,30 @@ calismaAc();
         if (kaydet) { try { localStorage.setItem(KONUM_ANAHTARI, JSON.stringify([sx / z, sy / z])); } catch (e) { /* yer hatırlanmaz */ } }
         pencereYerlestir();
     };
-    try {
-        const k = JSON.parse(localStorage.getItem(KONUM_ANAHTARI) || "null");
-        if (Array.isArray(k) && k.length === 2) { const z = olcek(); konumKoy((Number(k[0]) || 16) * z, (Number(k[1]) || 16) * z, false); }
-    } catch (e) { /* varsayılan yer */ }
+    /* İLK YER: kayıtlı yer varsa o; yoksa EN SOLDA, ekran yüksekliğinin üçte ikisinde (sol menünün boş
+       bölgesi). Yer her zaman ekran pikseliyle hesaplanır ve ekranın içine çekilir. (Önceki sürümde
+       varsayılan yer yalnız stil dosyasındaydı: sayfa 1'den büyük ölçekle çizilen geniş ekranlarda düğme
+       ekranın ALTINA taşıyor, hiç görünmüyordu.) Düğme görünür olunca çağrılır (gizliyken ölçek okunamaz). */
+    let konumHazir = false;
+    const ilkKonum = () => {
+        const z = olcek();
+        let k = null;
+        try { k = JSON.parse(localStorage.getItem(KONUM_ANAHTARI) || "null"); } catch (e) { k = null; }
+        if (Array.isArray(k) && k.length === 2 && isFinite(k[0]) && isFinite(k[1])) konumKoy(Number(k[0]) * z, Number(k[1]) * z, false);
+        else konumKoy(8, Math.round(window.innerHeight * 0.66), false);
+        konumHazir = true;
+    };
+    /* Düğme ekranın dışında kaldıysa (ölçek ya da pencere boyu sonradan değişti) içeri çekilir. */
+    const icerideTut = () => {
+        if (dugme.hidden || surukle) return;
+        const d = dugme.getBoundingClientRect();
+        if (!d.width) return;
+        if (d.left < 0 || d.top < 0 || d.right > window.innerWidth || d.bottom > window.innerHeight) konumKoy(d.left, d.top, false);
+    };
     const ac = durum => {
         pencere.hidden = !durum;
+        pencere.style.display = durum ? "flex" : "none";
+        dugme.style.background = durum ? "var(--metin-tamam,#5b6470)" : "var(--mavi,#1f5fd0)";
         dugme.classList.toggle("acik", durum);
         dugme.setAttribute("aria-expanded", durum ? "true" : "false");
         if (durum) {
@@ -24532,14 +24558,18 @@ calismaAc();
     const akisAlani = document.getElementById("sohbet-alani");
     const gorunurluk = () => {
         const var_ = !akisAlani || akisAlani.getClientRects().length > 0;
-        if (dugme.hidden === !var_) return;
-        dugme.hidden = !var_;
-        if (!var_) ac(false);
+        if (dugme.hidden !== !var_) {
+            dugme.hidden = !var_;
+            if (!var_) ac(false);
+        }
+        dugme.style.display = var_ ? "flex" : "none";
+        if (var_ && !konumHazir) ilkKonum();
+        icerideTut();
     };
-    gorunurluk();
-    setInterval(gorunurluk, 600);
     /* SÜRÜKLEME: 5 pikselden az oynadıysa tıklama sayılır (pencere açılır / kapanır). */
     let surukle = null;
+    gorunurluk();
+    setInterval(gorunurluk, 600);
     dugme.addEventListener("pointerdown", e => {
         if (e.button !== undefined && e.button !== 0) return;
         const d = dugme.getBoundingClientRect();

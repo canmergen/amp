@@ -4007,3 +4007,10 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Süre: model sınamaları 30.000 satırda birlikte ölçüme yaklaşık 9 saniye ekledi. Nesiller ayrıca süre ekler (her nesil: aday çiftler, kendi kaynaklarıyla ölçüm, birlikte ölçüm).
 - Bekleme kartında yeni evre: «Üst nesiller».
 - Arayüz düzeltmesi (önceden var olan hata): adım görünümündeki ayrıntı tablosunda bir dönüşüm satırına tıklayınca kolonları açılmıyordu (yalnız gizli liste yeniden çiziliyordu). Artık bütün görünüm yeniden çizilir.
+
+## Platform Rehberi düğmesi: en solda, her koşulda görünür
+
+- Canlıda düğme görünmedi. Testte (beş ekran boyunda) düğme görünüyordu; canlıdaki nedeni buradan doğrulanamadı. En olası neden web uygulamasının ön yüz dosyalarının (JavaScript, CSS, HTML) eski kalması: stil dosyası eskiyse düğme sayfanın sonuna biçimsiz düşer, görünmez.
+- Buna karşı düğmenin ve pencerenin temel görünümü artık kodun içinde (satır içi stil): stil dosyası eski kalsa da düğme yuvarlak, sabit, en üstte ve en solda çıkar; basınca pencere açılır.
+- Varsayılan yer: en solda, ekran yüksekliğinin üçte ikisinde. Yer ekran pikseliyle hesaplanır, ekranın dışına taşarsa içeri çekilir. Sürüklenen yer hatırlanır.
+- Test: `rehber_yer_ui.js` (beş ekran boyu ve stil kuralları silinmiş durum).
