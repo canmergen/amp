@@ -4194,8 +4194,10 @@ def egitim_maskesi(durum, df):
 
 
 def profil_hesapla(durum):
-    """Veri profilini yalniz TRAIN (MS) satirlarindan, orneklemsiz cikarir
-    (01.4 bolmesi): kolon hakkinda karar doguran butun kontroller (dort
+    """Veri profilini yalniz TRAIN (MS) satirlarindan cikarir; Train satiri
+    ornek.ANALIZ_SATIR_EN_COK'u geciyorsa kolon kontrolleri Train'in tabakali
+    ORNEGINDE yapilir (satir kurallari yine tablonun tamaminda), gecmiyorsa
+    orneklem yoktur (01.4 bolmesi): kolon hakkinda karar doguran butun kontroller (dort
     temel kontrol, ek kontroller, ad kontrolleri), hedefle ilgili olcumler
     ve ogrenilen her sey (cozumler, kirpma siniri) train'e bakar. Val, test
     ve OOT satirlari karara karismaz: yoksa train'deki sorun oteki setlerin
@@ -4219,8 +4221,23 @@ def profil_hesapla(durum):
     egitim = egitim_maskesi(durum, df_tum)
     # KONTROLLER TRAIN'DE: df = train satirlari (bolme yoksa tablonun tamami).
     train_ayri = egitim is not None and not bool(egitim.all())
-    df = df_tum.loc[egitim] if train_ayri else df_tum
     m = durum["meta"]
+    # BUYUK VERI: kolon kontrolleri egitim satirlarinin tabakali ORNEGINDE (fe_agent/ornek.py). Satir
+    # kurallari (tekrar eden satir, setler arasi ortak kayit, hedef dagilimi) asagida TABLONUN TAMAMINDAN
+    # hesaplanir. Egitim satiri sinirin altindaysa ornek alinmaz, hicbir sey degismez.
+    ornek_bilgi, _om = None, None
+    try:
+        from fe_agent import ornek as _ornek
+        _om, ornek_bilgi = _ornek.analiz_ornegi(df_tum, egitim if train_ayri else None,
+                                                m.get("target"), m.get("donem"))
+        if ornek_bilgi:
+            print("02.1 analiz örneği: eğitim satırı %s, örnek %s" % (ornek_bilgi["satir"], ornek_bilgi["ornek"]),
+                  flush=True)
+    except Exception as e_:      # pylint: disable=broad-except
+        ornek_bilgi = None
+        print("02.1 analiz örneği alınamadı (bütün eğitim satırları kullanılıyor): %s" % str(e_)[:160], flush=True)
+    # (ornek varsa Train'in tam kopyasi hic cikarilmaz: yalniz ornek satirlari alinir)
+    df = df_tum.loc[_om] if ornek_bilgi else (df_tum.loc[egitim] if train_ayri else df_tum)
     _isaret("veri_okuma")
     # Bolme kolonu (_SPLIT) da hedef, kimlik ve donem gibi incelenmez.
     haric = set(durum.get("haric_kolonlar") or []) | {m.get("target"), m.get("id"), m.get("donem")} \
@@ -4267,6 +4284,8 @@ def profil_hesapla(durum):
                           "train": bool(train_ayri), "hedef_train": egitim is not None,
                           "satir": int(len(df)), "toplam": int(len(df_tum)),
                           "train_satir": int(egitim.sum()) if egitim is not None else 0}
+    if ornek_bilgi:
+        p["profil_kapsam"]["ornek"] = ornek_bilgi
     temel = set(teshis.get("cok_bos") or []) | set(teshis.get("sabit") or []) \
         | set(teshis.get("kimlik_gibi") or []) | set(teshis.get("yuksek_kardinalite") or [])
     tarihler = [str(k) for k in teshis.get("tarih") or [] if k not in temel]
@@ -4276,10 +4295,10 @@ def profil_hesapla(durum):
     ek = profil_ek.ek_kontroller(df, adaylar, donem=m.get("donem"), kimlik=m.get("id"),
                                  hedef=m.get("target"), olculer=olculer,
                                  esik=esik, tarihler=tarihler,
-                                 hedef_maske=None if train_ayri else egitim,
+                                 hedef_maske=None if (train_ayri or ornek_bilgi) else egitim,
                                  satir_haric={SPLIT_KOLON})
     ek["yazim_kardinalite"] = ek_yk
-    if train_ayri:
+    if train_ayri or ornek_bilgi:
         # Tekrar eden satir ve hedef dagilimi TABLONUN TAMAMINDAN (setler
         # arasi sayim ve gosterim; kolon kararina karismaz).
         ek["tekrar"] = profil_ek.tekrar_satirlar(df_tum, m.get("id"), m.get("donem"),
@@ -4304,10 +4323,27 @@ def profil_hesapla(durum):
         st = None
     ek["set_cakisma"] = (profil_ek.set_cakismasi(df_tum, st, m.get("id"), m.get("donem"),
                                                  haric={SPLIT_KOLON}) if st else None)
+    # BUYUK VERI: Train disi kolon kurallari (asagidaki ikisi) Train orneği ile oteki setlerin
+    # orneklerine bakar (satir kurali degiller; her set ayri ayri ornege iner). Ornek yoksa tablonun tamami.
+    df_k, st_k = df_tum, st
+    if ornek_bilgi and st and train_ayri:
+        try:
+            km = {"egitim": _om}
+            for ad_ in ("val", "test", "oot"):
+                if st.get(ad_) is not None:
+                    km[ad_] = _ornek.analiz_ornegi(df_tum, st[ad_], m.get("target"), m.get("donem"))[0]
+            hep_ = np.zeros(len(df_tum), dtype=bool)
+            for v_ in km.values():
+                hep_ |= v_
+            df_k = df_tum.loc[hep_]
+            st_k = {a_: pd.Series(v_[hep_], index=df_k.index) for a_, v_ in km.items()}
+        except Exception as e_:      # pylint: disable=broad-except
+            df_k, st_k = df_tum, st
+            print("02.1 set örnekleri alınamadı (setlerin tamamı kullanılıyor): %s" % str(e_)[:160], flush=True)
     # TRAIN DISINDA BOZULAN KOLONLAR: train'de saglam, oteki sette bos ya da
     # hep ayni. 01.4'te Train disinda set yoksa None (kural uygulanmaz).
     try:
-        ek["set_disi"] = (profil_ek.set_disi_bozulma(df_tum, st, adaylar, esik,
+        ek["set_disi"] = (profil_ek.set_disi_bozulma(df_k, st_k, adaylar, esik,
                                                      etkin_bos=ek.get("etkin_bos"))
                           if (st and train_ayri) else None)
     except Exception as e_:
@@ -4320,7 +4356,7 @@ def profil_hesapla(durum):
     # kolon ikinci kez yazilmaz.
     if st and train_ayri:
         try:
-            sd = profil_ek.set_disi_deger(df_tum, st, adaylar, esik, olculer)
+            sd = profil_ek.set_disi_deger(df_k, st_k, adaylar, esik, olculer)
             kodlu = {x["kolon"] for a__ in ("gizli_eksik", "karisik_eksik") for x in ek.get(a__) or []}
             for x in sd["kod"]:
                 if x["kolon"] not in kodlu:
@@ -4379,7 +4415,7 @@ def profil_hesapla(durum):
         v["kaynak"] = "kod"
     try:
         # Kolonun sayilari train'den (df train satirlariysa maske gerekmez).
-        p["veri_oneri"] = _veri_onerileri(durum, ek, df, None if train_ayri else egitim)
+        p["veri_oneri"] = _veri_onerileri(durum, ek, df, None if (train_ayri or ornek_bilgi) else egitim)
     except Exception as e:      # kural onerisi gecerli
         p["veri_oneri"] = {}
         ek["veri_oneri_hata"] = str(e)[:200]
@@ -5750,6 +5786,19 @@ def _profil_ozeti(durum):
             "bekleyen": bekleyen, "temiz": temiz, "karar": karar}
 
 
+def _profil_ornek_notu(kap):
+    """Buyuk veride 02.1'in kolon kontrollerinin yapildigi ornek (yoksa bos metin)."""
+    try:
+        from fe_agent import ornek
+        if not (kap or {}).get("ornek"):
+            return ""
+        return (ornek.ornek_metni(kap["ornek"], "Kolon kontrolleri", "Kararlar ve düzeltmeler")
+                + " Bulgulardaki satır sayıları ve oranlar örneğe göredir; Tekrar Eden Satır, Setlerde Ortak Kayıt ve "
+                  "hedef dağılımı tablonun tamamından sayılır.")
+    except Exception:           # pylint: disable=broad-except
+        return ""
+
+
 def profil_metni(durum, karar=False):
     """02.1 bloğunun metni: ne yapildi ve sonuc, tek bakista."""
     oz = _profil_ozeti(durum)
@@ -5763,6 +5812,8 @@ def profil_metni(durum, karar=False):
              "kural) incelendi." % (
                  _sayi(len(oz["incelenen"])), kapsam, _sayi(gorunur_kontrol_sayisi()),
                  _sayi(toplam_kural_sayisi())))
+    if kap.get("ornek"):
+        metin += " " + _profil_ornek_notu(kap)
     if kap.get("train"):
         metin += (" Test ve Validasyon satırları kolon kararlarına karışmaz; öğrenilen her şey "
                   "(çözümler, kırpma sınırı) de Train'dendir. Kararlar ve düzeltmeler onayınızla "
@@ -6239,7 +6290,7 @@ def profil_karti(durum, karar=False):
         "adim": "veri_profili",
         "karar_bekliyor": bool(karar and profil_karar_var(durum)),
         "satir": p.get("profil_satir") if p.get("profil_satir") is not None else p.get("satir"),
-        "kapsam": p.get("profil_kapsam") or {},
+        "kapsam": dict(p.get("profil_kapsam") or {}, ornek_notu=_profil_ornek_notu(p.get("profil_kapsam"))),
         "kolon": len(incelenen),
         "temiz": len(oz["temiz"]),
         "kusurlu": len(oz["girmez"]),

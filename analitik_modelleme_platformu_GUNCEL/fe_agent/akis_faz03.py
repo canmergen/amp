@@ -266,6 +266,117 @@ def geleneksel_kolonlar(durum, istek=None):
     return cikti
 
 
+# OZET GRAFIKLERINDE DILIME BASINCA: o dilimdeki uretilmis kolonlarin listesi (en cok bu kadar satir; arama sunucuda)
+DILIM_SATIR_EN_COK = 300
+DILIM_GRAFIKLERI = {
+    # grafik -> {dilim anahtari: (ad, kolon satirinin ek'ine bakan kosul)}
+    "agac": {"d": ("Yeni bilgi veren", lambda e: e.get("bk") in ("d", "g")),
+             "t": ("Başka üretilen kolonun tekrarı", lambda e: e.get("bk") == "t"),
+             "y": ("Yeni bilgi vermeyen", lambda e: e.get("bk") in ("y", "e"))},
+    "dogrusal": {"d": ("Yeni bilgi veren", lambda e: e.get("lk") == "d"),
+                 "e": ("Bilgisini başka üretilmiş kolon veriyor", lambda e: e.get("lk") == "e"),
+                 "y": ("Yeni bilgi vermeyen", lambda e: e.get("lk") == "y")},
+    "saglamlik": {"sz": ("Sızıntı şüphesi", lambda e: _sg_olculdu(e) and bool(e.get("sz"))),
+                  "k": ("Dağılımı kayıyor", lambda e: _sg_olculdu(e) and not e.get("sz") and e.get("kr") == "k"),
+                  "z": ("Yönü dönem içinde değişiyor", lambda e: _sg_olculdu(e) and not e.get("sz") and e.get("kr") == "z"),
+                  "i": ("Küçük kayma (izlenir)", lambda e: _sg_olculdu(e) and not e.get("sz") and e.get("kr") == "i"),
+                  "s": ("Sağlam", lambda e: _sg_olculdu(e) and not e.get("sz") and e.get("kr") not in ("k", "z", "i"))},
+}
+_SG_ALANLARI = ("c", "yon", "mono", "psi", "pss", "ce", "cg", "kr", "sz")
+
+
+def _sg_olculdu(e):
+    return any(e.get(a) is not None for a in _SG_ALANLARI)
+
+
+def _dilim_olcum_metni(grafik, e, set_adi=None):
+    """Listede kolonun yaninda yazan kisa olcum (sayilar kodun olcumunden; Gini = 2 x C-value - 1 oldugu icin
+    C-value farki ikiyle carpilir)."""
+    from fe_agent import geleneksel as G
+    s4 = lambda v: ("%.4f" % float(v)).replace(".", ",")
+    s2 = lambda v: ("%.2f" % float(v)).replace(".", ",")
+    par = []
+    if grafik == "agac":
+        if e.get("bk") == "t":
+            return "Tekrar ettiği kolon: %s" % (e.get("bt") or "-")
+        if e.get("bd") is not None:
+            # "g": kolon tek basina degil, donusumun oteki kolonlariyla BIRLIKTE karistirilinca olculdu
+            par.append("%s karıştırılınca modelin Gini'si %s düşüyor" % (
+                "Dönüşümün kolonları birlikte" if e.get("bk") == "g" else "Kolon", s4(2.0 * float(e["bd"]))))
+            if e.get("bp") is not None:
+                par.append("şans ihtimali %s" % G._yuzde_yaz(e["bp"]))
+        elif e.get("bk") == "g":
+            par.append("Dönüşümün öteki kolonlarıyla birlikte değerli")
+        if e.get("bk") == "e":
+            par.append("evrimsel aramada çıktı" if e.get("en") == "evrim" else "son elemede öteki üretilenler aynı bilgiyi verdi")
+        if e.get("ev"):
+            par.append("evrimsel aramada geri geldi")
+    elif grafik == "dogrusal":
+        if e.get("la") is not None:
+            par.append("Modele eklenince Gini %s%s" % ("+" if float(e["la"]) >= 0 else "eksi ", s4(abs(2.0 * float(e["la"])))))
+            if e.get("lp") is not None:
+                par.append("şans ihtimali %s" % G._yuzde_yaz(e["lp"]))
+        if e.get("lk") == "e":
+            par.append("öteki üretilenler aynı bilgiyi veriyor")
+    else:
+        if e.get("sz"):
+            par.append("Tek başına Gini %s (aşırı güçlü)" % (s2(2.0 * float(e["c"]) - 1.0) if e.get("c") is not None else "-"))
+        if e.get("psi") is not None:
+            par.append("Kayma (PSI) %s%s" % (s2(e["psi"]), (" · " + str((set_adi or {}).get(e.get("pss")) or e.get("pss")))
+                                             if e.get("pss") else ""))
+        if e.get("kr") == "z" and e.get("ce") is not None and e.get("cg") is not None:
+            par.append("Gini ilk yarı %s · son yarı %s" % (s2(2.0 * float(e["ce"]) - 1.0), s2(2.0 * float(e["cg"]) - 1.0)))
+    return "; ".join(par) if par else "-"
+
+
+def geleneksel_dilim_kolonlari(durum, grafik, dilim, ara="", en_cok=None):
+    """02.2 ozet grafiklerinde (agac modeli, dogrusal model, saglamlik) bir dilime basilinca o dilimdeki
+    URETILMIS KOLONLAR. Yalniz 1. neslin gruplari (grafiklerin saydigi adaylar). Bir kolon birden cok donusumde
+    uretildiyse tek satirdir (donusumler yan yana). Doner {"ad", "toplam" (dilimdeki kolon), "eslesen" (aramaya
+    uyan), "satirlar": [{"ad", "grup", "donusum", "tanim", "olcum"}] (en cok en_cok), "sinir"}. Yalniz okur."""
+    from fe_agent import geleneksel as G
+    tanim = (DILIM_GRAFIKLERI.get(str(grafik)) or {}).get(str(dilim))
+    if tanim is None:
+        raise ValueError("Bilinmeyen grafik ya da dilim.")
+    en_cok = int(en_cok or DILIM_SATIR_EN_COK)
+    g = durum.get("geleneksel") or {}
+    veri = kolonlari_oku(durum)
+    kod_adi = {k: ad for k, ad, _g, _e in G.KATALOG}
+    try:
+        set_adi = dict(G.SET_ADI)
+    except Exception:           # pylint: disable=broad-except
+        set_adi = {}
+    bul = {}                    # (birim id, kolon adi) -> kayit
+    for b in g.get("birimler") or []:
+        if b.get("katman"):
+            continue
+        for kod, satirlar in (veri.get(str(b["id"])) or {}).items():
+            for r in satirlar or []:
+                e = G._ek(r)
+                if not e or not tanim[1](e):
+                    continue
+                k = bul.get((b["id"], r[0]))
+                if k is None:
+                    k = bul[(b["id"], r[0])] = {"ad": r[0], "grup": b.get("ad") or b["id"], "donusum": [],
+                                                 "tanim": e.get("ta") or "", "olcum": _dilim_olcum_metni(grafik, e, set_adi),
+                                                 "_sira": -float(e.get("bd") or 0.0) if grafik == "agac"
+                                                 else (-float(e.get("la") or 0.0) if grafik == "dogrusal" else 0.0)}
+                ad_ = kod_adi.get(kod, kod)
+                if ad_ not in k["donusum"]:
+                    k["donusum"].append(ad_)
+    hepsi = sorted(bul.values(), key=lambda k: (k["_sira"], k["ad"]))
+    q = str(ara or "").strip().lower()
+    if q:
+        def uyar(k):
+            return q in (k["ad"] + " " + k["grup"] + " " + k["tanim"] + " " + " ".join(k["donusum"])).lower()
+        eslesen = [k for k in hepsi if uyar(k)]
+    else:
+        eslesen = hepsi
+    return {"ad": tanim[0], "toplam": len(hepsi), "eslesen": len(eslesen), "sinir": en_cok,
+            "satirlar": [{"ad": k["ad"], "grup": k["grup"], "donusum": ", ".join(k["donusum"]), "tanim": k["tanim"],
+                          "olcum": k["olcum"]} for k in eslesen[:en_cok]]}
+
+
 def geleneksel_ornek(durum, birim_id, kod, param=None, adet=8):
     """02.2 «Örnek Satırlar»: bir birimde bir donusumun KODUN URETTIGI
     degerleri, kaynak kolonlarin degerleriyle yan yana, Train'den birkac
@@ -469,6 +580,7 @@ def geleneksel_karti(durum, kilitli=False):
                     "birlikte_biten": d.get("birlikte_biten", 0), "birlikte_toplam": d.get("birlikte_toplam", 0),
                     "nesil_no": d.get("nesil_no", 0), "nesil_asama": d.get("nesil_asama", ""),
                     "es_zamanli": list(d.get("es_zamanli") or []),
+                    "ornek_notu": _ornek_notu(d.get("ornek")),
                     # Kolon gruplarinin O ANKI sayisi (is yeni ciftler buldukca degisir; mesajda sabit sayi yazilmaz)
                     "grup_sayim": d.get("grup_sayim") or G.grup_sayimi(birimler),
                     "gecen": int(time.time() - float(g["oneri_is"].get("baslangic") or time.time())),
@@ -522,6 +634,8 @@ def geleneksel_karti(durum, kilitli=False):
         # BIRLIKTE OLCUM (uretilen kolonlar butun kolonlarla ayni modelde): ham kolon, aday,
         # yeni bilgi veren, tekrar, elenen sayilari; modelin C-value'su once ve sonra; yapilamadiysa neden.
         "birlikte": dict(g.get("birlikte_bilgi") or {}) or None,
+        # BUYUK VERI: olcumlerin yapildigi ornek (yoksa bos metin)
+        "ornek_notu": _ornek_notu(g.get("ornek")),
         "birlikte_adi": G.BIRLIKTE_ADI, "dogrusal_birlikte_adi": G.DOGRUSAL_BIRLIKTE_ADI,
         "uyum_kodlari": list(G.UYUM_KODLARI), "olcek_notu": G.OLCEK_NOTU,
         "oneri": {i: _oneri_goster(o, (g.get("katki") or {}).get(i)) for i, o in oneri.items()},
@@ -780,7 +894,40 @@ def _veri_ek(al, durum, girmeyen):
             return None
     al.setler = set_al
     al.donem = (durum.get("meta") or {}).get("donem")
+    al.ara_kayit = _AraKayit(d)
     return al
+
+
+def _ornek_notu(bilgi):
+    try:
+        from fe_agent import ornek
+        return ornek.ornek_metni(bilgi, "Ölçümler", "Üretilen kolonlar")
+    except Exception:           # pylint: disable=broad-except
+        return ""
+
+
+class _AraKayit(object):
+    """02.2 olcumunun ARA KAYDI (calisma klasorunde olcum_ara_kayit.json): is yarida kalirsa olculen
+    gruplar kaybolmaz. Kayitlarin gecerliligini (imza, surum, sinir) okuyan taraf sinar."""
+
+    def __init__(self, durum):
+        self.durum = durum
+
+    def _yol(self):
+        from fe_agent.akis_faz01 import amp_klasor_adi
+        return "/%s/olcum_ara_kayit.json" % str(amp_klasor_adi(self.durum)).strip("/")
+
+    def oku(self):
+        try:
+            from fe_agent import sfa_karar
+            v = sfa_karar.detay_oku(self._yol())
+            return v if isinstance(v, dict) else {}
+        except Exception:           # pylint: disable=broad-except
+            return {}
+
+    def yaz(self, veri):
+        from fe_agent import sfa_karar
+        sfa_karar.detay_yaz(self._yol(), veri)
 
 
 def _bayrak_kolonlari(girmeyen):
@@ -873,6 +1020,9 @@ def geleneksel_is_durumu(durum):
         tum.update(yeni_kolonlar or {})
         yeni_kolonlar = G.birlikte_kolonlara_yaz(tum, d["birlikte"], g.get("katki"))
         g["birlikte_bilgi"] = d.get("birlikte_bilgi") or {}
+    # BUYUK VERI: olcumler ornekte yapildiysa kartta soylenir (is veriye baktiysa guncellenir)
+    if d.get("ornek_bakildi"):
+        g["ornek"] = d.get("ornek") or None
     # Olcumun tamami yapilamadiysa nedeni kartta gosterilir (yoksa silinir).
     g["olcum_hata"] = d.get("olcum_hata") or ""
     katki = g.get("katki") or {}

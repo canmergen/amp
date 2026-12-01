@@ -3378,7 +3378,7 @@ def _ic_paralellik_siniri(is_sayisi):
 
 
 def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, ilerleme=None,
-              sinir=None, is_sayisi=None):
+              sinir=None, is_sayisi=None, ara_kayit=None):
     """{birim id: {"imza", "surum", "sinir", "kaynak_iv", "kaynak_kolon",
     "kodlar": {kod: olcum}, "olculmeyen": {kod: neden}}}.
 
@@ -3643,6 +3643,8 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
     if is_sayisi <= 1 or len(birimler) <= 1:
         for no, b in enumerate(birimler):
             cikti[b["id"]] = birim_olc(b, tablo)
+            if ara_kayit:
+                ara_kayit(b["id"], cikti[b["id"]])
             if ilerleme:
                 ilerleme(no + 1)
         return cikti
@@ -3652,6 +3654,8 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
             isler = ex.map(lambda b: birim_olc(b, tablo.copy(deep=False)), birimler)
             for no, (b, kayit) in enumerate(zip(birimler, isler)):
                 cikti[b["id"]] = kayit
+                if ara_kayit:
+                    ara_kayit(b["id"], kayit)
                 if ilerleme:
                     ilerleme(no + 1)
     return cikti
@@ -3681,7 +3685,93 @@ def katki_olc(df, birimler, tr, hedef, model_turu, segmentler=(), onceki=None, i
 # Tek sayisal kolonun donusumleri (logaritma, kare ...) buraya girmez: agac ayni bolmeleri ham
 # kolonla kurar; onlar dogrusal modelde olculur. Yalniz egitim satirlari, orneklem yok.
 # 2: dogrusal modelde de birlikte olcum (tek kolonun donusumleri dahil).
-BIRLIKTE_SURUM = 6
+BIRLIKTE_SURUM = 7
+# MODEL SINAMALARININ OLCUTLERI (gosterim): dilim olcutlerinde bakilan dilimler (en yuksek puanli ilk %1, %5, %10, %20)
+YAKALAMA_DILIMLERI = (0.01, 0.05, 0.10, 0.20)
+
+
+def _yakalama(yk, puan, dilimler=None):
+    """YAKALAMA (capture), LIFT ve YANLIS ALARM icin sayim: satirlar puana gore dizilir, en yuksek puanli ilk
+    %d'lik dilime bakilir. yk, puan: katlarin (0/1 hedef, puan) dizileri (model her kati OTEKI katta kurulup
+    puanlar; katlar ayri ayri dizilir, sayilar toplanir). Doner {"olay": toplam olay, "satir": toplam satir,
+    "d": {"5": [alarm, dogru], ...}}: alarm = dilimdeki satir, dogru = dilimdeki olay (yanlis = alarm - dogru).
+    Sinirdaki esit puanli satirlar oransal sayilir (siralamanin keyfiligi sonuca girmez): "dogru" kesirli olabilir."""
+    dilimler = YAKALAMA_DILIMLERI if dilimler is None else dilimler
+    cikti = {"olay": 0, "satir": 0, "d": {}}
+    top = {d: [0.0, 0.0] for d in dilimler}
+    for y, s_ in zip(yk, puan):
+        y, s_ = np.asarray(y, dtype=float), np.asarray(s_, dtype=float)
+        ok = np.isfinite(s_) & np.isfinite(y)
+        y, s_ = y[ok], s_[ok]
+        n = len(y)
+        if n == 0:
+            continue
+        sira = np.argsort(-s_, kind="mergesort")
+        ys, ss = y[sira], s_[sira]
+        kum = np.concatenate([[0.0], np.cumsum(ys)])
+        cikti["olay"] += int(ys.sum())
+        cikti["satir"] += n
+        for d in dilimler:
+            m = min(n, max(1, int(round(d * n))))
+            sinir = ss[m - 1]
+            bas = int(np.searchsorted(-ss, -sinir, side="left"))       # sinir puaninin ilk satiri
+            son = int(np.searchsorted(-ss, -sinir, side="right"))      # sinir puanindan sonraki ilk satir
+            top[d][0] += m
+            top[d][1] += kum[bas] + (kum[son] - kum[bas]) * (m - bas) / float(son - bas)
+    if not cikti["satir"] or not cikti["olay"]:
+        return None
+    cikti["d"] = {("%g" % (d * 100)): [int(a), round(float(t), 1)] for d, (a, t) in top.items()}
+    return cikti
+
+
+def _ks(y, s_):
+    """KS: olay olan ve olmayan satirlarin puan dagilimlari arasindaki en buyuk fark (esit puanlar tek esik)."""
+    sira = np.argsort(s_, kind="mergesort")
+    ss, ys = s_[sira], y[sira]
+    n1 = float(ys.sum())
+    n0 = len(ys) - n1
+    if n1 <= 0 or n0 <= 0:
+        return None
+    son = np.r_[ss[1:] != ss[:-1], True]
+    return float(np.abs(np.cumsum(ys)[son] / n1 - np.cumsum(1.0 - ys)[son] / n0).max())
+
+
+def _ort_isabet(y, s_):
+    """ORTALAMA ISABET (PR-AUC): puan esigi yukaridan asagi indirilirken her esikte isabet (alarmlarin kaci olay)
+    x o esikte yeni yakalanan olay payi, toplanir. Esit puanlar tek esiktir."""
+    sira = np.argsort(-s_, kind="mergesort")
+    ss, ys = s_[sira], y[sira]
+    n1 = float(ys.sum())
+    if n1 <= 0:
+        return None
+    son = np.r_[ss[1:] != ss[:-1], True]
+    tp = np.cumsum(ys)[son]
+    alarm = np.flatnonzero(son) + 1.0
+    return float((np.diff(np.r_[0.0, tp]) / n1 * (tp / alarm)).sum())
+
+
+def _olcutler(yk, puan):
+    """Bir modelin katlardaki puanlarindan gosterim olcutleri: {"olay", "satir", "d" (bkz. _yakalama), "ks", "pr"}
+    (ks ve pr katlarin ortalamasi). Hesaplanamazsa None; olcumu hicbir kosulda durdurmaz."""
+    try:
+        cikti = _yakalama(yk, puan)
+        if cikti is None:
+            return None
+        ks, pr = [], []
+        for y, s_ in zip(yk, puan):
+            y, s_ = np.asarray(y, dtype=float), np.asarray(s_, dtype=float)
+            ok = np.isfinite(s_) & np.isfinite(y)
+            a, b = _ks(y[ok], s_[ok]), _ort_isabet(y[ok], s_[ok])
+            if a is not None:
+                ks.append(a)
+            if b is not None:
+                pr.append(b)
+        cikti["ks"] = round(float(np.mean(ks)), 4) if ks else None
+        cikti["pr"] = round(float(np.mean(pr)), 4) if pr else None
+        return cikti
+    except Exception as e:      # pylint: disable=broad-except
+        print("02.2 model sınaması ölçütleri hesaplanamadı: %s" % str(e)[:160], flush=True)
+        return None
 KOD_SATIRI_OZET = 1500       # kolon olcum satirinda saklanan formulun (kod satiri) en cok boyu
 BIRLIKTE_PARTI = 400
 BIRLIKTE_TUR_EN_COK = 6
@@ -4238,7 +4328,8 @@ class _Birlikte(object):
         if taban is not None and ayar_ara:
             t0_ = time.time()
             # MODEL AYARI ARAMASI: taban modelde en iyi C-value'yu veren ayar olcumde kullanilir.
-            bilgi["ayar"] = [{"ad": AYAR_IZGARA[0][0], "tanim": AYAR_IZGARA[0][1], "c0": round(taban[3], 4)}]
+            bilgi["ayar"] = [{"ad": AYAR_IZGARA[0][0], "tanim": AYAR_IZGARA[0][1], "c0": round(taban[3], 4),
+                              "m0": _olcutler(self.yk, taban[4])}]
             en = taban
             for ad_, tanim_, fark_ in AYAR_IZGARA[1:]:
                 try:
@@ -4246,7 +4337,8 @@ class _Birlikte(object):
                 except Exception as e:      # pylint: disable=broad-except
                     print("02.2 model ayarı denenemedi (%s): %s" % (ad_, str(e)[:160]), flush=True)
                     kur_ = None
-                bilgi["ayar"].append({"ad": ad_, "tanim": tanim_, "c0": None if kur_ is None else round(kur_[3], 4)})
+                bilgi["ayar"].append({"ad": ad_, "tanim": tanim_, "c0": None if kur_ is None else round(kur_[3], 4),
+                                      "m0": None if kur_ is None else _olcutler(self.yk, kur_[4])})
                 if kur_ is not None and kur_[3] > en[3] + AYAR_FARK:
                     en, self.hiper, self.ayar_ad = kur_, dict(BIRLIKTE_HIPER, **fark_), ad_
             taban = en
@@ -4254,6 +4346,7 @@ class _Birlikte(object):
                 a_["sec"] = 1 if a_["ad"] == self.ayar_ad else 0
             bilgi["sure_ek"]["ayar_arama"] = int(time.time() - t0_)
         bilgi["taban_c"] = None if taban is None else round(taban[3], 4)
+        bilgi["taban_m"] = None if taban is None else _olcutler(self.yk, taban[4])
         self.son_c = bilgi["taban_c"]
         self.dog = None
         if dogrusal:
@@ -4474,12 +4567,15 @@ class _Birlikte(object):
                 continue
             if ad_ == self.ayar_ad:
                 kayit["c1"] = self.bilgi.get("son_c")
+                kur_s = self.model_kur([a["x"] for a in kalan])          # (yalniz gosterim olcutleri icin)
+                kayit["m1"] = None if kur_s is None else _olcutler(self.yk, kur_s[4])
                 continue
             kur = self.model_kur([a["x"] for a in kalan], dict(BIRLIKTE_HIPER, **fark_))
             if kur is None:
                 continue
             denenen += 1
             kayit["c1"] = round(kur[3], 4)
+            kayit["m1"] = _olcutler(self.yk, kur[4])
             iyi_ = self._kalan_olc(kalan, kur)
             for s_, ok in iyi_.items():
                 say[s_] += 1 if ok else 0
@@ -4831,7 +4927,8 @@ class _Birlikte(object):
                 continue
             if dolu is None:
                 continue
-            o = {"ad": ad, "c0": None if taban is None else round(taban[3], 4), "c1": round(dolu[3], 4)}
+            o = {"ad": ad, "c0": None if taban is None else round(taban[3], 4), "c1": round(dolu[3], 4),
+                 "m0": None if taban is None else _olcutler(self.yk, taban[4]), "m1": _olcutler(self.yk, dolu[4])}
             if taban is not None:
                 r = _dusus(self.yk, dolu[2], taban[4])
                 if r is not None:
@@ -4852,17 +4949,18 @@ class _Birlikte(object):
                 puanlar["ağaç"] = (t_[4], d_[4])
             if len(puanlar) >= 2:
                 def karma(i_):
-                    c = []
+                    c, ortlar = [], []
                     for k in (0, 1):
                         ort = np.mean([pd.Series(p_[i_][k]).rank(pct=True).to_numpy() for p_ in puanlar.values()], axis=0)
                         pr = _delong_parca(self.yk[k], ort)
                         if pr is None:
-                            return None
+                            return None, None
                         c.append(pr[0])
-                    return float(np.mean(c))
-                c0, c1 = karma(0), karma(1)
+                        ortlar.append(ort)
+                    return float(np.mean(c)), _olcutler(self.yk, ortlar)
+                (c0, m0), (c1, m1) = karma(0), karma(1)
                 if c0 is not None and c1 is not None:
-                    self.bilgi["karma"] = {"c0": round(c0, 4), "c1": round(c1, 4), "aile": len(puanlar)}
+                    self.bilgi["karma"] = {"c0": round(c0, 4), "c1": round(c1, 4), "aile": len(puanlar), "m0": m0, "m1": m1}
         except Exception as e:      # pylint: disable=broad-except
             print("02.2 birlikte ölçüm, karma model kurulamadı: %s" % str(e)[:200], flush=True)
 
@@ -4911,7 +5009,8 @@ class _Birlikte(object):
         dolu = kur([a["x"] for a in kalan])
         if dolu is None:
             return
-        o = {"ad": ORMAN_ADI, "c0": None if taban is None else round(taban[3], 4), "c1": round(dolu[3], 4)}
+        o = {"ad": ORMAN_ADI, "c0": None if taban is None else round(taban[3], 4), "c1": round(dolu[3], 4),
+             "m0": None if taban is None else _olcutler(self.yk, taban[4]), "m1": _olcutler(self.yk, dolu[4])}
         if taban is not None:
             r = _dusus(self.yk, dolu[2], taban[4])
             if r is not None:
@@ -4949,7 +5048,8 @@ class _Birlikte(object):
             if yon[s_]:
                 self.ek.setdefault(a["anahtar"], {})["yk"] = 1 if iyi.get(s_) else 0
                 n_ += 1
-        self.bilgi["yon"] = {"n": n_, "d": sum(1 for s_, v in iyi.items() if v and yon[s_]), "c": round(kur[3], 4)}
+        self.bilgi["yon"] = {"n": n_, "d": sum(1 for s_, v in iyi.items() if v and yon[s_]), "c": round(kur[3], 4),
+                             "m": _olcutler(self.yk, kur[4])}
 
     def bitir(self):
         """Son eleme ve cikararak sinama (agac); son C-value'lar bilgiye yazilir."""
@@ -5062,6 +5162,13 @@ class _Birlikte(object):
                     iz = traceback.format_exc()
                     print("02.2 birlikte ölçüm, %s sınaması yapılamadı: %s" % (ad_, iz[-1500:]), flush=True)
                     bilgi[ad_ + "_neden"] = _hata_ozeti(e, iz)
+        # SON MODELIN GOSTERIM OLCUTLERI (taban + yeni bilgi verenler, secilen ayar)
+        try:
+            kur_ = self.model_kur([a["x"] for a in kalan]) if (kalan and self.agac_ok) else None
+            bilgi["son_m"] = bilgi.get("taban_m") if kur_ is None else _olcutler(self.yk, kur_[4])
+        except Exception as e:      # pylint: disable=broad-except
+            bilgi["son_m"] = None
+            print("02.2 birlikte ölçüm, son modelin ölçütleri hesaplanamadı: %s" % str(e)[:160], flush=True)
         if self.dog is not None:
             c_ = self.dog.c_value()
             bilgi["dog_son_c"] = None if c_ is None else round(c_, 4)
@@ -6421,6 +6528,7 @@ def arasi_imzasi(birimler, model_turu):
 _ISLER = {}
 _IS_KILIT = threading.Lock()
 IS_SINIRI = 20
+ARA_KAYIT_SN = 60            # olcum sirasinda ara kayit en cok bu siklikta yazilir
 # Dil modeli cagrilari hesapla AYNI ANDA calisir (bkz. oneri_isi_baslat). False: eski sirali duzen (once
 # butun hesap, sonra dil modeli); sonuc aynidir, yalniz sure uzar. Dil modeli servisi ayni anda gelen
 # istekleri kisitliyorsa kapatilabilir.
@@ -6444,6 +6552,20 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
     from fe_agent import llm as llm_mod
     kimlik = uuid.uuid4().hex[:12]
     katki = dict(katki or {})
+    # ARA KAYIT: onceki is yarida kaldiysa olctugu gruplar buradan alinir (gecerliligi katki_eksik sinar).
+    # Okunan kayitlar (bugunku gruplara ait olanlar) yeni yazimlarda da korunur: is ikinci kez kesilirse
+    # ilk kesintiden once olculenler kaybolmaz.
+    ara_okunan = {}
+    try:
+        ara_ = getattr(veri_al, "ara_kayit", None)
+        bugun_ = {b["id"] for b in birimler}
+        for k_, v_ in ((ara_.oku() or {}) if ara_ is not None else {}).items():
+            if isinstance(v_, dict) and k_ in bugun_:
+                ara_okunan[k_] = v_
+                if k_ not in katki:
+                    katki[k_] = v_
+    except Exception as e:      # pylint: disable=broad-except
+        print("02.2 ara kayıt okunamadı: %s" % str(e)[:160], flush=True)
     eksik = katki_eksik(birimler, katki, model_turu, sinir) if veri_al else []
     sor = sorted(sor, key=lambda b: b.get("asama") or 3)
     with _IS_KILIT:
@@ -6463,6 +6585,8 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                           "birlikte_biten": 0, "birlikte_toplam": 0,
                           # Nesiller: yeni kurulan ust nesil birimleri (None: nesil gecisi yapilmadi)
                           "katman": None, "nesil_no": 0, "nesil_asama": "",
+                          # Buyuk veride olcumlerin yapildigi ornek ({"satir", "ornek", ...}); None: ornek yok
+                          "ornek": None, "ornek_bakildi": False,
                           # Gosterilen evreyle AYNI ANDA calisan evreler (bekleme kartinda ikisi de calisiyor gorunur)
                           "es_zamanli": [],
                           # Kolon gruplarinin o anki sayisi (yeni ciftler bulundukca guncellenir)
@@ -6490,10 +6614,67 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
         kutu["is"].start()
         return kutu
 
+    ornek_bilgi = {}
+    ara = getattr(veri_al, "ara_kayit", None)
+    ara_biriken, ara_son = dict(ara_okunan), [time.time()]
+
+    def ara_yaz(bid, kayit, zorla=False):
+        """ARA KAYIT: olculen her grup birikir, ARA_KAYIT_SN saniyede bir calisma klasorune yazilir. Sunucu
+        isin ortasinda yeniden baslarsa sonraki is bu kayittan surer (yalniz olculmemis gruplar olculur)."""
+        if ara is None:
+            return
+        if bid is not None:
+            ara_biriken[bid] = kayit
+        if ara_biriken and (bid is not None or zorla) and (zorla or time.time() - ara_son[0] >= ARA_KAYIT_SN):
+            ara_son[0] = time.time()
+            try:
+                ara.yaz(dict(ara_biriken))
+            except Exception as e:      # pylint: disable=broad-except
+                print("02.2 ara kayıt yazılamadı: %s" % str(e)[:160], flush=True)
+
     def calis():
         nonlocal birimler, sor, eksik
         hata = None
         veri = None
+
+        def veri_getir():
+            """Olcum verisi: (tablo, egitim maskesi, hedef). BUYUK VERIDE egitim maskesi tabakali bir ORNEGE
+            indirilir (fe_agent/ornek.py): 02.2'nin butun olcumleri o satirlarda yapilir. Uretim (uygula)
+            bu maskeyi kullanmaz, butun satirlara uygulanir."""
+            nonlocal veri
+            if veri is None:
+                v = veri_al()
+                try:
+                    from fe_agent import ornek as _ornek
+                    m_, b_ = _ornek.analiz_ornegi(v[0], v[1], v[2], getattr(veri_al, "donem", None))
+                    if b_:
+                        v = (v[0], pd.Series(m_, index=v[0].index), v[2])
+                        ornek_bilgi.update(b_)
+                        print("02.2 analiz örneği: eğitim satırı %s, örnek %s" % (b_["satir"], b_["ornek"]), flush=True)
+                        with _IS_KILIT:
+                            _ISLER[kimlik]["ornek"] = dict(b_)
+                    with _IS_KILIT:
+                        _ISLER[kimlik]["ornek_bakildi"] = True
+                except Exception as e:      # pylint: disable=broad-except
+                    print("02.2 analiz örneği alınamadı (bütün eğitim satırları kullanılıyor): %s" % str(e)[:160],
+                          flush=True)
+                veri = v
+            return veri
+
+        def setler_getir():
+            """Egitim disindaki setlerin maskeleri (saglamlik: yalniz dagilim). Buyuk veride her set de ornege iner."""
+            set_al = getattr(veri_al, "setler", None)
+            if not set_al:
+                return None
+            st_ = set_al(veri[0])
+            if not st_:
+                return st_
+            try:
+                from fe_agent import ornek as _ornek
+                return {k_: pd.Series(_ornek.analiz_ornegi(veri[0], m_, veri[2], getattr(veri_al, "donem", None))[0],
+                                      index=veri[0].index) for k_, m_ in st_.items()}
+            except Exception:           # pylint: disable=broad-except
+                return st_
         # HIZ (BILGI KAYBI YOK): 1. neslin gruplari dil modeline UST NESILLER HESAPLANIRKEN sorulur. Dil
         # modeli cagrisi ag beklemesidir, hesap islemcidir: ikisi birbirini beklemez. 1. neslin olcumleri
         # bu noktada KESINDIR (ust nesil hesabi yalniz kendi gruplarinin kayitlarini yazar), dil modeline
@@ -6506,7 +6687,7 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                 with _IS_KILIT:
                     _ISLER[kimlik]["evre"] = "cift"
                 try:
-                    veri = veri_al()
+                    veri = veri_getir()
                     bas = time.time()
                     on_m, bilgi_m = model_ciftleri(veri[0], birimler, veri[1], veri[2], None, sinir, ek_kolonlar)
                     yeni_m = model_birimleri(birimler, on_m, segmentler)
@@ -6536,10 +6717,11 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
             if eksik:
                 # Olcum hatasi isi durdurmaz: dil modeli olcumsuz karar verir.
                 try:
-                    veri = veri or veri_al()
+                    veri = veri_getir()
                     bas = time.time()
                     katki.update(katki_olc(veri[0], eksik, veri[1], veri[2], model_turu, segmentler,
-                                           katki, olc_ilerle, sinir))
+                                           katki, olc_ilerle, sinir, None, ara_yaz))
+                    ara_yaz(None, None, True)
                     print("02.2 katkı ölçümü: %d grup, %.0f sn" % (len(eksik), time.time() - bas),
                           flush=True)
                 except Exception as e:      # pylint: disable=broad-except
@@ -6557,11 +6739,11 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     with _IS_KILIT:
                         _ISLER[kimlik].update(birlikte_biten=biten, birlikte_toplam=toplam)
                 try:
-                    veri = veri or veri_al()
+                    veri = veri_getir()
                     set_al = getattr(veri_al, "setler", None)
                     bir_sonuc, bir_bilgi = birlikte_olc(veri[0], birimler, katki, veri[1], veri[2], sinir,
                                                         bir_ilerle, ek_kolonlar,
-                                                        set_al(veri[0]) if set_al else None,
+                                                        setler_getir(),
                                                         getattr(veri_al, "donem", None))
                     print("02.2 birlikte ölçüm: %s ham kolon, %s aday, modelin kullandığı %s, yeni bilgi veren "
                           "%s, tekrar %s, son elemede düşen %s, C-value %s -> %s, %s sn%s"
@@ -6569,6 +6751,8 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                              bir_bilgi["tekrar"], bir_bilgi["elenen"], bir_bilgi["taban_c"], bir_bilgi["son_c"],
                              bir_bilgi["sure"], (", neden: " + bir_bilgi["neden"]) if bir_bilgi["neden"] else ""),
                           flush=True)
+                    if ornek_bilgi:
+                        bir_bilgi["ornek"] = dict(ornek_bilgi)
                     with _IS_KILIT:
                         _ISLER[kimlik].update(birlikte=bir_sonuc, birlikte_bilgi=bir_bilgi)
                     # NESILLER: yeni bilgi veren uretilmis kolonlar yeniden girdi olur. Onceki olcumun
@@ -6607,7 +6791,7 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                                   flush=True)
                         yeni_n, nesiller = nesilleri_uret(veri[0], birimler, katki, bir_sonuc, veri[1], veri[2],
                                                           model_turu, segmentler, sinir, ek_kolonlar,
-                                                          set_al(veri[0]) if set_al else None,
+                                                          setler_getir(),
                                                           getattr(veri_al, "donem", None), nesil_ilerle,
                                                           next((a_["ad"] for a_ in reversed(bir_bilgi.get("ayar") or [])
                                                                 if a_.get("sec2")), None)
@@ -6679,7 +6863,7 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     try:
                         yeni = arasi_ekle(birimler, oneriler, segmentler)
                         if yeni:
-                            veri = veri or veri_al()
+                            veri = veri_getir()
                             katki.update(katki_olc(veri[0], yeni, veri[1], veri[2], model_turu,
                                                    segmentler, katki, None, sinir))
                     except Exception as e:      # pylint: disable=broad-except

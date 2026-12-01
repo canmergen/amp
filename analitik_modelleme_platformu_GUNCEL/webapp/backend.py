@@ -2885,6 +2885,23 @@ def geleneksel_kolonlar_endpoint():
         return jsonify(_hata_govdesi("geleneksel_kolonlar", e, "Kolon ölçümleri okunamadı."))
 
 
+@app.route("/geleneksel_dilim_kolonlari", methods=["POST"])
+def geleneksel_dilim_kolonlari_endpoint():
+    """02.2 ozet grafiklerinde bir dilime basilinca o dilimdeki uretilmis kolonlar.
+    Govde: {oturum_id, grafik ("agac" / "dogrusal" / "saglamlik"), dilim, ara}. Yalniz okur."""
+    try:
+        istek = request.get_json(force=True) or {}
+        anahtar = _oturum_anahtari(_temiz(istek.get("oturum_id")))
+        durum = _durum_al(anahtar)
+        from fe_agent import akis_faz03
+        return jsonify(dict(akis_faz03.geleneksel_dilim_kolonlari(
+            durum, _temiz(istek.get("grafik")), _temiz(istek.get("dilim")), str(istek.get("ara") or "")[:120]), tamam=True))
+    except CalismaErisimYok as e:
+        return jsonify({"tamam": False, "hata": str(e)})
+    except Exception as e:
+        return jsonify(_hata_govdesi("geleneksel_dilim_kolonlari", e, "Dilimdeki kolonlar okunamadı."))
+
+
 @app.route("/geleneksel_ornek", methods=["POST"])
 def geleneksel_ornek_endpoint():
     """02.2 «Örnek Satırlar»: bir birimde bir donusumun kodun urettigi

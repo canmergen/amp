@@ -5089,8 +5089,8 @@ dönüşüm için ölçtüğü sonuç SÖZLE verilir:
   kayıyor, riskle ilişkisinin yönü dönem içinde değişiyor ya da kolon tek
   başına aşırı güçlü (hedefi sızdırıyor olabilir). Kod böyle kolonu
   ÜRETMEZ; sen de ÜRETME (anlamca güçlü görünse de modeli bozar).
-Ölçümler yalnız eğitim satırlarında, örneklemesiz ve model kurulduğu
-satırların DIŞINDA puanlanarak yapılır.
+Ölçümler yalnız eğitim satırlarında (çok büyük veride eğitim satırlarının
+örneğinde) ve model kurulduğu satırların DIŞINDA puanlanarak yapılır.
 ÜST NESİL: adı "__DIV__", "__X__" gibi parçalar içeren bir kolonun birimi,
 yeni bilgi verdiği için yeniden girdi olmuş ÜRETİLMİŞ bir kolondur (ör. bir
 oranın logaritması; bir oran çarpı üçüncü bir kolon). Açıklamasında girdinin

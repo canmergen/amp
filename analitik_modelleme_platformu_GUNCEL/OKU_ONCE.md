@@ -4162,3 +4162,39 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Etiket.** Sayısal «Tut / Çıkar» kurallarında kartta ve Kontrol Ayarları formunda «Kararınıza bırakılır» yerine «Kodun kararı uygulanır; değiştirebilirsiniz» yazar (`NE_OLACAK_KOD`). Sızıntı kurallarında «Kararınıza bırakılır» kalır.
 - `PROFIL_KAPSAM_SURUMU` 16: eski profil «eski» sayılır; 02.1.2'ye dönünce yeniden çıkar. Alınmış dil modeli kararları korunur, yalnız yeni bulgular sorulur.
 - Testler: `kodver_test.py` (15).
+
+## Büyük veri (02.1 ve 02.2): analiz Train örneğinde, uygulama bütün satırlarda; 02.2 ölçümünde ara kayıt
+
+- **İlke.** Analiz örnekte, uygulama bütün satırlarda. Train satırı `ornek.ANALIZ_SATIR_EN_COK`'u (300.000) geçmiyorsa örnek alınmaz, hiçbir şey değişmez.
+- **Örnek** (`fe_agent/ornek.py`, `analiz_ornegi`): hedefin her sınıfından oransal; az görülen sınıf en az `ANALIZ_SINIF_EN_AZ` (20.000) satırla (o kadar yoksa hepsi); dönem kolonu varsa her sınıfın içinde dönem payları korunur; sabit tohum (her çalıştırmada aynı satırlar). Hedefte 20'den çok farklı değer varsa düz rastgele.
+  - Az görülen sınıf korununca sınıf oranı örnekte değişir. C-value ve IV bundan etkilenmez (sıralamaya ve sınıf içi dağılıma bakarlar); hedef oranı gösterimi tablonun tamamından hesaplanır.
+- **02.1** (`profil_hesapla`): kolon kontrolleri (temel, ek, ad kontrolleri, kodun önerileri) örnekte. Tablonun tamamında kalanlar: Tekrar Eden Satır, Setlerde Ortak Kayıt, hedef dağılımı, aynı içerikli kolon grupları, çözüm önerileri. Train Dışında Bozulan Kolonlar ve Train dışında görülen değer sorunları: Train örneği ile her setin kendi örneği.
+  - Örnek varken Train'in tam kopyası çıkarılmaz (yalnız örnek satırları alınır).
+  - Kartın başında mavi not: kaç satırlık örnek, Train kaç satır, bulgulardaki sayıların örneğe göre olduğu (`profil_kapsam.ornek`, kartta `kapsam.ornek_notu`).
+- **02.2** (`geleneksel.oneri_isi_baslat`, `veri_getir` / `setler_getir`): işin bütün ölçümleri (kendi kaynağına göre, birlikte ölçüm, çift arama, nesiller, evrimsel arama) Train örneğinde; sağlamlık için öteki setler de kendi örneklerine iner. Üretim (`uygula`) örneği kullanmaz.
+  - İş durumu `ornek`, `ornek_bakildi`; kartta ve bekleme kartında mavi not (`ornek_notu`, metin sunucudan: `ornek.ornek_metni`).
+- **Ara kayıt** (`katki_olc(..., ara_kayit=)`, `akis_faz03._AraKayit`, dosya: çalışma klasöründe `olcum_ara_kayit.json`): ölçülen her grup birikir, en çok `ARA_KAYIT_SN` (60) saniyede bir yazılır. Sunucu işin ortasında yeniden başlarsa sonraki iş yalnız ölçülmemiş grupları ölçer. Kaydın geçerliliğini (imza, sürüm, sınır) `katki_eksik` sınar; okunamaz ya da yazılamazsa iş durmaz.
+  - Birlikte ölçümün damgası ara kayıtta yoktur: kesintiden sonra birlikte ölçüm yeniden yapılır.
+- **Çözülmeyen** (bu ortamda denenemez, canlıda ilk deneme gerekir):
+  - Tablo hâlâ belleğe TAM okunur (`akis_durum._df_oku`: `get_dataframe()`, ayrıca önbellekten her okumada kopya). Örnek süreyi sınırlar, belleği sınırlamaz. 20 milyon satır × 1.000-5.000 kolon belleğe sığmaz: örneğin KAYNAKTAN okunması ve düzeltmelerin / üretimin parça parça ya da Spark recipe'iyle uygulanması gerekir (Faz 01'de recipe altyapısı var: `spark_is.ISLER`).
+  - Ölçümün çekirdeklere dağıtılması yapılmadı.
+  - Kalan adayların ikinci bağımsız örnekte doğrulanması yapılmadı.
+- Testler: `ornek_test.py` (38), `ornek_ui.js` (10).
+
+## 02.2: model sınamalarında Gini, KS, ortalama isabet, yakalama, lift, yanlış alarm; grafik dilimine basınca kolon listesi
+
+- **Neden.** Model sınamaları yalnız C-value gösteriyordu. Olay oranı düşükken C-value listenin üst kısmındaki (işlem yapılan dilim) farkı göstermez.
+- **Ölçütler** (`geleneksel._olcutler`, `_yakalama`, `_ks`, `_ort_isabet`; `YAKALAMA_DILIMLERI` = ilk %1, %5, %10, %20). Sayılar modelin kurulmadığı kattaki puanlardan (iki kat; dilim sayımları toplanır, KS ve ortalama isabet katların ortalaması):
+  - Gini = 2 × C-value − 1. Aynı bilgi; modelleri aynı sıraya dizer. Yalnız ölçek değişir (ekranda hesaplanır, sunucu C-value saklar).
+  - KS: olay olan ve olmayan satırların puan dağılımları arasındaki en büyük fark.
+  - Ortalama isabet (PR-AUC): listenin üstüne bakar; yakalamayı ve araya karışan yanlışı tek sayıda ölçer. Dilim seçmek gerekmez.
+  - Dilim ölçütleri (en yüksek puanlı ilk %D): yakalama = dilimdeki olay / bütün olaylar; lift = dilimdeki olay oranı / genel olay oranı; yanlış alarm = 1 doğru yakalamaya karşı kaç yanlış.
+  - Dilim sabitken yakalama, lift ve yanlış alarm AYNI sayımdan (dilimdeki olay sayısı) gelir: biri iyileşirse üçü de iyileşir. Farklı bilgi: başka dilim, Gini, KS, ortalama isabet.
+  - Sınırdaki eşit puanlı satırlar oransal sayılır (sıralamanın keyfiliği sonuca girmez).
+- **Nerede.** `birlikte_bilgi`: `taban_m`, `son_m`; ayar satırlarında `m0` / `m1`; rastgele orman, öteki aileler, karma model `m0` / `m1`; yön kısıtlı ağaç `m`. Biçim: `{olay, satir, ks, pr, d: {"10": [alarm, doğru]}}`. `BIRLIKTE_SURUM` 7: birlikte ölçüm bir sonraki açılışta yeniden yapılır (sayılar eski ölçümde yok).
+- **Ekran.** «Model sınamaları» tablosu: Gini, KS, Ortalama İsabet, Yakalama, Lift, Yanlış Alarm; hücre «ham kolonlarla → yeni bilgi verenler eklenince»; iyileşen yeşil, kötüleşen sarı. Dilim tablonun üstündeki düğmelerden seçilir (`GL_SINAMA_DILIM`). Eski ölçümde yalnız Gini sütunu çizilir. Özet satırları, evrimsel arama metni ve nesiller tablosu da Gini yazar.
+- **Değişmeyen (bilinçli).** Kolonun «yeni bilgi veriyor» kararı, ayar seçimi ve evrimsel aramanın ölçüsü hâlâ sıralama gücüdür (C-value; Gini ile aynı sıralama). Yeni ölçütler gösterimdir. Kolon ayrıntılarındaki ve yardım metinlerindeki «C-value» ifadeleri de duruyor.
+- **Dilime basınca kolon listesi** (`akis_faz03.geleneksel_dilim_kolonlari`, uç `/geleneksel_dilim_kolonlari`, ekranda `dilimPaneli`): «ağaç modelinde», «doğrusal modelde» ve «sağlamlık» grafiklerinde bir dilime (çubukta ya da lejantta) basınca o dilimdeki üretilmiş kolonlar listelenir: kolon, kolon grubu, dönüşüm, tanım, ölçüm. Aynı dilime yeniden basınca ya da «Kapat» ile kapanır.
+  - Kolon ölçümleri çalışma klasöründeki `geleneksel_kolonlar.json`'dan okunur; yalnız 1. neslin grupları (grafiklerin saydığı adaylar). Dilim koşulları `DILIM_GRAFIKLERI`'nde (`bk`, `lk`, `kr`, `sz`).
+  - Liste uzun olabilir: en çok `DILIM_SATIR_EN_COK` (300) satır gelir; arama sunucuda yapılır.
+- Testler: `olcut_test.py` (20), `dilim_ui.js` (25); `h2o_ui.js`, `saglam_ui.js` yeni biçime göre güncellendi.
