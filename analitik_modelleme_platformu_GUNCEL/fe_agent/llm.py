@@ -4964,6 +4964,11 @@ dönüşüm için ölçtüğü sonuç SÖZLE verilir:
   bir kolonla aynı. Bu bilgi varsa kodun kararı budur.
 - Ek bilgiler: kaynakla aynı sıra, IV kaynaktan yüksek mi, boş oranı,
   başka bir dönüşümle aynı sıra.
+- "YÖN": üretilen kolonun değeri arttıkça riskin artıp azaldığı ve ilişkinin tek
+  yönlü mü dalgalı mı olduğu. Kolonun ANLAMINA göre beklenen yönle karşılaştır
+  (ör. gecikme sayısı arttıkça riskin artması beklenir). Yön anlamca beklenenin
+  TERSİ ise bunu "sonuc" alanında yaz ve ÜRETME de: ters yön çoğu zaman
+  tesadüf ya da veri sorunudur. Beklenen yön belli değilse bu bilgiyi kullanma.
 - "üretilen kolonu sağlam değil": kolonun dağılımı dönemler arasında
   kayıyor, riskle ilişkisinin yönü dönem içinde değişiyor ya da kolon tek
   başına aşırı güçlü (hedefi sızdırıyor olabilir). Kod böyle kolonu

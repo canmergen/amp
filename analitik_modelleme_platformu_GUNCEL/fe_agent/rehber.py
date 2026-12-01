@@ -211,7 +211,12 @@ KURAL_URETIM = (
      "kolonlarla denenir, en iyi C-value'yu veren ölçümde kullanılır. Ölçümün sonunda yeni bilgi veren kolonlar "
      "öteki üç ayarda da sınanır (kaç ayarda değerli olduğu kolon satırında yazar). Ayrıca üçüncü bir model "
      "ailesi olan rastgele ormanda ve ilişkinin tek yönlü olmaya zorlandığı (yön kısıtlı) ağaç modelinde sınanır. "
-     "Bu sınamalar bilgi içindir; kodun kararı seçilen ayardaki ölçüme ve sağlamlığa göredir."),
+     "Bu sınamalar bilgi içindir; kodun kararı seçilen ayardaki ölçüme ve sağlamlığa göredir. İki sınama ise "
+     "eleyicidir: (1) tekrarlı bölme: satırlar iki yarıya üç ayrı biçimde bölünür; bölmelerin çoğunda yeni bilgi "
+     "vermeyen kolon elenir. (2) Ayarın yeniden aranması: kalan kolonlarla altı ayar yeniden denenir; başka bir "
+     "ayar daha iyiyse ölçüm o ayara geçer ve o ayarda yeni bilgi vermeyen kolon elenir. Ayrıca ek rastgele "
+     "ağaçlar ve sinir ağı modellerinde de sınanır ve dört modelin puanlarının ortalamasıyla kurulan karma "
+     "modelde ayırma gücünün artıp artmadığına bakılır."),
     ("02.2 nesiller: üretilen kolonların yeniden girdi olması", "nesil ust nesil yeniden girdi uc kolon etkilesim oranin logaritmasi evrimsel",
      "1. nesil ham kolonlardan üretilir. Birlikte ölçümde yeni bilgi veren, sağlam ve yalnız aritmetik olan "
      "(eğitimden öğrenilen değeri olmayan) üretilmiş kolonlar 2. neslin girdisi olur: kendi dönüşümleri (oranın "

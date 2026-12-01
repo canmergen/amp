@@ -4037,3 +4037,16 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Sınır: dil modelinin sonradan önerdiği ek ilişkilerin kolonları birlikte ölçüme girmediği için defterde özet ve formül olmadan, yalnız ölçümüyle yer alır.
 - **Bekleme kartı:** biten evrede yeşil tik, süren evrede sarı dönen halka, sıradaki evrede boş halka.
 - Testler: `defter2_test.py` (17), `bekle_ui.js` (6).
+
+## 02.2: H2O'ya göre kalan farkların kapatılması (tekrarlı bölme, ayar ve değişkenin birlikte aranması, model aileleri, rastgele deneme, takvim, kategori × dilim, yön)
+
+- **Tekrarlı bölme.** Kalan kolonlar, satırların iki yarıya başka biçimlerde bölündüğü iki ölçümde daha sınanır (`_tekrar_bolme`, `TEKRAR_TOHUM`). Üç bölmenin çoğunda yeni bilgi vermeyen kolon elenir (`ek`: `kb` / `kt`, `en` = "bolme"). Tek bir bölmeye özgü tesadüfi katkı böylece düşer.
+- **Ayar ile değişken setinin sırayla yeniden aranması.** Ayar önce ham kolonlarda seçilir; son elemeden sonra kalan kolonlarla bütün ayarlar yeniden denenir. Başka bir ayar daha iyiyse ölçüm o ayara geçer ve o ayarda yeni bilgi vermeyen kolon elenir (`_saglamlastir`, bilgi `ayar_degisti`, ayarda `sec2`). Sabit dört ayara, ayar uzayından sabit tohumla çekilen iki ayar eklendi (toplam 6). Hâlâ sıralı aramadır (ayar, değişken, ayar); H2O'daki eşzamanlı evrimsel arama değildir.
+- **Model aileleri.** Rastgele ormana ek olarak ek rastgele ağaçlar ve tek gizli katmanlı sinir ağı (`_aile_sinama`, `AILE_HIPER`); kolon bazında kaç ailede değerli (`ao` / `ab`). **Karma model:** ağaç, rastgele orman, ek rastgele ağaçlar ve sinir ağının puan sıralarının ortalaması; ayırma gücü önce ve sonra (bilgi `karma`). Bunlar bilgi içindir; kararı değiştirmez. Güçlendirme kütüphanesi çeşitliliği (ör. başka kütüphaneler) eklenmedi: ortamda kurulu olduklarını doğrulayamadım.
+- **Rastgele deneme (nesiller).** Her üst nesilde, modelin ve taramanın seçmediği çiftlerden 40 tanesi sabit tohumla rastgele seçilip denenir (`KATMAN_RASTGELE`); kaçının yeni bilgi verdiği nesil bilgisinde (`rastgele`, `rastgele_degerli`). Üst nesilde ayar yeniden aranmaz (1. nesilde seçilen kullanılır): süre için.
+- **Takvim.** Tarih parçalarına hafta sonu, ayın ilk 5 günü ve sabit tarihli resmi tatil bayrağı eklendi (`SABIT_TATILLER`). Dini bayramlar yok: tarihleri yıldan yıla değişir, doğrulanmış tablo olmadan yazılmadı.
+- **Kategori ve dilimin birlikte risk puanı** (`grup_hucre`): sayısal kolon dört dilime bölünür, kategoriyle kesişen hücre risk puanına çevrilir (eğitimde kat dışı).
+- **Yön.** Dönüşümün yeni bilgi veren kolonlarının yönü ve tek yönlülüğü dil modeline sözle gider; anlamca beklenenin tersiyse dil modeli «Üretme» der ve nedenini yazar. Kullanıcının beklenen yönü elle girmesi yok.
+- **Metin olarak tutulan tarih:** veri profilinin tarih olarak tanıdığı metin kolon da tarih parçalarına girer (sayı olarak tutulan tarih girmez).
+- **Yapılmayanlar:** metin için gömme (gömme modeli yok; 02.1'de sözcük puanı ve sözcük ağırlıklarından çıkarılan konular var); 02.1 ekranında yüzdelikler; 02.1 eşiklerinin veriye göre önerilmesi; kartın sadeleştirilmesi; hız için dağıtık çalışma.
+- `BIRLIKTE_SURUM` 5. Süre: sınamalar eklendiği için birlikte ölçümün sonu uzar (ek model kurulumları).
