@@ -716,8 +716,12 @@ def _veri_onerileri(durum, ek, df, egitim):
                 "küçük (şans eseri olma ihtimali %s): kolon bir şey ayırt etmiyor, Çıkar."
                 % _yuzde_metni(p))
         else:
-            yaz("baskin", k, PROFIL_KARAR_CIKAR, oranlar + ". Fark şans eseri değil ama modele "
-                "katkı sağlamayacak kadar küçük: Çıkar.")
+            # (Onceden "fark ... kucuk" yaziyordu: fark buyuk olabilir, az olan satirdir.)
+            yaz("baskin", k, PROFIL_KARAR_CIKAR, oranlar + ". Fark şans eseri değil (şans eseri olma "
+                "ihtimali %s); ama bu satırlar tablonun çok küçük bir parçası olduğu için kolonun "
+                "toplam ayırma gücü düşük (%s; en az %s gerekir): Çıkar." % (
+                    _yuzde_metni(p) if p >= 0.0001 else "%0,01'den az",
+                    ("%.3f" % iv).replace(".", ","), ("%.2f" % IV_EN_AZ).replace(".", ",")))
 
     # DONEMDE BOS YA DA SABIT: son donem etkileniyorsa kolon guncel veride
     # yok; yalniz ilk donemlerse kolon sonradan eklenmis.
@@ -1538,6 +1542,148 @@ def _gerekce_var(g):
     return len(m.split()) >= 3 and m != DM_GEREKCE_YOK
 
 
+# ---------------------------------------------------------------------------
+# DIL MODELI KARARLARININ DENETIMI
+# Dil modeli karari verir, KOD DENETLER. Dil modelinin yazdigi karar su dort
+# sinamadan gecer; gecemeyen karar yeniden sorulur (satirinda neyin yanlis
+# oldugu yazar), DENETIM_TEKRAR kez soruldugu halde duzelmezse ve kodun
+# onerisinden farkliysa GECERSIZ sayilir: kodun onerisi secili gelir, kartta
+# dil modelinin ne dedigi ve neden gecersiz sayildigi yazar.
+#   gerekce  : gerekce yazilmamis.
+#   celiski  : gerekce secimle celisiyor ("katiliyorum" yazip baska secim;
+#              gerekcenin son sozcugu obur secenek).
+#   kanit    : karar kodun OLCUMUYLE celisiyor. Kod farki sans payi icinde
+#              bulduysa (ya da satir azsa) veride ayrim yoktur: dil modeli
+#              "ayirt ediyor" diyemez, dayanagi "olcum" olamaz. Boyle kolonu
+#              ancak anlamina dayanarak tutabilir (dayanak "anlam").
+#   tutarsiz : BULGUSU BIREBIR AYNI kardes kolonlara (ayni olayin adedi ve
+#              tutari gibi; adlari tek parcada ayrisan) farkli karar.
+# ---------------------------------------------------------------------------
+DENETIM_TEKRAR = 2
+DENETIM_ADI = {
+    "gerekce": "gerekçe yazmadı",
+    "celiski": "gerekçesi seçimiyle çelişiyor",
+    "kanit": "gerekçesi kodun ölçümüyle çelişiyor (veride olmayan bir ayrıma dayanıyor)",
+    "tutarsiz": "bulgusu birebir aynı olan kardeş kolona farklı karar verdi"}
+DENETIM_UYARI = {
+    "celiski": ("önceki yanıtında gerekçen seçiminle çelişiyordu (gerekçe bir seçeneği savunurken başka "
+                "seçenek yazılmıştı). Önce Anlam ve Veri'yi yaz; seçim, Sonuç'ta vardığın yer olsun."),
+    "kanit": ("önceki yanıtın kodun ölçümüyle çelişiyordu. Kodun gerekçesindeki kanıt düzeyi ölçülmüş "
+              "gerçektir: veride ayrım yokken «ayırt ediyor» yazılamaz, dayanak «olcum» olamaz. Kolon "
+              "hedefle doğrudan ilgili, adını koyabildiğin bir olayı gösteriyorsa olayı yaz ve dayanak "
+              "«anlam» olsun; gösteremiyorsan kodun önerisini seç."),
+    "tutarsiz": ("bulgusu BİREBİR AYNI olan kardeş kolonlara farklı karar verdin (%s). Aynı sayılara "
+                 "iki ayrı karar verilemez: hepsine AYNI kararı ver.")}
+# Kodun "baskin" (neredeyse hep ayni deger) gerekcesinden kanit duzeyi. Metinler
+# bu dosyada yazilir (_veri_onerileri); eski kayitlarin metinleri de taninir.
+_KANIT_IZLERI = (("sans", "şans eseri olabilecek kadar"),
+                 ("az", "güvenilir bir karşılaştırma yapılamaz"),
+                 ("kucuk", "toplam ayırma gücü düşük"),
+                 ("kucuk", "katkı sağlamayacak kadar küçük"),
+                 ("belirgin", "kolon işe yarıyor"),
+                 ("yok", "dışında değer yok"),
+                 ("yok", "ölçülemedi"))
+_AYRIM_IDDIASI = re.compile(r"ayırt ediyor|ayırıyor|ayırt edici|fark belirgin|belirgin fark|"
+                            r"belirgin bir fark|bilgi taşıyor|güçlü ayr")
+_SON_SECENEK = re.compile(r"(?:^|[\s,;:.])(tut|çıkar|cikar)\s*[.!]?\s*$")
+
+
+def kanit_sinifi(kontrol, kod_gerekce):
+    """Kodun gerekcesindeki KANIT DUZEYI: "sans" (fark sans payi icinde),
+    "az" (satir karsilastirma icin az), "kucuk" (fark gercek, ayirma gucu
+    dusuk), "belirgin" (kolon ise yariyor), "yok" (olcum yok). Yalniz
+    "baskin" kuralinda; baska kuralda None (denetlenmez)."""
+    if kontrol != "baskin":
+        return None
+    t = str(kod_gerekce or "")
+    for sinif, iz in _KANIT_IZLERI:
+        if iz in t:
+            return sinif
+    return None
+
+
+def _ad_kardes(a, b):
+    """Iki kolon adi TEK parcada mi ayrisiyor (TXN_X_CNT_L3D / TXN_X_AMT_L3D)."""
+    pa, pb = str(a).split("_"), str(b).split("_")
+    return len(pa) == len(pb) >= 2 and sum(1 for x, y in zip(pa, pb) if x != y) == 1
+
+
+def kardes_gruplari(ogeler):
+    """ogeler: [(kontrol, anahtar, oge)]. Bulgusu birebir ayni (kodun onerisi
+    ve SAYILI gerekcesi ayni) ve adlari tek parcada ayrisan "karar" turu
+    kolonlar kardestir. Doner: {(kontrol, anahtar): grup kimligi}."""
+    kova = {}
+    for a, anahtar, oge in ogeler:
+        if oge.get("tur") != "karar" or not re.search(r"\d", str(oge.get("kod_gerekce") or "")):
+            continue
+        kova.setdefault((a, oge.get("kod_oneri"), oge.get("kod_gerekce")), []).append(anahtar)
+    cikti = {}
+    for (a, _o, _g), adlar in kova.items():
+        if len(adlar) < 2:
+            continue
+        ata = {k: k for k in adlar}
+
+        def kok(k):
+            while ata[k] != k:
+                ata[k] = ata[ata[k]]
+                k = ata[k]
+            return k
+        for i, x in enumerate(adlar):
+            for y in adlar[i + 1:]:
+                if _ad_kardes(x, y):
+                    ata[kok(y)] = kok(x)
+        uye = {}
+        for k in adlar:
+            uye.setdefault(kok(k), []).append(k)
+        for k0, liste in uye.items():
+            if len(liste) >= 2:
+                for k in liste:
+                    cikti[(a, k)] = "%s|%s" % (a, k0)
+    return cikti
+
+
+def karar_denetle(oge, g):
+    """Dil modelinin BIR kararinin sinamalari (kardes tutarliligi ayri:
+    _profil_llm_gorusleri). Doner: sorun kodlari listesi ("celiski",
+    "kanit"); gerekcesi olmayan karar burada degil, gerekce yolunda ele
+    alinir."""
+    if not _gerekce_var(g):
+        return []
+    sorun = []
+    secim, kod = g.get("secim"), oge.get("kod_oneri")
+    farkli = secim != kod
+    m = str(g.get("gerekce") or "").replace("İ", "i").replace("I", "ı").lower()
+    katilmiyor = bool(re.search(r"katılm[ıi]yorum|katilmiyorum", m))
+    katiliyor = bool(re.search(r"katılıyorum|katiliyorum", m)) and not katilmiyor
+    iki = set(oge.get("secenekler") or []) == {PROFIL_KARAR_TUT, PROFIL_KARAR_CIKAR}
+    if (katilmiyor and not farkli) or (katiliyor and farkli):
+        sorun.append("celiski")
+    elif iki:
+        son = _SON_SECENEK.search(m)
+        if son and {"tut": PROFIL_KARAR_TUT}.get(son.group(1), PROFIL_KARAR_CIKAR) != secim:
+            sorun.append("celiski")
+    kanit = oge.get("kanit")
+    if kanit and farkli and iki:
+        d = g.get("dayanak")
+        if secim == PROFIL_KARAR_TUT and kanit in ("sans", "az", "yok") \
+                and (d != "anlam" or _AYRIM_IDDIASI.search(m)):
+            sorun.append("kanit")
+        elif secim == PROFIL_KARAR_CIKAR and kanit == "belirgin" and d != "anlam":
+            sorun.append("kanit")
+    return sorun
+
+
+def _gecersiz_metni(g):
+    """Gecersiz sayilan kararin karttaki aciklamasi (kisa, duz)."""
+    gz = (g or {}).get("gecersiz") or {}
+    if not gz:
+        return ""
+    ad = {PROFIL_KARAR_TUT: "Tut", PROFIL_KARAR_CIKAR: "Çıkar"}.get(gz.get("secim"), str(gz.get("secim")))
+    neden = "; ".join(DENETIM_ADI.get(x, x) for x in gz.get("neden") or [])
+    return ("Dil modeli «%s» dedi; bu karar geçerli sayılmadı: %s. %s kez yeniden soruldu, düzelmedi. "
+            "Kodun önerisi seçili geldi." % (ad, neden, _sayi(int(gz.get("deneme") or 0))))
+
+
 def _tablo_baglami(durum, ek):
     """Dil modeline her istekte verilen tablo bilgisi: hedef kolonu ve
     tablonun genelindeki hedef orani (bir degerdeki hedef oranini bununla
@@ -1547,6 +1693,13 @@ def _tablo_baglami(durum, ek):
     if not m.get("target"):
         return ""
     metin = "hedef kolonu %s" % m["target"]
+    try:
+        # Hedefin NE OLDUGU: dil modeli kolonun olayini hedefle iliskilendirirken buna bakar.
+        ack = " ".join(str(_aciklamalar(durum).get(m["target"]) or "").split())
+        if ack:
+            metin += " (%s)" % ack[:200]
+    except Exception:
+        pass
     try:
         bir = [c for c in h.get("siniflar") or [] if str(c.get("deger")) in ("1", "1.0")]
         if h.get("ikili") and bir:
@@ -1638,6 +1791,7 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
             "secenekler": list(secenekler), "kod_oneri": kod_oneri,
             "kod_gerekce": str(kod_gerekce or ""),
             "hedef_profil": hedef_profili_metni((ek.get("hedef_profil") or {}).get(anahtar)),
+            "kanit": kanit_sinifi(a, kod_gerekce),
             "secenek_ad": {x: secenek_ad[x] for x in secenekler if x in secenek_ad}}))
 
     def kararlar(kontroller, tur):
@@ -1720,17 +1874,34 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
             ekle(a, ad, "satir", "(satır kuralı) " + ad, ad, o["secenekler"], o["oneri"],
                  o.get("gerekce") or "", acik="Tablo: " + tablo)
     cikti, sorulacak = {}, []
+    kardes = kardes_gruplari(ogeler)
+    kardes_uye = {}
+    for (a_, k_), kimlik_ in kardes.items():
+        kardes_uye.setdefault(kimlik_, []).append(k_)
     for a, anahtar, oge in ogeler:
+        if (a, anahtar) in kardes:
+            oge["kardes"] = kardes[(a, anahtar)]
+    for a, anahtar, oge in ogeler:
+        # "karar6": istek ve denetim degisti (dayanak alani, kanit duzeyi, kardes tutarliligi);
+        # eski kararlar yeni duzenle bir kez yeniden alinir.
         imza = json.dumps([oge["tur"], oge["kolon"], oge["aciklama"], oge["bulgu"], oge["secenekler"],
                            oge["kod_oneri"], oge["kod_gerekce"], oge["hedef_profil"],
-                           "karar5"],
+                           "karar6"],
                           ensure_ascii=False)
         o = (onceki.get(a) or {}).get(anahtar) or {}
         if o.get("imza") == imza and o.get("secim") in oge["secenekler"]:
             cikti.setdefault(a, {})[anahtar] = o
             # Karar var ama gerekcesi yok: karar gecerli, gerekce icin yeniden sorulur.
-            if not _gerekce_var(o) and int(o.get("gerekce_deneme") or 0) < GEREKCE_TEKRAR:
+            if not _gerekce_var(o) and int(o.get("gerekce_deneme") or 0) < GEREKCE_TEKRAR \
+                    and not o.get("gecersiz"):
                 sorulacak.append((a, anahtar, imza, dict(oge, gerekce_iste=True)))
+            elif o.get("denetim") and not o.get("gecersiz") \
+                    and int(o.get("denetim_deneme") or 0) < DENETIM_TEKRAR:
+                # DENETIMDEN GECEMEYEN KARAR: neyin yanlis oldugu satirina yazilarak yeniden sorulur.
+                uyari = " ".join(
+                    (DENETIM_UYARI[x] % (o.get("kardes_fark") or "")) if x == "tutarsiz" else DENETIM_UYARI[x]
+                    for x in o["denetim"] if x in DENETIM_UYARI)
+                sorulacak.append((a, anahtar, imza, dict(oge, uyari=uyari)))
         else:
             sorulacak.append((a, anahtar, imza, oge))
     # KARTTAKI SIRAYLA SORULUR: kararlar dalga dalga alinir ve kart her
@@ -1758,13 +1929,20 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
         if eski is not None and not _gerekce_var(g):
             # Yeniden soruldu, yine gerekce yazmadi: eski karar kalir, deneme sayilir.
             eski["gerekce_deneme"] = int(eski.get("gerekce_deneme") or 0) + 1
+            if eski.get("denetim"):
+                eski["denetim_deneme"] = int(eski.get("denetim_deneme") or 0) + 1
             if g.get("ham"):
                 eski["ham"] = g["ham"]          # son yanitta ne yazdigi
             continue
         cikti.setdefault(a, {})[anahtar] = {
             "secim": g["secim"], "gerekce": g.get("gerekce", ""),
             "kod_oneri": oge["kod_oneri"], "imza": imza,
-            "gerekce_deneme": (int(eski.get("gerekce_deneme") or 0) + 1) if eski is not None else 0}
+            "gerekce_deneme": (int(eski.get("gerekce_deneme") or 0) + 1) if eski is not None else 0,
+            # Denetim icin kacinci kez soruldu (yalniz denetimden gecemeyen karar yeniden sorulur)
+            "denetim_deneme": (int(eski.get("denetim_deneme") or 0) + (1 if eski.get("denetim") else 0))
+            if eski is not None else 0}
+        if g.get("dayanak"):
+            cikti[a][anahtar]["dayanak"] = g["dayanak"]
         if g.get("ham") and not _gerekce_var(g):
             cikti[a][anahtar]["ham"] = g["ham"]
     for a, anahtar, _imza, oge in [(q[0], q[1], None, q[2]) for q in ogeler]:
@@ -1772,6 +1950,39 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
         if g is not None:
             g["kod_oneri"] = oge["kod_oneri"]
             g["kod_gerekce"] = oge["kod_gerekce"]
+    # DENETIM: her karar tek tek (celiski, kanit), sonra kardes kolonlar birlikte (tutarsiz).
+    secenek_adi_ = lambda v: {PROFIL_KARAR_TUT: "Tut", PROFIL_KARAR_CIKAR: "Çıkar"}.get(v, str(v))
+    grup_kayit = {}
+    for a, anahtar, oge in ogeler:
+        g = (cikti.get(a) or {}).get(anahtar)
+        if g is None or g.get("gecersiz") or g.get("cift_duzeltme"):
+            continue
+        g["denetim"] = karar_denetle(oge, g)
+        g.pop("kardes_fark", None)
+        if oge.get("kardes"):
+            grup_kayit.setdefault(oge["kardes"], []).append((anahtar, g))
+    for kimlik_, uyeler in grup_kayit.items():
+        if len({g["secim"] for _k, g in uyeler}) > 1:
+            fark = ", ".join("%s: %s" % (k_, secenek_adi_(g["secim"])) for k_, g in uyeler[:6])
+            for _k, g in uyeler:
+                g["denetim"].append("tutarsiz")
+                g["kardes_fark"] = fark
+    for a, anahtar, oge in ogeler:
+        g = (cikti.get(a) or {}).get(anahtar)
+        if g is None or g.get("gecersiz") or g.get("cift_duzeltme"):
+            continue
+        if not g.get("denetim"):
+            g.pop("denetim", None)
+        neden = []
+        if g.get("denetim") and int(g.get("denetim_deneme") or 0) >= DENETIM_TEKRAR:
+            neden = list(g["denetim"])
+        elif not _gerekce_var(g) and int(g.get("gerekce_deneme") or 0) >= GEREKCE_TEKRAR:
+            neden = ["gerekce"]
+        # DUZELMEYEN KARAR: kodun onerisinden farkliysa gecersiz (kodun onerisi gecerli olur).
+        if neden and g["secim"] != oge["kod_oneri"] and oge["kod_oneri"] in oge["secenekler"]:
+            g["gecersiz"] = {"secim": g["secim"], "neden": neden,
+                             "deneme": max(int(g.get("denetim_deneme") or 0), int(g.get("gerekce_deneme") or 0))}
+            g["secim"] = oge["kod_oneri"]
     alinan = sum(len(x) for x in cikti.values())
     farkli = sum(1 for x in cikti.values() for g in x.values() if g.get("secim") != g.get("kod_oneri"))
     if asama is not None:
@@ -1784,9 +1995,17 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
                 if asama is None or a in (set(asama_kurallari(asama)) | ({GORUS_GRUP} if int(asama) == 3 else set()))]
     # gerekcesiz: karari var, gerekcesi yok. tekrar: bunlardan yeniden sorulacak olan.
     gerekcesiz = [g for x in bu_asama for g in x.values() if not _gerekce_var(g)]
-    tekrar = sum(1 for g in gerekcesiz if int(g.get("gerekce_deneme") or 0) < GEREKCE_TEKRAR)
+    tekrar = sum(1 for g in gerekcesiz if int(g.get("gerekce_deneme") or 0) < GEREKCE_TEKRAR
+                 and not g.get("gecersiz"))
+    # Denetimden gecemeyip yeniden sorulacak kararlar ve gecersiz sayilanlar
+    denetim_bekleyen = sum(1 for x in bu_asama for g in x.values()
+                           if g.get("denetim") and not g.get("gecersiz") and _gerekce_var(g)
+                           and int(g.get("denetim_deneme") or 0) < DENETIM_TEKRAR)
+    gecersiz = sum(1 for x in bu_asama for g in x.values() if g.get("gecersiz"))
+    tekrar += denetim_bekleyen
     p["llm_gorus_sayim"] = {"oge": len(ogeler), "sorulan": len(sorulacak), "alinan": alinan,
                             "gorussuz": max(0, len(ogeler) - alinan),
+                            "denetim_bekleyen": denetim_bekleyen, "gecersiz": gecersiz,
                             "gerekcesiz": len(gerekcesiz), "tekrar": tekrar,
                             "farkli": farkli, "hata": hata or "",
                             "sifir_aday": len(ek.get("sifir_aday") or [])}
@@ -1839,12 +2058,16 @@ def _gorusu_karara_yaz(p, ek, asama=None):
                 "oneri": g["secim"], "kaynak": "dil modeli",
                 "gerekce": _dm_gerekce(g),
                 "kod_oneri": g.get("kod_oneri"), "kod_gerekce": g.get("kod_gerekce") or ""}
+            if g.get("gecersiz"):
+                # Gecersiz sayilan karar: secili gelen kodun onerisidir; kart dil modelinin ne
+                # dedigini ve neden gecersiz sayildigini ayrica gosterir.
+                lo[a][k]["gecersiz"] = {"secim": g["gecersiz"]["secim"], "neden": _gecersiz_metni(g)}
     for k, v in (p.get("cozum_oneri") or {}).items():
         g = (G.get(v.get("kontrol")) or {}).get(k) or {}
         if g.get("secim") in (v.get("secenekler") or []):
             v["kod_oneri"], v["kod_gerekce"] = _kodun_onerisi(v)
             v["oneri"], v["kaynak"] = g["secim"], "dil modeli"
-            v["gerekce"] = _dm_gerekce(g)
+            v["gerekce"] = (_gecersiz_metni(g) + " " + _dm_gerekce(g)).strip()
     for gr in ek.get("ayni_gruplar") or []:
         g = (G.get(GORUS_GRUP) or {}).get(gr["id"]) or {}
         s = g.get("secim")
@@ -1853,7 +2076,7 @@ def _gorusu_karara_yaz(p, ek, asama=None):
             sira = list(gr.get("sira") or gr["uyeler"])
             gr["sira"] = [s] + [u for u in sira if u != s]
             gr["oneri"], gr["kaynak"] = s, "dil modeli"
-            gr["gerekce"] = _dm_gerekce(g)
+            gr["gerekce"] = (_gecersiz_metni(g) + " " + _dm_gerekce(g)).strip()
 
 
 def _karar_asamasi(durum, p, ek, teshis, butce=None, sorma=False, asama=None):
@@ -1941,7 +2164,8 @@ def profil_kararlari_tamamla(durum, butce=None):
     ek, teshis = p.get("profil_ek"), p.get("profil_teshis")
     if not isinstance(ek, dict) or not isinstance(teshis, dict) or profil_eski_mi(durum):
         return {}
-    ilerleme = lambda x: 2 * int((x or {}).get("alinan") or 0) - int((x or {}).get("gerekcesiz") or 0)
+    ilerleme = lambda x: (2 * int((x or {}).get("alinan") or 0) - int((x or {}).get("gerekcesiz") or 0)
+                          - int((x or {}).get("denetim_bekleyen") or 0))
     once = ilerleme(p.get("llm_gorus_sayim"))
     if butce is None:
         from fe_agent import llm as llm_mod
@@ -5737,6 +5961,8 @@ def profil_karti(durum, karar=False):
                     KARAR_KURAL_GEREKCESI.get(_karar_kurali(a), "Kural önerisi."))
                 if llm_var and o.get("kaynak") == "dil modeli":
                     satir["kod"] = kod_karti(o.get("kod_oneri"), o.get("kod_gerekce"), o["oneri"])
+                    if isinstance(o.get("gecersiz"), dict):
+                        satir["dm_gecersiz"] = o["gecersiz"]
                     dm_var = True
             if a in COZUM_KONTROLLERI and (cozum_oneri.get(kol) or {}).get("kontrol") == a:
                 co = cozum_oneri[kol]

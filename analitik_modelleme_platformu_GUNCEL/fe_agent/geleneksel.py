@@ -6132,6 +6132,14 @@ def arasi_imzasi(birimler, model_turu):
 _ISLER = {}
 _IS_KILIT = threading.Lock()
 IS_SINIRI = 20
+# Dil modeli cagrilari hesapla AYNI ANDA calisir (bkz. oneri_isi_baslat). False: eski sirali duzen (once
+# butun hesap, sonra dil modeli); sonuc aynidir, yalniz sure uzar. Dil modeli servisi ayni anda gelen
+# istekleri kisitliyorsa kapatilabilir.
+DM_ES_ZAMANLI = True
+
+
+class _SiraliCalis(Exception):
+    """DM_ES_ZAMANLI kapali: dil modeli hesap bittikten sonra sorulur."""
 
 
 def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri_al=None,
@@ -6166,6 +6174,8 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                           "birlikte_biten": 0, "birlikte_toplam": 0,
                           # Nesiller: yeni kurulan ust nesil birimleri (None: nesil gecisi yapilmadi)
                           "katman": None, "nesil_no": 0, "nesil_asama": "",
+                          # Gosterilen evreyle AYNI ANDA calisan evreler (bekleme kartinda ikisi de calisiyor gorunur)
+                          "es_zamanli": [],
                           # Kolon gruplarinin o anki sayisi (yeni ciftler bulundukca guncellenir)
                           "grup_sayim": grup_sayimi(birimler)}
 
@@ -6177,10 +6187,29 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
         with _IS_KILIT:
             _ISLER[kimlik]["olcum_biten"] = n
 
+    def arkada(islev, *a, **kw):
+        """Dil modeli cagrisi ayri is parcaciginda (ag beklemesi; hesabi yavaslatmaz). Doner: kutu
+        {"is", "sonuc" ya da "hata"}; kutu["is"].join() ile beklenir."""
+        kutu = {}
+
+        def kos():
+            try:
+                kutu["sonuc"] = islev(*a, **kw)
+            except Exception as e:      # pylint: disable=broad-except
+                kutu["hata"] = e
+        kutu["is"] = threading.Thread(target=kos, daemon=True)
+        kutu["is"].start()
+        return kutu
+
     def calis():
         nonlocal birimler, sor, eksik
         hata = None
         veri = None
+        # HIZ (BILGI KAYBI YOK): 1. neslin gruplari dil modeline UST NESILLER HESAPLANIRKEN sorulur. Dil
+        # modeli cagrisi ag beklemesidir, hesap islemcidir: ikisi birbirini beklemez. 1. neslin olcumleri
+        # bu noktada KESINDIR (ust nesil hesabi yalniz kendi gruplarinin kayitlarini yazar), dil modeline
+        # giden bilgi sirali calismadakiyle AYNIDIR. Ust nesil gruplari hesap bitince ayrica sorulur.
+        erken, erken_id = None, set()
         try:
             if model_cift and veri_al:
                 # 3. ADIM ADAYLARI: agac modelinin birlikte kullandigi kolon ciftleri.
@@ -6267,6 +6296,26 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                         sor = [b for b in sor if b["id"] not in eski_]
                         for i_ in eski_:
                             katki.pop(i_, None)
+                        try:
+                            if not DM_ES_ZAMANLI:
+                                raise _SiraliCalis()
+                            # Sorulacak metinler BURADA (ana is parcaciginda) kurulur: olcum kayitlarinin o
+                            # anki hali; arka plandaki cagri yalniz hazir metni gonderir.
+                            ogeler1 = [llm_ogesi(b, model_turu, katki) for b in sor]
+                            erken_id = {b["id"] for b in sor}
+                            with _IS_KILIT:
+                                _ISLER[kimlik].update(es_zamanli=["birim"], toplam=len(sor),
+                                                      sorulan=[b["id"] for b in sor])
+                            erken = arkada(llm_mod.geleneksel_oneri_sec, ogeler1, katalog_metni(), list(segmentler),
+                                           model_turu=model_turu, ilerleme=ilerle)
+                        except _SiraliCalis:
+                            erken, erken_id = None, set()
+                        except Exception as e:      # pylint: disable=broad-except
+                            erken, erken_id = None, set()
+                            with _IS_KILIT:
+                                _ISLER[kimlik]["es_zamanli"] = []
+                            print("02.2 dil modeli erken başlatılamadı (sıralı sorulacak): %s" % str(e)[:200],
+                                  flush=True)
                         yeni_n, nesiller = nesilleri_uret(veri[0], birimler, katki, bir_sonuc, veri[1], veri[2],
                                                           model_turu, segmentler, sinir, ek_kolonlar,
                                                           set_al(veri[0]) if set_al else None,
@@ -6300,19 +6349,43 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     print("02.2 birlikte ölçüm yapılamadı: %s" % iz[-2500:], flush=True)
                     with _IS_KILIT:
                         _ISLER[kimlik].update(birlikte={}, birlikte_bilgi={"neden": _hata_ozeti(e, iz)})
+            def ek_baslat():
+                satirlar = [arasi_satiri(b) for b in birimler if b["tur"] in ("aile", "kolon")]
+                mevcut = [b["ad"] for b in birimler if b["tur"] in ("cift", "grup")]
+                return arkada(llm_mod.geleneksel_arasi_oner, satirlar, mevcut, model_turu)
+            # EK ILISKILER de ayni anda sorulur: girdisi (gruplarin listesi) bu noktada kesindir,
+            # kararlarin sonucunu beklemez. Sonucu kararlar bittikten sonra islenir.
+            ek_erken = bool(arasi_sor and DM_ES_ZAMANLI)
             with _IS_KILIT:
-                _ISLER[kimlik].update(evre="birim", katki=dict(katki))
-            ogeler = [llm_ogesi(b, model_turu, katki) for b in sor]
-            sonuc, hata = llm_mod.geleneksel_oneri_sec(ogeler, katalog_metni(), list(segmentler),
-                                                       model_turu=model_turu, ilerleme=ilerle)
+                _ISLER[kimlik].update(evre="birim", katki=dict(katki), es_zamanli=["arasi"] if ek_erken else [])
+            ek_is = ek_baslat() if ek_erken else None
+            sonuc, kalan = {}, list(sor)
+            if erken is not None:
+                erken["is"].join()
+                if "sonuc" in erken:
+                    sonuc, hata = dict(erken["sonuc"][0] or {}), erken["sonuc"][1]
+                    kalan = [b for b in sor if b["id"] not in erken_id]
+                else:
+                    print("02.2 dil modeli erken çağrısı tamamlanamadı (yeniden soruluyor): %s"
+                          % str(erken.get("hata"))[:200], flush=True)
+            if kalan:
+                alinan0 = len(sonuc)
+                ogeler = [llm_ogesi(b, model_turu, katki) for b in kalan]
+                sonuc2, hata2 = llm_mod.geleneksel_oneri_sec(
+                    ogeler, katalog_metni(), list(segmentler), model_turu=model_turu,
+                    ilerleme=lambda n_, t_: ilerle(alinan0 + n_, t_))
+                sonuc.update(sonuc2 or {})
+                hata = hata or hata2
             with _IS_KILIT:
                 _ISLER[kimlik]["sonuc"] = sonuc
             if arasi_sor:
                 with _IS_KILIT:
-                    _ISLER[kimlik]["evre"] = "arasi"
-                satirlar = [arasi_satiri(b) for b in birimler if b["tur"] in ("aile", "kolon")]
-                mevcut = [b["ad"] for b in birimler if b["tur"] in ("cift", "grup")]
-                oneriler, h2 = llm_mod.geleneksel_arasi_oner(satirlar, mevcut, model_turu)
+                    _ISLER[kimlik].update(evre="arasi", es_zamanli=[])
+                ek_is = ek_is or ek_baslat()
+                ek_is["is"].join()
+                if "hata" in ek_is:
+                    raise ek_is["hata"]
+                oneriler, h2 = ek_is["sonuc"]
                 if oneriler and veri_al:
                     try:
                         yeni = arasi_ekle(birimler, oneriler, segmentler)

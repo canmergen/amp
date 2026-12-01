@@ -17974,12 +17974,18 @@ function profilKartiEkle(alan, blok, devamdan) {
             return td;
         }
         const ust = elYap("div", "pf-kay-ust");
-        ust.appendChild(elYap("span", "pf-kay-cip", veri.ad));
-        if (tur === "dm" && farkli !== null && farkli !== undefined)
+        /* GEÇERSİZ SAYILAN KARAR (kodun denetiminden geçemedi): dil modelinin dediği üstü çizili
+           görünür, neden geçersiz sayıldığı yazar; seçili gelen kodun önerisidir. */
+        const gecersiz = tur === "dm" && veri.gecersiz;
+        ust.appendChild(elYap("span", "pf-kay-cip" + (gecersiz ? " gecersiz" : ""), gecersiz ? veri.gecersiz.ad : veri.ad));
+        if (gecersiz) ust.appendChild(elYap("span", "pf-kay-fark gecersiz", "Geçerli sayılmadı"));
+        else if (tur === "dm" && farkli !== null && farkli !== undefined)
             ust.appendChild(elYap("span", "pf-kay-fark " + (farkli ? "farkli" : "ayni"), farkli ? "Koddan farklı" : "Kodla aynı"));
         td.appendChild(ust);
+        if (gecersiz) td.appendChild(elYap("div", "pf-kay-denetim", veri.gecersiz.neden || ""));
         td.appendChild(pfGerekceYaz(elYap("div", "pf-kay-gerekce" + (veri.gerekce ? "" : " bos")),
                                     veri.gerekce || "Gerekçe verilmedi."));
+        if (gecersiz) { td.classList.add("pf-kay-gecersiz"); return td; }
         if (veri.temel) td.appendChild(elYap("div", "pf-kay-temel", veri.temel));
         const alt = elYap("div", "pf-kay-alt");
         const isaret = elYap("span", "pf-kay-secili", kararModu ? "✓ Seçili" : "✓ Onaylanan");
@@ -18014,7 +18020,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         td.appendChild(not);
         kararCizenler.push(() => {
             const v = al();
-            const dmE = !!kay.dm && kay.dm.secim === v, kodE = !!kay.kod && kay.kod.secim === v;
+            const dmE = !!kay.dm && !kay.dm.gecersiz && kay.dm.secim === v, kodE = !!kay.kod && kay.kod.secim === v;
             const vars = (typeof varsayilan === "function") ? varsayilan()
                 : (kay.dm ? kay.dm.secim : (kay.kod || {}).secim);
             const farkli = v !== vars;
@@ -18190,11 +18196,15 @@ function profilKartiEkle(alan, blok, devamdan) {
         const gsuzK = Number(gs.gorussuz != null ? gs.gorussuz : 0), tekrarK = Number(gs.tekrar || 0);
         const kalanKarar = gsuzK + tekrarK;
         const kalanMetni = [gsuzK ? "Kalan " + ftBinlik(gsuzK) + " bulguda kodun önerisi seçili." : "",
-            tekrarK ? ftBinlik(tekrarK) + " kararda dil modeli gerekçesini yazmadı; gerekçesi yeniden istenecek." : ""]
+            tekrarK ? ftBinlik(tekrarK) + " karar denetimden geçemedi (gerekçe yok, gerekçe seçimle ya da ölçümle çelişiyor, ya da aynı bulguya farklı karar); yeniden sorulacak." : ""]
             .filter(Boolean).join(" ");
         if (Number(gs.gerekcesiz || 0) > 0 && !tekrarK)
             oz.appendChild(elYap("div", "pf-oneri-ozet-not pf-gerekcesiz-not", ftBinlik(gs.gerekcesiz)
                 + " kararda dil modeli gerekçesini yazmadı (yeniden soruldu, yine yazmadı); o satırlarda «gerekçe yazmadı» notu görünür."));
+        /* GEÇERSİZ SAYILAN KARARLAR: kodun denetiminden geçemeyen ve yeniden sorulduğu halde düzelmeyen. */
+        if (Number(gs.gecersiz || 0) > 0)
+            oz.appendChild(elYap("div", "pf-oneri-ozet-not pf-gecersiz-not", ftBinlik(gs.gecersiz)
+                + " kararda dil modelinin kararı geçerli sayılmadı (gerekçe yazmadı, gerekçesi seçimiyle ya da kodun ölçümüyle çelişti, ya da bulgusu aynı olan kardeş kolona farklı karar verdi). O satırlarda kodun önerisi seçili gelir; dil modelinin ne dediği satırda yazar."));
         if (kararModu && kalanKarar > 0 && !alan.eski_uyari) {
             const serit = elYap("div", "pf-devam");
             const metin = elYap("span", "pf-devam-metin", "");
@@ -18224,7 +18234,7 @@ function profilKartiEkle(alan, blok, devamdan) {
                 kart.classList.add("pf-karar-aliyor");
                 serit.classList.add("suruyor");
                 metin.textContent = "Dil modeli kararları alınıyor: " + sayac
-                    + (tekrarK ? " (" + ftBinlik(tekrarK) + " kararın gerekçesi yeniden isteniyor)" : "")
+                    + (tekrarK ? " (" + ftBinlik(tekrarK) + " karar denetimden geçemedi, yeniden soruluyor)" : "")
                     + ". Bitince kart yenilenir; o zamana kadar seçim ve onay kapalıdır.";
                 dugme.textContent = "Durdur";
                 dugme.onclick = () => {
@@ -18911,6 +18921,8 @@ function profilKartiEkle(alan, blok, devamdan) {
                        ve kararıdır; öteki kurallar Bulgu hücresinde yazar. */
                     const x = tcKolon.get(c.ad) || { oneri: c.karar_oneri || c.karar || "tut", bulgular: [] };
                     kay = kaynakCoz(c.kod, c.karar_oneri || x.oneri, c.karar_gerekce || "", c.karar_kaynak || "", tcAdi);
+                    if (kay.dm && c.dm_gecersiz)
+                        kay.dm.gecersiz = { ad: tcAdi(c.dm_gecersiz.secim), neden: c.dm_gecersiz.neden || "" };
                     al = () => kararlar[c.ad];
                     yaz = kod => { kararlar[c.ad] = kod; };
                     vars = () => x.oneri;
@@ -19693,8 +19705,17 @@ function gelenekselBekleKarti(alan, blok) {
             + (gs.satir ? ", " + ftBinlik(gs.satir) + " satır düzeyi" : "") + (gs.nesil ? ", " + ftBinlik(gs.nesil) + " üst nesil grubu" : "")
             + (b.evre === "cift" ? " (çiftler aranıyor; sayı artabilir)" : "") + "." : "";
         const sira_ = EVRELER.findIndex(x => x[0] === (b.evre || "birim"));
-        EVRELER.forEach(([k], i) => { evreEl[k].classList.toggle("aktif", i === sira_); evreEl[k].classList.toggle("bitti", i < sira_); });
         const toplam = Number(b.toplam || 0), biten = Number(b.biten || 0);
+        /* AYNI ANDA ÇALIŞAN EVRELER: dil modeli, hesap sürerken de çalışır (ağ beklemesi hesabı yavaşlatmaz).
+           Sunucu hangi evrelerin aynı anda çalıştığını söyler; onlar da "çalışıyor" görünür. */
+        const esz = new Set(Array.isArray(b.es_zamanli) ? b.es_zamanli : []);
+        EVRELER.forEach(([k], i) => {
+            evreEl[k].classList.toggle("aktif", i === sira_ || (i > sira_ && esz.has(k)));
+            evreEl[k].classList.toggle("bitti", i < sira_);
+        });
+        const eszNot = (esz.has("birim") && toplam ? " Aynı anda dil modeli ilk neslin gruplarını değerlendiriyor: "
+            + ftBinlik(biten) + " / " + ftBinlik(toplam) + "." : "")
+            + (esz.has("arasi") ? " Aynı anda ek ilişkiler de soruluyor." : "");
         const oran = toplam ? Math.min(1, biten / toplam) : (b.evre === "arasi" ? 1 : 0);
         dolgu.style.width = Math.round(oran * 100) + "%";
         const dk = Math.floor((b.gecen || 0) / 60), sn = (b.gecen || 0) % 60;
@@ -19715,7 +19736,7 @@ function gelenekselBekleKarti(alan, blok) {
             baslik.textContent = (b.nesil_no || 2) + ". nesil: üretilen kolonlar yeniden girdi oluyor";
             ayrinti.textContent = "Yeni bilgi veren üretilmiş kolonların kendi dönüşümleri (oranın logaritması gibi) ve başka kolonlarla çiftleri "
                 + "(oran çarpı üçüncü bir kolon gibi) kuruluyor; " + (b.nesil_asama === "olcum" ? "şimdi ölçülüyorlar" : "şimdi aday çiftler aranıyor")
-                + ". Önceki neslin yeni bilgi veren kolonları taban modeldedir. Geçen süre " + sure + ".";
+                + ". Önceki neslin yeni bilgi veren kolonları taban modeldedir. Geçen süre " + sure + "." + eszNot;
         } else if (b.evre === "olcum") {
             const t = Number(b.olcum_toplam || 0), n = Number(b.olcum_biten || 0);
             dolgu.style.width = (t ? Math.round(100 * n / t) : 0) + "%";
@@ -19731,7 +19752,7 @@ function gelenekselBekleKarti(alan, blok) {
             ayrinti.textContent = (tur === 1 ? "1. tur: gruplar 12'şerli parçalarla soruluyor."
                 : tur === 2 ? "2. tur: cevapsız kalan gruplar 4'erli parçalarla yeniden soruluyor."
                 : "3. tur: hâlâ cevapsız kalan gruplar teker teker soruluyor.")
-                + " Geçen süre " + sure + ". Kart bütün kararlar gelince açılır.";
+                + " Geçen süre " + sure + ". Kart bütün kararlar gelince açılır." + eszNot;
         }
     };
     ciz(alan.bekliyor);
@@ -20444,10 +20465,10 @@ function gelenekselKartiEkle(alan, blok) {
         const yaz = b => {
             b = b || {};
             serit.textContent = (b.evre === "olcum"
-                ? "Yeni model türü için dönüşümlerin katkısı ölçülüyor: " + ftBinlik(b.olcum_biten || 0) + " / " + ftBinlik(b.olcum_toplam || 0) + " birim."
+                ? "Yeni model türü için dönüşümlerin katkısı ölçülüyor: " + ftBinlik(b.olcum_biten || 0) + " / " + ftBinlik(b.olcum_toplam || 0) + " grup."
                 : b.evre === "birlikte"
-                ? "Üretilen kolonlar bütün kolonlarla aynı modelde deneniyor: " + ftBinlik(b.birlikte_biten || 0) + " / " + ftBinlik(b.birlikte_toplam || 0) + " birim."
-                : "Yeni model türü için dil modeli önerileri alınıyor: " + ftBinlik(b.biten || 0) + " / " + ftBinlik(b.toplam || 0) + " birim.")
+                ? "Üretilen kolonlar bütün kolonlarla aynı modelde deneniyor: " + ftBinlik(b.birlikte_biten || 0) + " / " + ftBinlik(b.birlikte_toplam || 0) + " grup."
+                : "Yeni model türü için dil modeli önerileri alınıyor: " + ftBinlik(b.biten || 0) + " / " + ftBinlik(b.toplam || 0) + " grup.")
                 + " Seçimleriniz korunuyor; iş bitince öneriler güncellenir ve sizin değişiklikleriniz yeni önerilerin üstüne uygulanır.";
         };
         yaz(alan.bekliyor);

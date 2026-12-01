@@ -4297,18 +4297,36 @@ gerekçesi verilir. Her karar için seçeneklerden BİRİNİ seç.
 NASIL KARAR VERİRSİN: üç şeyi birlikte tart.
 1) Kolonun ANLAMI: adından ve sözlük açıklamasından ne olduğunu çıkar.
 2) TAKILDIĞI KURAL ve BULGU: kolonda ne bulundu.
-3) KODUN KANITI: kodun gerekçesindeki sayılar (tesadüf olasılığı, ayırma
-   gücü, pay, satır sayısı) ve "hedef oranı" alanı ölçülmüş gerçektir; yok
-   sayma. "Hedef oranı" kolonun değer bantlarında hedefi 1 olanların oranını
-   ve gidişini verir: değer büyüdükçe oran düzenli artıyor ya da azalıyorsa
-   kolon bilgi taşıyor demektir, bantlarda satır az olsa bile bu gidişi
-   kolonun anlamıyla birlikte değerlendir (anlamca beklenen yönde mi?). Ama kod kolonun
-   ne olduğunu bilmez; sabit bir sınırla karar verir. "Fark şans eseri değil
-   ama katkı küçük" gibi bir gerekçe tek başına son söz değildir: kolon
-   anlamca önemli bir olayı ya da durumu gösteriyorsa tutulabilir; anlamca
-   bir şey ifade etmiyorsa, sayılar sınırı az farkla geçse bile çıkarılabilir.
-Kodun önerisini ancak kolonun anlamı bunu gerektiriyorsa değiştir; anlamı
-çıkaramıyorsan ya da emin değilsen kodun önerisini seç.
+3) KODUN KANITI: kodun gerekçesindeki sayılar (şans eseri olma ihtimali,
+   ayırma gücü, pay, satır sayısı) ve "hedef oranı" alanı ölçülmüş
+   gerçektir; yok sayamazsın, tersini yazamazsın. "Hedef oranı" kolonun
+   değer bantlarında hedefi 1 olanların oranını ve gidişini verir: değer
+   büyüdükçe oran düzenli artıyor ya da azalıyorsa kolon bilgi taşıyor
+   demektir.
+Kod kolonun ne olduğunu bilmez; sen bilirsin. Senin katkın ANLAMDIR:
+kolonun gösterdiği olayın hedefle ilişkisi. Karar, kanıt ile anlamın
+BİRLİKTE vardığı sonuçtur: önce ikisini yaz, seçimi EN SON ver. Seçimi
+önce verip gerekçeyi ona uydurma.
+
+KANIT DÜZEYİ ("karar" türünde kodun gerekçesinde yazar):
+- "şans eseri olabilecek kadar küçük" ya da "güvenilir bir karşılaştırma
+  yapılamaz": VERİDE AYRIM YOK. Oranlar farklı görünse de satır azdır; fark
+  şansla açıklanır. Bu kolon için "ayırt ediyor", "fark var", "bilgi
+  taşıyor" YAZAMAZSIN. Böyle bir kolonu yalnız ANLAMI gerektiriyorsa
+  tutabilirsin: kolon, hedefle DOĞRUDAN ilgili ve adını koyabildiğin nadir
+  bir olayı gösteriyorsa (gecikme, yasal takip, dolandırıcılık bildirimi
+  gibi). O zaman Sonuç'ta "veride kanıt yok" de ve olayı adıyla yaz;
+  dayanak "anlam" olur. Hedefle böyle doğrudan bir bağ kuramıyorsan seçim
+  kodun önerisidir.
+- "şans eseri değil" ama katkı ya da ayırma gücü düşük: fark GERÇEK, ama az
+  satırda. Farkın yönü kolonun anlamıyla açıklanıyorsa (olay hedefi o yönde
+  etkiler) "tut"; açıklanmıyorsa "cikar".
+- "kolon işe yarıyor": fark gerçek ve katkı yeterli. Yalnız kolon tahmin
+  anında bilinmiyorsa ya da güvenilmezse "cikar" (dayanak "anlam").
+TUTARLILIK: aynı olayın adedi ve tutarı ya da komşu pencereleri gibi
+BULGUSU BİREBİR AYNI olan kolonlara (satırda "aynı bulgu: no=..." yazar)
+AYNI kararı ver. Aynı sayılara bir kolonda "tut", ötekinde "cikar" denmez.
+Anlamı çıkaramıyorsan ya da emin değilsen kodun önerisini seç.
 
 Türlere göre neye bakacaksın:
 - sizinti: Kolon, tahmin yapılacağı anda BİLİNEN bir bilgi mi? Sonuç belli
@@ -4398,53 +4416,85 @@ Türlere göre neye bakacaksın:
   çıkarılır.
 
 ÇIKTI KURALI: Her karar için TEK SATIR yaz, başka hiçbir şey yazma:
-no|gerekçe|seçim
-- "no" satırın başındaki numaradır (no=...). ÖNCE gerekçeyi, EN SONA seçimi
-  yaz; "seçim" o satırın seçeneklerinden biridir (seçeneği aynen yaz).
+no|gerekçe|dayanak|seçim
+- "no" satırın başındaki numaradır (no=...). ÖNCE gerekçeyi, sonra dayanağı,
+  EN SONA seçimi yaz; "seçim" o satırın seçeneklerinden biridir (seçeneği
+  aynen yaz).
+- "dayanak" kararını ASIL belirleyen şeydir; iki değerden biri: "olcum"
+  (kodun ölçtüğü sayılar) ya da "anlam" (kolonun anlamı: ölçüm yokken ya da
+  ölçüme rağmen karar veriyorsan). Kod bu alanı kanıt düzeyiyle
+  karşılaştırır: veride ayrım yokken "olcum" yazıp kodun önerisinden
+  ayrılan karar GEÇERSİZ sayılır.
 - GEREKÇE HER KARARDA ZORUNLUDUR. Gerekçesi olmayan karar eksik sayılır ve
   yeniden sorulur. Kullanıcı NASIL karar verdiğini bu gerekçeden görecek.
   Gerekçe şu üç parçadan oluşur; bu etiketlerle, bu sırayla:
-  Anlam: kolonun adından ve açıklamasından ne olduğu ("ayni" ve "celiski"
-    türünde kolonların karşılaştırması: hangisi neyi ölçüyor).
+  Anlam: kolonun gösterdiği olay ve bu olayın HEDEFLE İLİŞKİSİ: hedefi
+    neden etkiler ya da neden etkilemez. Yalnız sözlük açıklamasını tekrar
+    etmek yetmez ("ayni" ve "celiski" türünde kolonların karşılaştırması:
+    hangisi neyi ölçüyor).
   Veri: kararını etkileyen ölçüm. Bulgudan, kodun gerekçesinden ya da
     "hedef oranı" alanından SANA VERİLEN sayıyı yaz: hangi değerde ya da
-    bantta hedef oranı ne, kaç satır, genel orana göre nasıl. Ölçüm
-    verilmediyse "Veri: ölçüm yok" yaz.
-  Sonuç: bu ikisinden neden bu seçim. Kodun önerisine katılıyor musun?
-    Katılmıyorsan kodun neyi göremediğini söyle.
-  Üç parça toplam en çok 45 sözcük.
+    bantta hedef oranı ne, kaç satır, kod bu farkı nasıl buldu (şans payı
+    içinde mi, gerçek mi). Ölçüm verilmediyse "Veri: ölçüm yok" yaz.
+  Sonuç: Anlam ile Veri'den neden bu seçimin çıktığı. Seçimle AYNI yönü
+    savunur: "tut" seçiyorsan neden tutulduğunu, "cikar" seçiyorsan neden
+    çıkarıldığını yaz ("katkı sağlayabilir" deyip "cikar" seçme). Koddan
+    ayrılıyorsan kodun neyi göremediğini söyle. "Kodun önerisine
+    katılıyorum / katılmıyorum" YAZMA: bunu kod, seçimine bakarak kendisi
+    gösterir.
+  Üç parça toplam en çok 55 sözcük.
 - HEDEF ORANINI ŞÖYLE OKU: tablonun genelindeki hedef oranı isteğin başında
-  yazar. Bir değerde ya da bantta oran genelden çok farklıysa (genelde %0,5
-  iken bir değerde hep 1 gibi) bunu "Veri" parçasına yaz ve tart: o değerde
-  satır çoksa kolon hedefi ayırıyor demektir. Satır azsa fark tesadüf
-  olabilir (kodun yazdığı tesadüf olasılığına ve satır sayısına bak); ama
-  kolonun anlamı bu farkı açıklıyorsa (nadir görülen, anlamlı bir olay)
-  kolon değerlidir. Bir değer hedefi neredeyse kusursuz biliyorsa kolon
+  yazar. Bir değerde ya da bantta oran genelden çok farklıysa bunu "Veri"
+  parçasına yaz ve tart: o değerde satır çoksa kolon hedefi ayırıyor
+  demektir. Satır azsa fark şans eseri olabilir: kodun yazdığı şans
+  ihtimaline bak; kod farkı şans payı içinde bulduysa VERİDE AYRIM YOKTUR
+  (bkz. KANIT DÜZEYİ). Bir değer hedefi neredeyse kusursuz biliyorsa kolon
   sonuç belli olduktan sonra dolmuş olabilir: anlamına bak.
 - Kodun cümlesini aynen kopyalama. Kodun sayılarını kullan, yorumu sen yap:
   kolonun anlamı, bulgunun o anlamda beklenen bir şey olup olmadığı, hedef
   oranındaki farkın anlamca tutarlı olup olmadığı.
 - HER KARAR TEK SATIRDIR: Anlam, Veri ve Sonuç AYNI satırda arka arkaya
-  yazılır, satırın sonuna seçim gelir. Alt satıra geçme, madde imi koyma.
+  yazılır, satırın sonuna dayanak ve seçim gelir. Alt satıra geçme, madde
+  imi koyma.
 - HER SATIR KENDİ BAŞINA OKUNUR: "aynı", "yukarıdaki gibi", "öncekiyle aynı
   gerekçe" yazma. Birbirine benzeyen kolonlarda da gerekçeyi o kolon için
-  baştan yaz (kolonun kendi anlamı, kendi sayısı).
+  baştan yaz (kolonun kendi anlamı, kendi sayısı); karar ise aynı bulguda
+  aynı olur.
 - Seçimi seçeneğin KODUYLA yaz (cikar, tut, birak ... ya da kolon adı);
   seçeneğin açıklamasını ya da başka bir sözcük yazma.
 - HER no için bir satır yaz. Uydurma sayı yazma; yalnız sana verilen
   sayıları kullan.
-Örnek:
-1|Anlam: kapanış nedeni, sonuç belli olunca dolan bilgi. Veri: tek başına hedefi %100 isabetle biliyor. Sonuç: tahmin anında elde olmaz; kodun önerisine katılıyorum.|cikar
-2|Anlam: kripto şirketine giden işlem adedi, nadir ama davranışı ayırt eden bir olay. Veri: 0 olmayan 24 satırda hedef oranı %75, genelde %50. Sonuç: satır az ama fark anlamca beklenen yönde; kod katkıyı küçük buldu, ben tutuyorum.|tut""" + SINIRLAYICI_KURALI
+- Satırda "UYARI:" varsa o karar daha önce geçersiz sayılmıştır; uyarıda
+  yazan eksiği gidererek baştan karar ver.
+Örnekler (yalnız BİÇİM içindir; kolonlarını, sayılarını ve kararlarını kopyalama):
+1|Anlam: kapanış nedeni; sonuç belli olunca dolar, hedefin kendisini anlatır. Veri: tek başına hedefi %100 isabetle biliyor. Sonuç: tahmin anında elde olmaz, modelde kullanılamaz.|anlam|cikar
+2|Anlam: son 3 günde kitap siparişi adedi; hedefle anlamca bir bağı yok. Veri: farklı değerdeki 14 satırda hedef oranı %64, ötekilerde %50; kod farkı şans payı içinde buldu. Sonuç: veride ayrım yok, anlam da tutmayı gerektirmiyor.|olcum|cikar
+3|Anlam: yasal takibe düşen ürün adedi; nadir ama hedefle doğrudan ilgili bir olay. Veri: farklı değerdeki 9 satır, güvenilir karşılaştırma için az. Sonuç: veride kanıt yok; olay hedefle doğrudan ilgili olduğu için tutuluyor.|anlam|tut
+4|Anlam: son 30 günde nakit avans adedi; nakit sıkışıklığını gösterir, hedefi artırması beklenir. Veri: farklı değerdeki 420 satırda hedef oranı %71, ötekilerde %50; fark şans eseri değil, kod ayırma gücünü düşük buldu. Sonuç: fark gerçek ve yönü anlamca beklenen; az satırda da olsa bilgi taşıyor.|olcum|tut""" + SINIRLAYICI_KURALI
 # CIKTI: uzun id yerine satir numarasi ve JSON yerine "no|gerekce|secim"
 # satiri. GEREKCE ONCE, SECIM SONDA: secim basta iken dil modeli cogu satirda
 # gerekceyi yazmadan birakiyordu ("Dil modeli bu karar icin gerekce yazmadi");
 # gerekce basta olunca secime gelmeden yazilmak zorunda, karar da gerekceden
 # sonra verilir. Gerekce uc parcadir (Anlam / Veri / Sonuc, en cok 45
 # sozcuk): kullanici dil modelinin NASIL karar verdigini buradan gorur.
-# Cikti uzadigi icin parca 15 bulgudur. Kararlarin hepsi tek istege sigmazsa
-# kart kalanlari kendiliginden tamamlar (profil_kararlari_tamamla).
-PROFIL_GORUS_PARCA = 15
+# Parca 10 bulgudur (onceden 15): istek ne kadar kisa olursa dil modeli her
+# karari o kadar dikkatle tartar; 15'li parcada kararlar kaliba donuyordu.
+# Kararlarin hepsi tek istege sigmazsa kart kalanlari kendiliginden tamamlar
+# (profil_kararlari_tamamla).
+# DAYANAK: gerekceden sonra, secimden once yazilan alan ("olcum" / "anlam").
+# Kod bu alani kanit duzeyiyle karsilastirir (akis_faz02.karar_denetle).
+PROFIL_GORUS_PARCA = 10
+PROFIL_DAYANAKLAR = {"olcum": "olcum", "olcu": "olcum", "anlam": "anlam"}
+
+
+def _dayanak_ayir(gerekce):
+    """Gerekcenin SON alani dayanaksa ("... | olcum") ayirir: (gerekce,
+    dayanak ya da None)."""
+    alan = [a.strip() for a in str(gerekce or "").split("|")]
+    d = PROFIL_DAYANAKLAR.get(_secim_norm(alan[-1]).replace("dayanak", "").strip(" :=")) if alan else None
+    if d and len(alan) > 1:
+        return " | ".join(a for a in alan[:-1] if a), d
+    return str(gerekce or ""), None
 # DALGA DALGA SORULUR: her dalgada PROFIL_ONERI_PARALEL parca (120 bulgu)
 # birlikte gider, bitince sonraki dalga baslar. Butce (saniye) dolunca YENI
 # DALGA BASLATILMAZ: sorulmayan bulgular kararsiz kalir ve bir sonraki
@@ -4530,7 +4580,8 @@ def _profil_gorus_coz(ham, parca):
             if isinstance(v, str):
                 v = {"secim": v}
             if isinstance(v, dict):
-                aday[str(k).strip()] = (str(v.get("secim") or ""), str(v.get("gerekce") or ""))
+                aday[str(k).strip()] = (str(v.get("secim") or ""), str(v.get("gerekce") or "")
+                                        + ((" | " + str(v["dayanak"])) if v.get("dayanak") else ""))
     if not aday:
         son = None
         for satir in metin.splitlines():
@@ -4567,7 +4618,10 @@ def _profil_gorus_coz(ham, parca):
             secim, gerekce, yazilan = _gorus_kaydi_coz(v[0], v[1], x.get("secenekler"), x.get("secenek_ad"))
             if secim is None:
                 continue
+        gerekce, dayanak = _dayanak_ayir(gerekce)
         kayit = {"secim": secim, "gerekce": " ".join(gerekce.split())[:PROFIL_GEREKCE_EN_FAZLA]}
+        if dayanak:
+            kayit["dayanak"] = dayanak
         if len(kayit["gerekce"].split()) < 3:
             kayit["ham"] = " ".join(str(yazilan or secim).split())[:300]
         sonuc[x["id"]] = kayit
@@ -4576,8 +4630,15 @@ def _profil_gorus_coz(ham, parca):
 
 def _profil_gorus_parca(parca, baglam=""):
     satirlar, sozluk = [], {}
+    # AYNI BULGU: bulgusu birebir ayni olan kardes kolonlar (akis_faz02 "kardes" anahtarini verir)
+    # ayni istekte yan yana gelir; satirda birbirlerinin numarasi yazar (ayni karar verilsin).
+    kardes = {}
+    for i, x in enumerate(parca, 1):
+        if x.get("kardes"):
+            kardes.setdefault(x["kardes"], []).append(i)
     for i, x in enumerate(parca, 1):
         sozluk.update(x.get("secenek_ad") or {})
+        es_ = [n_ for n_ in kardes.get(x.get("kardes")) or [] if n_ != i]
         satirlar.append(
             "no=%d | id=%s | tür: %s | kural: %s | kolon: %s | açıklama: %s | ölçü: %s | bulgu: %s | "
             "seçenekler: %s | kodun önerisi: %s | kodun gerekçesi: %s | hedef oranı: %s" % (
@@ -4588,10 +4649,12 @@ def _profil_gorus_parca(parca, baglam=""):
                 ", ".join(str(o) for o in x.get("secenekler") or []), x.get("kod_oneri", ""),
                 " ".join(str(x.get("kod_gerekce") or "-").split())[:300],
                 " ".join(str(x.get("hedef_profil") or "-").split())[:320])
-            # Gerekcesi icin YENIDEN sorulan karar: neyin eksik oldugu satirda yazar.
-            + (" | UYARI: bu kararın önceki yanıtında gerekçe yoktu. Bu kez Anlam, Veri ve Sonuç'u "
-               "bu satır için baştan, tek satırda yaz; başka satıra atıf yapma."
-               if x.get("gerekce_iste") else ""))
+            + ((" | aynı bulgu: %s (aynı kararı ver)" % ", ".join("no=%d" % n_ for n_ in es_)) if es_ else "")
+            # YENIDEN sorulan karar: onceki yanitta neyin eksik / celisik oldugu satirda yazar.
+            + ((" | UYARI: " + " ".join(str(x["uyari"]).split())[:700]) if x.get("uyari")
+               else (" | UYARI: bu kararın önceki yanıtında gerekçe yoktu. Bu kez Anlam, Veri ve Sonuç'u "
+                     "bu satır için baştan, tek satırda yaz; başka satıra atıf yapma."
+                     if x.get("gerekce_iste") else "")))
     # Secenek kodlarinin ne yaptigi (yalniz bu parcada gecenler)
     istek = _veri_blogu("Kararlar:", "\n".join(satirlar))
     if sozluk:
@@ -4614,7 +4677,30 @@ def profil_gorus_al(ogeler, butce=None, baglam=""):
     orani), her istegin basina yazilir. Dalga dalga sorulur (PROFIL_ONERI_PARALEL parca
     birlikte); butce (saniye) dolunca yeni dalga baslatilmaz, sorulmayan
     ogeler sonucta yoktur (hata sayilmaz: sonraki cagrida sorulur)."""
-    isler = [ogeler[i:i + PROFIL_GORUS_PARCA] for i in range(0, len(ogeler), PROFIL_GORUS_PARCA)]
+    # Kardes kolonlar (ayni bulgu) YAN YANA: ilk kardesin yerine toplanir; siralama bunun
+    # disinda degismez. Parca siniri bir kardes grubunu bolmez (grup parcadan buyuk degilse).
+    ilk_yer = {}
+    for i, x in enumerate(ogeler):
+        if x.get("kardes"):
+            ilk_yer.setdefault(x["kardes"], i)
+    sirali = sorted(range(len(ogeler)), key=lambda i: (ilk_yer.get(ogeler[i].get("kardes"), i), i))
+    ogeler = [ogeler[i] for i in sirali]
+    isler, parca_ = [], []
+    i = 0
+    while i < len(ogeler):
+        j = i + 1
+        while j < len(ogeler) and ogeler[i].get("kardes") and ogeler[j].get("kardes") == ogeler[i]["kardes"]:
+            j += 1
+        if parca_ and len(parca_) + (j - i) > PROFIL_GORUS_PARCA:
+            isler.append(parca_)
+            parca_ = []
+        parca_ += ogeler[i:j]
+        while len(parca_) >= PROFIL_GORUS_PARCA:
+            isler.append(parca_[:PROFIL_GORUS_PARCA])
+            parca_ = parca_[PROFIL_GORUS_PARCA:]
+        i = j
+    if parca_:
+        isler.append(parca_)
     sonuc, hatalar = {}, []
     if not isler:
         return sonuc, None

@@ -6288,6 +6288,12 @@ details.pf-dokum > summary:focus-visible { outline: 2px solid var(--kirmizi-halk
 .pf-kay-yok.sirada { color: var(--pf-dm); font-style: normal; }
 .pf-ayni-gerekmez-not { color: var(--metin-tamam); line-height: 1.45; margin-top: 2px; }
 .pf-gerekcesiz-not { color: var(--amber); }
+/* Kodun denetiminden gecemeyen dil modeli karari: kirmizi (sistem almiyor) */
+.pf-gecersiz-not { color: var(--kirmizi); }
+.pf-kay-fark.gecersiz { color: var(--kirmizi); font-weight: var(--fw-kalin); }
+.pf-kay-cip.gecersiz { text-decoration: line-through; opacity: .7; }
+.pf-kay-denetim { margin: var(--b-1) 0; padding: var(--b-1) var(--b-2); border-left: 3px solid var(--kirmizi);
+                  background: var(--kirmizi-acik); color: var(--metin); font-size: var(--fs-ustbar); line-height: 1.45; text-align: center; }
 .pf-kay-temel { color: var(--metin-tamam); font-size: var(--fs-ustbar); margin-top: 2px; }
 .pf-kay-yok { color: var(--metin-tamam); font-style: italic; line-height: 1.45; }
 .pf-kay-alt { display: flex; justify-content: center; align-items: center; min-height: var(--btn-h-kucuk); margin-top: 6px; }

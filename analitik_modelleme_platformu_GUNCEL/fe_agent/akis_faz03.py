@@ -468,6 +468,7 @@ def geleneksel_karti(durum, kilitli=False):
                     "olcum_biten": d.get("olcum_biten", 0), "olcum_toplam": d.get("olcum_toplam", 0),
                     "birlikte_biten": d.get("birlikte_biten", 0), "birlikte_toplam": d.get("birlikte_toplam", 0),
                     "nesil_no": d.get("nesil_no", 0), "nesil_asama": d.get("nesil_asama", ""),
+                    "es_zamanli": list(d.get("es_zamanli") or []),
                     # Kolon gruplarinin O ANKI sayisi (is yeni ciftler buldukca degisir; mesajda sabit sayi yazilmaz)
                     "grup_sayim": d.get("grup_sayim") or G.grup_sayimi(birimler),
                     "gecen": int(time.time() - float(g["oneri_is"].get("baslangic") or time.time())),

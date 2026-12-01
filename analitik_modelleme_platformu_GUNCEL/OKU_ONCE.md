@@ -4050,3 +4050,36 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Metin olarak tutulan tarih:** veri profilinin tarih olarak tanıdığı metin kolon da tarih parçalarına girer (sayı olarak tutulan tarih girmez).
 - **Yapılmayanlar:** metin için gömme (gömme modeli yok; 02.1'de sözcük puanı ve sözcük ağırlıklarından çıkarılan konular var); 02.1 ekranında yüzdelikler; 02.1 eşiklerinin veriye göre önerilmesi; kartın sadeleştirilmesi; hız için dağıtık çalışma.
 - `BIRLIKTE_SURUM` 5. Süre: sınamalar eklendiği için birlikte ölçümün sonu uzar (ek model kurulumları).
+
+## 02.2 hızlandırma (bilgi kaybı yok): dil modeli çağrıları hesapla aynı anda
+
+- **Ne değişti.** Arka plan işinde (`geleneksel.oneri_isi_baslat`) dil modeli artık hesabın bitmesini beklemez:
+  - İlk neslin grupları, birlikte ölçüm biter bitmez dil modeline sorulur; aynı anda üst nesiller hesaplanır. Üst nesil grupları hesap bitince ayrıca sorulur.
+  - «Ek ilişkiler» çağrısı kararlar sürerken yapılır (girdisi grupların listesidir, kararları beklemez).
+- **Neden bilgi kaybı yok.** Üst nesil hesabı yalnız kendi gruplarının ölçüm kayıtlarını yazar; ilk neslin ölçümleri o noktada kesindir. Dil modeline giden metin her grup için sıralı düzendekiyle harfi harfine aynıdır (`hiz_test.py` iki düzeni karşılaştırır: metin, kararlar, ölçüm kayıtları, birlikte ölçüm ve nesil sonuçları aynı). Tek fark: hangi grupların aynı istekte gittiği (ilk nesil ile üst nesil artık ayrı isteklerde).
+- **Kazanç.** İlk neslin dil modeli beklemesi ile ek ilişkiler çağrısı hesabın arkasına gizlenir. Kazanç = bu iki bekleme; canlı ortamda ölçülmedi (dil modelinin hızına bağlı).
+- **Anahtar.** `geleneksel.DM_ES_ZAMANLI = False` eski sıralı düzene döndürür (sonuç aynı, süre uzar); dil modeli servisi aynı anda gelen istekleri kısıtlıyorsa kullanılır.
+- **Bekleme kartı.** Sunucu aynı anda çalışan evreleri söyler (`es_zamanli`); kartta ikisi de «çalışıyor» görünür ve dil modelinin ilerlemesi yazar.
+- **Denenip alınmayanlar.** Ağaç kütüphanesinin iç iş parçacığı sayısı (1 / hepsi) süreyi değiştirmedi (30.000 ve 120.000 satırda ölçüldü, sonuç aynı): ölçüm fiilen tek çekirdekte çalışıyor. `OLCUM_IS_EN_COK` bu yüzden değiştirilmedi. Hesabın kendisini çok çekirdeğe yaymak ayrı süreçler gerektirir (bellek: her süreç tablonun kopyasını tutar); canlı sunucunun çekirdek ve bellek bilgisi olmadan yapılmadı.
+- Testler: `hiz_test.py` (17), `bekle_ui.js` (10).
+
+## 02.1.2: dil modelinin kararlarını kod denetler
+
+- **Sorun.** Dil modeli aynı bulguya sahip kardeş kolonlara zıt karar veriyor, «katılıyorum» yazıp tersini savunuyor, kodun «şans payı içinde» dediği farka «ayırt ediyor» diyordu. İstek metnindeki örneklerden biri («kripto ... satır az ama ben tutuyorum») bu kalıbı öğretiyordu.
+- **İstek metni** (`llm.SISTEM_PROFIL_GORUS`): yönlendiren örnek çıktı, dört dengeli örnek geldi (yalnız biçim için). Yeni kurallar:
+  - KANIT DÜZEYİ: kod farkı şans payı içinde bulduysa ya da satır azsa veride ayrım yoktur; «ayırt ediyor» yazılamaz. Böyle kolon yalnız anlamı gerektiriyorsa (hedefle doğrudan ilgili, adı konabilen olay) tutulur.
+  - TUTARLILIK: bulgusu birebir aynı kolonlara aynı karar.
+  - Anlam parçası sözlük açıklamasını tekrar etmez; olayın hedefle ilişkisini söyler. Sonuç seçimle aynı yönü savunur. «Katılıyorum / katılmıyorum» yazılmaz (kod, seçime bakıp kendisi gösterir).
+  - Çıktıya `dayanak` alanı eklendi: `no|gerekçe|dayanak|seçim`; `olcum` ya da `anlam`.
+  - Parça 15 yerine 10 bulgu; kardeş kolonlar aynı istekte yan yana gider, satırlarında birbirlerinin numarası yazar. İsteğin başına hedefin sözlük açıklaması eklendi.
+- **Denetim** (`akis_faz02.karar_denetle`, `kardes_gruplari`, `kanit_sinifi`): her karar dört sınamadan geçer.
+  - `gerekce`: gerekçe yok.
+  - `celiski`: gerekçe seçimle çelişiyor («katılıyorum» + koddan farklı seçim; gerekçenin son sözcüğü öbür seçenek).
+  - `kanit`: karar kodun ölçümüyle çelişiyor (şans payı içinde / satır az iken «Tut» ve dayanak `anlam` değil, ya da metinde «ayırt ediyor»; «kolon işe yarıyor» iken «Çıkar» ve dayanak `anlam` değil). Yalnız «neredeyse hep aynı değer» kuralında; kanıt düzeyi kodun gerekçe metninden okunur.
+  - `tutarsiz`: bulgusu birebir aynı (kodun önerisi ve sayılı gerekçesi aynı) ve adı tek parçada ayrışan kardeş kolonlara farklı karar.
+- **Geçemeyen karar** yeniden sorulur; satırında neyin yanlış olduğu yazar (`DENETIM_UYARI`). `DENETIM_TEKRAR` (2) kez sorulduğu halde düzelmezse ve kodun önerisinden farklıysa **geçersiz** sayılır: kodun önerisi seçili gelir; kartta dil modelinin dediği üstü çizili, «Geçerli sayılmadı» (kırmızı) ve nedeni yazar. Kullanıcı yine istediğini seçebilir. Gerekçesiz ve koddan farklı karar da aynı yoldan geçersiz olur.
+- **Geçerli ayrılma.** Dil modeli, veride kanıt yokken anlamına dayanarak (dayanak `anlam`, olay adıyla) kolonu tutabilir; bu denetimden geçer. Kod anlamın doğruluğunu sınayamaz.
+- **Kodun gerekçesi.** «Fark şans eseri değil ama modele katkı sağlamayacak kadar küçük» yanıltıcıydı (fark büyük olabilir, az olan satırdır). Yeni metin şans ihtimalini, ayırma gücünü ve sınırı yazar. Eski kayıtlı metin profil yeniden çıkarılana kadar kalır (kanıt düzeyi ondan da okunur).
+- Karar imzası `karar6`: kayıtlı kararlar yeni düzenle bir kez yeniden alınır.
+- **Sınır.** Hiçbiri gerçek dil modeliyle denenmedi; testler taklit yanıtlarla. Denetim metin kalıplarına bakar: kalıba uymayan bir çelişkiyi kaçırabilir, kalıba uyan haklı bir cümleyi de yeniden sordurabilir.
+- Testler: `denetim2_test.py` (41), `gerekce_test.py` (28), `denetim_ui.js` (9), `gerekce_ui.js` (18).
