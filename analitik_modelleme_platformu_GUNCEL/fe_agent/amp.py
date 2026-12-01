@@ -224,6 +224,11 @@ def updt_sozluk_ek(durum):
         var = {str(x["DEGISKEN"]) for x in ek}
         ek += [x for x in ((durum.get("geleneksel") or {}).get("sozluk_ek") or [])
                if isinstance(x, dict) and x.get("DEGISKEN") and str(x["DEGISKEN"]) not in var]
+    # 02.3 AI Degisken Kesfi'nin kolonlari (02.3 onaylandiysa).
+    if durum.get("updt_asama") in ("02.3", "03.3"):
+        var = {str(x["DEGISKEN"]) for x in ek}
+        ek += [x for x in (durum.get("kesif_sozluk_ek") or [])
+               if isinstance(x, dict) and x.get("DEGISKEN") and str(x["DEGISKEN"]) not in var]
     return ek
 
 

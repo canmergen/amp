@@ -191,6 +191,27 @@ def kural_tabanli_de(metin):
     return re.sub(r"([Kk]ural tabanlı)\s+\(kural\s+tabanl[ıi]\)", r"\1", t)
 
 
+# 02.2 ekraninda «birim» sozcugu kullanilmaz (anlasilmiyordu): «kolon grubu» / «grup» denir.
+# Dil modeli talimatta gecen ic adi cevabina tasirsa burada duzeltilir.
+_BIRIM_EK = (("birimlerinde", "gruplarında"), ("birimlerine", "gruplarına"), ("birimlerin", "grupların"),
+             ("birimleri", "grupları"), ("birimlere", "gruplara"), ("birimlerde", "gruplarda"),
+             ("birimlerden", "gruplardan"), ("birimler", "gruplar"), ("biriminde", "grubunda"),
+             ("birimine", "grubuna"), ("biriminin", "grubunun"), ("birimini", "grubunu"), ("birimin", "grubun"),
+             ("birimde", "grupta"), ("birimden", "gruptan"), ("birime", "gruba"), ("birimi", "grubu"),
+             ("birim", "grup"))
+_BIRIM = re.compile(r"(?<![A-Za-zÇĞİÖŞÜçğıöşü_])([Bb])(" + "|".join(e[0][1:] for e in _BIRIM_EK)
+                    + r")(?![a-zçğıöşü])")
+_BIRIM_HARITA = {e[0][1:]: e[1] for e in _BIRIM_EK}
+
+
+def grup_de(metin):
+    """Dil modelinin 02.2 metinlerinde «birim» -> «grup» (ekleriyle)."""
+    def yaz(m):
+        y = _BIRIM_HARITA[m.group(2)]
+        return (y[0].upper() + y[1:]) if m.group(1) == "B" else y
+    return _BIRIM.sub(yaz, str(metin or ""))
+
+
 def _hata_metni(e):
     return model_adi_gizle("%s: %s" % (type(e).__name__, str(e)[:200]))
 
@@ -4934,11 +4955,13 @@ dönüşüm için ölçtüğü sonuç SÖZLE verilir:
 - Düzeyler: "belirgin artış" (artış yeterince büyük, şans eseri değil ve
   verinin iki yarısında da var), "artış şans payı içinde", "artış var ama
   çok küçük", "artış yok".
-- bütün kolonlarla aynı modelde: üretilen kolonlar, veri setindeki BÜTÜN
-  ham kolonlarla aynı ağaç modeline kondu ve elendi. "yeni bilgi veriyor":
-  model o kolondan başka hiçbir kolonda olmayan bilgi alıyor. "yeni bilgi
-  vermiyor": başka kolonlar aynı bilgiyi taşıyor. "tekrar": sırası üretilen
-  başka bir kolonla aynı. Bu bilgi varsa ağaç tarafında kodun kararı budur.
+- bütün kolonlarla aynı doğrusal modelde / ağaç modelinde: üretilen
+  kolonlar, veri setindeki BÜTÜN ham kolonlarla aynı modele kondu ve elendi.
+  "yeni bilgi veriyor": model o kolondan başka hiçbir kolonda olmayan bilgi
+  alıyor. "yeni bilgi vermiyor": başka kolonlar aynı bilgiyi taşıyor. "öteki
+  üretilen kolonlar aynı bilgiyi veriyor": tek başına bilgi veriyor ama
+  üretilen başka bir kolon aynısını veriyor. "tekrar": sırası üretilen başka
+  bir kolonla aynı. Bu bilgi varsa kodun kararı budur.
 - Ek bilgiler: kaynakla aynı sıra, IV kaynaktan yüksek mi, boş oranı,
   başka bir dönüşümle aynı sıra.
 Ölçümler yalnız eğitim satırlarında, örneklemesiz ve model kurulduğu
@@ -4956,7 +4979,7 @@ SENİN İŞİN: her dönüşüm için ÜRET ya da ÜRETME kararı ve gerekçesi.
   açıklamasına göre o dönüşümün anlamı olmayan kolon): ÜRETME.
 - Kod ÜRETME diyor ama anlamca güçlü bir risk göstergesi ve ölçümün
   göremeyeceği bir nedeni var (ör. iş kuralı gereği izlenmesi gereken bir
-  gösterge; "bütün kolonlarla aynı modelde" ölçümü yapılamamış bir birimde
+  gösterge; "bütün kolonlarla aynı" ölçümü yapılamamış bir birimde
   başka kolonlarla birlikte anlam kazanması): ÜRET. "Artış yok" ya da "yeni
   bilgi vermiyor" ölçümüne rağmen ÜRET diyorsan nedenini açıkça yaz.
 - Aynı bilgiyi veren iki dönüşümden (aynı çiftte oran, normalize oran ve
@@ -5003,7 +5026,9 @@ Her kayıtta:
 ÇIKTI KURALI: YALNIZCA JSON:
 {"birimler":[{"id":"...","kararlar":[{"kod":"...","karar":"uret","anlam":"...","sonuc":"..."}],"param":{}}]}
 Verilen HER birim için bir kayıt yaz ("kararlar" boş liste olabilir); "id"
-AYNEN kopyalanır.""" + SINIRLAYICI_KURALI
+AYNEN kopyalanır.
+"anlam" ve "sonuc" cümlelerinde "birim" sözcüğünü KULLANMA: "kolon", "aile",
+"kolon çifti" ya da "kolon grubu" de.""" + SINIRLAYICI_KURALI
 
 
 # Dil modeli cagrisi parca parca ve kosut: sure asimi parca basinadir. Bir
@@ -5050,7 +5075,7 @@ def _geleneksel_parca(parca, katalog_metni, segmentler, model_turu="agac"):
                  deneme=1, havuz=_GELENEKSEL_HAVUZ)
     veri = _json_ayristir(ham, {}, dict)
     if not isinstance(veri, dict) or not veri.get("birimler"):
-        print("02.2 dil modeli cevabı ayrıştırılamadı (%d birim): %s" % (
+        print("02.2 dil modeli cevabı ayrıştırılamadı (%d grup): %s" % (
             len(satirlar), model_adi_gizle(str(ham or "")[:300]).replace("\n", " ")), flush=True)
     gecerli = {x["id"]: list(x.get("mumkun") or []) for x in parca}
     param_on = {x["id"]: x.get("param_on") or {} for x in parca}
@@ -5069,7 +5094,7 @@ def _geleneksel_parca(parca, katalog_metni, segmentler, model_turu="agac"):
                 continue
             anlam, s1 = G.dm_metin_temiz(str(r.get("anlam") or "")[:300])
             son, s2 = G.dm_metin_temiz(str(r.get("sonuc") or "")[:300])
-            dm[c] = {"karar": karar, "anlam": anlam, "sonuc": son, "sayi": bool(s1 or s2)}
+            dm[c] = {"karar": karar, "anlam": grup_de(anlam), "sonuc": grup_de(son), "sayi": bool(s1 or s2)}
         istenen = [c for c in gecerli[i] if (dm.get(c) or {}).get("karar") == "uret"]
         # Segment kolonu verilmediyse kodun olcumde kullandigi segment gecerlidir.
         pr = dict(param_on[i])
@@ -5119,10 +5144,111 @@ def geleneksel_oneri_sec(ogeler, katalog_metni, segmentler=(), butce=None, model
                 f.cancel()
         ex.shutdown(wait=False)
     eksik = len([o for o in ogeler if o.get("mumkun") and o["id"] not in sonuc])
-    print("02.2 dil modeli önerisi: %d / %d birim, %d tur, %.0f sn, cevapsız: %d, hata: %s" % (
+    print("02.2 dil modeli önerisi: %d / %d grup, %d tur, %.0f sn, cevapsız: %d, hata: %s" % (
         len(sonuc), len(ogeler), tur_no, time.time() - bas, eksik,
         hatalar[-1] if hatalar else "yok"), flush=True)
-    return sonuc, ((hatalar[-1] if hatalar else "cevapsız birim kaldı") if eksik else None)
+    return sonuc, ((hatalar[-1] if hatalar else "cevapsız grup kaldı") if eksik else None)
+
+
+# ---------------------------------------------------------------------------
+# URETILEN DEGISKENLERIN SOZLUK ACIKLAMASI
+# Kod her uretilen kolonun KESIN tanimini yazar ("A bolu B. Payda sifirsa bos.").
+# Dil modeli bu tanimi ve kaynak kolonlarin sozluk aciklamalarini okuyup
+# degiskenin NE OLCTUGUNU is diliyle yazar. Hesabi degistirmez, sayi yazmaz;
+# yazdigi metin denetlenir (bos, cok kisa, olcum sayisi iceren metin alinmaz,
+# o kolonda kodun tanimi kalir).
+# ---------------------------------------------------------------------------
+SISTEM_URETILEN_ACIKLAMA = """Sen bir kredi riski modelleme uzmanısın. Sana
+kodun ürettiği yeni değişkenler verilir. Her değişken için: adı, yapılan
+işlemin adı, kodun yazdığı KESİN tanım ve kaynak kolonların sözlük
+açıklamaları.
+
+GÖREV: her değişken için veri sözlüğüne yazılacak açıklamayı yaz.
+- Bir ya da iki cümle; Türkçe; düz yazı; madde işareti yok.
+- İlk cümle değişkenin NE ÖLÇTÜĞÜNÜ iş diliyle söyler. Kaynak kolonların
+  açıklamalarını kullan (ör. "Son 7 günde giden işlem tutarının son 30
+  gündeki giden işlem tutarına oranı.").
+- İkinci cümle (isteğe bağlı) değerin büyük ya da küçük olmasının ne
+  anlama geldiğini söyler (ör. "Büyükse son günlerde hareket hızlanmıştır.").
+- HESABI DEĞİŞTİRME, UYDURMA: yalnız verilen tanıma ve kaynak açıklamalarına
+  dayan. Tanımda olmayan bir işlem yazma. Kaynak kolonun açıklaması yoksa
+  anlamını tahmin etme; kolonu adıyla an.
+- SAYI YAZMA: ölçüm, oran, yüzde, ondalık sayı yazma. Yalnız tanımda geçen
+  tam sayılar (pencere günü, dilim sayısı, küme sayısı) yazılabilir.
+- Kurum adı, model adı, veri seti adı yazma. "Bu değişken" diye başlama.
+
+ÇIKTI KURALI: YALNIZCA JSON:
+{"aciklamalar":[{"ad":"...","aciklama":"..."}]}
+Verilen HER değişken için bir kayıt; "ad" AYNEN kopyalanır.""" + SINIRLAYICI_KURALI
+
+URETILEN_ACIKLAMA_PARCA = 30
+URETILEN_ACIKLAMA_EN_UZUN = 300.0
+URETILEN_ACIKLAMA_EN_AZ = 20          # bundan kisa metin aciklama sayilmaz (harf)
+URETILEN_ACIKLAMA_EN_COK = 400
+_URETILEN_SAYI = re.compile(r"(?<![\w.,])\d+[.,]\d+|%\s?\d|\d\s?%")
+
+
+def uretilen_aciklama_gecerli(metin):
+    """Dil modelinin yazdigi aciklama alinir mi: (temiz metin ya da "",
+    neden). Bos, cok kisa, ondalik sayi ya da yuzde iceren metin alinmaz."""
+    t = model_adi_gizle(" ".join(str(metin or "").split()))
+    if len(re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]", t)) < URETILEN_ACIKLAMA_EN_AZ:
+        return "", "çok kısa"
+    if _URETILEN_SAYI.search(t):
+        return "", "ölçüm sayısı içeriyor"
+    return t[:URETILEN_ACIKLAMA_EN_COK], ""
+
+
+def _uretilen_aciklama_parca(parca):
+    satirlar = []
+    for x in parca:
+        kay = "; ".join("%s: %s" % (k.get("ad"), (k.get("aciklama") or "açıklaması yok")[:160])
+                        for k in (x.get("kaynaklar") or [])[:8])
+        satirlar.append("ad=%s | işlem: %s | tanım: %s | kaynak kolonlar: %s" % (
+            x["ad"], x.get("islem") or "-", (x.get("tanim") or "-")[:300], kay or "-"))
+    ham = _cagir(SISTEM_URETILEN_ACIKLAMA, _veri_blogu("Değişkenler:", "\n".join(satirlar)), sicaklik=0.1,
+                 zaman_asimi=GELENEKSEL_ZAMAN_ASIMI, deneme=1, havuz=_GELENEKSEL_HAVUZ)
+    veri = _json_ayristir(ham, {}, dict)
+    gecerli = {x["ad"] for x in parca}
+    cikti = {}
+    for r in (veri.get("aciklamalar") or []) if isinstance(veri, dict) else []:
+        if isinstance(r, dict) and str(r.get("ad") or "") in gecerli:
+            t, _n = uretilen_aciklama_gecerli(r.get("aciklama"))
+            if t:
+                cikti[str(r["ad"])] = t
+    return cikti
+
+
+def uretilen_aciklama_yaz(ogeler, butce=None):
+    """Uretilen degiskenlerin sozluk aciklamalari. ogeler: [{"ad", "islem"
+    (donusumun adi), "tanim" (kodun kesin tanimi), "kaynaklar": [{"ad",
+    "aciklama"}]}]. Doner: ({ad: aciklama}, hata ya da None). Alinamayan
+    degisken sonucta yoktur (cagiran kodun tanimini kullanir). Parca parca
+    ve kosut; toplam sure butce'yi (saniye) asmaz."""
+    ogeler = [o for o in ogeler or [] if o.get("ad")]
+    if not ogeler:
+        return {}, None
+    en_uzun = URETILEN_ACIKLAMA_EN_UZUN if butce is None else float(butce)
+    bas = time.time()
+    sonuc, hatalar = {}, []
+    isler = [ogeler[i:i + URETILEN_ACIKLAMA_PARCA] for i in range(0, len(ogeler), URETILEN_ACIKLAMA_PARCA)]
+    ex = futures.ThreadPoolExecutor(max_workers=min(GELENEKSEL_PARALEL, len(isler)))
+    fs = [ex.submit(_uretilen_aciklama_parca, p) for p in isler]
+    try:
+        for f in futures.as_completed(fs, timeout=max(10.0, en_uzun)):
+            try:
+                sonuc.update(f.result())
+            except Exception as e:      # pylint: disable=broad-except
+                hatalar.append(_hata_metni(e))
+    except futures.TimeoutError:
+        hatalar.append("süre doldu (%g saniye)" % en_uzun)
+        for f in fs:
+            f.cancel()
+    ex.shutdown(wait=False)
+    eksik = len(ogeler) - len(sonuc)
+    print("Üretilen değişken açıklamaları: %d / %d, %.0f sn, hata: %s" % (
+        len(sonuc), len(ogeler), time.time() - bas, hatalar[-1] if hatalar else "yok"), flush=True)
+    return sonuc, ((hatalar[-1] if hatalar else "bazı değişkenlerin açıklaması alınamadı") if eksik else None)
 
 
 SISTEM_GELENEKSEL_ARASI = """Sen bir kredi riski modelleme uzmanısın.
@@ -5263,7 +5389,7 @@ def geleneksel_sohbet(mesaj, gecmis, plan_satirlari, katalog_metni, segmentler, 
              % ({"agac": "ağaç (gradient boosting)", "dogrusal": "doğrusal (lojistik, skorkart)"}.get(model_turu, "ağaç ve doğrusal modelin ikisi (ayrım yok)"),
                 katalog_metni, ", ".join(segmentler) or "yok",
                 _veri_blogu("Plan (id | ad | seçili):", "\n".join(plan_satirlari)),
-                _veri_blogu("Mesajda geçen birimlerin ayrıntısı:", "\n".join(ayrinti or []) or "(yok)"),
+                _veri_blogu("Mesajda geçen grupların ayrıntısı:", "\n".join(ayrinti or []) or "(yok)"),
                 _veri_blogu("Önceki konuşma:", konusma or "(yok)") + "\n\n" +
                 _veri_blogu("Hafıza (önceki konuşmaların özeti ve kullanıcının kalıcı değişiklikleri):",
                             hafiza or "(yok)"),
@@ -5322,7 +5448,7 @@ def geleneksel_sohbet(mesaj, gecmis, plan_satirlari, katalog_metni, segmentler, 
                           "param": t.get("param") if isinstance(t.get("param"), dict) else {},
                           "neden": str(t.get("neden") or "").strip()[:300]})
     arac = str(veri.get("arac") or "").strip()
-    return {"cevap": kural_tabanli_de(str(veri.get("cevap") or "").strip())[:3000], "degisiklikler": deg,
+    return {"cevap": grup_de(kural_tabanli_de(str(veri.get("cevap") or "").strip()))[:3000], "degisiklikler": deg,
             "yeni": yeni[:20], "toplu": toplu[:10],
             "arac": arac if arac in ("katki_tara", "katki_ele") else ""}, None
 

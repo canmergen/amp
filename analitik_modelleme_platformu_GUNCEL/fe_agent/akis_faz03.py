@@ -280,7 +280,7 @@ def geleneksel_ornek(durum, birim_id, kod, param=None, adet=8):
     g = durum.get("geleneksel") or {}
     b = next((x for x in g.get("birimler") or [] if x.get("id") == birim_id), None)
     if b is None or kod not in (b.get("mumkun") or []) or kod not in G.KATALOG_HARITA:
-        return {"hata": "Bu birimde bu dönüşüm uygulanamıyor."}
+        return {"hata": "Bu grupta bu dönüşüm uygulanamıyor."}
     df, _yd = _uretim_kaynagi(durum)
     tr, _te = maskeler(durum, df)
     tr = pd.Series(tr, index=df.index).fillna(False).astype(bool)
@@ -292,7 +292,7 @@ def geleneksel_ornek(durum, birim_id, kod, param=None, adet=8):
                                     tr, m.get("target"))
     if not yeni:
         return {"hata": (hatalar[0] if hatalar else
-                         "Bu dönüşüm bu birimde kolon üretmedi. Değer isteyen dönüşümde (eşik, aralık, segment) "
+                         "Bu dönüşüm bu grupta kolon üretmedi. Değer isteyen dönüşümde (eşik, aralık, segment) "
                          "önce değeri girin.")}
     uretilen = list(yeni)[:4]
     kay = {r["ad"]: r for r in kayit}
@@ -395,6 +395,39 @@ def _kolon_aciklamalari(durum, kolonlar):
     return {k: str(a[k]) for k in sorted(kolonlar) if a.get(k)}
 
 
+def uretilen_aciklamalari_yaz(durum, kayitlar):
+    """URETILEN DEGISKENLERIN SOZLUK ACIKLAMASI (dil modeli yazar). kayitlar:
+    [{"ad", "islem", "tanim" (kodun kesin tanimi), "kaynaklar": [kolon]}].
+    Dil modeline kaynak kolonlarin sozluk aciklamalari da verilir. Doner:
+    ({ad: aciklama}, hata). Dil modeline ulasilamazsa ya da yazdigi metin
+    denetimden gecmezse o degisken sonucta yoktur; cagiran kodun tanimini
+    kullanir. Sayi yazilmaz, hesap degismez: kesin tanim her zaman kodundur."""
+    if not kayitlar:
+        return {}, None
+    kol = {str(k) for r in kayitlar for k in (r.get("kaynaklar") or [])}
+    acik = _kolon_aciklamalari(durum, kol)
+    try:
+        ogeler = [{"ad": r["ad"], "islem": r.get("islem") or "", "tanim": r.get("tanim") or "",
+                   "kaynaklar": [{"ad": str(k), "aciklama": acik.get(str(k)) or ""} for k in (r.get("kaynaklar") or [])]}
+                  for r in kayitlar]
+        return llm_mod.uretilen_aciklama_yaz(ogeler)
+    except Exception as e:      # pylint: disable=broad-except
+        print("Üretilen değişken açıklamaları alınamadı: %s" % str(e)[:200], flush=True)
+        return {}, str(e)[:160]
+
+
+def sozluk_aciklamasi(dm_metin, kod_tanimi):
+    """Sozluge yazilan aciklama: dil modelinin yazdigi anlam + kodun kesin
+    tanimi ("Hesap: ..."). Dil modeli yazmadiysa yalniz kodun tanimi."""
+    kod_tanimi = str(kod_tanimi or "").strip()
+    dm_metin = str(dm_metin or "").strip()
+    if not dm_metin:
+        return kod_tanimi
+    if dm_metin[-1] not in ".!?":
+        dm_metin += "."
+    return ("%s Hesap: %s" % (dm_metin, kod_tanimi)) if kod_tanimi else dm_metin
+
+
 def geleneksel_karti(durum, kilitli=False):
     """02.2 karti (tip geleneksel): solda birimler ve kararlar, sagda
     sohbet. Kart verisi durum["geleneksel"]'den. Dil modeli isi suruyorsa
@@ -480,7 +513,7 @@ def geleneksel_karti(durum, kilitli=False):
         # BIRLIKTE OLCUM (uretilen kolonlar butun kolonlarla ayni modelde): ham kolon, aday,
         # yeni bilgi veren, tekrar, elenen sayilari; modelin C-value'su once ve sonra; yapilamadiysa neden.
         "birlikte": dict(g.get("birlikte_bilgi") or {}) or None,
-        "birlikte_adi": G.BIRLIKTE_ADI,
+        "birlikte_adi": G.BIRLIKTE_ADI, "dogrusal_birlikte_adi": G.DOGRUSAL_BIRLIKTE_ADI,
         "uyum_kodlari": list(G.UYUM_KODLARI), "olcek_notu": G.OLCEK_NOTU,
         "oneri": {i: _oneri_goster(o, (g.get("katki") or {}).get(i)) for i, o in oneri.items()},
         "karar": karar,
@@ -561,8 +594,8 @@ def sohbet_hafiza_ekle(anahtar, mesaj, cevap, degisiklikler=(), uygulanan=0):
         if not ad:
             continue
         n = len(d.get("ids") or []) if d.get("toplu") else 1
-        oneriler.append("%s: %s birimden %s" % (ad, n, "çıkar" if d.get("cikar") else "ekle")
-                        if d.get("cikar") else "%s: %s birime ekle" % (ad, n))
+        oneriler.append("%s: %s gruptan %s" % (ad, n, "çıkar" if d.get("cikar") else "ekle")
+                        if d.get("cikar") else "%s: %s gruba ekle" % (ad, n))
     kayit = {"zaman": _time.strftime("%Y-%m-%d %H:%M"), "kullanici": str(mesaj or "")[:240],
              "cevap": " ".join(str(cevap or "").split())[:240], "oneriler": oneriler[:8]}
     if uygulanan:
@@ -607,9 +640,9 @@ def sapma_ozeti(g):
             ek[c] = ek.get(c, 0) + 1
         for c in v.get("cikar") or []:
             ck[c] = ck.get(c, 0) + 1
-    par = ["%s %s birimden çıkardı" % (G.KATALOG_HARITA[c]["ad"], n) for c, n in sorted(ck.items(), key=lambda x: -x[1])
+    par = ["%s %s gruptan çıkardı" % (G.KATALOG_HARITA[c]["ad"], n) for c, n in sorted(ck.items(), key=lambda x: -x[1])
            if c in G.KATALOG_HARITA]
-    par += ["%s %s birime ekledi" % (G.KATALOG_HARITA[c]["ad"], n) for c, n in sorted(ek.items(), key=lambda x: -x[1])
+    par += ["%s %s gruba ekledi" % (G.KATALOG_HARITA[c]["ad"], n) for c, n in sorted(ek.items(), key=lambda x: -x[1])
             if c in G.KATALOG_HARITA]
     return ("Kullanıcı: " + "; ".join(par[:20]) + ".") if par else ""
 
@@ -988,13 +1021,13 @@ def kural_plan(durum):
     tur = {}
     for b in birimler:
         tur[b["tur"]] = tur.get(b["tur"], 0) + 1
-    metin = ("Kural tabanlı değişken üretimi için %s birim hazırlandı (%s tek kolon, %s pencere ailesi, "
+    metin = ("Kural tabanlı değişken üretimi için %s grup hazırlandı (%s tek kolon, %s pencere ailesi, "
              "%s kolon çifti ve grubu%s). Model türü: %s. "
              % (_sayi(len(birimler)), _sayi(tur.get("kolon", 0)), _sayi(tur.get("aile", 0)),
                 _sayi(tur.get("cift", 0) + tur.get("grup", 0)), ", satır düzeyi" if tur.get("satir") else "",
                 G.MODEL_TURLERI.get(model_turu, model_turu)))
     if g.get("oneri_is"):
-        return metin + ("Dil modeli %s birimi aşama aşama değerlendiriyor (önce kolonun kendi dönüşümü, "
+        return metin + ("Dil modeli %s grubu aşama aşama değerlendiriyor (önce kolonun kendi dönüşümü, "
                         "sonra aile içi, en son aileler arası). Bütün kararlar gelince kart açılır."
                         % _sayi(g["oneri_is"].get("toplam") or 0))
     toplam = sum(G.kolon_sayisi(b, (g["karar"].get(b["id"]) or {}).get("sec"),
@@ -1157,6 +1190,7 @@ def kural_uygula(durum, secim=None):
     hedef_kolon = (durum.get("meta") or {}).get("target")
     yeni, kayit, hatalar = G.uygula(df, birimler, karar, pd.Series(tr, index=df.index), hedef_kolon)
     kod_satirlari, elenen, sozluk = [], [], []
+    gecen = []
     for r in kayit:
         if r["ad"] in yasak:
             continue
@@ -1167,11 +1201,22 @@ def kural_uygula(durum, secim=None):
             elenen.append((r["ad"], str(e)[:60]))
             continue
         df[r["ad"]] = yeni[r["ad"]]
+        gecen.append(r)
+    # SOZLUK ACIKLAMASI: dil modeli, kodun kesin tanimindan ve kaynak kolonlarin sozluk
+    # aciklamalarindan degiskenin ne olctugunu yazar; kesin tanim ("Hesap: ...") yanina eklenir.
+    dm_acik, dm_acik_hata = uretilen_aciklamalari_yaz(durum, [
+        {"ad": r["ad"], "islem": G.KATALOG_HARITA[r["kod"]]["ad"], "tanim": r["aciklama"],
+         "kaynaklar": r["kaynaklar"][:8]} for r in gecen])
+    for r in gecen:
+        r["dm_aciklama"] = dm_acik.get(r["ad"]) or ""
+        r["sozluk_aciklama"] = sozluk_aciklamasi(r["dm_aciklama"], r["aciklama"])
         kod_satirlari.append((r["ad"], r["kod_satiri"],
                               "%s: %s" % (G.KATALOG_HARITA[r["kod"]]["ad"], r["aciklama"])[:200]))
-        sozluk.append({"DEGISKEN": r["ad"], "TIP": "sayısal", "ACIKLAMA": r["aciklama"],
+        sozluk.append({"DEGISKEN": r["ad"], "TIP": "sayısal", "ACIKLAMA": r["sozluk_aciklama"],
                        "NULL_ORANI": round(float(yeni[r["ad"]].isna().mean()), 4) if len(df) else 0.0,
                        "KAYNAK_KOLON": ", ".join(r["kaynaklar"]),
+                       "_aciklama_yazan": "dil modeli" if r["dm_aciklama"] else "kod",
+                       "_hesap": r["aciklama"],
                        "_ek_bilgi": "02.2 Kural Tabanlı Değişken Üretimi adımında %s kolonundan "
                                     "üretildi (%s)." % (", ".join(r["kaynaklar"]),
                                                        G.KATALOG_HARITA[r["kod"]]["ad"]),
@@ -1200,9 +1245,14 @@ def kural_uygula(durum, secim=None):
     # turda uretilmeyenler reddedilenlere gecer.
     try:
         _ur = set(uretilen)
+        _olc = _kural_olcum_ozetleri(durum, g, kayit)
         _defter.uretim_kaydet(durum, KURAL_KAYNAK, [
-            {"ad": r["ad"], "anlam": r["aciklama"], "kaynak_kolonlar": r["kaynaklar"],
-             "ifade": "", "ozet": _defter.ozet_cikar(df[r["ad"]])}
+            {"ad": r["ad"], "anlam": r.get("sozluk_aciklama") or r["aciklama"], "kaynak_kolonlar": r["kaynaklar"],
+             "ifade": "", "ozet": _defter.ozet_cikar(df[r["ad"]]),
+             # Islem (donusumun adi), kodun kesin tanimi, uretim kodu, aciklamayi kimin yazdigi ve olcum
+             "islem": G.KATALOG_HARITA[r["kod"]]["ad"], "hesap": r["aciklama"], "kod_satiri": r["kod_satiri"],
+             "aciklama_yazan": "dil modeli" if r.get("dm_aciklama") else "kod",
+             "olcum": _olc.get(r["ad"]) or {}}
             for r in kayit if r["ad"] in _ur and r["ad"] in df.columns])
         _defter.adim_yenilendi(durum, KURAL_KAYNAK, uretilen)
     except Exception:
@@ -1217,12 +1267,48 @@ def kural_uygula(durum, secim=None):
                              ["%s: %s" % e for e in elenen], 6))
     notlar.append(("Üretim kodu dosyası yazılamadı: %s" % kod_hata) if kod_hata else
                   "Tüm üretimin Python kodu PROJE_HAFIZASI/uretim_kodu.py dosyasında.")
-    return ("%s birimde %s yeni kolon üretildi ve %s veri setine yazıldı. Öğrenilen her şey "
+    return ("%s grupta %s yeni kolon üretildi ve %s veri setine yazıldı. Öğrenilen her şey "
             "(kırpma sınırları, sıra ızgarası, ortalama ve standart sapma, dilim sınırları, "
             "frekans, WoE ve hedef ortalaması) yalnız geliştirme satırlarından öğrenildi; WoE ve "
             "hedef ortalaması geliştirme satırlarında kat dışı hesaplandı.%s\n\n%s"
             % (_sayi(birim_sayi), _sayi(len(uretilen)), hedef,
                _yeniden_notu(silinen_kural, silinen_kesif), "\n\n".join(notlar)))
+
+
+def _kural_olcum_ozetleri(durum, g, kayit):
+    """Uretilen her kolonun OLCUMU, degisken defteri icin: {ad: {"iv",
+    "dogrusal": {"artis", "sans", "sonuc"}, "agac": {...}, "butun_kolonlarla":
+    {"dogrusal": {...}, "agac": {...}}}}. Kolon bazindaki olcum satirlarindan
+    (dosya); yoksa bos. Sozlu sonuclari kod yazar."""
+    from fe_agent import geleneksel as G
+    try:
+        kol = kolonlari_oku(durum)
+    except Exception:           # pylint: disable=broad-except
+        kol = {}
+    cikti = {}
+    for r in kayit:
+        satirlar = ((kol.get(r["birim"]) or {}).get(r["kod"])) or []
+        s_ = next((x for x in satirlar if x and x[0] == r["ad"]), None)
+        if not s_:
+            continue
+        ek = G._ek(s_) or {}
+        o = {"iv": s_[1], "iv_kaynaga_gore": s_[2], "kaynakla_sira_iliskisi": s_[3]}
+        if s_[4] is not None:
+            o["dogrusal"] = {"artis": s_[4], "sans": ek.get("dp"), "uyum_artisi": ek.get("dl")}
+        if ek.get("ag") is not None:
+            o["agac"] = {"artis": ek.get("ag"), "sans": ek.get("ap")}
+        bk = {}
+        if ek.get("lk"):
+            bk["dogrusal"] = {"sonuc": G.DOGRUSAL_BIRLIKTE_ADI.get(ek["lk"], ek["lk"]), "artis": ek.get("la"),
+                              "sans": ek.get("lp"), "uyum_artisi": ek.get("ll")}
+        if ek.get("bk"):
+            bk["agac"] = {"sonuc": G.BIRLIKTE_ADI.get(ek["bk"], ek["bk"]), "dusus": ek.get("bd"),
+                          "sans": ek.get("bp"), "tekrar_ettigi": ek.get("bt")}
+        if bk:
+            o["butun_kolonlarla"] = bk
+        o["sonuc"] = ("yeni bilgi veriyor" if G.kolon_degerli(s_) else "ölçüme göre yeni bilgi vermiyor (seçiminizle üretildi)")
+        cikti[r["ad"]] = o
+    return cikti
 
 
 def _yeniden_notu(silinen_kural, silinen_kesif):
@@ -1260,11 +1346,22 @@ def _kesif_verisi(durum):
     return df, pd.Series(tr, index=df.index).fillna(False).astype(bool)
 
 
+KESIF_OLCUM_SURUM = 2
+
+
 def kesif_olc(durum, hipotezler, veri=None):
-    """Her onerinin olcumu: {"iv", "kaynak_iv", "kaynak_kolon", "artis",
-    "iliski"} ya da {"hata"}. Uretimdeki ayni degerlendiriciyle
-    (ifade.degerlendir) tablonun tamaminda hesaplanir; IV ve iliski yalniz
-    Train satirlarinda, orneklemesiz. Hedef iki sinifli degilse olcum yok."""
+    """Her onerinin olcumu (02.2 ile AYNI olcum; hepsini kod hesaplar):
+      - "iv", "kaynak_iv", "kaynak_kolon", "artis", "iliski" (bilgi icin),
+      - KENDI KAYNAKLARIYLA: "uyum" / "uyum_p" / "uyum_c" / "uyum_iki" /
+        "uyum_ll" ... (dogrusal modelde C-value ve uyum artisi), "agac" /
+        "agac_p" / "agac_c" / "agac_iki" / "agac_yok" (agac modelinde),
+      - BUTUN KOLONLARLA AYNI MODELDE ("bir", "birlikte"): tablodaki butun
+        sayisal kolonlarla (02.2'nin urettikleri dahil) kurulan dogrusal ve
+        agac modelinin ustune ne katiyor,
+      - "duzey": {"d", "a", "b", "l"} (kartta gosterilen sozlu sonuc).
+    Hata olursa {"hata"}. Uretimdeki ayni degerlendiriciyle hesaplanir;
+    olcumler yalniz Train satirlarinda, orneklemesiz. Hedef iki sinifli
+    degilse olcum yok."""
     from fe_agent import geleneksel as G
     if not hipotezler:
         return {}
@@ -1272,41 +1369,139 @@ def kesif_olc(durum, hipotezler, veri=None):
     hedef = (durum.get("meta") or {}).get("target")
     if not G.hedef_ikili_mi(df, hedef):
         return {}
-    y = pd.to_numeric(df[hedef], errors="coerce")[tr]
-    kaynak_iv = {}
-    cikti = {}
+    sinir = _tesaduf_siniri(durum) or G.TESADUF
+    yt = pd.to_numeric(df[hedef], errors="coerce")
+    egit = pd.Series(tr, index=df.index).fillna(False).astype(bool) & yt.notna()
+    d = df.loc[egit]
+    y = yt[egit]
+    yv = y.to_numpy(dtype=float)
+    kat = G._kat(len(yv))
+    model_olur = len(yv) >= G.ABL_EN_AZ and yv.min() != yv.max()
+    agac_olur = model_olur and G.agac_var()
+    kaynak_iv, dog_bel, agac_bel = {}, {}, {}
+    cikti, diziler = {}, {}
     for h in hipotezler:
         try:
             s = pd.to_numeric(ifade_mod.degerlendir(df, h["ifade"]), errors="coerce")
-            s = s.where(np.isfinite(s))[tr]
+            s = s.where(np.isfinite(s))[egit]
+            x = s.to_numpy(dtype=float)
             iv = G.iv_hesapla(s, y)
             en_iyi, en_kolon = None, None
             for c in h.get("kolonlar") or []:
                 if c not in df.columns:
                     continue
                 if c not in kaynak_iv:
-                    kaynak_iv[c] = G.iv_hesapla(df[c][tr], y)
+                    kaynak_iv[c] = G.iv_hesapla(d[c], y)
                 if kaynak_iv[c] is not None and (en_iyi is None or kaynak_iv[c] > en_iyi):
                     en_iyi, en_kolon = kaynak_iv[c], c
             iliski = None
             if en_kolon is not None and pd.api.types.is_numeric_dtype(df[en_kolon]):
-                iliski = G._iliski(G._sira(s), G._sira(df[en_kolon][tr]))
-            cikti[h["ad"]] = {"iv": iv, "kaynak_iv": en_iyi, "kaynak_kolon": en_kolon,
-                              "artis": (iv - en_iyi) if (iv is not None and en_iyi is not None) else None,
-                              "iliski": iliski}
+                iliski = G._iliski(G._sira(s), G._sira(d[en_kolon]))
+            m = {"iv": iv, "kaynak_iv": en_iyi, "kaynak_kolon": en_kolon,
+                 "artis": (iv - en_iyi) if (iv is not None and en_iyi is not None) else None,
+                 "iliski": iliski, "sinir": sinir, "surum": KESIF_OLCUM_SURUM, "kolon_sayisi": 1,
+                 "bos": round(1.0 - float(np.isfinite(x).mean()), 4) if len(x) else None}
+            # KENDI KAYNAKLARIYLA (02.2'deki gibi): dogrusal ve agac modelinde artis
+            kay = tuple(c for c in (h.get("kolonlar") or []) if c in d.columns and pd.api.types.is_numeric_dtype(d[c]))
+            if model_olur and len(kay) <= G.ABL_KAYNAK_EN_COK:
+                X0 = G._dizi(d, list(kay))
+                dr = G.dogrusal_olc(X0, x, yv, dog_bel, kay)
+                if dr is not None:
+                    m.update({"uyum": round(dr["artis"], 4), "uyum_p": round(dr["p"], 5),
+                              "uyum_c": [round(dr["c0"], 4), round(dr["c1"], 4)], "uyum_iki": bool(dr["iki"])})
+                    if dr.get("ll") is not None:
+                        m.update({"uyum_ll": round(dr["ll"], 4), "uyum_ll_p": round(dr["ll_p"], 5),
+                                  "uyum_ll_iki": bool(dr["ll_iki"])})
+                if len(kay) == 1:
+                    m["agac_yok"] = "tek_kaynak"
+                elif not agac_olur:
+                    m["agac_yok"] = "kutuphane"
+                else:
+                    try:
+                        if kay not in agac_bel:
+                            agac_bel[kay] = G._agac_puan(X0, yv, None, G.agac_tur(len(kay)))
+                        s0 = agac_bel[kay]
+                        s1 = None if s0 is None else G._agac_puan(np.column_stack([X0, x]), yv, None, G.agac_tur(len(kay)))
+                        ar = None if s1 is None else G._capraz_fark(yv, s0, s1, kat)
+                        if ar is None:
+                            m["agac_yok"] = "hata"
+                        else:
+                            m.update({"agac": round(ar["artis"], 4), "agac_p": round(ar["p"], 5),
+                                      "agac_c": [round(ar["c0"], 4), round(ar["c1"], 4)], "agac_iki": bool(ar["iki"])})
+                    except Exception:           # pylint: disable=broad-except
+                        m["agac_yok"] = "hata"
+            cikti[h["ad"]] = m
+            diziler[h["ad"]] = x
         except Exception as e:           # tek oneri hatasi olcumu durdurmasin
             cikti[h["ad"]] = {"hata": str(e)[:120]}
+    # BUTUN KOLONLARLA AYNI MODELDE: tablodaki butun sayisal kolonlar (02.2'nin urettikleri dahil) taban.
+    birlikte_bilgi = {}
+    if diziler and model_olur:
+        try:
+            yasak = _meta_yasak(durum) | {hedef} | set(diziler)
+            ham = [str(c) for c in d.columns if str(c) not in yasak and pd.api.types.is_numeric_dtype(d[c])
+                   and not pd.api.types.is_bool_dtype(d[c])]
+            sonuc, birlikte_bilgi = G.birlikte_aday_olc(d, yv, ham, diziler, sinir)
+            for ad, r in sonuc.items():
+                m = cikti.get(ad)
+                if isinstance(m, dict) and not m.get("hata"):
+                    m["bir"] = G.bir_ozeti([r])
+                    m["birlikte"] = {"bk": r[3], "bd": r[0], "bp": r[1], "bt": r[4], "dog": r[6]}
+        except Exception as e:      # pylint: disable=broad-except
+            import traceback
+            iz = traceback.format_exc()
+            print("02.3 birlikte ölçüm yapılamadı: %s" % iz[-2000:], flush=True)
+            birlikte_bilgi = {"neden": G._hata_ozeti(e, iz)}
+    for m in cikti.values():
+        if not m.get("hata"):
+            dz, az = G.model_duzeyleri(m, sinir)
+            m["duzey"] = {"d": dz, "a": az, "b": G.birlikte_durumu(m), "l": G.dogrusal_birlikte_durumu(m)}
+    durum["kesif_birlikte"] = birlikte_bilgi
     return cikti
+
+
+def _kesif_olcum_ozeti(m):
+    """02.3 olcumunun degisken defterine giden ozeti (sozlu sonuclari kod yazar)."""
+    from fe_agent import geleneksel as G
+    if not isinstance(m, dict) or m.get("hata") or m.get("iv") is None:
+        return {}
+    o = {"iv": m.get("iv"), "iv_kaynaga_gore": m.get("artis"), "kaynakla_sira_iliskisi": m.get("iliski")}
+    if m.get("uyum") is not None:
+        o["dogrusal"] = {"artis": m.get("uyum"), "sans": m.get("uyum_p"), "uyum_artisi": m.get("uyum_ll")}
+    if m.get("agac") is not None:
+        o["agac"] = {"artis": m.get("agac"), "sans": m.get("agac_p")}
+    bl, bk = m.get("birlikte") or {}, {}
+    if bl.get("dog"):
+        bk["dogrusal"] = {"sonuc": G.DOGRUSAL_BIRLIKTE_ADI.get(bl["dog"].get("k"), ""), "artis": bl["dog"].get("a"),
+                          "sans": bl["dog"].get("p"), "uyum_artisi": bl["dog"].get("l")}
+    if bl.get("bk"):
+        bk["agac"] = {"sonuc": G.BIRLIKTE_ADI.get(bl["bk"], ""), "dusus": bl.get("bd"), "sans": bl.get("bp"),
+                      "tekrar_ettigi": bl.get("bt")}
+    if bk:
+        o["butun_kolonlarla"] = bk
+    o["sonuc"] = kesif_onerisi(m)[1]
+    return o
 
 
 def kesif_onerisi(m):
     """(uretilsin mi, neden): olcume gore varsayilan secim. Olcum yoksa
-    uretilir (hakkinda sayi yok)."""
+    uretilir (hakkinda sayi yok). Karar 02.2 ile ayni: butun kolonlarla ayni
+    modelde olculduyse ona, olculemediyse kendi kaynaklarina gore olcume,
+    o da yoksa IV'ye bakilir."""
     from fe_agent import geleneksel as G
     if not m or m.get("hata") or m.get("iv") is None:
         return True, ("Ölçülemedi: %s" % m["hata"]) if (m or {}).get("hata") else "Ölçüm yok; dil modelinin önerisi geçerli."
+    b, l = G.birlikte_durumu(m), G.dogrusal_birlikte_durumu(m)
     if G.katki_degerli(m):
+        if b or l:
+            nerede = ("doğrusal modelde ve ağaç modelinde" if l == "d" and b == "d" else
+                      "doğrusal modelde" if l == "d" else "ağaç modelinde")
+            return True, "Bütün kolonlarla kurulan %s yeni bilgi veriyor." % nerede
         return True, "Ölçüm yeni bilgi gösteriyor."
+    if b == "t":
+        return False, "Veri setindeki başka bir kolonla aynı sırayı veriyor; tekrar olur. İsterseniz üretebilirsiniz."
+    if b or l:
+        return False, "Bütün kolonlarla kurulan modelde yeni bilgi vermiyor; isterseniz üretebilirsiniz."
     return False, "Ölçüm yeni bilgi göstermedi; isterseniz üretebilirsiniz."
 
 
@@ -1332,7 +1527,12 @@ def kesif_karti(durum, kilitli=False):
             "hipotezler": satirlar, "elenen": list(durum.get("kesif_elenen") or []),
             "secim": list(durum.get("kesif_secim") or []) or None,
             "kolon_aciklama": {c: str(acik[c]) for c in kolonlar if acik.get(c)},
-            "esik": {"artis": G.KATKI_ARTIS, "iliski": G.KATKI_ILISKI},
+            "esik": {"artis": G.KATKI_ARTIS, "iliski": G.KATKI_ILISKI, "abl": G.ABL_ARTIS, "ll": G.LL_ARTIS,
+                     "sinir": _tesaduf_siniri(durum) or G.TESADUF},
+            "duzey_adi": G.DUZEY_ADI, "agac_yok_adi": G.AGAC_YOK_ADI,
+            "birlikte_adi": G.BIRLIKTE_ADI, "dogrusal_birlikte_adi": G.DOGRUSAL_BIRLIKTE_ADI,
+            # Butun kolonlarla ayni modelde olcumun ozeti (taban kolon sayisi, C-value'lar; yapilamadiysa neden)
+            "birlikte": dict(durum.get("kesif_birlikte") or {}) or None,
             "olcum_var": bool(olcum)}
 
 
@@ -1595,6 +1795,27 @@ def kesif_uygula(durum, secim=None):
     _kaynaga_yaz(durum, KESIF_KAYNAK, uretilen)
     durum["kod_bloklari"] = (durum.get("kod_bloklari") or []) + \
         [["AI değişken keşfi", kod_satirlari, KESIF_KAYNAK]]
+    # SOZLUK: 02.3'un urettikleri de sozluge yazilir (onceden yazilmiyordu). Aciklamayi dil modeli
+    # formulden ve kaynak kolonlarin aciklamalarindan yazar; kesin tanim formulun kendisidir.
+    _ur0 = set(uretilen)
+    _uh = [h for h in hipotez if h.get("ad") in _ur0]
+    dm_acik, _dm_hata = uretilen_aciklamalari_yaz(durum, [
+        {"ad": h["ad"], "islem": "Formül", "tanim": "%s = %s" % (h["ad"], h.get("ifade") or ""),
+         "kaynaklar": list(h.get("kolonlar") or [])[:8]} for h in _uh])
+    _kolc = durum.get("kesif_olcum") or {}
+    kesif_sozluk = []
+    for h in _uh:
+        h["dm_aciklama"] = dm_acik.get(h["ad"]) or ""
+        # Dil modeli yazamadiysa onerirken verdigi gerekce kalir.
+        h["sozluk_aciklama"] = sozluk_aciklamasi(h["dm_aciklama"] or h.get("gerekce") or "", "%s = %s" % (h["ad"], h.get("ifade") or ""))
+        kesif_sozluk.append({"DEGISKEN": h["ad"], "TIP": "sayısal", "ACIKLAMA": h["sozluk_aciklama"],
+                             "NULL_ORANI": round(float(pd.to_numeric(df[h["ad"]], errors="coerce").isna().mean()), 4) if len(df) else 0.0,
+                             "KAYNAK_KOLON": ", ".join(h.get("kolonlar") or []),
+                             "_aciklama_yazan": "dil modeli", "_hesap": h.get("ifade") or "",
+                             "_ek_bilgi": "02.3 AI Değişken Keşfi adımında %s kolonundan üretildi (formül: %s)."
+                                          % (", ".join(h.get("kolonlar") or []), h.get("ifade") or ""),
+                             "_uretilen": "02.3 adımında %s kolonundan üretildi" % ", ".join(h.get("kolonlar") or [])})
+    durum["kesif_sozluk_ek"] = kesif_sozluk
     # DEGISKEN DEFTERI: uretilenler (ozetleriyle); onerilip secilmeyenler,
     # hesaplanamayanlar ve onceki turda uretilip bu turda uretilmeyenler
     # reddedilenlere gecer (02.3 bunlari yeniden onermez).
@@ -1602,7 +1823,10 @@ def kesif_uygula(durum, secim=None):
         _ur = set(uretilen)
         _secili = {h.get("ad") for h in hipotez}
         _defter.uretim_kaydet(durum, KESIF_KAYNAK, [
-            dict(h, kaynak_kolonlar=h.get("kolonlar") or [], ozet=_defter.ozet_cikar(df[h["ad"]]))
+            dict(h, kaynak_kolonlar=h.get("kolonlar") or [], ozet=_defter.ozet_cikar(df[h["ad"]]),
+                 anlam=h.get("sozluk_aciklama") or h.get("gerekce") or "", islem="Formül",
+                 hesap=h.get("ifade") or "", kod_satiri=h.get("kod") or "", aciklama_yazan="dil modeli",
+                 olcum=_kesif_olcum_ozeti(_kolc.get(h["ad"])))
             for h in hipotez if h.get("ad") in _ur])
         _defter.red_kaydet(durum, KESIF_KAYNAK, [h for h in tum_hipotez if h.get("ad") not in _secili],
                            "Önerildi; seçmediniz")

@@ -6542,6 +6542,10 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
    gri: artış yok ya da ölçülmez. Sayıları kod hesaplar. */
 .gl-th-ust { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
 .gl-olc { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+/* Ölçüm hücresinde küçük başlık: «Bütün kolonlarla aynı modelde», «Kendi kaynak kolonlarıyla». */
+/* Hücrede satır sonu olan kısa metin (model başına bir satır). */
+.gl-cok-satir { white-space: pre-line; }
+.gl-olc-bas { font-size: var(--fs-ustbar); font-weight: var(--fw-kalin); color: var(--metin-tamam); text-align: left; margin-top: 2px; }
 .gl-olc-sat { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 8px;
     padding: 4px 8px; border-radius: 6px; border-left: 3px solid var(--kenar); text-align: left;
     background: color-mix(in srgb, var(--metin-tamam) 5%, var(--yuzey)); font-variant-numeric: tabular-nums; }

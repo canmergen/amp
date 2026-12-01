@@ -3916,4 +3916,37 @@ Amaç: kural tabanlı adımda denenmemiş bir şey kalmasın; üretilen kolon, v
 - Bu sürümden sonraki ilk açılışta bütün birimler yeniden ölçülür ve dil modeline yeniden sorulur.
 - İzolasyon ormanı (aykırılık), metin dönüşümleri ve zaman serisi gecikmeleri alınmadı: ilkinin üretim kodu tek satır yazılamaz; öteki ikisi bu veri biçimine (müşteri başına tek satır, metin kolonu üretime girmiyor) uymuyor.
 - Canlı ortamda ve gerçek dil modeliyle denenmedi; süre gerçek veride ölçülmedi.
-- Henüz yapılmadı: ekrandaki «birim» sözcüğünün kaldırılması; 02.3'ün yeni ölçüme geçirilmesi.
+- (Sonraki bölümde yapıldı: «birim» sözcüğü kaldırıldı; 02.3 yeni ölçüme geçti; doğrusal modelde birlikte ölçüm eklendi.)
+
+## 02.2 / 02.3: doğrusal birlikte ölçüm, 02.3'ün ölçümü, «kolon grubu», sözlük açıklaması, değişken defteri
+
+**1. Doğrusal modelde birlikte ölçüm** (`geleneksel._DogrusalBirlikte`)
+- Taban: bütün ham kolonlarla lojistik model (iki kat). Her aday kolon, taban modelin puanı sabit tutularak modele eklenir; kat dışı C-value ya da uyum (log-loss) şans payının dışında iyileşiyorsa «yeni bilgi veriyor».
+- Yeni bilgi veren kolon modelde kalır; sonraki aday onun da üstüne ne kattığıyla ölçülür. Aynı bilgiyi veren ikinci kolon «e» (öteki üretilen aynı bilgiyi veriyor) olur.
+- Tek kolonun dönüşümleri (logaritma, kare ...) de burada denenir.
+- Çok sayıda aday aynı anda sınandığı için şans sınırı partideki aday sayısına göre sıkılaşır (Benjamini-Hochberg).
+- Kodun kararı: doğrusal tarafta da birlikte ölçüm geçerlidir (`kolon_dogrusal`, `uyum_degerli`). Yapılamadıysa kendi kaynaklarıyla ölçüm.
+- Ağaç kütüphanesi yoksa birlikte ölçüm yalnız doğrusal modelde yapılır.
+- Motor `geleneksel._Birlikte` sınıfına taşındı; `birlikte_aday_olc` hazır kolonları ölçer (02.3 kullanır).
+
+**2. 02.3 AI Değişken Keşfi'nin ölçümü** (`akis_faz03.kesif_olc`)
+- Önce: yalnız IV ve kaynakla sıra ilişkisi.
+- Şimdi 02.2 ile aynı: kendi kaynak kolonlarıyla doğrusal ve ağaç artışı; tablodaki bütün sayısal kolonlarla (02.2'nin ürettikleri dahil) aynı modelde birlikte ölçüm. Öneri buna göre «Üret» / «Üretme» gelir.
+
+**3. «birim» sözcüğü**
+- 02.2 ekranında, sunucu metinlerinde ve dil modelinin cevaplarında «birim» yerine «kolon grubu» / «grup» yazar. Alt kırılım tipi «Alt kırılım grubu» oldu.
+- «755 kolon → 549 birim» yerine «755 kolon, 549 kolon grubu» ve tek cümlelik tanım: dönüşüm kararı kolon grubu başına verilir.
+- Kod içindeki adlar (`birimler`, `birim id`) değişmedi.
+
+**4. Üretilen değişkenlerin sözlük açıklaması** (`llm.uretilen_aciklama_yaz`, `akis_faz03.uretilen_aciklamalari_yaz`)
+- Kod her kolonun kesin tanımını yazar («A bölü B. Payda sıfırsa boş.»).
+- Dil modeli bu tanımı ve kaynak kolonların sözlük açıklamalarını okuyup değişkenin ne ölçtüğünü yazar. Hesabı değiştirmez, sayı yazmaz.
+- Kod denetler: boş, çok kısa ya da ölçüm sayısı (ondalık, yüzde) içeren metin alınmaz; o kolonda kodun tanımı kalır.
+- Sözlüğe yazılan: `<dil modelinin cümlesi> Hesap: <kodun kesin tanımı>`. Ek alanlar: `_aciklama_yazan`, `_hesap`.
+- 02.2 ve 02.3 için geçerli. 02.3'ün ürettikleri önceden sözlüğe hiç yazılmıyordu; artık yazılıyor (`kesif_sozluk_ek`).
+- Süre bütçesi 300 saniye; yetişmeyen kolonda kodun tanımı kalır.
+
+**5. Değişken defteri** (`degisken_defteri.json`, sürüm 3)
+- Zaten vardı: onaylanan / reddedilen / rol; her kayıtta açıklama, özet istatistik, çıkarıldıysa adım ve neden, 02.1.2 kararları.
+- Eklendi, üretilen değişkende: `islem`, `hesap`, `kod_satiri`, `aciklama_yazan`, `olcum` (kendi kaynaklarıyla ve bütün kolonlarla; sayılar kodun).
+- Eklendi, her değişkende: `analiz` (hedefle ilişki: IV ve düzeyi; üretilende modele katkının sonucu). Ham kolonun IV'si 02.2 ölçümünden gelir; 02.2 çalışmadıysa yoktur.

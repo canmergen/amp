@@ -31,7 +31,8 @@ import json
 import math
 import re
 
-DEFTER_SURUMU = 2
+# 3: uretilenlerde islem, hesap, kod satiri, olcum ve aciklamayi yazan; her degiskende basit analiz (IV).
+DEFTER_SURUMU = 3
 DEFTER_DOSYA = "degisken_defteri.json"
 EN_SIK_ADET = 5
 # Dil modeline giden liste siniri (istek boyu).
@@ -200,12 +201,20 @@ def _simdi():
 
 def _kayit(kaynak, k):
     ifade = str(k.get("ifade") or "").strip()
-    return {"ad": str(k.get("ad") or "").strip(), "kaynak": kaynak,
-            "ifade": ifade[:400], "imza": ifade_imza(ifade) if kaynak == "kesif" else "",
-            "anlam": str(k.get("anlam") or k.get("gerekce") or k.get("aciklama") or "").strip()[:400],
-            "kaynak_kolonlar": [str(x) for x in (k.get("kaynak_kolonlar") or k.get("kolonlar") or [])],
-            "ozet": k.get("ozet") if isinstance(k.get("ozet"), dict) else {},
-            "adim": ADIM_ADI.get(kaynak, ""), "zaman": _simdi()}
+    r = {"ad": str(k.get("ad") or "").strip(), "kaynak": kaynak,
+         "ifade": ifade[:400], "imza": ifade_imza(ifade) if kaynak == "kesif" else "",
+         "anlam": str(k.get("anlam") or k.get("gerekce") or k.get("aciklama") or "").strip()[:900],
+         "kaynak_kolonlar": [str(x) for x in (k.get("kaynak_kolonlar") or k.get("kolonlar") or [])],
+         "ozet": k.get("ozet") if isinstance(k.get("ozet"), dict) else {},
+         "adim": ADIM_ADI.get(kaynak, ""), "zaman": _simdi()}
+    # URETIMIN AYRINTISI (varsa): yapilan islem, kodun kesin tanimi, uretim kodu, aciklamayi
+    # kimin yazdigi ve kodun olcumu (hedefle iliski, modele katki).
+    for alan, sinir in (("islem", 120), ("hesap", 600), ("kod_satiri", 4000), ("aciklama_yazan", 20)):
+        if k.get(alan):
+            r[alan] = str(k[alan])[:sinir]
+    if isinstance(k.get("olcum"), dict) and k["olcum"]:
+        r["olcum"] = k["olcum"]
+    return r
 
 
 def _red_anahtari(kayit):
@@ -391,6 +400,31 @@ def _anlamlar(durum):
         return {}
 
 
+IV_DUZEY = ((0.02, "çok zayıf"), (0.1, "zayıf"), (0.3, "orta"), (None, "güçlü"))
+
+
+def iv_duzeyi(iv):
+    """IV'nin sozlu duzeyi (yaygin esikler: 0,02 / 0,1 / 0,3)."""
+    if iv is None:
+        return ""
+    for ust, ad in IV_DUZEY:
+        if ust is None or float(iv) < ust:
+            return ad
+    return ""
+
+
+def _ham_ivler(durum):
+    """{kolon: IV}: 02.2 olcumunun her kaynak kolon icin hesapladigi, hedefle
+    iliski (yalniz egitim satirlari). Olcum yoksa bos."""
+    g = durum.get("geleneksel") if isinstance(durum.get("geleneksel"), dict) else {}
+    cikti = {}
+    for kb in (g.get("katki") or {}).values():
+        for k, v in ((kb or {}).get("kaynak_ivler") or {}).items():
+            if v is not None:
+                cikti[str(k)] = v
+    return cikti
+
+
 def _ham_cikarilanlar(durum):
     """{kolon: (adim, neden)}: ham kolonlarin ciktigi yer ve nedeni."""
     cikti = {}
@@ -493,6 +527,7 @@ def kur(durum):
     meta = {str(v): k for k, v in (durum.get("meta") or {}).items() if v}
     rol_adi = {"target": "hedef", "id": "kimlik", "donem": "dönem", "segment": "segment"}
     ham_cikan = _ham_cikarilanlar(durum)
+    ivler = _ham_ivler(durum)
     sonra = _sonraki_elemeler(durum)
     b = bilinenler(durum)
     try:
@@ -511,6 +546,10 @@ def kur(durum):
         kayit = {"ad": ad, "kaynak": "ham", "kaynak_adi": KAYNAK_ADI["ham"],
                  "aciklama": str(anlam.get(ad) or anlam.get(eski) or "")[:600],
                  "ozet": _profil_ozeti(kp)}
+        iv_ = ivler.get(ad, ivler.get(eski))
+        if iv_ is not None:
+            # BASIT ANALIZ: hedefle iliski (IV; 02.2'de, egitim satirlarinda hesaplandi).
+            kayit["analiz"] = {"hedefle_iliski_iv": iv_, "duzey": iv_duzeyi(iv_)}
         if ad != eski:
             kayit["eski_ad"] = eski
         k21 = asama["kararlar"].get(ad) or asama["kararlar"].get(eski)
@@ -528,10 +567,19 @@ def kur(durum):
             onaylanan.append(kayit)
 
     def uretilen_kaydi(r):
-        return {"ad": r["ad"], "kaynak": r.get("kaynak") or "", "kaynak_adi": KAYNAK_ADI.get(r.get("kaynak"), ""),
-                "aciklama": r.get("anlam") or "", "ifade": r.get("ifade") or "",
-                "kaynak_kolonlar": r.get("kaynak_kolonlar") or [], "ozet": r.get("ozet") or {},
-                "uretildigi_adim": r.get("adim") or ""}
+        k_ = {"ad": r["ad"], "kaynak": r.get("kaynak") or "", "kaynak_adi": KAYNAK_ADI.get(r.get("kaynak"), ""),
+              "aciklama": r.get("anlam") or "", "ifade": r.get("ifade") or "",
+              "kaynak_kolonlar": r.get("kaynak_kolonlar") or [], "ozet": r.get("ozet") or {},
+              "uretildigi_adim": r.get("adim") or ""}
+        for alan in ("islem", "hesap", "kod_satiri", "aciklama_yazan", "olcum"):
+            if r.get(alan):
+                k_[alan] = r[alan]
+        iv_ = (r.get("olcum") or {}).get("iv") if isinstance(r.get("olcum"), dict) else None
+        if iv_ is not None:
+            k_["analiz"] = {"hedefle_iliski_iv": iv_, "duzey": iv_duzeyi(iv_)}
+            if (r.get("olcum") or {}).get("sonuc"):
+                k_["analiz"]["modele_katki"] = r["olcum"]["sonuc"]
+        return k_
     for r in b["uretilen"]:
         if r["ad"] in ham_adlar:
             continue
@@ -556,7 +604,11 @@ def kur(durum):
         "tanim": "Değişken defteri. onaylanan: şu an veri setinde duran değişkenler (ham ve üretilen). "
                  "reddedilen: çalışma boyunca çıkarılan ham kolonlar ve üretilip reddedilen değişkenler; "
                  "hangi adımda ve neden. rol: hedef, kimlik, dönem ve segment kolonları (değişken değildir). "
-                 "Her adım ve 02.1.2'nin her aşaması onaylandıkça yeniden yazılır.",
+                 "Her adım ve 02.1.2'nin her aşaması onaylandıkça yeniden yazılır. "
+                 "Her kayıtta: aciklama (sözlük açıklaması; üretilende dil modelinin yazdığı anlam ve kodun "
+                 "kesin tanımı), ozet (tip, boş, tekil, en sık değerler, min, medyan, ortalama, max), analiz "
+                 "(hedefle ilişki: IV ve düzeyi; üretilende modele katkının sonucu). Üretilende ayrıca: islem, "
+                 "hesap, kod_satiri, kaynak_kolonlar ve olcum (kodun ölçtüğü sayılar).",
         "veri_seti": durum.get("veri_seti"),
         "hedef": (durum.get("meta") or {}).get("target"),
         "guncelleme": _simdi(),
