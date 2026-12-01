@@ -1536,6 +1536,15 @@ def asama_karar_kayitlari(durum):
 GEREKCE_TEKRAR = 2
 
 
+def dm_sorulmaz(kontrol, kod_oneri):
+    """KOD SAYILARA BAKIP «TUT» DEDIYSE DIL MODELI «ÇIKAR» DIYEMEZ; o bulgu dil modeline hic sorulmaz.
+    Dil modelinin isi kodun «Çıkar» dediklerinde: kolonun anlami tutmayi gerektiriyor mu?
+    ISTISNA: «Tahmin Anında Bilinmeyen Bilgi» kurallari (GORUS_SIZINTI). Orada sayilar sizintiyi
+    goremez (kolon tahmin aninda bilinmiyorsa sayilari ne kadar iyi olursa olsun kullanilamaz);
+    «Çıkar» kararini ancak kolonun anlamina bakan verebilir, bu yuzden iki yonde de sorulur."""
+    return kod_oneri == PROFIL_KARAR_TUT and kontrol in KARAR_KONTROLLERI and kontrol not in GORUS_SIZINTI
+
+
 def _gerekce_var(g):
     """Dil modelinin gerekcesi yazilmis mi (en az uc sozcuk)."""
     m = str((g or {}).get("gerekce") or "").strip()
@@ -1621,6 +1630,17 @@ def kanit_sinifi(kontrol, kod_gerekce):
         if iz in t:
             return sinif
     return None
+
+
+# Sure parcasi: sayi + sure harfi (D / G gun, W / H hafta, M / A ay, Y yil), basinda en cok bir harf
+# (L3D, 7D, P12M) ya da sure harfi + sayi (M12). Yalniz sayidan olusan parca (SEGMENT_1) sure SAYILMAZ.
+_SURE_PARCASI = re.compile(r"[A-Za-z]?\d+[DdGgWwHhMmAaYy]|[DdGgWwHhMmAaYy]\d+")
+
+
+def aile_anahtari(kolon):
+    """Ayni olcunun farkli sureli kolonlari icin ortak anahtar: adin sure parcalari (L3D, 7D, M12, 30)
+    «#» olur (TXN_IN_CNT_L3D ve TXN_IN_CNT_L30D -> TXN_IN_CNT_#)."""
+    return "_".join("#" if _SURE_PARCASI.fullmatch(p_) else p_ for p_ in str(kolon).split("_"))
 
 
 def _ad_kardes(a, b):
@@ -1835,9 +1855,14 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
         for a in kontroller:
             for k, metin in (bulgu.get(a) or {}).items():
                 oneri, ger = _kodun_onerisi((veri.get(a) or {}).get(k))
-                if oneri not in (PROFIL_KARAR_TUT, PROFIL_KARAR_CIKAR):
+                sayisal = oneri in (PROFIL_KARAR_TUT, PROFIL_KARAR_CIKAR)
+                if not sayisal:
                     oneri = _karar_kurali(a)
                     ger = KARAR_KURAL_GEREKCESI.get(oneri, "")
+                # KOD SAYILARA BAKIP «TUT» DEDIYSE DIL MODELINE SORULMAZ (bkz. dm_sorulmaz): dil modeli
+                # yalniz kodun «Çıkar» dedigi bulguda «Tut mu, Çıkar mı» kararini verir.
+                if sayisal and dm_sorulmaz(a, oneri):
+                    continue
                 # CELISEN CIFT (kisa sure / uzun sure, adet / tutar): "biri
                 # cikar, oteki kalir" karari. Dil modeli iki kolonun da
                 # aciklamasini gorur ve anlamini daha iyi anladigini tutar
@@ -1957,9 +1982,43 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
             # Onceki istek(ler) hic yeni karar getirmediyse daha kucuk parcalarla sorulur (10 -> 4 -> 1)
             bos_ = int(p.get("llm_gorus_bos") or 0)
             boylar_ = llm_mod.PROFIL_GORUS_PARCALAR
-            gorus, hata = llm_mod.profil_gorus_al([q[3] for q in sorulacak], butce=butce,
+            # HIZ: «0 gercek bir deger mi» sorusunun cevabi olcunun ANLAMINA baglidir, suresine degil
+            # (son 3 gunun islem adedi ile son 30 gununki ayni cevabi alir). Ayni olcunun farkli sureli
+            # kolonlari TEK soruyla sorulur (aile_anahtari); cevap ailenin butun kolonlarina yazilir.
+            # Yeniden sorulan (uyarili) kararlar tek tek sorulur.
+            gonder_, uyeler_ = [], {}
+            for q in sorulacak:
+                o_ = q[3]
+                if o_.get("tur") == "sifir" and not o_.get("uyari") and not o_.get("gerekce_iste"):
+                    # Aile: adi yalniz sure parcasinda, aciklamasi yalniz sayilarda ayrisan kolonlar
+                    kimlik_ = "sifir|%s|%s" % (aile_anahtari(q[1]),
+                                              re.sub(r"\d+", "#", str(o_.get("aciklama") or "")).lower())
+                    if kimlik_ in uyeler_:
+                        uyeler_[kimlik_].append(o_)
+                        continue
+                    uyeler_[kimlik_] = [o_]
+                gonder_.append(o_)
+            for kimlik_, liste_ in uyeler_.items():
+                if len(liste_) > 1:
+                    ilk_ = liste_[0]
+                    yer_ = next(i_ for i_, o_ in enumerate(gonder_) if o_ is ilk_)
+                    gonder_[yer_] = dict(
+                        ilk_, bulgu=str(ilk_.get("bulgu") or "") + ". Aynı ölçünün başka süreli %s kolonu daha "
+                        "var (%s); kararın hepsi için geçerli olacak" % (
+                            _sayi(len(liste_) - 1), ", ".join(str(o_["kolon"]) for o_ in liste_[1:6])
+                            + (" ..." if len(liste_) > 6 else "")))
+            gorus, hata = llm_mod.profil_gorus_al(gonder_, butce=butce,
                                                   baglam=_tablo_baglami(durum, ek),
                                                   parca_boyu=boylar_[min(bos_, len(boylar_) - 1)])
+            for liste_ in uyeler_.values():
+                g_ = gorus.get(liste_[0]["id"])
+                if g_ and len(liste_) > 1:
+                    for o_ in liste_[1:]:
+                        gorus[o_["id"]] = dict(g_, aile=str(liste_[0]["kolon"]), gerekce=(
+                            str(g_.get("gerekce") or "") + " (Aynı ölçünün %s kolonuyla birlikte soruldu; karar "
+                            "ölçünün bütün süreleri için verildi.)" % liste_[0]["kolon"]).strip()
+                            if str(g_.get("gerekce") or "").strip() else "")
+            p["llm_gorus_aile"] = {"soru": len(gonder_), "kolon": len(sorulacak)}
             # Bos istek: daha once karari OLMAYAN bulgulardan hicbiri yanitlanmadi (yeniden sorulanlar sayilmaz)
             kararsiz_ = [q for q in sorulacak if (cikti.get(q[0]) or {}).get(q[1]) is None]
             if kararsiz_:
@@ -2053,6 +2112,8 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
                             "denetim_bekleyen": denetim_bekleyen, "gecersiz": gecersiz,
                             # art arda kac istek hic karar getirmedi (kart: kac kez, hangi boyla soruldu)
                             "bos_istek": int(p.get("llm_gorus_bos") or 0),
+                            # son istekte kac kolon icin kac soru soruldu (aileler tek soruyla)
+                            "aile": dict(p.get("llm_gorus_aile") or {}),
                             "gerekcesiz": len(gerekcesiz), "tekrar": tekrar,
                             "farkli": farkli, "hata": hata or "",
                             "sifir_aday": len(ek.get("sifir_aday") or [])}
@@ -2097,7 +2158,13 @@ def _gorusu_karara_yaz(p, ek, asama=None):
         for k in [k for k, o in (lo.get(a) or {}).items()
                   if isinstance(o, dict) and o.get("kaynak") == "dil modeli"
                   and not ((G.get(a) or {}).get(k) or {}).get("secim")]:
-            del lo[a][k]
+            # Dil modeli karari artik gecerli degil (silindi ya da bu bulgu artik sorulmuyor): KODUN
+            # onerisi GEREKCESIYLE geri yazilir (onceden kayit silinir, kodun sayisal gerekcesi kaybolurdu).
+            eski_ = lo[a][k]
+            if eski_.get("kod_oneri"):
+                lo[a][k] = {"oneri": eski_["kod_oneri"], "kaynak": "kod", "gerekce": eski_.get("kod_gerekce") or ""}
+            else:
+                del lo[a][k]
         for k, g in (G.get(a) or {}).items():
             if not g.get("secim"):
                 continue
@@ -6091,6 +6158,9 @@ def profil_karti(durum, karar=False):
                     if isinstance(o.get("gecersiz"), dict):
                         satir["dm_gecersiz"] = o["gecersiz"]
                     dm_var = True
+                elif llm_var and dm_sorulmaz(a, o.get("oneri")):
+                    # Kod sayilara bakip «Tut» dedi: dil modeline sorulmaz (kartta boyle yazar, «sırada» degil)
+                    satir["dm_sorulmaz"] = True
             if a in COZUM_KONTROLLERI and (cozum_oneri.get(kol) or {}).get("kontrol") == a:
                 co = cozum_oneri[kol]
                 satir["cozum"] = _cozum_satiri(kol, co, cozum_sec, cozum_bilgi)

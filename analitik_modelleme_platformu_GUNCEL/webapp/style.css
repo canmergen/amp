@@ -6214,6 +6214,10 @@ details.pf-dokum > summary:focus-visible { outline: 2px solid var(--kirmizi-halk
 .pf-kart.pf-yalniz-fark .pf-karar-tablo > tbody > tr:not(.pf-kay-farkli),
 .pf-kart.pf-yalniz-fark .pf-ayni-tablo > tbody > tr:not(.pf-kay-farkli),
 .pf-kart.pf-yalniz-fark .pf-farksiz { display: none !important; }
+/* Dar suzgec: yalniz kodun «Çıkar», dil modelinin «Tut» dedigi bulgular */
+.pf-kart.pf-yalniz-kurtar .pf-karar-tablo > tbody > tr:not(.pf-kay-kurtar),
+.pf-kart.pf-yalniz-kurtar .pf-ayni-tablo > tbody > tr,
+.pf-kart.pf-yalniz-kurtar .pf-kurtarsiz { display: none !important; }
 /* Süzgeç şeridi: kendi satırında, turuncu kenarlı; iki seçenekli düğme
    çifti. Seçili olan dolu görünür. */
 .pf-suzgec {

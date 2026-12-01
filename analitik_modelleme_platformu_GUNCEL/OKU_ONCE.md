@@ -4126,3 +4126,18 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Şerit özet kutusunun içindeydi; sayfa kaydırılınca kutuyla birlikte gidiyordu. Artık kurallar bölümünün doğrudan çocuğu (`pf-suzgec-sabit`) ve kural listesinde aşağı inildikçe kaydırılan alanın en üstünde yapışık kalıyor. Yeri: özet kutusunun hemen altı, kural listesinin hemen üstü (önceden «tek tıkla» satırının üstündeydi).
 - Süren isteğin süresi kendi satırında ve baştan yazılıyor (`pf-devam-sure`): her saniye değişen yazı şeridin yüksekliğini değiştirip altındakileri oynatmıyor.
 - Testler: `sabit_ui.js` (8), `suzgec_ui.js` (27).
+
+## 02.1.2: kod «Tut» dediyse dil modeline sorulmaz; dar süzgeç; hız; toplam süre sayacı
+
+- **Karar düzeni (kullanıcının kuralı).** Kod sayılara bakıp «Tut» dediyse dil modeli «Çıkar» diyemez: o bulgu dil modeline hiç sorulmaz (`dm_sorulmaz`). Dil modelinin işi kodun «Çıkar» dediklerinde: kolonun anlamı tutmayı gerektiriyor mu?
+  - İstisna: «Tahmin Anında Bilinmeyen Bilgi» kuralları (`GORUS_SIZINTI`). Sayılar sızıntıyı göremez; orada «Çıkar» kararını ancak kolonun anlamına bakan verebilir, iki yönde de sorulur.
+  - Kodun önerisi sayıya değil varsayılan kurala dayanıyorsa (ölçüm yapılamadı) bulgu yine sorulur.
+  - Kartta: satırın dil modeli hücresinde «Dil modeline sorulmadı: kod sayılara bakıp Tut dedi» yazar; özet kutularında ayrı sayılır, «karar alınmadı» sayısına girmez. Önceden verilmiş «kod Tut, dil modeli Çıkar» kararları silinir, kodun önerisi gerekçesiyle geri yazılır.
+- **Dar süzgeç.** «Gösterilecek bulgular»a üçüncü seçenek: «Kod Çıkar, dil modeli Tut dedi» (yalnız böyle bulgu varsa görünür). Genel süzgecin alt kümesidir (`pf-yalniz-kurtar`).
+- **Hız.**
+  - Kodun «Tut» dediği bulgular sorulmadığı için istek sayısı düşer.
+  - «0 gerçek bir değer mi» sorusu aynı ölçünün farklı süreli kolonları için tek soruyla sorulur (`aile_anahtari`: adı yalnız süre parçasında, açıklaması yalnız sayılarda ayrışan kolonlar); cevap ailenin bütün kolonlarına yazılır, üye kolonun gerekçesinde hangi kolonla birlikte sorulduğu yazar. Yeniden sorulan kararlar tek tek sorulur.
+  - Bu basit soru bir istekte 20'ye kadar sorulur (`PROFIL_GORUS_PARCA_BASIT`); tartılacak kararlar 10'da kalır.
+  - Sınır: aynı anda en çok 8 istek gider (`PROFIL_ONERI_PARALEL`); dil modeli servisinin sınırı bilinmeden artırılmadı.
+- **Süre sayacı** istekten isteğe sıfırlanmaz; kararlar başlayınca başlar, durunca ya da bitince silinir (`PF_DEVAM.t0`). Soru sayısı görünen bulgu sayısından büyükse nedeni şeritte yazar.
+- Testler: `sorulmaz_test.py` (8), `aile_test.py` (10), `kurtar_ui.js` (8), `ustbar_ui.js` (11).

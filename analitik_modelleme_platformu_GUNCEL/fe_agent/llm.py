@@ -4688,6 +4688,10 @@ def _profil_gorus_parca(parca, baglam=""):
 # CEVAPSIZ KALAN BULGULAR DAHA KUCUK PARCALARLA SORULUR: bir istek hic yeni karar getirmediyse
 # (parca zaman asimina ugradi ya da cevap okunamadi) sonraki istek 4'erli, o da getirmezse teker teker.
 PROFIL_GORUS_PARCALAR = (PROFIL_GORUS_PARCA, 4, 1)
+# BASIT SORU («0 gercek bir deger mi»: yalniz kolonun anlamina bakilir, tartilacak olcum yoktur) bir
+# istekte daha cok sorulur. Yalniz ilk denemede; cevapsiz kalirsa oteki sorular gibi kuculur.
+PROFIL_GORUS_PARCA_BASIT = 20
+PROFIL_GORUS_BASIT_TURLER = ("sifir",)
 
 
 def profil_gorus_al(ogeler, butce=None, baglam="", parca_boyu=None):
@@ -4713,13 +4717,17 @@ def profil_gorus_al(ogeler, butce=None, baglam="", parca_boyu=None):
         j = i + 1
         while j < len(ogeler) and ogeler[i].get("kardes") and ogeler[j].get("kardes") == ogeler[i]["kardes"]:
             j += 1
-        if parca_ and len(parca_) + (j - i) > boy:
+        sinir_ = lambda liste: min((PROFIL_GORUS_PARCA_BASIT if (o_.get("tur") in PROFIL_GORUS_BASIT_TURLER
+                                                             and boy >= PROFIL_GORUS_PARCA) else boy)
+                                   for o_ in liste)
+        if parca_ and len(parca_) + (j - i) > sinir_(parca_ + ogeler[i:j]):
             isler.append(parca_)
             parca_ = []
         parca_ += ogeler[i:j]
-        while len(parca_) >= boy:
-            isler.append(parca_[:boy])
-            parca_ = parca_[boy:]
+        while parca_ and len(parca_) >= sinir_(parca_):
+            n_ = sinir_(parca_)
+            isler.append(parca_[:n_])
+            parca_ = parca_[n_:]
         i = j
     if parca_:
         isler.append(parca_)

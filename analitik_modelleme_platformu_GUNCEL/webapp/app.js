@@ -17606,7 +17606,7 @@ const PF_ASAMA = { ucakta: false };
 /* 02.1.2 SÜZGEÇ: "yalnız kod ile dil modelinin ayrıştığı bulgular". Kart
    kararlar alındıkça ve aşama değiştikçe yeniden çizilir; süzgeç açıksa
    yeni kartta da açık gelir. */
-const PF_SUZGEC = { fark: false };
+const PF_SUZGEC = { fark: false, kurtar: false };
 function profilKartiEkle(alan, blok, devamdan) {
     const kart = elYap("div", "secim-kart pf-kart");
     const kararModu = !!alan.karar_bekliyor && !(blok && blok.kilit);
@@ -17620,8 +17620,13 @@ function profilKartiEkle(alan, blok, devamdan) {
        bulgulara DOKUNMAZ. Düğmelerin yanındaki yazı da buna göre değişir
        (suzgecEtiketleri: [öğe, süzgeç kapalıyken, açıkken]). */
     const suzgecAcik = () => kart.classList.contains("pf-yalniz-fark");
-    const gorunurSatir = c => !suzgecAcik() || !!(c && c.kod && c.kod.farkli);
-    const gorunurGrup = g => !suzgecAcik() || !!(g && g.kod && g.kod.farkli);
+    /* DAR SÜZGEÇ («kurtar»): kodun sayılara bakıp «Çıkar» dediği, dil modelinin kolonun anlamına bakıp
+       «Tut» dediği bulgular. Genel süzgecin alt kümesidir (kartta pf-yalniz-fark + pf-yalniz-kurtar). */
+    const kurtarAcik = () => kart.classList.contains("pf-yalniz-kurtar");
+    const kurtarMi = c => !!(c && c.kod && c.kod.farkli && c.kod.secim === "cikar" && c.karar_oneri === "tut"
+                             && c.karar_kaynak === "dil modeli" && !c.dm_gecersiz);
+    const gorunurSatir = c => !suzgecAcik() || (!!(c && c.kod && c.kod.farkli) && (!kurtarAcik() || kurtarMi(c)));
+    const gorunurGrup = g => !suzgecAcik() || (!!(g && g.kod && g.kod.farkli) && !kurtarAcik());
     const suzgecEtiketleri = [];
     const suzgecNotu = (el, normal, suzulmus) => { suzgecEtiketleri.push([el, normal, suzulmus]); el.textContent = normal; return el; };
 
@@ -17983,12 +17988,12 @@ function profilKartiEkle(alan, blok, devamdan) {
     /* tur: "kod" | "dm"; veri: {secim, ad, gerekce, temel} ya da null;
        al(): geçerli seçim; yaz(kod): seçimi değiştirir; farkli: dil modeli
        hücresinde kodla aynı mı (null ise yazılmaz). */
-    const kaynakHucresi = (tur, veri, al, yaz, farkli) => {
+    const kaynakHucresi = (tur, veri, al, yaz, farkli, yokMetni) => {
         const td = elYap("td", "pf-kay-hucre pf-kay-" + tur + "-hucre");
         if (!veri) {
             td.classList.add("bos");
-            td.appendChild(elYap("div", "pf-kay-yok" + (tur === "dm" && dmSirada ? " sirada" : ""),
-                                 tur === "dm" ? dmYokMetni : "Kod bu bulguda öneri vermedi."));
+            td.appendChild(elYap("div", "pf-kay-yok" + (tur === "dm" && dmSirada && !yokMetni ? " sirada" : ""),
+                                 tur === "dm" ? (yokMetni || dmYokMetni) : "Kod bu bulguda öneri vermedi."));
             return td;
         }
         const ust = elYap("div", "pf-kay-ust");
@@ -18104,6 +18109,7 @@ function profilKartiEkle(alan, blok, devamdan) {
     const uyeFarkSayisi = u => (u.kolonlar || []).filter(c => c.kod && c.kod.farkli).length
         + (u.gruplar || []).filter(g => g.kod && g.kod.farkli).length;
     const uyeDmVar = u => (u.kolonlar || []).some(c => c.kod) || (u.gruplar || []).some(g => g.kod);
+    const uyeKurtarSayisi = u => (u.kolonlar || []).filter(kurtarMi).length;
     const topluDugmeler = (not, dmSec, kodSec, fark, suzulmusNot) => {
         const ust = elYap("div", "pf-toplu pf-toplu-kaynak");
         ust.appendChild(suzgecNotu(elYap("span", "pf-toplu-not"), not, suzulmusNot || not));
@@ -18139,7 +18145,9 @@ function profilKartiEkle(alan, blok, devamdan) {
             toplam++;
             if (g.kaynak === "dil modeli") dm++;
         });
-        return { toplam: toplam, dm: dm, fark: uyeFarkSayisi(u), gerekmez: gerekmez };
+        /* sorulmaz: kod sayılara bakıp «Tut» dediği için dil modeline hiç sorulmayan bulgular */
+        return { toplam: toplam, dm: dm, fark: uyeFarkSayisi(u), gerekmez: gerekmez,
+                 kurtar: uyeKurtarSayisi(u), sorulmaz: (u.kolonlar || []).filter(c => c.dm_sorulmaz).length };
     };
     /* KARAR ÖZETİ (Kontroller tablosunun üstünde): iki kaynağın ne olduğu,
        sayılar, dil modeli kararlarının ilerlemesi, bütün kurallarda tek
@@ -18172,9 +18180,10 @@ function profilKartiEkle(alan, blok, devamdan) {
            satırlardan sayılır (toplu seçim düğmesinin yanındakiyle aynı). */
         const kartSay = butunUyeler().reduce((t, u) => {
             const x = uyeSecimSay(u);
-            return { toplam: t.toplam + x.toplam, dm: t.dm + x.dm, fark: t.fark + x.fark };
-        }, { toplam: 0, dm: 0, fark: 0 });
-        const kartFark = kartSay.fark;
+            return { toplam: t.toplam + x.toplam, dm: t.dm + x.dm, fark: t.fark + x.fark,
+                     kurtar: t.kurtar + x.kurtar, sorulmaz: t.sorulmaz + x.sorulmaz };
+        }, { toplam: 0, dm: 0, fark: 0, kurtar: 0, sorulmaz: 0 });
+        const kartFark = kartSay.fark, kartKurtar = kartSay.kurtar, kartSorulmaz = kartSay.sorulmaz;
         let farkKutu = null;       // "Koddan farklı karar" kutucuğu: süzgecin kısayolu
         if (dmKullanildi) {
             /* Sayılar KARTTAKİ BULGULARDAN (satırlar ve gruplar) sayılır; alttaki
@@ -18185,7 +18194,7 @@ function profilKartiEkle(alan, blok, devamdan) {
                bulgu gösteriyordu. Sunucu sayımı yalnız sıradaki (henüz
                sorulmamış) kararların sayısı için kullanılır. */
             const alinan = kartSay.dm, toplam = kartSay.toplam;
-            const gsuz = (dmSirada && gs.gorussuz != null) ? Number(gs.gorussuz) : Math.max(0, toplam - alinan);
+            const gsuz = (dmSirada && gs.gorussuz != null) ? Number(gs.gorussuz) : Math.max(0, toplam - alinan - kartSorulmaz);
             const sayilar = elYap("div", "pf-ozet-sayilar pf-gorus-ozet" + (kartFark ? " farkli" : ""));
             const sayi = (deger, etiket, sinif) => {
                 const k = elYap("div", "pf-ozet-sayi" + (sinif ? " " + sinif : ""));
@@ -18198,6 +18207,8 @@ function profilKartiEkle(alan, blok, devamdan) {
             sayi(alinan, "Dil modeli karar verdi", "dm");
             sayi(Math.max(0, alinan - kartFark), "Kodla aynı karar", "");
             farkKutu = sayi(kartFark, "Koddan farklı karar", kartFark ? "fark" : "");
+            /* Kod «Tut» dediyse dil modeline sorulmaz: «karar alınmadı» sayısına girmez, ayrı yazar. */
+            if (kartSorulmaz) sayi(kartSorulmaz, "Kod «Tut» dedi, dil modeline sorulmadı", "");
             sayi(gsuz, dmSirada ? "Sırada, dil modeli kararı bekleniyor" : "Karar alınmadı, kodun önerisi seçili", gsuz ? "eksik" : "");
             oz.appendChild(sayilar);
         } else if (gs.hata && Number(gs.oge) > 0) {
@@ -18223,6 +18234,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         if (Number(gs.gecersiz || 0) > 0)
             oz.appendChild(elYap("div", "pf-oneri-ozet-not pf-gecersiz-not", ftBinlik(gs.gecersiz)
                 + " kararda dil modelinin kararı geçerli sayılmadı (gerekçe yazmadı, gerekçesi seçimiyle ya da kodun ölçümüyle çelişti, ya da bulgusu aynı olan kardeş kolona farklı karar verdi). O satırlarda kodun önerisi seçili gelir; dil modelinin ne dediği satırda yazar."));
+        if (!(kalanKarar > 0)) PF_DEVAM.t0 = 0;          // kararlar tamam: süre sayacı sıfırlanır
         if (kararModu && kalanKarar > 0 && !alan.eski_uyari) {
             const serit = elYap("div", "pf-devam");
             const metin = elYap("span", "pf-devam-metin", "");
@@ -18240,6 +18252,7 @@ function profilKartiEkle(alan, blok, devamdan) {
             const sayac = ftBinlik(alinanK) + " / " + ftBinlik(toplamK);
             const dur = neden => {
                 if (tik) { clearInterval(tik); tik = null; }
+                PF_DEVAM.t0 = 0;
                 kart.classList.remove("pf-karar-aliyor");
                 serit.classList.remove("suruyor");
                 const onayAcik = gsuzK === 0 || PF_DEVAM.kodla === true;
@@ -18268,7 +18281,10 @@ function profilKartiEkle(alan, blok, devamdan) {
             const baslat = () => {
                 kart.classList.add("pf-karar-aliyor");
                 serit.classList.add("suruyor");
-                const suren = "Dil modeli kararları alınıyor: " + sayac
+                /* Soru sayısı görünen bulgu sayısından büyük olabilir: «0 gerçek bir değer mi» sorusu her
+                   kolon için sorulur, yalnız «boş yerine yazılmış» çıkanlar bulgu olur. */
+                const sifirNot = Number(gs.sifir_aday || 0) > 0 ? " (soruların " + ftBinlik(gs.sifir_aday) + " tanesi «0 gerçek bir değer mi» sorusu; bulgu sayısına yalnız boş yerine yazılmış çıkanlar girer)" : "";
+                const suren = "Dil modeli kararları alınıyor: " + sayac + sifirNot
                     + (tekrarK ? " (" + ftBinlik(tekrarK) + " karar denetimden geçemedi, yeniden soruluyor)" : "")
                     + (PF_DEVAM.bosTur === 1 ? ". Önceki istek yeni karar getirmedi; kalanlar 4'erli soruluyor"
                        : PF_DEVAM.bosTur >= 2 ? ". Önceki istekler yeni karar getirmedi; kalanlar teker teker soruluyor" : "")
@@ -18277,10 +18293,13 @@ function profilKartiEkle(alan, blok, devamdan) {
                 /* SAYAÇ: istek dakikalar sürebilir; kart donmuş görünmesin diye geçen süre yazar. Süre KENDİ
                    SATIRINDADIR ve baştan yazılır: her saniye değişen yazı şeridin yüksekliğini değiştirip
                    altındaki her şeyi oynatmasın. */
-                const sureYaz = sn => " Bu istek " + (sn >= 60 ? Math.floor(sn / 60) + " dk " : "") + (sn % 60) + " sn'dir sürüyor (bir istek birkaç dakika sürebilir).";
-                const sureEl = elYap("span", "pf-devam-sure", sureYaz(0));
+                /* TOPLAM SÜRE: kararlar art arda isteklerle alınır ve kart her istekte yenilenir; sayaç
+                   istekten isteğe SIFIRLANMAZ (başlangıç PF_DEVAM.t0'da durur; durunca ya da bitince silinir). */
+                if (!PF_DEVAM.t0) PF_DEVAM.t0 = Date.now();
+                const t0 = PF_DEVAM.t0;
+                const sureYaz = sn => " Geçen süre " + (sn >= 60 ? Math.floor(sn / 60) + " dk " : "") + (sn % 60) + " sn (kararlar parça parça alınır; sayı her parçada artar).";
+                const sureEl = elYap("span", "pf-devam-sure", sureYaz(Math.round((Date.now() - t0) / 1000)));
                 metin.appendChild(sureEl);
-                const t0 = Date.now();
                 if (tik) clearInterval(tik);
                 tik = setInterval(() => {
                     if (!kart.isConnected || !serit.classList.contains("suruyor") || !sureEl.isConnected) { clearInterval(tik); tik = null; return; }
@@ -18355,6 +18374,8 @@ function profilKartiEkle(alan, blok, devamdan) {
             };
             const hepsiBtn = dugme("pf-suzgec-hepsi", "Bütün bulgular", kartSay.toplam);
             const farkBtn = dugme("pf-suzgec-fark", "Yalnız kod ile dil modelinin ayrıştığı bulgular", kartFark);
+            /* ASIL SORU: kod sayılara bakıp «Çıkar» dedi, dil modeli anlamına bakıp «Tut» dedi mi? */
+            const kurtarBtn = kartKurtar > 0 ? dugme("pf-suzgec-kurtar", "Kod «Çıkar», dil modeli «Tut» dedi", kartKurtar) : null;
             sz.appendChild(secenekler);
             const ipucuKapali = "Kod ile dil modeli " + ftBinlik(kartFark) + " bulguda farklı karar verdi. İkinci seçenek yalnız onları gösterir.";
             const ipucuAcik = "Öteki bulgular gizli; seçimleri değişmez, onayda onlar da gönderilir. Toplu seçim düğmeleri yalnız görünenlere uygulanır.";
@@ -18371,25 +18392,32 @@ function profilKartiEkle(alan, blok, devamdan) {
                 farkKutu.appendChild(kisayol);
             }
             const mesgul = () => kart.classList.contains("pf-karar-aliyor");
-            const suzgecUygula = acik => {
-                acik = !!acik;
+            const ipucuKurtar = "Yalnız kodun sayılara bakıp «Çıkar» dediği, dil modelinin kolonun anlamına bakıp «Tut» dediği bulgular görünür. Öteki bulgular gizli; seçimleri değişmez, onayda onlar da gönderilir.";
+            const suzgecUygula = mod => {
+                const kurtar = mod === "kurtar" && !!kurtarBtn;
+                const acik = !!mod;
                 PF_SUZGEC.fark = acik;
+                PF_SUZGEC.kurtar = kurtar;
                 kart.classList.toggle("pf-yalniz-fark", acik);
+                kart.classList.toggle("pf-yalniz-kurtar", kurtar);
                 hepsiBtn.classList.toggle("secili", !acik);
-                farkBtn.classList.toggle("secili", acik);
+                farkBtn.classList.toggle("secili", acik && !kurtar);
                 hepsiBtn.setAttribute("aria-pressed", acik ? "false" : "true");
-                farkBtn.setAttribute("aria-pressed", acik ? "true" : "false");
-                ipucu.textContent = acik ? ipucuAcik : ipucuKapali;
+                farkBtn.setAttribute("aria-pressed", acik && !kurtar ? "true" : "false");
+                if (kurtarBtn) { kurtarBtn.classList.toggle("secili", kurtar); kurtarBtn.setAttribute("aria-pressed", kurtar ? "true" : "false"); }
+                ipucu.textContent = kurtar ? ipucuKurtar : acik ? ipucuAcik : ipucuKapali;
                 if (farkKutu) {
                     farkKutu.classList.toggle("secili", acik);
                     farkKutu.setAttribute("aria-pressed", acik ? "true" : "false");
                     kisayol.textContent = acik ? "Bütün bulguları göster" : "Yalnız bunları göster";
                 }
-                suzgecEtiketleri.forEach(([el, normal, suzulmus]) => { el.textContent = acik ? suzulmus : normal; });
+                /* Dar süzgeçte görünen bulgu sayısı kuraldan kurala başkadır: yazıdan sayı çıkarılır. */
+                suzgecEtiketleri.forEach(([el, normal, suzulmus]) => { el.textContent = !acik ? normal : kurtar ? String(suzulmus).replace(/görünen [\d.]+ bulgu/, "görünen bulgu") : suzulmus; });
                 if (acik) farkAcicilar.forEach(f => f());
             };
             hepsiBtn.onclick = () => { if (!mesgul()) suzgecUygula(false); };
             farkBtn.onclick = () => { if (!mesgul()) suzgecUygula(true); };
+            if (kurtarBtn) kurtarBtn.onclick = () => { if (!mesgul()) suzgecUygula("kurtar"); };
             if (farkKutu) {
                 farkKutu.onclick = () => { if (!mesgul()) suzgecUygula(!PF_SUZGEC.fark); };
                 farkKutu.onkeydown = e => {
@@ -18403,7 +18431,8 @@ function profilKartiEkle(alan, blok, devamdan) {
             const onceAcik = PF_SUZGEC.fark;
             suzgecUygula(false);
             PF_SUZGEC.fark = onceAcik;
-            kartHazir.push(() => { if (PF_SUZGEC.fark) suzgecUygula(true); });
+            const onceKurtar = PF_SUZGEC.kurtar;
+            kartHazir.push(() => { if (PF_SUZGEC.fark) suzgecUygula(onceKurtar ? "kurtar" : true); });
         }
         if (kararModu && dmKullanildi)
             oz.appendChild(topluDugmeler("Bütün kurallarda tek tıkla:", () => hepsiTopluSec("dm"), () => hepsiTopluSec("kod"), kartFark,
@@ -18802,7 +18831,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         const uBirim = u.birim || k.birim || "kolon";
         const satirK = uBirim === "satır";
         const uN = uGrp.length || uKol.length;
-        const kk = elYap("div", "pf-kural-kutu" + (uN ? "" : " bos") + (uyeFarkSayisi(u) ? "" : " pf-farksiz"));
+        const kk = elYap("div", "pf-kural-kutu" + (uN ? "" : " bos") + (uyeFarkSayisi(u) ? "" : " pf-farksiz") + (uyeKurtarSayisi(u) ? "" : " pf-kurtarsiz"));
         const bas = elYap("div", "pf-kural-bas pf-uye-baslik");
         bas.appendChild(elYap("span", "pf-kural-etiket", toplam > 1 ? "Kural " + sira + "/" + toplam : "Kural"));
         bas.appendChild(elYap("b", "pf-kural-ad", u.ad));
@@ -18995,11 +19024,13 @@ function profilKartiEkle(alan, blok, devamdan) {
                 }
                 if (kay) {
                     r.appendChild(kaynakHucresi("kod", kay.kod, al, yaz, null));
-                    if (ikiSutun) r.appendChild(kaynakHucresi("dm", kay.dm, al, yaz, kay.kod ? kay.farkli : null));
+                    if (ikiSutun) r.appendChild(kaynakHucresi("dm", kay.dm, al, yaz, kay.kod ? kay.farkli : null,
+                        c.dm_sorulmaz ? "Dil modeline sorulmadı: kod sayılara bakıp «Tut» dedi. Dil modeli yalnız kodun «Çıkar» dediği bulgulara bakar." : null));
                     sTd.classList.add("pf-secim-hucre");
                     r.appendChild(sTd);
                     secimKaynagi(r, sTd, kay, al, vars, adi);
                     if (kay.farkli) r.classList.add("pf-kay-farkli");
+                    if (kurtarMi(c)) r.classList.add("pf-kay-kurtar");
                 } else {
                     r.appendChild(elYap("td", "pf-kay-hucre bos", BOS_SIMGE));
                     if (ikiSutun) r.appendChild(elYap("td", "pf-kay-hucre bos", BOS_SIMGE));
@@ -19036,8 +19067,9 @@ function profilKartiEkle(alan, blok, devamdan) {
         const say = tumUye.reduce((t, u) => {
             const s = uyeSecimSay(u);
             return { toplam: t.toplam + s.toplam, dm: t.dm + s.dm, fark: t.fark + s.fark,
-                     gerekmez: t.gerekmez + (s.gerekmez || 0) };
-        }, { toplam: 0, dm: 0, fark: 0, gerekmez: 0 });
+                     gerekmez: t.gerekmez + (s.gerekmez || 0),
+                     kurtar: t.kurtar + (s.kurtar || 0), sorulmaz: t.sorulmaz + (s.sorulmaz || 0) };
+        }, { toplam: 0, dm: 0, fark: 0, gerekmez: 0, kurtar: 0, sorulmaz: 0 });
         const kesim = k.uygulandi === false ? "pasif" : !nBul ? "tamam"
             : say.toplam ? "secim" : k.sonuc === "girmez" ? "girmez" : "bilgi";
         const satir = elYap("tr", "pf-kontrol " + renk + (k.uygulandi === false ? " pf-uygulanmadi" : ""));
@@ -19090,11 +19122,13 @@ function profilKartiEkle(alan, blok, devamdan) {
                 satirEkle("dm", ftBinlik(say.dm) + " karar");
                 kimTd.appendChild(elYap("div", "pf-kay-fark " + (say.fark ? "farkli" : "ayni"),
                     say.fark ? ftBinlik(say.fark) + " yerde koddan farklı" : "Hepsi kodla aynı"));
-                if (say.dm < say.toplam) satirEkle("kod", ftBinlik(say.toplam - say.dm)
+                /* Kodun «Tut» dediği bulgular dil modeline sorulmaz: «sırada» sayılmaz, ayrı yazar. */
+                if (say.sorulmaz) satirEkle("kod", ftBinlik(say.sorulmaz) + " bulguda «Tut» (dil modeline sorulmaz)");
+                if (say.dm + say.sorulmaz < say.toplam) satirEkle("kod", ftBinlik(say.toplam - say.dm - say.sorulmaz)
                     + (dmSirada ? " bulguda dil modeli kararı sırada" : " öneri (dil modeli kararı yok)"));
             } else {
-                satirEkle("kod", ftBinlik(say.toplam) + " öneri");
-                if (dmSirada) kimTd.appendChild(elYap("div", "pf-kim-sirada", "Dil modeli kararı sırada"));
+                satirEkle("kod", ftBinlik(say.toplam) + " öneri" + (say.sorulmaz ? " (" + ftBinlik(say.sorulmaz) + " tanesi «Tut»: dil modeline sorulmaz)" : ""));
+                if (dmSirada && say.toplam - say.sorulmaz > 0) kimTd.appendChild(elYap("div", "pf-kim-sirada", "Dil modeli kararı sırada"));
             }
         } else if (!say.gerekmez) kimTd.appendChild(elYap("span", "pf-kim-yok", BOS_SIMGE));
         if (say.gerekmez) kimTd.appendChild(elYap("div", "pf-kim-gerekmez",
@@ -19145,6 +19179,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         /* Süzgeç için: kod ile dil modeli bu kontrolde ayrışıyor mu. */
         if (say.fark) farkAcicilar.push(() => ac(true));
         else { satir.classList.add("pf-farksiz"); detay.classList.add("pf-farksiz"); }
+        if (!say.kurtar) { satir.classList.add("pf-kurtarsiz"); detay.classList.add("pf-kurtarsiz"); }
         satir.dataset.asama = detay.dataset.asama = String(k.asama_no || "");
         (kesimSatir[kesim] = kesimSatir[kesim] || []).push([satir, detay]);
     });
