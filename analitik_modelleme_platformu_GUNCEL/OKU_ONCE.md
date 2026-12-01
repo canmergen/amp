@@ -4083,3 +4083,18 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Karar imzası `karar6`: kayıtlı kararlar yeni düzenle bir kez yeniden alınır.
 - **Sınır.** Hiçbiri gerçek dil modeliyle denenmedi; testler taklit yanıtlarla. Denetim metin kalıplarına bakar: kalıba uymayan bir çelişkiyi kaçırabilir, kalıba uyan haklı bir cümleyi de yeniden sordurabilir.
 - Testler: `denetim2_test.py` (41), `gerekce_test.py` (28), `denetim_ui.js` (9), `gerekce_ui.js` (18).
+
+## 02.2: «küçültülmüş» kalanların tam hâli (evrimsel arama, boosting kütüphaneleri, dini bayramlar)
+
+- **Evrimsel arama** (`_Birlikte._evrim`, `EVRIM_*`): model ayarı ile değişken seti **birlikte** aranır (önceden sırayla: ayar → değişken → ayar).
+  - Birey: (model ayarı, parti elemesinden geçen adayların bir alt kümesi). Uygunluk: o modelin kat dışı C-value'su.
+  - Başlangıç: sıralı elemenin sonucu (her ayarla), adayların tamamı ve rastgele değiştirilmişleri. Her nesilde en iyiler kalır; yenileri çaprazlama ve rastgele değişimle kurulur (kolon ekle / çıkar, ayar değiştir). Bir dönüşümün birlikte sayılan kolonları birlikte eklenir / çıkar.
+  - Kabul üç koşula bağlıdır: setteki her kolon o modelde tek tek yeni bilgi veriyor; C-value sıralı elemeninkinden yüksek; satırların başka biçimde bölündüğü sınamaların çoğunda da yüksek (aynı bölmeye ezber olmasın). Kabul edilmezse sıralı elemenin sonucu kalır, nedeni kartta yazar.
+  - Sıralı elemenin elediği kolon geri gelebilir (`ek["ev"]`), tuttuğu çıkabilir (`ek["en"] = "evrim"`). Sabit tohum: aynı veriyle aynı sonuç.
+  - Süre: en çok `EVRIM_DENEME_EN_COK` (72) model kurulumu; üst nesillerde ayar sabittir, yalnız set aranır. `EVRIM_ACIK = False` kapatır.
+  - Sınır: H2O'dan farkı, aday kolonların evrim sırasında üretilmemesi; adaylar önceden üretilir (ilk nesilde hepsi, üst nesillerde modelin gösterdiği ve rastgele çiftler). Evrim bu adaylar ve ayarlar üzerinde çalışır.
+- **Başka boosting kütüphaneleri** (`DIS_BOOSTING`, `dis_boosting_siniflari`): LightGBM, XGBoost ve CatBoost sunucuda kuruluysa model ailesi olarak denenir (çalışma anında bakılır), karma modele girer. Kurulu olmayanlar kartta «kurulu olmadığı için denenmeyen» diye yazar; kurulunca kod değişmeden devreye girer. CatBoost bu ortamda denenemedi (kurulu değildi).
+- **Dini bayramlar** (`DINI_BAYRAM_BAS`, `_bayram_ifadesi`): tarih parçalarına `DINI_BAYRAM` (Ramazan ve Kurban Bayramı günleri) ve `BAYRAM_ONCESI` (bayramdan önceki 10 gün) eklendi. Günler elle yazılmadı; python-holidays 0.109 kütüphanesinin Türkiye takviminden üretildi, kütüphanenin «tahmini» demediği yıllar (1995–2032). Bu yılların dışındaki tarihlerde değer boş kalır. Arife günleri dahil değildir. Formül tek başına çalışır (yalnız numpy ve pandas).
+- `BIRLIKTE_SURUM` 6: birlikte ölçüm ve nesiller bir kez yeniden yapılır. Tarih gruplarının kendi ölçümü de yenilenir (yeni kolonlar); öteki grupların kendi ölçümü yenilenmez.
+- **Hâlâ yapılmayanlar:** metin gömme (sunucudaki gömme modelinin adı gerekir); 02.1 ekranında yüzdelikler.
+- Testler: `evrim_test.py` (19), `saglam_ui.js`.

@@ -20231,6 +20231,17 @@ function gelenekselKartiEkle(alan, blok) {
                     son_ ? (degisti_ ? "Seçilen ayar (yeni bilgi verenlerle en iyi)" : "Seçilen ayar (ham kolonlarda en iyi)")
                          : (degisti_ && a.sec ? "İlk seçilen (ham kolonlarda en iyi)" : "Denendi"), son_ ? "gl-sinama-sec" : "");
             });
+            /* EVRİMSEL ARAMA: ayar ve değişken seti BİRLİKTE arandı (sıralı elemenin sonucu başlangıçtır). */
+            if (br_.evrim) {
+                const ev_ = br_.evrim;
+                satirEkle("Evrimsel arama (ayar ve değişken seti birlikte; " + ftBinlik(ev_.deneme || 0) + " model, " + ftBinlik(ev_.nesil || 0) + " nesil, "
+                    + ftBinlik(ev_.grup || 0) + " aday)", null, null,
+                    ev_.kabul ? "Daha iyi set bulundu: C-value " + cv(ev_.c_once) + " → " + cv(ev_.c_sonra) + "; " + ftBinlik(ev_.eklenen || 0) + " kolon geri geldi, "
+                        + ftBinlik(ev_.cikan || 0) + " kolon çıktı" + (ev_.ayar_sonra && ev_.ayar_sonra !== ev_.ayar_once ? "; ayar " + ev_.ayar_once + " → " + ev_.ayar_sonra : "")
+                        + " (satırların " + ftBinlik(ev_.bolme || 0) + " ayrı bölünüşünün " + ftBinlik(ev_.bolme_iyi || 0) + " tanesinde daha iyi)"
+                              : "Değişiklik yok: " + (ev_.neden || "daha iyisi bulunmadı") + " (sıralı eleme C-value " + cv(ev_.c_once) + ", bulunan en iyi " + cv(ev_.c_en) + ")",
+                    "");
+            }
             if (br_.tekrar_bolme) satirEkle("Tekrarlı bölme (satırlar " + ftBinlik(br_.tekrar_bolme.bolme || 0) + " ayrı biçimde ikiye bölündü)", null, null,
                 ftBinlik(br_.tekrar_bolme.sinanan || 0) + " kolonun " + ftBinlik(br_.tekrar_bolme.elenen || 0) + " tanesi bölmelerin çoğunda yeni bilgi vermedi, elendi");
             if (br_.orman) satirEkle("Rastgele orman (başka model ailesi)", br_.orman.c0, br_.orman.c1,
@@ -20243,7 +20254,9 @@ function gelenekselKartiEkle(alan, blok) {
                 ftBinlik(br_.yon.n || 0) + " kolonun " + ftBinlik(br_.yon.d || 0) + " tanesi kısıtla da yeni bilgi veriyor");
             tb_.appendChild(gv_);
             sar_.appendChild(tb_);
-            ["ayar_neden", "tekrar_bolme_neden", "orman_neden", "aile_neden", "aileler_neden", "yon_neden"].forEach(a => { if (br_[a]) sar_.appendChild(elYap("div", "gl-not", "Yapılamayan sınama: " + br_[a])); });
+            if ((br_.aile_kurulu_degil || []).length) sar_.appendChild(elYap("div", "gl-not", "Sunucuda kurulu olmadığı için denenmeyen boosting kütüphaneleri: "
+                + br_.aile_kurulu_degil.join(", ") + ". Kurulursa bir sonraki ölçümde kendiliğinden denenir."));
+            ["evrim_neden", "ayar_neden", "tekrar_bolme_neden", "orman_neden", "aile_neden", "aileler_neden", "yon_neden"].forEach(a => { if (br_[a]) sar_.appendChild(elYap("div", "gl-not", "Yapılamayan sınama: " + br_[a])); });
             dg.appendChild(sar_);
         }
         /* 1e) NESİLLER: yeni bilgi veren üretilmiş kolonlar yeniden girdi oldu; her nesil, önceki
@@ -20993,6 +21006,8 @@ function gelenekselKartiEkle(alan, blok) {
         else if (e.ok) sn.push("Orman " + (e.ok === "d" ? "✓" : "✗"));
         if (e.yk === 0 || e.yk === 1) sn.push("Yön kısıtı " + (e.yk ? "✓" : "✗"));
         if (sn.length) par.push(sn.join(" · "));
+        if (e.ev) par.push("Evrimsel aramada geri geldi");
+        else if (e.en === "evrim") par.push("Evrimsel aramada çıktı");
         const sinif = (e.sz || e.kr === "k" || e.kr === "z") ? " gl-s-engel" : e.kr === "i" ? " gl-s-izle" : "";
         return ["gl-cok-satir" + sinif, par.length ? par.join("\n") : "-"];
     };
