@@ -6420,8 +6420,11 @@ td.gl-s-izle { color: var(--amber); }
 .gl-sinama-tablo th, .gl-sinama-tablo td { text-align: center; vertical-align: middle; }
 .gl-sinama-tablo th:first-child, .gl-sinama-tablo td:first-child { width: 34%; }
 .gl-sinama-tablo th:last-child, .gl-sinama-tablo td:last-child { width: 30%; }
-.gl-nesil-tablo th:first-child, .gl-nesil-tablo td:first-child { width: 22%; }
-.gl-nesil-tablo th:last-child, .gl-nesil-tablo td:last-child { width: 20%; }
+.gl-nesil-tablo th:first-child, .gl-nesil-tablo td:first-child { width: 20%; }
+.gl-nesil-tablo th:nth-child(2), .gl-nesil-tablo th:nth-child(3) { width: 12%; }
+.gl-nesil-tablo th:nth-child(4), .gl-nesil-tablo th:nth-child(5) { width: 19%; }
+.gl-nesil-tablo th:last-child, .gl-nesil-tablo td:last-child { width: 18%; }
+.gl-sinama-tablo th { white-space: normal; overflow-wrap: break-word; }
 .gl-sinama-tablo tr.gl-sinama-sec > td { font-weight: var(--fw-kalin); box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--yesil) 10%, transparent); }
 .gl-dg-dilim:hover { filter: brightness(1.08); }
 .gl-dg-dilim:focus-visible, .gl-dg-lj:focus-visible { outline: 2px solid var(--metin); outline-offset: -2px; }

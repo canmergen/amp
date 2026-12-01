@@ -2004,6 +2004,27 @@ def _bol_genel(a, b):
     return a / b
 
 
+def _ifade_ortami(df):
+    """Kodun kendi urettigi tek ifadeyi (kod satirinin sag yani) hesaplamak icin ad alani."""
+    guvenli = {f.__name__: f for f in (len, zip, float, int, str, bool, abs, min, max, sum, round, range, list, dict,
+                                       tuple, set, sorted, enumerate, isinstance)}
+    return {"np": np, "pd": pd, "df": df, "_bol": _bol_genel, "__builtins__": guvenli,
+            "_s": lambda d_, kol: pd.to_numeric(d_[kol], errors="coerce")}
+
+
+def kod_satiri_degeri(df, satir):
+    """Kod satirinin (df["AD"] = ifade) tabloda urettigi deger: URETIMDEKI deger (hedefe bakan donusumde
+    egitim satirlari da tam egitim haritasiyla). Hesaplanamazsa None."""
+    import ast
+    try:
+        ifade = str(satir).split(" = ", 1)[1]
+        ast.parse(ifade, mode="eval")
+        return pd.Series(eval(ifade, _ifade_ortami(df)), index=df.index).astype(float)      # pylint: disable=eval-used
+    except Exception as e:      # pylint: disable=broad-except
+        print("02.2 kod satırı hesaplanamadı: %s: %s" % (type(e).__name__, str(e)[:160]), flush=True)
+        return None
+
+
 def ara_kolonlar(df, birimler):
     """Birimlerin ARA KOLONLARINI (ust nesle girdi olan uretilmis kolonlar; birimde "ara": {ad: {"ifade",
     "kaynaklar", "aciklama"}}) tabloya ekler (tablonun kendisi degismez). Ifade kodun kendi urettigi,
@@ -2016,8 +2037,7 @@ def ara_kolonlar(df, birimler):
     if not gerek:
         return df
     import ast
-    ortam = {"np": np, "pd": pd, "df": df, "_bol": _bol_genel, "__builtins__": {"len": len, "zip": zip, "float": float},
-             "_s": lambda d_, kol: pd.to_numeric(d_[kol], errors="coerce")}
+    ortam = _ifade_ortami(df)
     yeni = {}
     for ad, ifade in gerek.items():
         try:
@@ -3582,13 +3602,13 @@ BIRLIKTE_ADI = {"d": "yeni bilgi veriyor", "g": "kolonları birlikte yeni bilgi 
 # uretilmez. Hepsi kodun hesabidir; dogrulama ve OOT satirlarinin HEDEFI kullanilmaz
 # (yalniz kolonun dagilimi), kacak siniri korunur.
 # ---------------------------------------------------------------------------
-SAGLAMLIK_SURUM = 1
+SAGLAMLIK_SURUM = 2
 PSI_DILIM = 10
 PSI_IZLE = 0.10              # bundan cok ise izlenir (sari)
 PSI_KAYMA = 0.25             # bundan cok ise kolon donemler arasinda kayiyor (uretilmez)
 PSI_SATIR_EN_AZ = 200        # bundan az satirli sette kayma olculmez
 SIZINTI_C = 0.90             # tek basina C-value bundan yuksekse sizinti suphesi
-SIZINTI_FARK = 0.01          # ya da butun ham kolonlarla kurulan modelden en az bu kadar guclu ise
+SIZINTI_FARK = 0.03          # ya da butun ham kolonlarla kurulan modelden en az bu kadar guclu ise
 SIZINTI_EN_AZ = 0.75         # ikinci kural yalniz bu kadar guclu kolonda
 YON_TEK = 0.75               # komsu dilimlerin bu kadari ayni yonde ise iliski tek yonlu
 YON_GUC = 0.02               # yonun okunabilmesi icin C-value'nun 0,5'ten en az bu kadar uzak olmasi
@@ -3618,6 +3638,20 @@ def _dilim_no(x, sinirlar):
     return no
 
 
+def _psi_sinirlari(x_dolu):
+    """Kayma olcumunun dilim sinirlari: egitim degerlerinin esit sayili dilimleri. Sinir HICBIR degerin
+    tam ustune dusmez: her sinir, kendisiyle ondan kucuk en buyuk egitim degerinin ortasina cekilir. Az
+    sayida farkli degeri olan kolonda (risk puani, bayrak, dilim numarasi) ayni deger iki tarafta cok kucuk
+    bir yuvarlama farkiyla yazilmis olsa da ayni dilime duser (yoksa kolon kaymadigi halde kayiyor gorunur)."""
+    q = np.unique(np.quantile(x_dolu, np.linspace(0.0, 1.0, PSI_DILIM + 1)[1:-1]))
+    if not len(q):
+        return q
+    tekil = np.unique(x_dolu)
+    yer = np.searchsorted(tekil, q, side="left")
+    onceki = np.where(yer > 0, tekil[np.maximum(yer - 1, 0)], q - 1.0)
+    return np.unique((q + onceki) / 2.0)
+
+
 def _c_tek(x, y):
     """Kolonun tek basina C-value'su (dolu satirlarda); olculemezse None."""
     m_ = np.isfinite(x)
@@ -3626,7 +3660,7 @@ def _c_tek(x, y):
     return _auc(x[m_], y[m_])
 
 
-def saglamlik_tani(xt, yt, diger=None, donem=None, taban_c=None):
+def saglamlik_tani(xt, yt, diger=None, donem=None, taban_c=None, xt_dagilim=None):
     """Uretilen bir kolonun saglamlik olcumu. xt, yt: egitim satirlarinda
     kolon ve hedef; diger: {"test" / "val" / "oot": o setin satirlarinda
     kolon} (hedefleri KULLANILMAZ); donem: egitim satirlarinin donem sirasi
@@ -3635,13 +3669,17 @@ def saglamlik_tani(xt, yt, diger=None, donem=None, taban_c=None):
     artiyor) / -1, "mono" komsu dilimlerin ayni yonde olan payi, "psi" en
     buyuk kayma, "pss" hangi sette, "ce" / "cg" donemin ilk ve son yarisinda
     C-value, "kr" kararlilik ("k" kayiyor, "z" yon degisiyor, "i" izle),
-    "sz" 1 (sizinti suphesi)}; olculemeyen alan yazilmaz."""
+    "sz" 1 (sizinti suphesi)}; olculemeyen alan yazilmaz.
+    xt_dagilim: HEDEFE BAKAN donusumde (risk puani, hedef orani) egitim satirlarinin URETIMDEKI degeri
+    (tam egitim haritasi). xt'de bu satirlar kat disidir (olcum icin dogrusu o); oteki setler ise tam
+    haritayla hesaplanir. Dagilimlar ayni yolla hesaplanmis degerlerle karsilastirilmazsa kolon kaymadigi
+    halde kayiyor gorunur; bu yuzden kayma xt_dagilim ile olculur."""
     t = {}
     xt = np.asarray(xt, dtype=float)
     dolu = np.isfinite(xt)
     if int(dolu.sum()) < PSI_SATIR_EN_AZ:
         return t
-    q = np.unique(np.quantile(xt[dolu], np.linspace(0.0, 1.0, PSI_DILIM + 1)[1:-1]))
+    q = _psi_sinirlari(xt[dolu])
     no = _dilim_no(xt, q)
     kova = len(q) + 2
     c = _auc(xt[dolu], yt[dolu])
@@ -3659,6 +3697,12 @@ def saglamlik_tani(xt, yt, diger=None, donem=None, taban_c=None):
         if c >= SIZINTI_C or c <= 1.0 - SIZINTI_C or (
                 taban_c is not None and max(c, 1.0 - c) >= SIZINTI_EN_AZ and max(c, 1.0 - c) >= taban_c + SIZINTI_FARK):
             t["sz"] = 1
+    if xt_dagilim is not None:
+        xd_ = np.asarray(xt_dagilim, dtype=float)
+        dd_ = np.isfinite(xd_)
+        if int(dd_.sum()) >= PSI_SATIR_EN_AZ:
+            q = _psi_sinirlari(xd_[dd_])
+            no, kova = _dilim_no(xd_, q), len(q) + 2
     pt = np.bincount(no, minlength=kova).astype(float) / float(len(no))
     for ad, xo in (diger or {}).items():
         xo = np.asarray(xo, dtype=float)
@@ -4600,6 +4644,8 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
                     continue
                 param = {c: {"segment": m["segment"]}} if c in ("segment", "grup_oran") and m.get("segment") else {}
                 yeni, _kayit, _hata = uygula(dd, [b], {b["id"]: {"sec": [c], "param": param}}, hep, hedef)
+                hedefli = {r_["ad"]: r_["kod_satiri"] for r_ in _kayit
+                           if isinstance(r_.get("ogrenilen"), dict) and r_["ogrenilen"].get("hedef_kodlama")}
                 onem = float(m.get("agac") or 0.0) + 1e-6 * float(m.get("iv") or 0.0)
                 for ad, sr in yeni.items():
                     anahtar = (b["id"], ad)
@@ -4610,8 +4656,14 @@ def birlikte_olc(df, birimler, katki, tr, hedef, sinir=None, ilerleme=None, ek_k
                     xd = pd.to_numeric(sr, errors="coerce").to_numpy(dtype=float)
                     x = xd if egt is None else xd[egt]
                     try:
+                        xu = None
+                        if ad in hedefli and set_yer:
+                            # Hedefe bakan donusum: kayma, egitim satirlarinin uretimdeki degeriyle olculur
+                            su = kod_satiri_degeri(dd, hedefli[ad])
+                            xu = None if su is None else (su.to_numpy(dtype=float) if egt is None
+                                                          else su.to_numpy(dtype=float)[egt])
                         tani[anahtar] = saglamlik_tani(x, yv, {s_: xd[yer_] for s_, yer_ in set_yer.items()},
-                                                       donem_t, bilgi.get("taban_c"))
+                                                       donem_t, bilgi.get("taban_c"), xu)
                     except Exception as e:      # pylint: disable=broad-except
                         print("02.2 sağlamlık ölçülemedi (%s): %s" % (ad, str(e)[:120]), flush=True)
                     if saglam_degil(tani.get(anahtar)):

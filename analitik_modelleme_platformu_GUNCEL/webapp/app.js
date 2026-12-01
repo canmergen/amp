@@ -20164,7 +20164,8 @@ function gelenekselKartiEkle(alan, blok) {
         if (sg_ && Number(sg_.olculen || 0) > 0) {
             const nO = Number(sg_.olculen), nK = Number(sg_.kayan || 0), nY = Number(sg_.yon || 0), nS = Number(sg_.sizinti || 0), nI = Number(sg_.izle || 0);
             const setAd = (alan.katki_esik || {}).set_adi || {};
-            const setler_ = (sg_.setler || []).map(x => setAd[x] || x);
+            const SET_SIRA = ["test", "val", "oot"];
+            const setler_ = (sg_.setler || []).slice().sort((x, y) => SET_SIRA.indexOf(x) - SET_SIRA.indexOf(y)).map(x => setAd[x] || x);
             const [sgBlok] = grafik("Üretilen kolonların sağlamlığı",
                 (setler_.length ? "Kolonun eğitimdeki dağılımı " + setler_.join(" ve ") + " satırlarındaki dağılımıyla karşılaştırıldı (hedefe bakılmaz). "
                     : "Eğitim dışında set olmadığı için dağılım kayması ölçülemedi. ")
@@ -21009,7 +21010,8 @@ function gelenekselKartiEkle(alan, blok) {
                      elYap("td", (m.bir && m.bir.sk) ? "gl-s-engel" : "", (m.bir && m.bir.st)
                          ? (m.bir.sk ? ftBinlik(m.bir.sk) + " / " + ftBinlik(m.bir.st) + " sağlam değil" : "Sağlam") : "-"),
                      elYap("td", sinif, metin), elYap("td", secili ? "gl-k-evet" : "", secili ? "Seçili" : "Hayır"));
-            r.onclick = () => { kolAcik[anahtar] = !acik; listeCiz(); };
+            /* (Yalnız listeyi çizmek yetmez: aynı tablo adım görünümündeki ayrıntıda da durur; orada satır açılmıyordu.) */
+            r.onclick = () => { kolAcik[anahtar] = !acik; tumunuCiz(true, true); };
             tb.appendChild(r);
             if (!acik) return;
             if (!satirlar) {
