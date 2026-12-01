@@ -1211,7 +1211,25 @@ function akisBarGuncelle() {
         const ayrac = elYap("span", "akis-ayrac", "›");
         ayrac.setAttribute("aria-hidden", "true");
         konumEl.appendChild(ayrac);
-        konumEl.appendChild(elYap("span", "akis-adim", numarali(adim.kod, adim.baslik)));
+        /* ALT ADIM da yazar (02.1.1 Kontrol Ayarları, 02.1.2 Bulgular ve Kararlar gibi): bulunulan adımın
+           altında, o anki adımı taşıyan satır(lar). En sondaki (bulunulan yer) kırmızıdır. */
+        const yol = [adim];
+        const icinde = x => aktifAdim >= x.sira && aktifAdim <= x.bitis;
+        let satirlar = (adim.alt || []).length > 1 ? adim.alt : (((adim.alt || [])[0] || {}).cocuk || []);
+        while (satirlar && satirlar.length) {
+            const x = satirlar.filter(icinde).pop();
+            if (!x) break;
+            if (x.kod && x.kod !== yol[yol.length - 1].kod) yol.push(x);
+            satirlar = x.cocuk || [];
+        }
+        yol.forEach((x, i) => {
+            if (i) {
+                const a2 = elYap("span", "akis-ayrac", "›");
+                a2.setAttribute("aria-hidden", "true");
+                konumEl.appendChild(a2);
+            }
+            konumEl.appendChild(elYap("span", i === yol.length - 1 ? "akis-adim" : "akis-faz", numarali(x.kod, x.baslik)));
+        });
     } else if (toplam && tamam >= toplam) {
         konumEl.appendChild(elYap("span", "akis-faz", "Bütün adımlar tamamlandı"));
     }
@@ -18210,18 +18228,35 @@ function profilKartiEkle(alan, blok, devamdan) {
             const metin = elYap("span", "pf-devam-metin", "");
             const dugme = elYap("button", "dg-toplu-btn pf-devam-btn", "");
             dugme.type = "button";
-            serit.append(metin, dugme);
+            /* KARARLAR EKSİKKEN ONAY AÇILMAZ: dil modeli bazı bulgularda yanıt vermediyse kullanıcı ya
+               yeniden sorar ya da o bulgularda kodun önerisiyle devam etmeyi AÇIKÇA seçer. */
+            const kodBtn = elYap("button", "dg-toplu-btn pf-devam-kod", "Kalan " + ftBinlik(gsuzK) + " Bulguda Kodun Önerisiyle Devam Et");
+            kodBtn.type = "button";
+            kodBtn.hidden = true;
+            let tik = null;                 // süren isteğin saniye sayacı (kart donmuş görünmesin)
+            serit.append(metin, dugme, kodBtn);
             oz.appendChild(serit);
             const toplamK = Number(gs.oge || 0), alinanK = Number(gs.alinan || 0);
             const sayac = ftBinlik(alinanK) + " / " + ftBinlik(toplamK);
             const dur = neden => {
+                if (tik) { clearInterval(tik); tik = null; }
                 kart.classList.remove("pf-karar-aliyor");
                 serit.classList.remove("suruyor");
+                const onayAcik = gsuzK === 0 || PF_DEVAM.kodla === true;
                 metin.textContent = (neden ? neden + " " : "") + "Dil modeli kararı alınan bulgu: " + sayac
-                    + ". " + kalanMetni;
+                    + ". " + (onayAcik ? kalanMetni
+                        : ftBinlik(gsuzK) + " bulguda dil modelinden yanıt alınamadı. Onay kapalı: ya yeniden sorun ya da o bulgularda kodun önerisiyle devam etmeyi seçin."
+                          + (tekrarK ? " " + ftBinlik(tekrarK) + " karar da yeniden sorulacaktı." : ""));
                 dugme.textContent = "Kalanları Dil Modeline Sor";
-                dugme.onclick = () => { PF_DEVAM.durdu = false; PF_DEVAM.bosTur = 0; PF_DEVAM.hata = ""; baslat(); };
-                kart.querySelectorAll("button.secim-onay, button.pf-asama-btn").forEach(b => { b.disabled = false; });
+                dugme.onclick = () => { PF_DEVAM.durdu = false; PF_DEVAM.bosTur = 0; PF_DEVAM.hata = ""; PF_DEVAM.kodla = false; baslat(); };
+                kart.querySelectorAll("button.secim-onay, button.pf-asama-btn").forEach(b => { b.disabled = !onayAcik; });
+                kodBtn.hidden = onayAcik;
+                kodBtn.onclick = () => {
+                    PF_DEVAM.kodla = true;
+                    kodBtn.hidden = true;
+                    kart.querySelectorAll("button.secim-onay, button.pf-asama-btn").forEach(b => { b.disabled = false; });
+                    metin.textContent = "Dil modeli kararı alınan bulgu: " + sayac + ". Kalan " + ftBinlik(gsuzK) + " bulguda kodun önerisi seçili (sizin seçiminizle); onaylayabilirsiniz.";
+                };
             };
             /* f'yi sohbet isteği (ve istenirse süren karar isteği) bitince çalıştırır;
                kart o sırada ekrandan kalktıysa ya da kilitlendiyse hiç çalıştırmaz. */
@@ -18233,9 +18268,20 @@ function profilKartiEkle(alan, blok, devamdan) {
             const baslat = () => {
                 kart.classList.add("pf-karar-aliyor");
                 serit.classList.add("suruyor");
-                metin.textContent = "Dil modeli kararları alınıyor: " + sayac
+                const suren = "Dil modeli kararları alınıyor: " + sayac
                     + (tekrarK ? " (" + ftBinlik(tekrarK) + " karar denetimden geçemedi, yeniden soruluyor)" : "")
+                    + (PF_DEVAM.bosTur === 1 ? ". Önceki istek yeni karar getirmedi; kalanlar 4'erli soruluyor"
+                       : PF_DEVAM.bosTur >= 2 ? ". Önceki istekler yeni karar getirmedi; kalanlar teker teker soruluyor" : "")
                     + ". Bitince kart yenilenir; o zamana kadar seçim ve onay kapalıdır.";
+                metin.textContent = suren;
+                /* SAYAÇ: istek dakikalar sürebilir; kart donmuş görünmesin diye geçen süre yazar. */
+                const t0 = Date.now();
+                if (tik) clearInterval(tik);
+                tik = setInterval(() => {
+                    if (!kart.isConnected || !serit.classList.contains("suruyor")) { clearInterval(tik); tik = null; return; }
+                    const sn = Math.round((Date.now() - t0) / 1000);
+                    metin.textContent = suren + " Bu istek " + (sn >= 60 ? Math.floor(sn / 60) + " dk " : "") + (sn % 60) + " sn'dir sürüyor (bir istek birkaç dakika sürebilir).";
+                }, 1000);
                 dugme.textContent = "Durdur";
                 dugme.onclick = () => {
                     PF_DEVAM.durdu = true;
@@ -18274,10 +18320,11 @@ function profilKartiEkle(alan, blok, devamdan) {
             };
             /* Kendiliğinden sürer; durdurulduysa, iki istek üst üste yeni
                karar getirmediyse ya da dil modeline hiç ulaşılamadıysa bekler. */
-            const kendiliginden = !PF_DEVAM.durdu && PF_DEVAM.bosTur < 2 && !PF_DEVAM.hata
+            /* Üç boş istek: 10'lu, 4'lü ve tekli parçalarla soruldu (sunucu boş istekten sonra parçayı küçültür). */
+            const kendiliginden = !PF_DEVAM.durdu && PF_DEVAM.bosTur < 3 && !PF_DEVAM.hata
                 && (alinanK > 0 || !gs.hata);
             kartHazir.push(() => (kendiliginden ? baslat() : dur(PF_DEVAM.hata
-                || (PF_DEVAM.bosTur >= 2 ? "Dil modeli son iki istekte yeni karar vermedi." : ""))));
+                || (PF_DEVAM.bosTur >= 3 ? "Dil modeli son üç istekte (10'lu, 4'lü ve tekli soruldu) yeni karar vermedi." : ""))));
         }
         /* TEK SÜZGEÇ, EN ÜSTTE: "yalnız kod ile dil modelinin ayrıştığı
            bulgular". Açıkken kartın tamamında yalnız ayrışan satırlar ve

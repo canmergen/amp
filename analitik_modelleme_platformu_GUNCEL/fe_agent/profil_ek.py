@@ -1090,7 +1090,9 @@ def yakin_kopyalar(df, adaylar, esik=None, haric=()):
 def pencere_tutarliligi(df, ciftler):
     """ciftler: [(kisa, uzun, yon)] - ayni olcunun kisa ve uzun penceresi;
     yon "artan": kisa <= uzun beklenir, "azalan": kisa >= uzun. Doner:
-    [{"kolon", "karsi", "yon", "adet", "pay"}]."""
+    [{"kolon", "karsi", "yon", "adet", "pay", "farkli_pay"}]; farkli_pay:
+    iki kolonun FARKLI oldugu satirlar icinde ters yonde olanlarin payi
+    (birikimli bir olcude kucuk, birikimli olmayan olcude yariya yakin)."""
     sonuc = []
     for kisa, uzun, yon in ciftler:
         if kisa not in df.columns or uzun not in df.columns:
@@ -1102,8 +1104,10 @@ def pencere_tutarliligi(df, ciftler):
         m = ikisi & ((a > b + tol) if yon == "artan" else (a < b - tol))
         adet = int(m.sum())
         if adet:
+            farkli = int((ikisi & ((a - b).abs() > tol)).sum())
             sonuc.append({"kolon": kisa, "karsi": uzun, "yon": yon, "adet": adet,
-                          "pay": adet / max(int(ikisi.sum()), 1)})
+                          "pay": adet / max(int(ikisi.sum()), 1),
+                          "farkli_pay": adet / max(farkli, 1)})
     return sonuc
 
 

@@ -4308,7 +4308,8 @@ kolonun gösterdiği olayın hedefle ilişkisi. Karar, kanıt ile anlamın
 BİRLİKTE vardığı sonuçtur: önce ikisini yaz, seçimi EN SON ver. Seçimi
 önce verip gerekçeyi ona uydurma.
 
-KANIT DÜZEYİ ("karar" türünde kodun gerekçesinde yazar):
+KANIT DÜZEYİ (YALNIZ kodun gerekçesinde bu ifadeler geçiyorsa geçerlidir;
+başka kurallarda, özellikle "celiski" türünde, bu ölçüt KULLANILMAZ):
 - "şans eseri olabilecek kadar küçük" ya da "güvenilir bir karşılaştırma
   yapılamaz": VERİDE AYRIM YOK. Oranlar farklı görünse de satır azdır; fark
   şansla açıklanır. Bu kolon için "ayırt ediyor", "fark var", "bilgi
@@ -4367,6 +4368,14 @@ Türlere göre neye bakacaksın:
 - celiski: Aynı şeyi ölçen iki kolon birbirini tutmuyor (kısa sürenin
   değeri uzun süreninkinden büyük; adet 0 iken tutar dolu gibi). Hangisinin
   yanlış olduğu veriden anlaşılamaz; biri çıkacaksa öteki kalır.
+  ÖNCE ÇELİŞKİ GERÇEK Mİ ona bak: kolon bir TOPLAM ya da ADET ise kısa
+  sürenin uzun süreden büyük olması gerçek bir hatadır. Kolon ORTALAMA,
+  ORAN, PAY, YÜZDE ya da gün / işlem başına bir değerse kısa sürenin büyük
+  olması DOĞALDIR (son günlerde hareket artmıştır); çelişki yoktur: "tut".
+  Bu türde kolonun hedefle bağı ya da hedef oranı karar ölçütü DEĞİLDİR:
+  "hedefle bağı yok" diye kolon çıkarılmaz. Tek ölçüt aşağıdadır.
+  İki kolonun açıklaması aynı kalıptaysa (yalnız süre farklıysa) biri
+  ötekinden "daha net" DEĞİLDİR: kodun önerisini seç.
   "açıklama" alanında bu kolonun ve çeliştiği kolon(lar)ın açıklaması " || "
   ile ayrılmış yazar. Ölçüt "ayni" türündekiyle AYNIDIR: sonraki adımlarda
   değişken üretimi için ANLAMINI EN İYİ ANLADIĞIN kolon kalmalı.
@@ -4466,11 +4475,18 @@ no|gerekçe|dayanak|seçim
   sayıları kullan.
 - Satırda "UYARI:" varsa o karar daha önce geçersiz sayılmıştır; uyarıda
   yazan eksiği gidererek baştan karar ver.
-Örnekler (yalnız BİÇİM içindir; kolonlarını, sayılarını ve kararlarını kopyalama):
-1|Anlam: kapanış nedeni; sonuç belli olunca dolar, hedefin kendisini anlatır. Veri: tek başına hedefi %100 isabetle biliyor. Sonuç: tahmin anında elde olmaz, modelde kullanılamaz.|anlam|cikar
-2|Anlam: son 3 günde kitap siparişi adedi; hedefle anlamca bir bağı yok. Veri: farklı değerdeki 14 satırda hedef oranı %64, ötekilerde %50; kod farkı şans payı içinde buldu. Sonuç: veride ayrım yok, anlam da tutmayı gerektirmiyor.|olcum|cikar
-3|Anlam: yasal takibe düşen ürün adedi; nadir ama hedefle doğrudan ilgili bir olay. Veri: farklı değerdeki 9 satır, güvenilir karşılaştırma için az. Sonuç: veride kanıt yok; olay hedefle doğrudan ilgili olduğu için tutuluyor.|anlam|tut
-4|Anlam: son 30 günde nakit avans adedi; nakit sıkışıklığını gösterir, hedefi artırması beklenir. Veri: farklı değerdeki 420 satırda hedef oranı %71, ötekilerde %50; fark şans eseri değil, kod ayırma gücünü düşük buldu. Sonuç: fark gerçek ve yönü anlamca beklenen; az satırda da olsa bilgi taşıyor.|olcum|tut""" + SINIRLAYICI_KURALI
+- KODA ATIF: "kod şunu buldu" diyorsan o bulgu bu satırın "kodun gerekçesi"
+  alanında YAZIYOR olmalı. Orada yazmayan bir şeyi ("kod farkı şans payı
+  içinde buldu" gibi) koda atfetme. Kodun cümlesini Sonuç'a kopyalama; kodun
+  kullanıcıya yazdığı talimat ("nasıl hesaplandığına bakın" gibi) senin
+  gerekçen olamaz.
+- "hedef oranı" alanında değer büyüdükçe oranın düzenli arttığı ya da
+  azaldığı ve bunun şans eseri olmadığı yazıyorsa kolon hedefi ayırıyordur:
+  "artmıyor", "ayrım yok", "hedefle bağı yok" YAZAMAZSIN.
+BİÇİM (köşeli ayraçların yerine kendi yazdığın gelir; örnek cümle YOKTUR,
+her kolonun gerekçesini o kolonun kendi anlamından ve sayılarından kur):
+1|Anlam: [olay ve hedefle ilişkisi]. Veri: [sana verilen ölçüm]. Sonuç: [neden bu seçim].|[olcum ya da anlam]|[seçim]
+""" + SINIRLAYICI_KURALI
 # CIKTI: uzun id yerine satir numarasi ve JSON yerine "no|gerekce|secim"
 # satiri. GEREKCE ONCE, SECIM SONDA: secim basta iken dil modeli cogu satirda
 # gerekceyi yazmadan birakiyordu ("Dil modeli bu karar icin gerekce yazmadi");
@@ -4669,7 +4685,12 @@ def _profil_gorus_parca(parca, baglam=""):
     return _profil_gorus_coz(ham, parca)
 
 
-def profil_gorus_al(ogeler, butce=None, baglam=""):
+# CEVAPSIZ KALAN BULGULAR DAHA KUCUK PARCALARLA SORULUR: bir istek hic yeni karar getirmediyse
+# (parca zaman asimina ugradi ya da cevap okunamadi) sonraki istek 4'erli, o da getirmezse teker teker.
+PROFIL_GORUS_PARCALAR = (PROFIL_GORUS_PARCA, 4, 1)
+
+
+def profil_gorus_al(ogeler, butce=None, baglam="", parca_boyu=None):
     """ogeler: [{"id", "tur" (PROFIL_GORUS_TURLERI), "kural", "kolon",
     "aciklama", "olcu", "bulgu", "secenekler": [kod], "kod_oneri",
     "kod_gerekce", "secenek_ad": {kod: ad}}]. Doner: ({id: {"secim",
@@ -4685,19 +4706,20 @@ def profil_gorus_al(ogeler, butce=None, baglam=""):
             ilk_yer.setdefault(x["kardes"], i)
     sirali = sorted(range(len(ogeler)), key=lambda i: (ilk_yer.get(ogeler[i].get("kardes"), i), i))
     ogeler = [ogeler[i] for i in sirali]
+    boy = max(1, int(parca_boyu or PROFIL_GORUS_PARCA))
     isler, parca_ = [], []
     i = 0
     while i < len(ogeler):
         j = i + 1
         while j < len(ogeler) and ogeler[i].get("kardes") and ogeler[j].get("kardes") == ogeler[i]["kardes"]:
             j += 1
-        if parca_ and len(parca_) + (j - i) > PROFIL_GORUS_PARCA:
+        if parca_ and len(parca_) + (j - i) > boy:
             isler.append(parca_)
             parca_ = []
         parca_ += ogeler[i:j]
-        while len(parca_) >= PROFIL_GORUS_PARCA:
-            isler.append(parca_[:PROFIL_GORUS_PARCA])
-            parca_ = parca_[PROFIL_GORUS_PARCA:]
+        while len(parca_) >= boy:
+            isler.append(parca_[:boy])
+            parca_ = parca_[boy:]
         i = j
     if parca_:
         isler.append(parca_)

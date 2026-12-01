@@ -1564,7 +1564,10 @@ DENETIM_ADI = {
     "gerekce": "gerekçe yazmadı",
     "celiski": "gerekçesi seçimiyle çelişiyor",
     "kanit": "gerekçesi kodun ölçümüyle çelişiyor (veride olmayan bir ayrıma dayanıyor)",
-    "tutarsiz": "bulgusu birebir aynı olan kardeş kolona farklı karar verdi"}
+    "tutarsiz": "bulgusu birebir aynı olan kardeş kolona farklı karar verdi",
+    "atif": "kodun yazmadığı bir bulguyu koda atfetti",
+    "kopya": "kodun cümlesini kopyaladı, kendi gerekçesini yazmadı",
+    "gidis": "gerekçesi kodun ölçtüğü hedef oranı gidişiyle çelişiyor"}
 DENETIM_UYARI = {
     "celiski": ("önceki yanıtında gerekçen seçiminle çelişiyordu (gerekçe bir seçeneği savunurken başka "
                 "seçenek yazılmıştı). Önce Anlam ve Veri'yi yaz; seçim, Sonuç'ta vardığın yer olsun."),
@@ -1573,7 +1576,14 @@ DENETIM_UYARI = {
               "hedefle doğrudan ilgili, adını koyabildiğin bir olayı gösteriyorsa olayı yaz ve dayanak "
               "«anlam» olsun; gösteremiyorsan kodun önerisini seç."),
     "tutarsiz": ("bulgusu BİREBİR AYNI olan kardeş kolonlara farklı karar verdin (%s). Aynı sayılara "
-                 "iki ayrı karar verilemez: hepsine AYNI kararı ver.")}
+                 "iki ayrı karar verilemez: hepsine AYNI kararı ver."),
+    "atif": ("önceki yanıtında koda, kodun YAZMADIĞI bir bulguyu atfettin («kod farkı şans payı içinde "
+             "buldu» gibi). Koda yalnız bu satırın «kodun gerekçesi» alanında yazanı atfet."),
+    "kopya": ("önceki yanıtında Sonuç'a kodun cümlesini kopyaladın; bu bir gerekçe değil. Kendi nedenini "
+              "yaz: bu kolon bu bulguyla NEDEN tutulur ya da çıkar."),
+    "gidis": ("önceki yanıtın «hedef oranı» alanıyla çelişiyordu: orada hedef oranının değerle birlikte "
+              "düzenli değiştiği ve bunun şans eseri olmadığı yazıyor; «artmıyor», «ayrım yok», «bağı yok» "
+              "yazılamaz.")}
 # Kodun "baskin" (neredeyse hep ayni deger) gerekcesinden kanit duzeyi. Metinler
 # bu dosyada yazilir (_veri_onerileri); eski kayitlarin metinleri de taninir.
 _KANIT_IZLERI = (("sans", "şans eseri olabilecek kadar"),
@@ -1586,6 +1596,17 @@ _KANIT_IZLERI = (("sans", "şans eseri olabilecek kadar"),
 _AYRIM_IDDIASI = re.compile(r"ayırt ediyor|ayırıyor|ayırt edici|fark belirgin|belirgin fark|"
                             r"belirgin bir fark|bilgi taşıyor|güçlü ayr")
 _SON_SECENEK = re.compile(r"(?:^|[\s,;:.])(tut|çıkar|cikar)\s*[.!]?\s*$")
+
+
+_KODA_ATIF = re.compile(r"kod[^.;]{0,40}(şans pay|şans eseri|gerçek buldu|katkı[^.;]{0,12}(az|küçük)|ayırma gücü)")
+_GIDIS_VAR = re.compile(r"değer büyüdükçe hedef oranı (artıyor|azalıyor) \(eğilimin şans eseri olma ihtimali")
+_GIDIS_YOK_IDDIASI = re.compile(r"artmıyor|azalmıyor|düzenli değişmiyor|veride ayrım yok|ayırt etmiyor|"
+                                r"hedefle[^.;]{0,20}bağ\w* yok")
+KOPYA_SOZCUK = 6                 # Sonuc'ta kodun gerekcesinden art arda bu kadar sozcuk: kopya
+
+
+def _sozcukler(metin):
+    return re.findall(r"[a-zçğıöşü0-9%]+", str(metin or "").replace("İ", "i").replace("I", "ı").lower())
 
 
 def kanit_sinifi(kontrol, kod_gerekce):
@@ -1670,6 +1691,22 @@ def karar_denetle(oge, g):
             sorun.append("kanit")
         elif secim == PROFIL_KARAR_CIKAR and kanit == "belirgin" and d != "anlam":
             sorun.append("kanit")
+    # KODA ATIF: gerekce koda bir bulgu atfediyor ama kodun gerekcesinde o bulgu yok
+    kg = str(oge.get("kod_gerekce") or "").replace("İ", "i").replace("I", "ı").lower()
+    at = _KODA_ATIF.search(m)
+    if at and not any(x in kg for x in ("şans", "ayırma gücü", "katkı")):
+        sorun.append("atif")
+    # KOPYA: Sonuc'ta kodun gerekcesinden art arda KOPYA_SOZCUK sozcuk (koddan AYRILAN kararda:
+    # kodun cumlesi o kararin nedeni olamaz)
+    son_ = m.split("sonuç:", 1)[1] if "sonuç:" in m else ""
+    sw, kw = _sozcukler(son_), " " + " ".join(_sozcukler(kg)) + " "
+    if farkli and any((" " + " ".join(sw[i:i + KOPYA_SOZCUK]) + " ") in kw for i in range(len(sw) - KOPYA_SOZCUK + 1)):
+        sorun.append("kopya")
+    # GIDIS: kodun olctugu hedef orani duzenli degisiyor (sans degil) ama gerekce «artmiyor / ayrim yok»
+    # diyor ve kolonu CIKARIYOR
+    hp = str(oge.get("hedef_profil") or "").replace("İ", "i").replace("I", "ı").lower()
+    if secim == PROFIL_KARAR_CIKAR and farkli and _GIDIS_VAR.search(hp) and _GIDIS_YOK_IDDIASI.search(m):
+        sorun.append("gidis")
     return sorun
 
 
@@ -1886,7 +1923,7 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
         # eski kararlar yeni duzenle bir kez yeniden alinir.
         imza = json.dumps([oge["tur"], oge["kolon"], oge["aciklama"], oge["bulgu"], oge["secenekler"],
                            oge["kod_oneri"], oge["kod_gerekce"], oge["hedef_profil"],
-                           "karar6"],
+                           "karar7"],
                           ensure_ascii=False)
         o = (onceki.get(a) or {}).get(anahtar) or {}
         if o.get("imza") == imza and o.get("secim") in oge["secenekler"]:
@@ -1917,8 +1954,16 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
     if sorulacak and not sorma:     # sorma: yalniz kayitli kararlar yazilir
         try:
             from fe_agent import llm as llm_mod
+            # Onceki istek(ler) hic yeni karar getirmediyse daha kucuk parcalarla sorulur (10 -> 4 -> 1)
+            bos_ = int(p.get("llm_gorus_bos") or 0)
+            boylar_ = llm_mod.PROFIL_GORUS_PARCALAR
             gorus, hata = llm_mod.profil_gorus_al([q[3] for q in sorulacak], butce=butce,
-                                                  baglam=_tablo_baglami(durum, ek))
+                                                  baglam=_tablo_baglami(durum, ek),
+                                                  parca_boyu=boylar_[min(bos_, len(boylar_) - 1)])
+            # Bos istek: daha once karari OLMAYAN bulgulardan hicbiri yanitlanmadi (yeniden sorulanlar sayilmaz)
+            kararsiz_ = [q for q in sorulacak if (cikti.get(q[0]) or {}).get(q[1]) is None]
+            if kararsiz_:
+                p["llm_gorus_bos"] = 0 if any(gorus.get(q[3]["id"]) for q in kararsiz_) else bos_ + 1
         except Exception as e:       # dil modeli yoksa gorus de yok; kod onerisi gecerli
             gorus, hata = {}, str(e)[:160]
     for a, anahtar, imza, oge in sorulacak:
@@ -2006,6 +2051,8 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
     p["llm_gorus_sayim"] = {"oge": len(ogeler), "sorulan": len(sorulacak), "alinan": alinan,
                             "gorussuz": max(0, len(ogeler) - alinan),
                             "denetim_bekleyen": denetim_bekleyen, "gecersiz": gecersiz,
+                            # art arda kac istek hic karar getirmedi (kart: kac kez, hangi boyla soruldu)
+                            "bos_istek": int(p.get("llm_gorus_bos") or 0),
                             "gerekcesiz": len(gerekcesiz), "tekrar": tekrar,
                             "farkli": farkli, "hata": hata or "",
                             "sifir_aday": len(ek.get("sifir_aday") or [])}
@@ -3713,6 +3760,29 @@ _TUTAR_PARCA = {"AMT", "AMOUNT", "TUTAR", "SUM", "TOT", "TOTAL", "TOPLAM", "VOL"
 _MAKS_PARCA = {"MAX", "MAKS", "MAXIMUM", "ENBUYUK"}
 _MIN_PARCA = {"MIN", "MINIMUM", "ENKUCUK"}
 _ORT_PARCA = {"AVG", "ORT", "MEAN", "ORTALAMA", "MED", "MEDIAN", "AVERAGE"}
+# TOPLANMAYAN OLCULER: oran, pay, yuzde, gun / islem basina deger, sapma. Bunlarda kisa pencerenin
+# uzun pencereden buyuk olmasi DOGALDIR (son gunlerde hareket artmis olabilir); celiski degildir.
+# Adinda AMT ya da CNT gecse de (TXN_OUT_IN_AMT_L7D_RATIO, TXN_X_CNT_L360D_SHR, ..._AVG_L360D_PER_DAY)
+# bu kolonlar toplam ya da adet DEGILDIR; «Kısa Süre Uzun Süreden Büyük» kuralina girmezler.
+_ORAN_PARCA = {"RATIO", "RATE", "RT", "SHR", "SHARE", "PCT", "PERCENT", "PRC", "ORAN", "PAY", "YUZDE", "PER",
+               "STD", "STDEV", "VAR", "CV", "NORM", "IDX", "INDEX", "GUNLUK", "BASINA",
+               "SCORE", "SKOR", "PUAN", "SUPPORT", "CONFIDENCE", "LIFT", "RANK", "SIRA", "ENTROPY", "HHI", "GINI",
+               "CONC", "SKEW", "KURT", "SLOPE", "TREND", "EGIM", "GROWTH", "CHG", "CHANGE", "DEGISIM"}
+# BIRIKIMLI OLMAYAN OLCUNUN VERIDEKI IZI: toplam ya da adet gibi birikimli bir olcude kisa pencere uzun
+# pencereyi ancak hatali satirlarda gecer (farkli olan satirlarin kucuk bir kismi). Iki kolonun farkli
+# oldugu satirlarin en az bu kadarinda kisa pencere buyukse olcu birikimli degildir (adinda ve kartinda
+# iz olmasa da): cift «celiski» sayilmaz, sayisi kartta yazar.
+PENCERE_DOGAL_PAY = 0.25
+_TOPLANMAZ_SOZ = re.compile(r"(?<![a-zçğıöşü])(ortalama\w*|medyan\w*|ortanca\w*|oran\w*|pay|payı|payın\w*|yüzde\w*|"
+                            r"günlük|başına|sapma\w*)(?![a-zçğıöşü])|%")
+
+
+def toplanmayan_olcu(parcalar, *kart_metinleri):
+    """Kolon toplanmayan bir olcu mu: adinin parcalarinda ya da kolon kartinin ISTATISTIK / OLCU
+    alaninda ortalama, oran, pay, yuzde, gun basina, sapma geciyor mu."""
+    if set(parcalar or ()) & (_ORT_PARCA | _ORAN_PARCA):
+        return True
+    return any(_TOPLANMAZ_SOZ.search(profil_ek_kucuk(m)) for m in kart_metinleri if m)
 
 
 def _istat_sinifi(metin):
@@ -3756,6 +3826,7 @@ def _ad_kontrolleri(durum, df, adaylar, ek):
     from fe_agent import profil_ek
     ek["gelecek_pencere"], ek["pencere"], ek["tutar_adet"] = [], [], []
     ek["donem_tur_var"], ek["pencere_cift"], ek["tutar_cift"] = False, 0, 0
+    ek["pencere_dogal"] = 0
     try:
         from fe_agent import akis_faz01, donem_tur, parca as parca_mod
         eski = {str(y): str(e) for e, y in (durum.get("_amp_yeniden_ad") or {}).items()}
@@ -3800,8 +3871,13 @@ def _ad_kontrolleri(durum, df, adaylar, ek):
             if parcalar:
                 ek["gelecek_pencere"].append({"kolon": k, "parcalar": parcalar})
 
+        ham_istat, ham_olcu = _kart_alani(durum, "ISTATISTIK"), _kart_olculeri(durum)
+
         def stat(k):
-            """Kolonun istatistik sinifi: kart, yoksa ad parcalari."""
+            """Kolonun istatistik sinifi: kart, yoksa ad parcalari. Toplanmayan olcu (oran, pay,
+            ortalama, gun basina) HER ZAMAN "ort" sinifidir: kart «adet» / «toplam» dese de."""
+            if toplanmayan_olcu(bilgi[k][0], kart(ham_istat, k), kart(ham_olcu, k)):
+                return "ort"
             s_ = kart(istat, k)
             if s_:
                 return s_
@@ -3853,8 +3929,10 @@ def _ad_kontrolleri(durum, df, adaylar, ek):
                     continue
                 ciftler.append((k1, k2, "azalan" if s1 == "min" else "artan"))
         ek["pencere_cift"] = len(ciftler)
-        ek["pencere"] = _cift_iki_yonlu([x for x in profil_ek.pencere_tutarliligi(df, ciftler)
-                                         if x["pay"] >= ILISKI_MIN_PAY])
+        bulgular_ = [x for x in profil_ek.pencere_tutarliligi(df, ciftler) if x["pay"] >= ILISKI_MIN_PAY]
+        # Farkli olan satirlarin buyuk kisminda kisa pencere buyuk: olcu birikimli degil (dogal), celiski degil
+        ek["pencere_dogal"] = sum(1 for x in bulgular_ if x.get("farkli_pay", 0.0) >= PENCERE_DOGAL_PAY)
+        ek["pencere"] = _cift_iki_yonlu([x for x in bulgular_ if x.get("farkli_pay", 0.0) < PENCERE_DOGAL_PAY])
 
         # TUTAR / ADET ve EN BUYUK / ORTALAMA: adin tek parcasiyla ayrilan
         # ciftler.
@@ -3905,7 +3983,8 @@ def _cift_iki_yonlu(liste):
 # yerine yazilmis deger bos sayilir (etkin bos) ve yazim farklari farkli
 # deger sayisini sisirmez. Kural degisince artirilir; eski surumle
 # cikarilmis profil "eski" sayilir.
-PROFIL_KAPSAM_SURUMU = 14
+# 15: «Kısa Süre Uzun Süreden Büyük» kurali oran, pay ve ortalama kolonlarina uygulanmaz.
+PROFIL_KAPSAM_SURUMU = 15
 PROFIL_ESKI_UYARI = (
     "Bu çalışmanın veri profili (02.1) eski kurala göre çıkarılmış: %s. Güncel kuralda "
     "kurallar yalnız Train satırlarına bakar ve Train dışındaki setlerde görülen sorunlar "
@@ -3969,7 +4048,11 @@ def profil_eski_uyarisi(durum):
              "(kolonun anlamı, veride gördüğü, sonuç) yazıyor ve tablonun genel hedef oranını görüyor"
              if surum == 12 else
              "kararlar tek kartta hep birlikte istenmiş; artık beş kontrolde verilir ve bir kontrolde "
-             "çıkan kolon sonraki kontrollere girmez")
+             "çıkan kolon sonraki kontrollere girmez"
+             if surum == 13 else
+             "«Kısa Süre Uzun Süreden Büyük» kuralı oran, pay ve günlük ortalama kolonlarını da toplam "
+             "gibi karşılaştırmış (bunlarda kısa sürenin büyük olması çelişki değildir); o bulgular "
+             "yanlıştır ve yeni profilde çıkmaz")
     return PROFIL_ESKI_UYARI % neden
 
 
@@ -5889,6 +5972,12 @@ def profil_karti(durum, karar=False):
             k["uygulandi"], k["sebep"] = False, "Aynı ölçünün farklı pencereli kolonu yok"
         elif a == "tutar_adet" and not ek.get("tutar_cift"):
             k["uygulandi"], k["sebep"] = False, "Eşleşen adet ve tutar ya da en büyük ve ortalama kolonu yok"
+        if a == "pencere" and ek.get("pencere_dogal"):
+            # Birikimli olmadigi veriden anlasilan ciftler: celiski yazilmadi (sayisi gizlenmez)
+            k["kural"] = (k.get("kural") or "") + (
+                " %s kolon çiftinde kısa süre, iki kolonun farklı olduğu satırların en az %s kadarında "
+                "büyüktü: ölçü birikimli değil (oran, ortalama, skor gibi) sayıldı, çelişki yazılmadı."
+                % (_sayi(int(ek["pencere_dogal"])), _yuzde_metni(PENCERE_DOGAL_PAY)))
         if a in BILGI_KONTROLLERI:
             k["ne_olacak"] = "Bilgi için gösterilir; işlem yapılmaz"
         # Onerinin kaynagi (kartta bolum basliginda): dil modeli ya da kod.

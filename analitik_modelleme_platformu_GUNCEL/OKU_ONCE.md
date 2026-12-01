@@ -4098,3 +4098,16 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - `BIRLIKTE_SURUM` 6: birlikte ölçüm ve nesiller bir kez yeniden yapılır. Tarih gruplarının kendi ölçümü de yenilenir (yeni kolonlar); öteki grupların kendi ölçümü yenilenmez.
 - **Hâlâ yapılmayanlar:** metin gömme (sunucudaki gömme modelinin adı gerekir); 02.1 ekranında yüzdelikler.
 - Testler: `evrim_test.py` (19), `saglam_ui.js`.
+
+## 02.1.2: «Kısa Süre Uzun Süreden Büyük» kuralı yanlış kolonlara uygulanıyordu; kart kilitlenmesi; üst şerit
+
+- **Kural hatası.** Kural yalnız birikimli ölçülerde (toplam, adet, en büyük / en küçük) anlamlıdır. Kod, adında `AMT` ya da `CNT` geçen her kolonu toplam / adet sayıyordu; oran (`RATIO`), pay (`SHR`), günlük ortalama (`AVG ... PER_DAY`) ve skor (`SCORE`) kolonları da karşılaştırılıyordu. Bunlarda kısa sürenin büyük olması doğaldır; bulgular yanlıştı.
+  - `toplanmayan_olcu`: adın parçalarında (`_ORT_PARCA`, `_ORAN_PARCA`) ya da kolon kartının İSTATİSTİK / ÖLÇÜ alanında ortalama, oran, pay, yüzde, gün başına, sapma, skor geçiyorsa kolon kurala girmez (kart «adet» dese de).
+  - Veriden ikinci güvence (`PENCERE_DOGAL_PAY` = 0,25): iki kolonun farklı olduğu satırların en az dörtte birinde kısa süre büyükse ölçü birikimli değildir; çift çelişki yazılmaz, sayısı kuralın açıklamasında görünür. Sınır: sistematik olarak bozuk bir toplam kolonu da bu yüzden yakalanmayabilir.
+  - `PROFIL_KAPSAM_SURUMU` 15: eski profil «eski» sayılır; 02.1.2'ye dönünce profil yeniden çıkar.
+- **Dil modeli isteği.** Örnek cümleler tamamen çıkarıldı (dil modeli onları kalıp diye kopyalıyordu: «hedefle anlamca bir bağı yok», «veride ayrım yok, anlam da tutmayı gerektirmiyor»); yalnız biçim satırı kaldı. «Kanıt düzeyi» ölçütü yalnız kodun gerekçesinde o ifadeler geçtiğinde geçerli. Çelişki türünde: önce çelişkinin gerçek olup olmadığına bakılır; «hedefle bağı yok» diye kolon çıkarılmaz; açıklamaları aynı kalıpta olan iki kolondan biri «daha net» sayılmaz.
+- **Denetime üç sınama eklendi** (`karar_denetle`): `atif` (kodun yazmadığı bir bulguyu koda atfetme), `kopya` (koddan ayrılan kararda Sonuç'a kodun cümlesini kopyalama), `gidis` (hedef oranı düzenli değişirken «artmıyor / ayrım yok» deyip çıkarma). Karar imzası `karar7`.
+- **Cevapsız kalan bulgular.** Bir istek hiç yeni karar getirmezse sonraki istek 4'erli, o da getirmezse teker teker sorar (`PROFIL_GORUS_PARCALAR`, `llm_gorus_bos`). Kart üç boş istekten sonra durur.
+- **Kararlar eksikken onay kapalı.** Dil modelinden yanıt alınamayan bulgu varsa onay düğmeleri kapalı kalır; kullanıcı ya «Kalanları Dil Modeline Sor» ya da «Kalan N Bulguda Kodun Önerisiyle Devam Et» seçer. İstek sürerken geçen süre saniye saniye yazar.
+- **Üst şerit.** Bulunulan alt adım da yazar: «02 Değişken Mühendisliği › 02.1 Veri Profili ve Kalite › 02.1.2 Bulgular ve Kararlar».
+- Testler: `pencere_test.py` (16), `denetim2_test.py` (42), `ustbar_ui.js` (10).
