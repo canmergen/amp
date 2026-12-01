@@ -1536,13 +1536,28 @@ def asama_karar_kayitlari(durum):
 GEREKCE_TEKRAR = 2
 
 
+# SAYISAL KURALLARDA KARARI KOD VERIR. «Tut / Çıkar» kurallarinda (degismeyen kolonlar, donemden doneme
+# bozulan, birbirini tutmayan, Train disinda bozulan) kod sayilara bakarak karar verebilir: «Çıkar»
+# diyorsa cikar, «Tut» diyorsa kalir. Bu bulgular dil modeline SORULMAZ. Dil modeli kodun sayiyla
+# cevaplayamadigi sorularda kalir: kolon tahmin aninda biliniyor mu, -1 / 0 gercek deger mi, eksi ya da
+# asiri deger bu kolonda olabilir mi, ayni kolonlardan hangisi kalsin, kullanilamayan kolondan nasil
+# yararlanilsin, satirlar.
+# True yapilirsa eski ara duzen doner: dil modeli kodun «Çıkar» dedigi bulguda «Tut» diyebilir (kodun
+# «Tut» dedigine yine sorulmaz).
+SAYISAL_KURALDA_DM = False
+
+
 def dm_sorulmaz(kontrol, kod_oneri):
-    """KOD SAYILARA BAKIP «TUT» DEDIYSE DIL MODELI «ÇIKAR» DIYEMEZ; o bulgu dil modeline hic sorulmaz.
-    Dil modelinin isi kodun «Çıkar» dediklerinde: kolonun anlami tutmayi gerektiriyor mu?
+    """Bu kuralda bu bulgu dil modeline sorulur mu? Sayisal «Tut / Çıkar» kurallarinda sorulmaz (bkz.
+    SAYISAL_KURALDA_DM); o ayar acikken yalniz kodun «Tut» dedigi sorulmaz.
     ISTISNA: «Tahmin Anında Bilinmeyen Bilgi» kurallari (GORUS_SIZINTI). Orada sayilar sizintiyi
     goremez (kolon tahmin aninda bilinmiyorsa sayilari ne kadar iyi olursa olsun kullanilamaz);
-    «Çıkar» kararini ancak kolonun anlamina bakan verebilir, bu yuzden iki yonde de sorulur."""
-    return kod_oneri == PROFIL_KARAR_TUT and kontrol in KARAR_KONTROLLERI and kontrol not in GORUS_SIZINTI
+    karari ancak kolonun anlamina bakan verebilir, bu yuzden iki yonde de sorulur.
+    Kodun onerisi sayiya degil varsayilan kurala dayaniyorsa (olcum yapilamadi) cagiran taraf bu
+    fonksiyona bakmaz: o bulgu sorulur."""
+    if kontrol not in KARAR_KONTROLLERI or kontrol in GORUS_SIZINTI:
+        return False
+    return (not SAYISAL_KURALDA_DM) or kod_oneri == PROFIL_KARAR_TUT
 
 
 def _gerekce_var(g):
@@ -1859,8 +1874,7 @@ def _profil_llm_gorusleri(durum, p, ek, teshis, butce=None, sorma=False, asama=N
                 if not sayisal:
                     oneri = _karar_kurali(a)
                     ger = KARAR_KURAL_GEREKCESI.get(oneri, "")
-                # KOD SAYILARA BAKIP «TUT» DEDIYSE DIL MODELINE SORULMAZ (bkz. dm_sorulmaz): dil modeli
-                # yalniz kodun «Çıkar» dedigi bulguda «Tut mu, Çıkar mı» kararini verir.
+                # SAYISAL KURALDA KARARI KOD VERIR: bulgu dil modeline sorulmaz (bkz. dm_sorulmaz).
                 if sayisal and dm_sorulmaz(a, oneri):
                     continue
                 # CELISEN CIFT (kisa sure / uzun sure, adet / tutar): "biri
@@ -5762,8 +5776,10 @@ def profil_metni(durum, karar=False):
                          "üretimine girer." % (_sayi(len(cozumlu)), _sayi(yeni)))
     if oz["bekleyen"]:
         parca.append("%s kolon için kararınız gerekiyor: Ne Olacak sütununda Kararınıza "
-                     "bırakılır yazan kurallarda her kolonu tutun ya da çıkarın. Her kolonda "
-                     "dil modelinin kararı seçili gelir (karar alınamadıysa kodun önerisi)."
+                     "bırakılır yazan kurallarda her kolonu tutun ya da çıkarın. Her kolonda bir "
+                     "karar seçili gelir: sayıyla karar verilebilen kurallarda kodun kararı, kolonun "
+                     "anlamına bakılması gereken kurallarda dil modelinin kararı (alınamadıysa kodun "
+                     "önerisi)."
                      % _sayi(len(oz["bekleyen"])))
     duz = duzeltme_secimi(durum)
     n_duz = sum(len(v) for v in duz.values())
@@ -6159,7 +6175,7 @@ def profil_karti(durum, karar=False):
                         satir["dm_gecersiz"] = o["gecersiz"]
                     dm_var = True
                 elif llm_var and dm_sorulmaz(a, o.get("oneri")):
-                    # Kod sayilara bakip «Tut» dedi: dil modeline sorulmaz (kartta boyle yazar, «sırada» degil)
+                    # Karari kod sayilara bakarak verdi: dil modeline sorulmaz (kartta «sırada» yazmaz)
                     satir["dm_sorulmaz"] = True
             if a in COZUM_KONTROLLERI and (cozum_oneri.get(kol) or {}).get("kontrol") == a:
                 co = cozum_oneri[kol]

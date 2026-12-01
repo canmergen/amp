@@ -17686,7 +17686,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         "Boş Yerine Başka Şey Yazılmış, Yazım Farkları, Eksi Olamayacak Değerler ve Aşırı Değerler kurallarında kolon üretime girer; her kolon için düzeltme seçersiniz. Tekrar Eden Satır ve Setlerde Ortak Kayıt kurallarında çıkarılacak satırları seçersiniz.",
         "Bulgular ve Kararlar beş kontrolde verilir (şeritteki Kontrol 1 … 5): 1) Kolon Kullanılabilir mi, 2) Kolon Güvenilir mi, 3) Aynı Bilgiyi Taşıyan Kolonlar, 4) Düzeltmeler, 5) Satırlar. Kuralların hepsi profil çıkarılırken bir kez hesaplanır; kararlar kontrol kontrol verilir. Bir kontrolü onaylayınca o kontrolde çıkan kolonlar sonraki kontrollere girmez: onlar için yeniden karar sorulmaz, dil modeline de sorulmaz. Birbirinin aynısı kolon grupları üçüncü kontrolde, kalan kolonlarla kurulur. «Önceki Kontrol» ile geri dönüp kararı değiştirebilirsiniz; o zaman sonraki kontroller yeniden onaylanır. Adım son kontrol onaylanınca tamamlanır. Her kontrol onaylandıkça değişken defteri (degisken_defteri.json) güncellenir.",
         "Kart nasıl okunur: «Kurallar» bölümünde kural grupları duruma göre kesimlere ayrılır (seçiminizi bekleyenler üstte; sonra kendiliğinden üretime girmeyenler, bilgi için gösterilenler, bulgu çıkmayanlar ve uygulanmayanlar). Her kural grubu tek satırdır: bulunan, ne olacağı ve kararı kimin verdiği. Satırı açınca grubun her kuralı kendi kutusunda durur; kutunun başında kuralın adı, kaç bulgu olduğu ve ne olacağı yazar, «Bu kural neye bakar?» ölçütü ve örneği açar. Tablo o kutunun içindedir.",
-        "İki kaynak ayrı sütundadır. «Kodun Önerisi»: kod kolonun yalnız sayılarına bakar (bulgu, hedef oranı) ve kendi gerekçesini yazar. «Dil Modelinin Kararı»: dil modeli kolonun anlamına, takıldığı kurala ve kodun bulgusuna birlikte bakar, kendi gerekçesini yazar; seçili gelen budur ve kodla aynı mı farklı mı yanında yazar. Seçili olan hücre çerçevelidir; öteki hücredeki «Bunu seç» seçimi ona çevirir. «Seçiminiz» sütununda seçimi elle de değiştirirsiniz; altında seçimin hangi kaynaktan geldiği yazar. Dil modelinden karar alınamayan bulguda kodun önerisi seçilidir. Çok bulgulu tabloda kararlar birkaç istekte alınır: kart, karar alınmayan bulgu kaldıkça kendiliğinden sormaya devam eder ve her seferinde yenilenir; bu sürerken seçim ve onay kapalıdır, «Durdur» ile durdurabilir, «Kalanları Dil Modeline Sor» ile sürdürebilirsiniz.",
+        "İki kaynak ayrı sütundadır. «Kodun Önerisi»: kod kolonun yalnız sayılarına bakar (bulgu, hedef oranı) ve kendi gerekçesini yazar. «Dil Modelinin Kararı»: kodun sayıyla cevaplayamadığı sorularda (kolon tahmin anında biliniyor mu, -1 ya da 0 gerçek değer mi, hangi kolon kalsın gibi) dil modeli kolonun anlamına bakar, kendi gerekçesini yazar; o kurallarda seçili gelen budur ve kodla aynı mı farklı mı yanında yazar. Sayıyla karar verilebilen «Tut / Çıkar» kurallarında (değişmeyen kolonlar, dönemden döneme bozulan, birbirini tutmayan, Train dışında bozulan) kararı kod verir: «Çıkar» dediği çıkar, «Tut» dediği kalır; dil modeline sorulmaz. Seçili olan hücre çerçevelidir; öteki hücredeki «Bunu seç» seçimi ona çevirir. «Seçiminiz» sütununda seçimi elle de değiştirirsiniz; altında seçimin hangi kaynaktan geldiği yazar. Dil modelinden karar alınamayan bulguda kodun önerisi seçilidir. Çok bulgulu tabloda kararlar birkaç istekte alınır: kart, karar alınmayan bulgu kaldıkça kendiliğinden sormaya devam eder ve her seferinde yenilenir; bu sürerken seçim ve onay kapalıdır, «Durdur» ile durdurabilir, «Kalanları Dil Modeline Sor» ile sürdürebilirsiniz.",
         "Tek tıkla toplu seçim: Karar Özeti kutusundaki «Dil Modelinin Kararlarını Seç» ve «Kodun Önerilerini Seç» düğmeleri bütün kurallara, her kuralın kutusundaki aynı düğmeler yalnız o kurala uygulanır; sonra tek tek değiştirebilirsiniz. Karar Özeti kutusundaki «Yalnız kod ile dil modelinin ayrıştığı bulguları göster» süzgeci kartın tamamını o bulgulara indirir: ayrışma olmayan satırlar, kurallar ve kontroller gizlenir; seçimleri değişmez. Satır kurallarında da (Tekrar Eden Satır, Setlerde Ortak Kayıt) kararı dil modeli verir. Bir kolon birden çok kuralda yakalandıysa Tut ya da Çıkar kararı kolon içindir: bir yerde değiştirdiğinizde öteki satırlarda da değişir. Profil yeniden çıkarılırsa yalnız öneriden farklı seçtikleriniz korunur, gerisi yeni öneriyi alır.",
         "Üretime girmeyen kolon düzeltilebiliyorsa çözüm önerilir: çok sayıda değerli kategori gruplanır, kod yapısındaki değerler ilk karakterleriyle gruplanır, çok boş kolondan dolu mu bayrağı, serbest metinden sözcük, skor ve konu kolonları üretilir. Seçtiğiniz çözümün ürettiği yeni kolon değişken üretimine girer, ham kolon girmez. Çözüm yoksa ya da Çıkar seçilirse kolon kullanılmaz.",
         disariMetni ? "İncelemeye alınmayanlar: " + disariMetni + "." : "",
@@ -18173,7 +18173,7 @@ function profilKartiEkle(alan, blok, devamdan) {
         };
         lejSatir("kod", "Kodun önerisi. Kolonun yalnız sayılarına bakar: bulgu ve hedef oranı. Tablolarda «Kodun Önerisi» sütunundadır.");
         if (dmKullanildi)
-            lejSatir("dm", "Dil modelinin kararı. Kolonun anlamına, takıldığı kurala ve kodun bulgusuna birlikte bakar. Tablolarda «Dil Modelinin Kararı» sütunundadır; seçili gelen budur.");
+            lejSatir("dm", "Dil modelinin kararı. Kodun sayıyla cevaplayamadığı sorularda kolonun anlamına bakar (tahmin anında biliniyor mu, -1 ya da 0 gerçek değer mi, hangi kolon kalsın gibi). Tablolarda «Dil Modelinin Kararı» sütunundadır; o kurallarda seçili gelen budur. Sayıyla karar verilebilen «Tut / Çıkar» kurallarında kararı kod verir; dil modeline sorulmaz.");
         oz.appendChild(lej);
         /* Sayılar: seçim isteyen bulgu, dil modelinin karar verdiği, kodla
            aynı, koddan farklı, karar alınamayan. Fark sayısı karttaki
@@ -18208,7 +18208,7 @@ function profilKartiEkle(alan, blok, devamdan) {
             sayi(Math.max(0, alinan - kartFark), "Kodla aynı karar", "");
             farkKutu = sayi(kartFark, "Koddan farklı karar", kartFark ? "fark" : "");
             /* Kod «Tut» dediyse dil modeline sorulmaz: «karar alınmadı» sayısına girmez, ayrı yazar. */
-            if (kartSorulmaz) sayi(kartSorulmaz, "Kod «Tut» dedi, dil modeline sorulmadı", "");
+            if (kartSorulmaz) sayi(kartSorulmaz, "Kararı kod verdi (sayısal kural), dil modeline sorulmadı", "");
             sayi(gsuz, dmSirada ? "Sırada, dil modeli kararı bekleniyor" : "Karar alınmadı, kodun önerisi seçili", gsuz ? "eksik" : "");
             oz.appendChild(sayilar);
         } else if (gs.hata && Number(gs.oge) > 0) {
@@ -18949,7 +18949,12 @@ function profilKartiEkle(alan, blok, devamdan) {
             kk.insertBefore(sk[1], bas.nextSibling);
         }
 
-        const ikiSutun = secimli && dmKullanildi;
+        /* SAYISAL KURAL: bu kuralın bütün bulgularında kararı kod verdiyse (dil modeline sorulmaz) «Dil
+           Modelinin Kararı» sütunu hiç çizilmez; her satırda boş bir kutu durmasın. Kuralın başlığında yazar. */
+        const hepsiSorulmaz = (u.kolonlar || []).length > 0 && (u.kolonlar || []).every(c => c.dm_sorulmaz);
+        const ikiSutun = secimli && dmKullanildi && !hepsiSorulmaz;
+        if (secimli && hepsiSorulmaz)
+            kk.appendChild(elYap("div", "pf-uye-not pf-sayisal-not", "Bu kuralda kararı kod sayılara bakarak verir: «Çıkar» dediği çıkar, «Tut» dediği kalır. Dil modeline sorulmaz; seçimi satırda değiştirebilirsiniz."));
         const sutunlar = [[satirK ? "Satır Grubu" : "Kolon", "pf-kt-kolon", "", ""],
                           ["Bulgu", "pf-kt-bulgu", "Kodun ölçümü", ""]];
         if (secimli) {
@@ -19025,7 +19030,7 @@ function profilKartiEkle(alan, blok, devamdan) {
                 if (kay) {
                     r.appendChild(kaynakHucresi("kod", kay.kod, al, yaz, null));
                     if (ikiSutun) r.appendChild(kaynakHucresi("dm", kay.dm, al, yaz, kay.kod ? kay.farkli : null,
-                        c.dm_sorulmaz ? "Dil modeline sorulmadı: kod sayılara bakıp «Tut» dedi. Dil modeli yalnız kodun «Çıkar» dediği bulgulara bakar." : null));
+                        c.dm_sorulmaz ? "Dil modeline sorulmadı: bu kuralda kararı kod sayılara bakarak verir." : null));
                     sTd.classList.add("pf-secim-hucre");
                     r.appendChild(sTd);
                     secimKaynagi(r, sTd, kay, al, vars, adi);
@@ -19123,11 +19128,12 @@ function profilKartiEkle(alan, blok, devamdan) {
                 kimTd.appendChild(elYap("div", "pf-kay-fark " + (say.fark ? "farkli" : "ayni"),
                     say.fark ? ftBinlik(say.fark) + " yerde koddan farklı" : "Hepsi kodla aynı"));
                 /* Kodun «Tut» dediği bulgular dil modeline sorulmaz: «sırada» sayılmaz, ayrı yazar. */
-                if (say.sorulmaz) satirEkle("kod", ftBinlik(say.sorulmaz) + " bulguda «Tut» (dil modeline sorulmaz)");
+                if (say.sorulmaz) satirEkle("kod", ftBinlik(say.sorulmaz) + " karar (sayısal kural; dil modeline sorulmaz)");
                 if (say.dm + say.sorulmaz < say.toplam) satirEkle("kod", ftBinlik(say.toplam - say.dm - say.sorulmaz)
                     + (dmSirada ? " bulguda dil modeli kararı sırada" : " öneri (dil modeli kararı yok)"));
             } else {
-                satirEkle("kod", ftBinlik(say.toplam) + " öneri" + (say.sorulmaz ? " (" + ftBinlik(say.sorulmaz) + " tanesi «Tut»: dil modeline sorulmaz)" : ""));
+                satirEkle("kod", say.sorulmaz && say.sorulmaz === say.toplam ? ftBinlik(say.toplam) + " karar (sayısal kural; dil modeline sorulmaz)"
+                    : ftBinlik(say.toplam) + " öneri" + (say.sorulmaz ? " (" + ftBinlik(say.sorulmaz) + " tanesi sayısal kural: dil modeline sorulmaz)" : ""));
                 if (dmSirada && say.toplam - say.sorulmaz > 0) kimTd.appendChild(elYap("div", "pf-kim-sirada", "Dil modeli kararı sırada"));
             }
         } else if (!say.gerekmez) kimTd.appendChild(elYap("span", "pf-kim-yok", BOS_SIMGE));

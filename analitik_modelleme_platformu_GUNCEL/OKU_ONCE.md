@@ -4141,3 +4141,14 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Sınır: aynı anda en çok 8 istek gider (`PROFIL_ONERI_PARALEL`); dil modeli servisinin sınırı bilinmeden artırılmadı.
 - **Süre sayacı** istekten isteğe sıfırlanmaz; kararlar başlayınca başlar, durunca ya da bitince silinir (`PF_DEVAM.t0`). Soru sayısı görünen bulgu sayısından büyükse nedeni şeritte yazar.
 - Testler: `sorulmaz_test.py` (8), `aile_test.py` (10), `kurtar_ui.js` (8), `ustbar_ui.js` (11).
+
+## 02.1.2: sayısal «Tut / Çıkar» kurallarında kararı kod verir (dil modeli yok)
+
+- **Düzen.** Değişmeyen kolonlar, dönemden döneme bozulan, birbirini tutmayan ve Train dışında bozulan kolonlarda (`KARAR_KONTROLLERI`, `GORUS_SIZINTI` dışında) kod sayılara bakarak karar verebilir: «Çıkar» diyorsa çıkar, «Tut» diyorsa kalır. Bu bulgular dil modeline sorulmaz (`SAYISAL_KURALDA_DM = False`, `dm_sorulmaz`).
+- **Dil modeli nerede kaldı.** Kodun sayıyla cevaplayamadığı sorularda: kolon tahmin anında biliniyor mu (sızıntı), -1 / 9999 ya da 0 gerçek değer mi, eksi ya da aşırı değer bu kolonda olabilir mi, aynı kolonlardan hangisi kalsın, kullanılamayan kolondan nasıl yararlanılsın, satır kuralları.
+- Kodun önerisi sayıya değil varsayılan kurala dayanıyorsa (ölçüm yapılamadı) bulgu yine dil modeline sorulur.
+- **Kart.** Sayısal kuralın tablosunda «Dil Modelinin Kararı» sütunu çizilmez; kuralın başında «Bu kuralda kararı kod sayılara bakarak verir» yazar; kodun kararı seçili gelir, satırda değiştirilebilir. Bu bulgular «karar alınmadı / sırada» sayılmaz, kart onları beklemez.
+- Önceki düzende bu kurallarda verilmiş dil modeli kararları silinir; kodun kararı gerekçesiyle geri yazılır.
+- `SAYISAL_KURALDA_DM = True` ara düzeni geri getirir (dil modeli kodun «Çıkar» dediğinde «Tut» diyebilir); o düzenin denetimi (`karar_denetle`: kanıt, kardeş, atıf, kopya, gidiş) ve «Kod Çıkar, dil modeli Tut dedi» süzgeci kodda durur. Süzgeç yalnız böyle bulgu varsa görünür (varsayılanda yalnız sızıntı kurallarında çıkabilir).
+- Bedel: nadir ama anlamca önemli bir kolonu (ör. birkaç satırda dolu bir bayrak) kod «Çıkar» derse kimse kurtarmaz.
+- Testler: `kodver_test.py` (9), `kodver_ui.js` (7). Ortak test kurulumu (`kur.py`) ara düzeni açık tutar; öteki testler o düzeni sınar.
