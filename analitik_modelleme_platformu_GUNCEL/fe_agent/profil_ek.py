@@ -155,11 +155,19 @@ def ayni_icerik(df, adaylar):
     return sonuc
 
 
-def _gizli_eksik(sayim, dolu, en_kucuk, en_buyuk, esik=GIZLI_EKSIK_ESIK):
+# SEYREK OZEL KOD: bos hucresi olmayan kolonda, payi sinirin ALTINDA kalan ama oteki degerlerden kopuk
+# ozel kod (yas kolonunda 40 satirda 999 gibi). Kod bunu «bilgi yok» sayamaz (az satir), ama kolonun
+# anlamina bakan sayabilir: bulgu olarak yazilir, karari dil modeli verir. En az SEYREK_KOD_EN_AZ satir.
+# Seyrek aramada 99 ve 999 da adaydir (sik aramada degil: sik gecen 99 / 999 cogu kez gercek degerdir).
+SEYREK_KOD_EN_AZ = 2
+SEYREK_EK_DEGERLER = (99, 999)
+
+
+def _gizli_eksik(sayim, dolu, en_kucuk, en_buyuk, esik=GIZLI_EKSIK_ESIK, ek_degerler=()):
     """Dolu satirlarin GIZLI_EKSIK_ESIK'inden fazlasinda gecen ve geri
     kalan degerlerden kopuk ozel kod. Doner: (deger, adet) ya da None."""
     aday = None
-    for v in GIZLI_EKSIK_DEGERLER:
+    for v in tuple(GIZLI_EKSIK_DEGERLER) + tuple(ek_degerler):
         n = int(sayim.get(v, 0) or 0)
         if not n or n / dolu <= esik:
             continue
@@ -230,6 +238,13 @@ def kolon_kontrolleri(df, adaylar, olculer=None, esik=None):
                 sonuc["karisik_eksik"].append({"kolon": kol, "deger": deger_metni(karisik[0]),
                                                "adet": karisik[1], "pay": karisik[1] / dolu,
                                                "bos": bos})
+        else:
+            seyrek = _gizli_eksik(sayim, dolu, en_kucuk, en_buyuk, 0.0, SEYREK_EK_DEGERLER)
+            if seyrek and seyrek[1] >= SEYREK_KOD_EN_AZ:
+                kod = seyrek
+                sonuc["gizli_eksik"].append({"kolon": kol, "deger": deger_metni(seyrek[0]),
+                                             "adet": seyrek[1], "pay": seyrek[1] / dolu, "bos": 0,
+                                             "seyrek": True})
         # Uc deger (iki yonlu): ozel kod (-999, 9999) hesaba girmez. Kod,
         # Ozel Kod ya da Ozel Kod ve Bos Hucre kuralinda yakalanan deger:
         # ayni deger bir de uc deger ya da negatif sayilmaz.

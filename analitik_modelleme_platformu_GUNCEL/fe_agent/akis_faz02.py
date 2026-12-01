@@ -911,6 +911,15 @@ def _veri_onerileri(durum, ek, df, egitim):
                     "değer sanar: boş sayılır. Ayrı 1/0 kolonu üretilmez, çünkü Train'de hep 0 "
                     "olurdu." % (x.get("deger"), _sb(x["set"], _tt)))
                 continue
+            if x.get("seyrek"):
+                # SEYREK OZEL KOD: sinirin altinda; sayilardan «bilgi yok» denemez. Kod birakir,
+                # kolonun anlamina dil modeli bakar (yas 999 olamaz; tutar 9999 olabilir).
+                yaz(a_, x["kolon"], "birak", "%s yalnız %s satırda yazıyor (dolu satırların %s); bu, "
+                    "Kontrol Ayarları'ndaki sınırın altında. Öteki değerlerden kopuk olduğu için "
+                    "«bilgi yok» anlamında yazılmış olabilir, ama bu kadar az satırla sayılardan "
+                    "anlaşılamaz: olduğu gibi bırakılır. Kolonun anlamına dil modeli bakar."
+                    % (x.get("deger"), _sayi(x.get("adet") or 0), _yuzde_metni(x.get("pay") or 0.0)))
+                continue
             if "bos" in x and not x.get("bos"):
                 # Kolonda baska bos hucre yok: bayrak, kolonun bos olup
                 # olmadiginin kopyasi olurdu. Yalniz bos say.
@@ -3666,7 +3675,8 @@ def esik_formu(durum, hata=None, kilitli=False):
         satirlar.append({"anahtar": a, "kontrol": kontrol, "anlam": anlam, "birim": birim,
                          "kontrol_grup": ek_[1], "alt": ek_[2], "_sira": ek_[0],
                          "kisa": ac.get("kisa", ""), "bilgi": ac.get("bilgi", ""),
-                         "sonuc": ac.get("sonuc", ""),
+                         "sonuc": NE_OLACAK_KOD if dm_sorulmaz(ESIK_KURAL.get(a, ""), PROFIL_KARAR_CIKAR)
+                         else ac.get("sonuc", ""),
                          "parca": aciklama_parcalari(ac.get("bilgi")),
                          "birim_adi": ESIK_BIRIM_ADI[birim],
                          "deger": _esik_ekran(birim, simdiki[a]),
@@ -3782,8 +3792,10 @@ def esik_form_kontrolleri(durum, ilk_no=1):
                 # Formda "Neye bakıyor" ve "Yakalanırsa" bu parcalardan: nedir,
                 # onemli (neden sorun), kapsam, ornek, yakalanirsa.
                 "parca": kontrol_parcalari(u),
-                "sonuc": (ac.get("sonuc") or KURAL_SONUC_ADI.get(u)
-                          or NE_OLACAK.get(pk[u][2], "")) if u in pk else "",
+                # Sayisal «Tut / Çıkar» kuralinda karar kodun: «Kararınıza bırakılır» yazmaz
+                "sonuc": NE_OLACAK_KOD if dm_sorulmaz(u, PROFIL_KARAR_CIKAR) else (
+                    (ac.get("sonuc") or KURAL_SONUC_ADI.get(u)
+                     or NE_OLACAK.get(pk[u][2], "")) if u in pk else ""),
                 "esik": ana, "oneri": oneri})
         # BUTUN kontroller ve kurallar formda: esigi olmayan da gorunur
         # (satirinda "eşik yok"); esiksiz listesi yalniz sayim icin.
@@ -4095,7 +4107,8 @@ def _cift_iki_yonlu(liste):
 # deger sayisini sisirmez. Kural degisince artirilir; eski surumle
 # cikarilmis profil "eski" sayilir.
 # 15: «Kısa Süre Uzun Süreden Büyük» kurali oran, pay ve ortalama kolonlarina uygulanmaz.
-PROFIL_KAPSAM_SURUMU = 15
+# 16: sinirin altinda kalan (seyrek) ozel kod da bulgu olur; karari dil modeli verir.
+PROFIL_KAPSAM_SURUMU = 16
 PROFIL_ESKI_UYARI = (
     "Bu çalışmanın veri profili (02.1) eski kurala göre çıkarılmış: %s. Güncel kuralda "
     "kurallar yalnız Train satırlarına bakar ve Train dışındaki setlerde görülen sorunlar "
@@ -4163,7 +4176,10 @@ def profil_eski_uyarisi(durum):
              if surum == 13 else
              "«Kısa Süre Uzun Süreden Büyük» kuralı oran, pay ve günlük ortalama kolonlarını da toplam "
              "gibi karşılaştırmış (bunlarda kısa sürenin büyük olması çelişki değildir); o bulgular "
-             "yanlıştır ve yeni profilde çıkmaz")
+             "yanlıştır ve yeni profilde çıkmaz"
+             if surum == 14 else
+             "seyrek yazılmış «bilgi yok» sayıları (yaş kolonunda birkaç satırda 999 gibi; sınırın "
+             "altında kaldığı için) dil modeline sorulmamış")
     return PROFIL_ESKI_UYARI % neden
 
 
@@ -4944,6 +4960,7 @@ SONUC_GIRMEZ = "girmez"
 SONUC_KARAR = "karar"
 SONUC_BILGI = "bilgi"
 SONUC_DUZELT = "duzelt"
+NE_OLACAK_KOD = "Kodun kararı uygulanır; değiştirebilirsiniz"
 NE_OLACAK = {SONUC_GIRMEZ: "Üretime girmez",
              SONUC_KARAR: "Kararınıza bırakılır",
              SONUC_BILGI: "Bilgi için gösterilir",
@@ -5033,7 +5050,9 @@ def _profil_kurallari(esik=None):
                      "modeli kolonun anlamına bakıp «bu kolonda 0 gerçek bir değer olamaz» diyor."
                      % _yuzde_ekli(e["gizli"]),
         "gizli_eksik": "-1, -99, -999, 9999 gibi uydurma bir sayı dolu satırların %s fazlasında "
-                       "yazıyor ve kolonun öteki değerlerinden kopuk." % _yuzde_ekli(e["gizli"]),
+                       "yazıyor ve kolonun öteki değerlerinden kopuk. Sınırın altında kalan ama en az "
+                       "2 satırda yazan kopuk sayı (99 ve 999 dahil) da yazılır: kod onu bırakır, "
+                       "kararını kolonun anlamına bakan dil modeli verir." % _yuzde_ekli(e["gizli"]),
         "negatif": "Adet, gün ya da süre tutan kolonda eksi değer var.",
         "sicrama": "Boş oranı art arda iki dönem arasında %s puandan fazla değişiyor ve bu "
                    "fark şans eseri olamayacak kadar çok satıra dayanıyor."
@@ -5645,7 +5664,8 @@ def _ek_bulgulari(p, ek=None, kopya_suz=True):
             continue
         b["gizli_eksik"][x["kolon"]] = ("Boş hücre de var: %s satır. " % _sayi(x["bos"])
                                         if x.get("bos") else "") + "Kod %s, payı %s (%s satır)" % (
-            x["deger"], _yuzde_metni(x["pay"]), _sayi(x["adet"]))
+            x["deger"], _yuzde_metni(x["pay"]), _sayi(x["adet"])) + (
+            "; sınırın altında (seyrek), öteki değerlerden kopuk" if x.get("seyrek") else "")
     for x in ek.get("negatif") or []:
         b["negatif"][x["kolon"]] = "Ölçü: %s. Eksi değerli satır %s, en küçük değer %s" % (
             x["olcu"], _sayi(x["adet"]), _sayi_metni(x["en_kucuk"]))
@@ -6204,6 +6224,9 @@ def profil_karti(durum, karar=False):
         k["sayi"] = len(k["kolonlar"])
         if dm_var:
             k["oneri_kaynagi"] = "dil modeli"
+        if sonuc == SONUC_KARAR and k["kolonlar"] and all(c_.get("dm_sorulmaz") for c_ in k["kolonlar"]):
+            # SAYISAL KURAL: karar kodun (dil modeline sorulmaz); «Kararınıza bırakılır» yaniltici olurdu
+            k["ne_olacak"] = NE_OLACAK_KOD
         kontroller.append(k)
 
     m = durum.get("meta") or {}

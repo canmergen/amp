@@ -4152,3 +4152,13 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - `SAYISAL_KURALDA_DM = True` ara düzeni geri getirir (dil modeli kodun «Çıkar» dediğinde «Tut» diyebilir); o düzenin denetimi (`karar_denetle`: kanıt, kardeş, atıf, kopya, gidiş) ve «Kod Çıkar, dil modeli Tut dedi» süzgeci kodda durur. Süzgeç yalnız böyle bulgu varsa görünür (varsayılanda yalnız sızıntı kurallarında çıkabilir).
 - Bedel: nadir ama anlamca önemli bir kolonu (ör. birkaç satırda dolu bir bayrak) kod «Çıkar» derse kimse kurtarmaz.
 - Testler: `kodver_test.py` (9), `kodver_ui.js` (7). Ortak test kurulumu (`kur.py`) ara düzeni açık tutar; öteki testler o düzeni sınar.
+
+## 02.1: seyrek özel kod dil modeline sorulur; sayısal kuralda «Kodun kararı uygulanır»
+
+- **Seyrek özel kod** (`profil_ek.kolon_kontrolleri`, `SEYREK_KOD_EN_AZ`, `SEYREK_EK_DEGERLER`): boş hücresi olmayan kolonda, payı Kontrol Ayarları'ndaki sınırın altında kalan ama öteki değerlerden kopuk «bilgi yok» sayısı (yaş kolonunda 3 satırda 999 gibi) artık «Boş Yerine Sayı Yazılmış» bulgusu olur (`seyrek: True`). En az 2 satırda yazmalı; bu yolda 99 ve 999 da adaydır (sık aramada değil).
+  - Kod «olduğu gibi bırak» der (az satırla sayılardan anlaşılamaz); kararı kolonun anlamına bakan dil modeli verir. Seçenekler: boş say / bırak (ayrı 1/0 kolonu yok).
+  - O değer aşırı değer hesabına girmez (aynı değer iki kuralda yazılmaz). Önceden bu tür bir değer ancak «Aşırı Değerler»e takılırsa görülüyordu ve önerilen düzeltme kırpmaktı; doğrusu boş saymaktır.
+  - Boş hücresi de olan kolon eskisi gibi «Hem Boş Hücre Hem Sayı» kuralındadır.
+- **Etiket.** Sayısal «Tut / Çıkar» kurallarında kartta ve Kontrol Ayarları formunda «Kararınıza bırakılır» yerine «Kodun kararı uygulanır; değiştirebilirsiniz» yazar (`NE_OLACAK_KOD`). Sızıntı kurallarında «Kararınıza bırakılır» kalır.
+- `PROFIL_KAPSAM_SURUMU` 16: eski profil «eski» sayılır; 02.1.2'ye dönünce yeniden çıkar. Alınmış dil modeli kararları korunur, yalnız yeni bulgular sorulur.
+- Testler: `kodver_test.py` (15).
