@@ -466,6 +466,8 @@ def geleneksel_karti(durum, kilitli=False):
                     "tur": d.get("tur", 1), "evre": d.get("evre", "birim"),
                     "olcum_biten": d.get("olcum_biten", 0), "olcum_toplam": d.get("olcum_toplam", 0),
                     "birlikte_biten": d.get("birlikte_biten", 0), "birlikte_toplam": d.get("birlikte_toplam", 0),
+                    # Kolon gruplarinin O ANKI sayisi (is yeni ciftler buldukca degisir; mesajda sabit sayi yazilmaz)
+                    "grup_sayim": d.get("grup_sayim") or G.grup_sayimi(birimler),
                     "gecen": int(time.time() - float(g["oneri_is"].get("baslangic") or time.time())),
                     "arasi_sor": bool(g["oneri_is"].get("arasi_sor")),
                     # Ilk acilista kart beklenir; sonraki islerde (model turu
@@ -1018,18 +1020,17 @@ def kural_plan(durum):
     durum["geleneksel"] = g
     durum["plan"] = []            # eski numarali secim yolu kapali
     durum["_secim_alani"] = geleneksel_karti(durum)
-    tur = {}
-    for b in birimler:
-        tur[b["tur"]] = tur.get(b["tur"], 0) + 1
-    metin = ("Kural tabanlı değişken üretimi için %s grup hazırlandı (%s tek kolon, %s pencere ailesi, "
-             "%s kolon çifti ve grubu%s). Model türü: %s. "
-             % (_sayi(len(birimler)), _sayi(tur.get("kolon", 0)), _sayi(tur.get("aile", 0)),
-                _sayi(tur.get("cift", 0) + tur.get("grup", 0)), ", satır düzeyi" if tur.get("satir") else "",
-                G.MODEL_TURLERI.get(model_turu, model_turu)))
     if g.get("oneri_is"):
-        return metin + ("Dil modeli %s grubu aşama aşama değerlendiriyor (önce kolonun kendi dönüşümü, "
-                        "sonra aile içi, en son aileler arası). Bütün kararlar gelince kart açılır."
-                        % _sayi(g["oneri_is"].get("toplam") or 0))
+        # IS SURERKEN SAYI YAZILMAZ: is yeni kolon ciftleri buldukca grup sayisi degisir; bu mesaj bir
+        # kez yazilir ve eski sayiyla kalirdi. Sayilar bekleme kartinda canli gosterilir.
+        return ("Kural tabanlı değişken üretimi hazırlanıyor: birlikte işe yarayan kolon çiftleri aranır, "
+                "dönüşümler ölçülür, sonra dil modeli kararlarını verir. Kolon gruplarının sayısı ve ilerleme "
+                "aşağıdaki kartta canlı gösterilir; bütün kararlar gelince kart açılır.")
+    sy = G.grup_sayimi(birimler)
+    metin = ("Kural tabanlı değişken üretimi için %s kolon grubu hazırlandı (%s tek kolon, %s pencere ailesi, "
+             "%s kolon çifti ve alt kırılım grubu%s). "
+             % (_sayi(sy["toplam"]), _sayi(sy["kolon"]), _sayi(sy["aile"]), _sayi(sy["cift"]),
+                (", %s satır düzeyi" % _sayi(sy["satir"])) if sy["satir"] else ""))
     toplam = sum(G.kolon_sayisi(b, (g["karar"].get(b["id"]) or {}).get("sec"),
                                 (g["karar"].get(b["id"]) or {}).get("haric")) for b in birimler)
     return metin + ("Önerilen dönüşümlerle yaklaşık %s yeni kolon üretilecek. Kararları "

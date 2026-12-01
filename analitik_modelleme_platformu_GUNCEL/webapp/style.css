@@ -5931,6 +5931,10 @@ tr.dg-dy-belirsiz > td { background: var(--amber-acik); }
 .gl-bekle-cubuk { height: 8px; border-radius: 999px; background: var(--yuzey-alt); overflow: hidden; margin: var(--b-2) 0; }
 .gl-bekle-dolgu { height: 100%; width: 0; background: var(--kirmizi-dolgu); border-radius: 999px; transition: width .4s ease; }
 .gl-bekle-adimlar { margin: var(--b-2) 0 0; padding-left: 0; list-style: none; color: var(--metin-soluk); line-height: 1.6; }
+.gl-bekle-adimlar li.aktif { color: var(--metin); font-weight: var(--fw-kalin); }
+.gl-bekle-adimlar li.bitti { opacity: 0.55; }
+.gl-bekle-adimlar li.bitti b::before { content: "✓ "; color: var(--yesil); }
+.gl-bekle-sayim { margin-top: var(--b-2); font-weight: var(--fw-kalin); font-variant-numeric: tabular-nums; }
 /* 02.2: Öneri Özeti */
 .gl-ozet-sar { overflow: auto; max-height: 70vh; }
 .dg-tablo.gl-ozet { width: 100%; table-layout: fixed; }

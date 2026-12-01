@@ -3962,3 +3962,10 @@ Amaç: kural tabanlı adımda denenmemiş bir şey kalmasın; üretilen kolon, v
   - **Bilgisi koddan kurulur**, ayrı metin dosyası yoktur: adım tanımları (`akis_kayit.ADIMLAR` ve adım fonksiyonlarının notları), 02.1 kontrollerinin açıklamaları (`PROFIL_ESIK_ACIKLAMA`), 02.2 dönüşüm kataloğu ve eşikleri (`geleneksel`), ölçü tanımları ve 02.2 / 02.3 yöntemi (`rehber.KAVRAMLAR`, `KURAL_URETIM`), çalışmanın o anki durumu.
   - Soruyla en ilgili parçalar sözcük eşleşmesiyle seçilir; iş akışının özeti ve o anki adım her zaman verilir. Bilgi yoksa «Bu bilgi bende yok.» der.
 - Sınır: konu kısıtı dil modeline verilen talimatla ve çıktının denetimiyle sağlanır; kesin bir engel değildir. 03, 04 ve 05 fazlarının bilgisi adım tanımları ve geliştirici notlarıyla sınırlıdır.
+
+## 02.2 bekleme: sabit sayı yok, sayılar canlı
+
+- Sorun: plan mesajı bir kez yazılıyordu («549 grup hazırlandı … 549 grubu değerlendiriyor»). İş sırasında yeni kolon çiftleri bulununca gerçek sayı değişiyor (ör. 879), mesaj eski sayıyla kalıyordu.
+- Şimdi: iş sürerken mesajda sayı yazmaz. Kolon gruplarının sayısı (toplam ve tipe göre) bekleme kartında her yoklamada sunucudan gelir (`grup_sayimi`, iş alanı `grup_sayim`).
+- Bekleme kartındaki eski liste («Ölçüm: IV …») işin gerçek evreleriyle değişti: Aday çiftler, Ölçüm, Birlikte ölçüm, Dil modeli, Ek ilişkiler. Sıradaki evre kalın, bitenler işaretli.
+- İş yokken (kart açıkken) mesajdaki sayılar o anki gruplardan hesaplanır.

@@ -4799,7 +4799,9 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                           "model_cift": None, "model_bilgi": None,
                           # Birlikte olcum: kolon sonuclari ve bilgi (None: yapilmadi)
                           "birlikte": None, "birlikte_bilgi": None,
-                          "birlikte_biten": 0, "birlikte_toplam": 0}
+                          "birlikte_biten": 0, "birlikte_toplam": 0,
+                          # Kolon gruplarinin o anki sayisi (yeni ciftler bulundukca guncellenir)
+                          "grup_sayim": grup_sayimi(birimler)}
 
     def ilerle(biten, tur):
         with _IS_KILIT:
@@ -4837,6 +4839,7 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
                     eksik = list(eksik) + yeni_m
                     with _IS_KILIT:
                         _ISLER[kimlik].update(model_cift=on_m, model_bilgi=bilgi_m, toplam=len(sor),
+                                              grup_sayim=grup_sayimi(birimler),
                                               olcum_toplam=len(eksik), sorulan=[b["id"] for b in sor],
                                               evre="olcum" if eksik else "birim")
                 except Exception as e:      # pylint: disable=broad-except
@@ -4920,6 +4923,17 @@ def oneri_isi_baslat(birimler, sor, segmentler, model_turu, arasi_sor=True, veri
 
     threading.Thread(target=calis, daemon=True).start()
     return kimlik
+
+
+def grup_sayimi(birimler):
+    """Kolon gruplarinin tipe gore sayisi: {"toplam", "kolon", "aile", "cift"
+    (kolon cifti ve alt kirilim grubu), "satir"}. Bekleme kartinda CANLI
+    gosterilir: is sirasinda yeni ciftler bulundukca degisir."""
+    s_ = {"toplam": len(birimler), "kolon": 0, "aile": 0, "cift": 0, "satir": 0}
+    for b in birimler:
+        t = b.get("tur")
+        s_["cift" if t in ("cift", "grup") else t if t in s_ else "cift"] += 1
+    return s_
 
 
 def oneri_isi_durumu(kimlik):

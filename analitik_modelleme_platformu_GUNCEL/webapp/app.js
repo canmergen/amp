@@ -19666,18 +19666,32 @@ function gelenekselBekleKarti(alan, blok) {
     const dolgu = elYap("div", "gl-bekle-dolgu");
     cubuk.appendChild(dolgu);
     const ayrinti = elYap("div", "gl-not", "");
+    /* KOLON GRUPLARININ O ANKİ SAYISI: sunucudan her yoklamada gelir (iş yeni kolon çiftleri
+       buldukça artar). Sabit yazı değildir. */
+    const sayim = elYap("div", "gl-bekle-sayim", "");
+    /* İŞİN EVRELERİ: sıradaki evre kalın, bitenler soluk. */
+    const EVRELER = [["cift", "Aday çiftler", "Modelin birlikte kullandığı kolon çiftleri alınır; bütün kolon çiftleri taranır."],
+                     ["olcum", "Ölçüm", "Her dönüşüm kendi kaynak kolonlarıyla doğrusal ve ağaç modelinde ölçülür."],
+                     ["birlikte", "Birlikte ölçüm", "Üretilen kolonlar bütün kolonlarla aynı modelde denenir; tekrar edenler elenir."],
+                     ["birim", "Dil modeli", "Her dönüşüm için karar ve gerekçe (kodun ölçümüne ve kolonun anlamına bakar)."],
+                     ["arasi", "Ek ilişkiler", "Dil modeli anlamca ilişkili ölçü çiftleri önerir; kod doğrular ve ölçer."]];
     const adimlar = elYap("ul", "gl-bekle-adimlar");
-    [["Ölçüm", "Her dönüşümün IV'si, kaynağa göre artışı ve kaynakla benzerliği (eğitim satırları)"],
-     ["1. aşama", "Kolonun kendi dönüşümü modele bilgi katar mı"],
-     ["2. aşama", "Ailenin pencereleri arasından çıkarılabilecek en çok bilgi"],
-     ["3. aşama", "Aileler arası anlamlı ilişkiler (dil modeli önerir, kod doğrular)"]].forEach(([a, t]) => {
+    const evreEl = {};
+    EVRELER.forEach(([k, a, t]) => {
         const li = elYap("li", "");
         li.append(elYap("b", "", a + ": "), elYap("span", "", t));
+        evreEl[k] = li;
         adimlar.appendChild(li);
     });
-    kart.append(baslik, cubuk, ayrinti, adimlar);
+    kart.append(baslik, cubuk, ayrinti, sayim, adimlar);
     const ciz = b => {
         b = b || {};
+        const gs = b.grup_sayim;
+        sayim.textContent = gs && gs.toplam ? ftBinlik(gs.toplam) + " kolon grubu: " + ftBinlik(gs.kolon || 0) + " tek kolon, "
+            + ftBinlik(gs.aile || 0) + " pencere ailesi, " + ftBinlik(gs.cift || 0) + " kolon çifti ve alt kırılım grubu"
+            + (gs.satir ? ", " + ftBinlik(gs.satir) + " satır düzeyi" : "") + (b.evre === "cift" ? " (çiftler aranıyor; sayı artabilir)" : "") + "." : "";
+        const sira_ = EVRELER.findIndex(x => x[0] === (b.evre || "birim"));
+        EVRELER.forEach(([k], i) => { evreEl[k].classList.toggle("aktif", i === sira_); evreEl[k].classList.toggle("bitti", i < sira_); });
         const toplam = Number(b.toplam || 0), biten = Number(b.biten || 0);
         const oran = toplam ? Math.min(1, biten / toplam) : (b.evre === "arasi" ? 1 : 0);
         dolgu.style.width = Math.round(oran * 100) + "%";
