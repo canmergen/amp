@@ -4014,3 +4014,14 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Buna karşı düğmenin ve pencerenin temel görünümü artık kodun içinde (satır içi stil): stil dosyası eski kalsa da düğme yuvarlak, sabit, en üstte ve en solda çıkar; basınca pencere açılır.
 - Varsayılan yer: en solda, ekran yüksekliğinin üçte ikisinde. Yer ekran pikseliyle hesaplanır, ekranın dışına taşarsa içeri çekilir. Sürüklenen yer hatırlanır.
 - Test: `rehber_yer_ui.js` (beş ekran boyu ve stil kuralları silinmiş durum).
+
+## Platform Rehberi: görselli düğme, boyutlanan pencere, dışarı tıklayınca kapanma, hafif bellek
+
+- **Düğme:** `LLM_WEBAPP_GORSEL` klasöründeki `katip.png` (backend.py `GORSELLER["rehber"]`), kırmızı halkalı beyaz yuvarlağın içinde (64 piksel). Görsel yüklenemezse çizgi simge kalır. Görseli değiştirmek için yalnız `GORSELLER["rehber"]` değişir.
+- **Kapanma:** pencerenin ve düğmenin dışında bir yere basılınca kapanır; «Kapat» ve Escape de çalışır.
+- **Boyut:** pencerenin düğmeden uzak üst köşesindeki tutamak sürüklenir (en az 300 x 300, ekranın içinde). Boyut tarayıcıda hatırlanır (`amp_rehber_boyut`).
+- **Hafif bellek:** konuşma 8 mesajı geçince son 4 mesaj dışındakiler sunucuda kısa bir özete katılır (`rehber.ozetle`, uç `/rehber_ozet`; önceki özet de birlikte gider, özet birikerek ilerler). Her soruda rehbere özet ve son mesajlar gönderilir. Özet ve son mesajlar tarayıcıda, çalışma başına saklanır (`amp_rehber_bellek:<çalışma>`); sayfa yenilense de sürer. Sunucuda hiçbir şey kaydedilmez.
+  - Özet yalnız konuşmanın sürekliliği içindir; platform bilgisi her soruda yeniden kodun derlediği bilgiden gelir (özetle çelişirse o geçerlidir).
+  - Konu dışı sorular belleğe girmez. Özet alınamazsa önceki özet aynen kalır. «Temizle» konuşmayı ve belleği siler.
+  - Sınır: bellek tarayıcıya bağlıdır; başka bilgisayarda ya da tarayıcı verisi silinince sıfırdan başlar.
+- Testler: `rehber2_ui.js` (23), `rehber_yer_ui.js` (23), `rehber_ui.js` (15), `rehber_test.py` (21).

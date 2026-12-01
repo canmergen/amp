@@ -60,6 +60,8 @@ GORSELLER = {
     # Arkada calisirken (islem suruyor, sure sayaci)
     "dusunme":    "robot_think.png",
     "user":       "robot_llm_person.png",
+    # Platform Rehberi dugmesindeki gorsel (soldaki yuvarlak simge)
+    "rehber":     "katip.png",
 }
 
 _MIME = {".png": "image/png", ".jpg": "image/jpeg",
@@ -2937,13 +2939,34 @@ def rehber_sohbet_endpoint():
         durum = _durum_al(anahtar)
         from fe_agent import rehber
         gecmis = istek.get("gecmis") if isinstance(istek.get("gecmis"), list) else []
-        sonuc = rehber.cevapla(durum, str(istek.get("mesaj") or ""), gecmis[-rehber.GECMIS_EN_COK:])
+        sonuc = rehber.cevapla(durum, str(istek.get("mesaj") or ""), gecmis[-rehber.GECMIS_EN_COK:],
+                               str(istek.get("ozet") or ""))
         return jsonify({"tamam": True, "cevap": sonuc["cevap"], "konu_disi": bool(sonuc.get("konu_disi"))})
     except CalismaErisimYok as e:
         return jsonify({"tamam": False, "hata": str(e)})
     except Exception as e:
         _hata_kaydet("rehber_sohbet", e)
         return jsonify({"tamam": False, "hata": "Rehber şu an cevap veremiyor; biraz sonra yeniden deneyin."})
+
+
+@app.route("/rehber_ozet", methods=["POST"])
+def rehber_ozet_endpoint():
+    """PLATFORM REHBERI'nin hafif bellegi: onceki ozet ile onu izleyen
+    mesajlari tek ozette birlestirir. Sunucuda hicbir sey kaydedilmez; ozet
+    tarayicida saklanir ve her soruda geri gonderilir. Govde: {oturum_id,
+    ozet, mesajlar: [{rol, metin}]}. Doner: {tamam, ozet}."""
+    try:
+        istek = request.get_json(force=True) or {}
+        anahtar = _oturum_anahtari(_temiz(istek.get("oturum_id")))
+        _durum_al(anahtar)                                  # erisim denetimi (calisma kullanicinin mi)
+        from fe_agent import rehber
+        mesajlar = istek.get("mesajlar") if isinstance(istek.get("mesajlar"), list) else []
+        return jsonify({"tamam": True, "ozet": rehber.ozetle(str(istek.get("ozet") or ""), mesajlar)})
+    except CalismaErisimYok as e:
+        return jsonify({"tamam": False, "hata": str(e)})
+    except Exception as e:
+        _hata_kaydet("rehber_ozet", e)
+        return jsonify({"tamam": False, "hata": "Özet alınamadı."})
 
 
 @app.route("/geleneksel_sohbet_temizle", methods=["POST"])

@@ -6635,14 +6635,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
    Yalnız konuşur (işlem yapmaz) ve yalnız bu platformu anlatır.
    --------------------------------------------------------------------------- */
 /* (Yer app.js'te ekran pikseliyle konur; buradaki değer yalnız ilk an içindir ve sayfa ölçeğine bölünür.) */
-#rehber-dugme { position: fixed; left: 8px; top: calc(66vh / var(--olcek, 1)); z-index: 950; width: 52px; height: 52px; padding: 0;
+#rehber-dugme { position: fixed; left: 8px; top: calc(66vh / var(--olcek, 1)); z-index: 950; width: 64px; height: 64px; padding: 0;
   border: 0; border-radius: 50%; background: var(--mavi); color: var(--yuzey); cursor: grab; touch-action: none;
   display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); }
 #rehber-dugme:hover { filter: brightness(1.08); }
+/* Boyut tutamağı: köşede iki ince çizgi (pencerenin düğmeden uzak üst köşesi) */
+.rehber-tut::before { content: ""; position: absolute; inset: 3px; border-top: 2px solid var(--metin-soluk, #8a8f98); border-right: 2px solid var(--metin-soluk, #8a8f98); border-top-right-radius: 4px; opacity: .75; }
+#rehber-pencere[data-taraf="sol"] .rehber-tut::before { border-right: 0; border-left: 2px solid var(--metin-soluk, #8a8f98); border-top-right-radius: 0; border-top-left-radius: 4px; }
+.rehber-tut:hover::before { opacity: 1; border-color: var(--kirmizi, #d0141a); }
 #rehber-dugme.suruklenir { cursor: grabbing; }
 #rehber-dugme:focus-visible { outline: 2px solid var(--metin); outline-offset: 2px; }
 #rehber-dugme svg { width: 26px; height: 26px; pointer-events: none; }
-#rehber-dugme.acik { background: var(--metin-tamam); }
+#rehber-dugme.acik { background: #ffffff; }
 #rehber-dugme[hidden] { display: none; }
 #rehber-pencere { font-family: var(--font); font-size: var(--fs-govde); font-weight: var(--fw-normal); position: fixed; z-index: 951; width: 380px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 24px);
   display: flex; flex-direction: column; background: var(--yuzey); color: var(--metin); border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18));
