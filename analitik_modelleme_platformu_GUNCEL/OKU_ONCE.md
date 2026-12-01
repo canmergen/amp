@@ -4120,3 +4120,9 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Adında ya da kolon kartında oran, pay, ortalama, skor izi olan kolonlar bu ayardan bağımsız olarak kurala girmez.
 - Not: ayar eklenmeden önce açılmış bir ayar formu yeni alanı içermez; sayfa yenilenince gelir.
 - Testler: `pencere_test.py` (21), `esik_ui.js` (2).
+
+## 02.1.2: «Gösterilecek bulgular» şeridi sabit
+
+- Şerit özet kutusunun içindeydi; sayfa kaydırılınca kutuyla birlikte gidiyordu. Artık kurallar bölümünün doğrudan çocuğu (`pf-suzgec-sabit`) ve kural listesinde aşağı inildikçe kaydırılan alanın en üstünde yapışık kalıyor. Yeri: özet kutusunun hemen altı, kural listesinin hemen üstü (önceden «tek tıkla» satırının üstündeydi).
+- Süren isteğin süresi kendi satırında ve baştan yazılıyor (`pf-devam-sure`): her saniye değişen yazı şeridin yüksekliğini değiştirip altındakileri oynatmıyor.
+- Testler: `sabit_ui.js` (8), `suzgec_ui.js` (27).

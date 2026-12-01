@@ -18274,13 +18274,17 @@ function profilKartiEkle(alan, blok, devamdan) {
                        : PF_DEVAM.bosTur >= 2 ? ". Önceki istekler yeni karar getirmedi; kalanlar teker teker soruluyor" : "")
                     + ". Bitince kart yenilenir; o zamana kadar seçim ve onay kapalıdır.";
                 metin.textContent = suren;
-                /* SAYAÇ: istek dakikalar sürebilir; kart donmuş görünmesin diye geçen süre yazar. */
+                /* SAYAÇ: istek dakikalar sürebilir; kart donmuş görünmesin diye geçen süre yazar. Süre KENDİ
+                   SATIRINDADIR ve baştan yazılır: her saniye değişen yazı şeridin yüksekliğini değiştirip
+                   altındaki her şeyi oynatmasın. */
+                const sureYaz = sn => " Bu istek " + (sn >= 60 ? Math.floor(sn / 60) + " dk " : "") + (sn % 60) + " sn'dir sürüyor (bir istek birkaç dakika sürebilir).";
+                const sureEl = elYap("span", "pf-devam-sure", sureYaz(0));
+                metin.appendChild(sureEl);
                 const t0 = Date.now();
                 if (tik) clearInterval(tik);
                 tik = setInterval(() => {
-                    if (!kart.isConnected || !serit.classList.contains("suruyor")) { clearInterval(tik); tik = null; return; }
-                    const sn = Math.round((Date.now() - t0) / 1000);
-                    metin.textContent = suren + " Bu istek " + (sn >= 60 ? Math.floor(sn / 60) + " dk " : "") + (sn % 60) + " sn'dir sürüyor (bir istek birkaç dakika sürebilir).";
+                    if (!kart.isConnected || !serit.classList.contains("suruyor") || !sureEl.isConnected) { clearInterval(tik); tik = null; return; }
+                    sureEl.textContent = sureYaz(Math.round((Date.now() - t0) / 1000));
                 }, 1000);
                 dugme.textContent = "Durdur";
                 dugme.onclick = () => {
@@ -18702,6 +18706,11 @@ function profilKartiEkle(alan, blok, devamdan) {
         kbBas.appendChild(elYap("span", "pf-bolum-not", pfKurallar.length + " kural grubu, " + pfKural + " kural"));
     kb.appendChild(kbBas);
     if (oz) kb.appendChild(oz);
+    /* SÜZGEÇ SABİT DURUR: «Gösterilecek bulgular» şeridi özet kutusunun içindeyken kutuyla birlikte kayıp
+       gidiyordu. Kurallar bölümünün doğrudan çocuğu yapılır ve üstte yapışık kalır (style.css): kural
+       listesinde aşağı inildikçe hep görünür. */
+    const sabitSuzgec = oz ? oz.querySelector(":scope > .pf-suzgec") : null;
+    if (sabitSuzgec) { sabitSuzgec.classList.add("pf-suzgec-sabit"); kb.appendChild(sabitSuzgec); }
     const ayarNotlari = pfAyarlar.map(k => {
         const n = elYap("div", "pf-ayar-notu");
         n.dataset.asama = String(k.asama_no || "");

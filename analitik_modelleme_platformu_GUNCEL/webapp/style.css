@@ -6222,6 +6222,15 @@ details.pf-dokum > summary:focus-visible { outline: 2px solid var(--kirmizi-halk
   border-left: 4px solid var(--amber); border-radius: var(--r-kucuk);
   background: color-mix(in srgb, var(--amber) 7%, var(--yuzey));
 }
+/* Kural listesinde asagi inildikce ustte YAPISIK kalir (kaydirilan alan: #sohbet). Zemin opak; tablo
+   basliklarinin (z-index 1-2) ustunde. */
+/* top: kaydirilan alanin (#sohbet) ust ic boslugu kadar yukari; yoksa o aralikta arkadaki yazi gorunur. */
+.pf-suzgec.pf-suzgec-sabit { position: sticky; top: calc(-1 * var(--b-6)); z-index: 6; margin: 0 0 var(--b-2);
+                             background: color-mix(in srgb, var(--amber) 7%, var(--yuzey, #fff));
+                             box-shadow: 0 6px 10px -8px rgba(0, 0, 0, .35); }
+.pf-kart.pf-yalniz-fark .pf-suzgec.pf-suzgec-sabit { background: color-mix(in srgb, var(--amber) 14%, var(--yuzey, #fff)); }
+/* Suren istegin suresi kendi satirinda, esit genislikli rakamlarla: seridin yuksekligi degismez */
+.pf-devam-sure { display: block; font-variant-numeric: tabular-nums; }
 .pf-suzgec-ad { font-weight: var(--fw-kalin); color: var(--metin); }
 .pf-suzgec-secenekler {
   display: inline-flex; flex-wrap: wrap; gap: 1.5px; max-width: 100%; border: 1.5px solid var(--amber);
