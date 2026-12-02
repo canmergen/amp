@@ -283,6 +283,19 @@ def kolonlar(durum, tablo):
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     turler = t.get("tur") or {}
+    if not turler:
+        # Tipler kaydedilmeden once eklenmis tablo: tipler simdi bulunur ve taslaga yazilir (bir kez).
+        try:
+            turler = _tipler(tablo, _df_oku(tablo, limit=ONIZLEME_SATIR))
+        except Exception:       # pylint: disable=broad-except
+            turler = {}
+        if turler:
+            def islev(veri):
+                _tablo(veri, tablo)["tur"] = turler
+            try:
+                _guncelle(klasor, islev)
+            except AdimHatasi:
+                pass
     cikti = []
     for k in t["kolonlar"]:
         a = (t.get("aciklama") or {}).get(k) or {}

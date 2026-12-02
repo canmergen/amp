@@ -23620,8 +23620,14 @@ function kaynakSayfasiAc(alan, kart) {
             }
             const sd = sekmeDugme[t.ad];
             sd.querySelector(".kts-sekme-ad").textContent = kisaAd(t.ad);
-            sd.querySelector(".dg-sekme-sayi").textContent = ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon);
-            sd.title = t.ad + " · " + ftBinlik(t.kolon) + " kolon, " + ftBinlik(t.aciklamali) + " kolonun açıklaması var";
+            /* Sekmede yalnız yapılacak iş görünür: açıklaması eksik kolon varsa sarı «N eksik»; hepsi tamamsa etiket yok. */
+            const eksik = Math.max(0, Number(t.kolon || 0) - Number(t.aciklamali || 0));
+            const sayac = sd.querySelector(".dg-sekme-sayi");
+            sayac.textContent = eksik ? ftBinlik(eksik) + " eksik" : "";
+            sayac.hidden = !eksik;
+            sayac.classList.toggle("kts-sekme-eksik", eksik > 0);
+            sd.title = t.ad + " · " + ftBinlik(t.kolon) + " kolon, "
+                + (eksik ? ftBinlik(eksik) + " kolonun açıklaması eksik" : "hepsinin açıklaması var");
         });
         Object.keys(sekmeDugme).forEach(ad => { const sc = ad === secili; sekmeDugme[ad].classList.toggle("secili", sc); sekmeDugme[ad].setAttribute("aria-selected", sc ? "true" : "false"); });
         birDugme.querySelector(".dg-sekme-sayi").textContent = ftBinlik(adlar.length);

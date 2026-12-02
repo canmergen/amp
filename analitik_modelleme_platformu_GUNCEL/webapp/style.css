@@ -6771,7 +6771,10 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   padding-top: var(--b-2); background: var(--zemin); }
 .kts-sekmeler[hidden] { display: none; }
 .kts-sekme { max-width: 360px; }
-.kts-sekme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kts-sekme-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kts-sekme .dg-sekme-sayi { flex: none; white-space: nowrap; }
+.kts-sekme .dg-sekme-sayi[hidden] { display: none; }
+.kts-sekme .dg-sekme-sayi.kts-sekme-eksik { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); color: var(--metin); }
 .kts-sekme-bir { margin-left: auto; }
 .kts-tablo[hidden] { display: none; }
 .dg-tablo.kts-bir-tablo { width: 100%; margin: 0; table-layout: fixed; }

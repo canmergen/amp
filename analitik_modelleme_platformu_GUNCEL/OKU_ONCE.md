@@ -4262,3 +4262,8 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **«Birleştirme» sekmesi** en sonda: bütün tablolar tek listede (tablo, kolon, açıklaması olan kolon, «Tabloyu Aç»), sıradaki bölümlerin notu ve «Baz Tabloyu Oluştur» (birleştirme bölümleri eklenene kadar kapalı). Sayfanın altındaki sabit şerit kalktı; içeriği bu sekmeye taşındı.
 - **Kolon açıklamaları sekmede doğrudan açık** (ayrı «göster» düğmesi yok): kolonlar sekme ilk açıldığında istenir. Dil modeli işi bitince yazdıkları tıklamadan görünür ve satırında düzenlenir (düzeltilen satırın kaynağı «Elle» olur).
 - Testler: `kaynak_ui.js` (51).
+
+## Kaynak Tablolar: sekme etiketi ve kolon tipleri
+
+- Tablo sekmesinde «açıklaması olan / toplam» sayacı kalktı. Açıklaması eksik kolon varsa sekmede sarı «N eksik» yazar; hepsi tamamsa etiket görünmez. Ayrıntı sekmenin ipucunda ve «Kolon Açıklamaları» başlığında durur.
+- Tipleri kaydedilmeden önce eklenmiş tabloda «Tip» sütunu boş geliyordu. Kolonlar ilk istendiğinde tipler veri setinin şemasından (okunamazsa ilk satırlardan) bulunur ve taslağa bir kez yazılır.
