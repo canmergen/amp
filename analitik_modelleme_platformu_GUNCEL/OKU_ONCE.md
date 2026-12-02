@@ -4198,3 +4198,24 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Kolon ölçümleri çalışma klasöründeki `geleneksel_kolonlar.json`'dan okunur; yalnız 1. neslin grupları (grafiklerin saydığı adaylar). Dilim koşulları `DILIM_GRAFIKLERI`'nde (`bk`, `lk`, `kr`, `sz`).
   - Liste uzun olabilir: en çok `DILIM_SATIR_EN_COK` (300) satır gelir; arama sunucuda yapılır.
 - Testler: `olcut_test.py` (20), `dilim_ui.js` (25); `h2o_ui.js`, `saglam_ui.js` yeni biçime göre güncellendi.
+
+## 01.1: «Kaynak Tablolar» sayfası (1. bölüm: tablolar, kolon açıklamaları, kaynak özeti, rol)
+
+- **Neden.** Baz tablo birden çok kaynak tablodan kurulacaksa iş doğrusal bir sohbet kartına sığmıyor (tablo eklenir, açıklamalar düzeltilir, özet beklenir, geri dönülür). «Kaynak Tablolar Mevcut» seçilince tablolar artık AYRI BİR TAM SAYFADA toplanır. Kaynak tablolar her çalışmada farklıdır; sayfa belirli tablolara göre değil, eklenen tabloya göre çalışır.
+- **Akış.** `ham_veri` adımının formu `tip: "kaynak_sayfa"` gelir; ön yüz (`kaynakSayfaKartiEkle`, `kaynakSayfasiAc`) sohbete küçük bir kart koyar ve tam sayfayı açar. Geçmişten çizilen (kilitli) kartta sayfa açılmaz.
+  - **Kapat** (sağ üst): sayfa kapanır, başlangıç seçimine dönülür (`geri dön`, adım `mod`). Yanlışlıkla basıldıysa hiçbir şey seçilmemiş olur. Taslak silinmez.
+  - **Tabloları Onayla:** eski formla aynı mesaj gider (`tablolar: A, B, C`); en az iki tablo. Sözlükler ve açıklamalar sayfada toplandığı için «Kaynak Sözlükler» formu ayrıca sorulmaz (`kaynak_sozluk_girdi`; onaylanan tablolar sayfadakilerle aynıysa). Geri dönülürse eski form açılır.
+  - Onaydan sonrası şimdilik eski yoldur (birleştirme planı sohbette). Gözlem aralığı, birleştirme, hedef ve önizleme bu sayfaya sırayla eklenecek; sayfanın altındaki mavi not bunu söyler.
+- **Sunucu:** `fe_agent/kaynak_sayfa.py`, tek uç `/kaynak_islem` (işlemler: durum, tablo_ekle, tablo_cikar, sozluk_sec, aciklama_yaz, ozet, oneri, rol, kolonlar). Kullanıcıya söylenecek hata (`AdimHatasi`) `{tamam: False, hata}` olarak döner.
+  - Taslak çalışmanın klasöründe `kaynak_sayfa.json`; tablo başına tam profil `kaynak_profil_<ad>.json`. Oturum dosyasına yazılmaz.
+- **Kolon açıklamaları** (tablo başına): tablonun ayrı sözlük verisi seçilebilir (açıklamalar oradan dolar); her açıklama elle yazılıp düzeltilebilir; açıklaması olmayanları dil modeli yazar («Eksikleri Dil Modeli Yazsın»).
+  - Öncelik: elle > sözlük > dil modeli. Düşük öncelikli kaynak yükseğin üstüne yazmaz. Elle yazılan silinirse sözlükteki tanım geri gelir.
+  - Kaynak her satırda görünür: Sözlük mavi, Elle yeşil, Dil modeli sarı, açıklama yok gri.
+  - Dil modeline kolon adı ve türetilmiş özet gider (`sozluk.profil_cikar_profilden`: kimlik benzeri kolonların örnek değerleri gitmez); özet çıkarılmadıysa yalnız kolon adı. Bağlam: tablonun mevcut açıklamaları ve onaylı tanım hafızası.
+  - Sayfadaki açıklamalar baz sözlük kurulurken kullanılır (`kaynak_sozlugunden_kur`: sayfadaki metin, sözlük verisindeki metnin önüne geçer).
+- **Kaynak özeti:** satır, kolon, birebir tekrar eden satır, her satırda farklı kolonlar, yalnız 0 ve 1 alan kolonlar, dönem kolonları, tarih kolonları ve aralıkları. Tablonun TAMAMINDAN, mevcut profil işiyle (boyuta göre Spark ya da pandas: `motor.sec`). İş arka planda çalışır, sayfa 3 saniyede bir yoklar; özet işleri SIRAYLA çalışır (profil işi aynı anda tek çalışabilir).
+  - Anahtar adayı: her satırda farklı VE tam sayı ya da metin. Ondalıklı ölçü (tutar) ve zaman damgası her satırda farklı olsa da anahtar sayılmaz.
+- **Rol:** iskelet (0/1 kolon var), boyut (anahtar başına tek satır), işlem (tek başına tekil kolon yok, zaman kolonu var). Kod özetten önerir, gerekçesini yazar; kullanıcı değiştirebilir, seçimi özet yenilense de kalır.
+  - Sınır: bileşik anahtarın (kimlik + dönem) tekilliği bu özetle ölçülmez; birleştirme bölümünde ölçülecek.
+- **Bilinen sınırlar.** Özet, tam profil işidir: çok büyük tabloda uzun sürer (daha hafif bir kaynak özeti işi yazılabilir). Spark yolu bu ortamda denenemedi; testler pandas motoruyla. Sayfa açıkken yüzen yardım düğmesi gizlenir.
+- Testler: `kaynak_test.py` (56), `kaynak_ui.js` (34).

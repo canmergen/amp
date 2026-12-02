@@ -2885,6 +2885,30 @@ def geleneksel_kolonlar_endpoint():
         return jsonify(_hata_govdesi("geleneksel_kolonlar", e, "Kolon ölçümleri okunamadı."))
 
 
+@app.route("/kaynak_islem", methods=["POST"])
+def kaynak_islem_endpoint():
+    """01.1 «Kaynak Tablolar» sayfasi (fe_agent/kaynak_sayfa.py): sayfanin verisi ve sayfadan gelen
+    islemler. Govde: {oturum_id, islem, tablo, ...}; islem: durum / tablo_ekle / tablo_cikar /
+    sozluk_sec / aciklama_yaz / ozet / oneri / rol / kolonlar. "kolonlar_tablo" verilirse o tablonun
+    kolon listesi de doner. Taslak calismanin klasorundedir; oturum dosyasi yazilmaz.
+    Kullaniciya soylenecek hata (erisilemeyen tablo gibi) {"tamam": False, "hata"} olarak doner."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        anahtar = _oturum_anahtari(_calisma_id(istek))
+        durum = _durum_al(anahtar)
+        durum.setdefault("_oturum_id", anahtar)
+        from fe_agent import kaynak_sayfa
+        try:
+            return jsonify(dict(kaynak_sayfa.islem(durum, str(istek.get("islem") or "durum"), istek), tamam=True))
+        except AdimHatasi as e:
+            return jsonify({"tamam": False, "hata": str(e), "alan": kaynak_sayfa.alan(durum)})
+    except CalismaErisimYok as e:
+        return jsonify({"tamam": False, "hata": str(e)})
+    except Exception as e:
+        return jsonify(_hata_govdesi("kaynak_islem", e, "Kaynak tablolar sayfası işlemi tamamlanamadı."))
+
+
 @app.route("/geleneksel_dilim_kolonlari", methods=["POST"])
 def geleneksel_dilim_kolonlari_endpoint():
     """02.2 ozet grafiklerinde bir dilime basilinca o dilimdeki uretilmis kolonlar.

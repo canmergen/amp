@@ -30,6 +30,7 @@ from fe_agent import profil as profil_mod
 from fe_agent import profil_kural
 from fe_agent import amp as amp_mod
 from fe_agent import spark_is
+from fe_agent import kaynak_sayfa
 from fe_agent import akis_atif
 from fe_agent import veri_gecmisi
 from fe_agent import kontrol_gecmisi
@@ -378,7 +379,10 @@ def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
     # kullaniciya hangi adin neden dustugunu soyleyip secimi tazeletiyoruz.
     if yeniden_sor or kabul_edilmeyen or len(adaylar) < 2:
         durum["_secim_alani"] = {
-            "tip": "liste",
+            # KAYNAK TABLOLAR SAYFASI (fe_agent/kaynak_sayfa.py): tablolar, kolon aciklamalari ve kaynak
+            # ozeti ayri bir tam sayfada toplanir; sayfa onaylaninca asagidaki sablonla ayni mesaj gelir.
+            # (Sayfa cizilemezse on yuz ayni alanlarla eski liste formunu cizer.)
+            "tip": "kaynak_sayfa",
             "baslik": "Kaynak Tablolar",
             "etiket": "Kaynak Tablo Ara",
             # Dugme etiketi Baslik Buyuk Harfi: her kelime buyuk baslar,
@@ -1106,6 +1110,18 @@ def _kaynak_sozluk_coz(durum, mesaj):
 def kaynak_sozluk_girdi(durum, mesaj, yeniden_sor=False):
     """Metin yok, yalniz form (kurulum ile ayni dil)."""
     secim = None if yeniden_sor else _kaynak_sozluk_coz(durum, mesaj)
+    if not secim and not yeniden_sor and not (mesaj or "").strip():
+        # KAYNAK TABLOLAR SAYFASI: sozlukler ve kolon aciklamalari sayfada toplandiysa (onaylanan tablolar
+        # sayfadakilerle ayni) bu form ayrica sorulmaz. Geri donulurse (yeniden_sor) form yine acilir.
+        try:
+            if sorted(kaynak_sayfa.tablolar(durum)) == sorted(durum.get("ham_tablolar") or []):
+                secim = kaynak_sayfa.kaynak_sozlukler(durum)
+                durum["kaynak_sozlukler"] = secim
+                durum["_sozluksuz"] = not (secim or kaynak_sayfa.aciklama_sayisi(durum))
+                durum["_secim_alani"] = None
+                return True, None
+        except Exception:           # pylint: disable=broad-except
+            secim = None
     if not secim:
         _kaynak_sozluk_formu(durum)
         return False, ""
@@ -1138,10 +1154,18 @@ def kaynak_sozluk_girdi(durum, mesaj, yeniden_sor=False):
 
 def kaynak_sozluk_uygula(durum):
     adlar = sorted(set((durum.get("kaynak_sozlukler") or {}).values()))
+    try:
+        sayfada = kaynak_sayfa.aciklama_sayisi(durum)
+    except Exception:               # pylint: disable=broad-except
+        sayfada = 0
+    ek = ("\nKaynak Tablolar sayfasında %s kolonun açıklaması var; baz sözlük kurulurken kullanılır."
+          % _sayi(sayfada)) if sayfada else ""
     if not adlar:
-        return ("Kaynak sözlük seçilmedi; kolon tanımları %s adımında "
-                "oluşturulacak." % akis_atif.adim("sozluk_tanim", durum))
-    return "Kaynak sözlükleri kaydedildi: %s" % ", ".join(adlar)
+        return ("Kaynak sözlük seçilmedi; %s" % (
+            "açıklaması olmayan kolonlar %s adımında tanımlanacak." % akis_atif.adim("sozluk_tanim", durum)
+            if sayfada else
+            "kolon tanımları %s adımında oluşturulacak." % akis_atif.adim("sozluk_tanim", durum))) + ek
+    return "Kaynak sözlükleri kaydedildi: %s" % ", ".join(adlar) + ek
 
 
 def _tanim_haritasi(sozluk_df):
@@ -1211,6 +1235,7 @@ def kaynak_sozlugunden_kur(durum, baz, kutuk):
 
     satirlar, gorulen = [], set()
     turetilen = 0
+    sayfa_tanim = {}
     for _, k in kutuk.iterrows():
         kolon = str(k.get("KOLON"))
         if kolon in gorulen or kolon not in baz.columns:
@@ -1220,6 +1245,12 @@ def kaynak_sozlugunden_kur(durum, baz, kutuk):
         kaynak_kolon = str(k.get("KAYNAK_KOLON") or "")
         tanim, kat = haritalar.get(esleme.get(tablo), {}).get(
             kaynak_kolon.upper(), (None, ""))
+        # KAYNAK TABLOLAR SAYFASINDAKI ACIKLAMA (elle, sozlukten ya da dil modelinden) once gelir:
+        # kullanicinin sayfada gorup duzelttigi metin odur. Kategori sozlukten kalir.
+        if tablo not in sayfa_tanim:
+            sayfa_tanim[tablo] = kaynak_sayfa.tanim_haritasi(durum, tablo)
+        if sayfa_tanim[tablo].get(kaynak_kolon.upper()):
+            tanim = sayfa_tanim[tablo][kaynak_kolon.upper()][0]
         aciklama = _turetilmis_tanim(k, tanim)
         if not aciklama:
             continue
