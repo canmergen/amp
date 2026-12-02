@@ -6733,17 +6733,25 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .rehber-giris button:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------------------------------------------------------------------------
-   01.1 KAYNAK TABLOLAR SAYFASI (tam sayfa; app.js kaynakSayfasiAc)
+   01.1 KAYNAK TABLOLAR SAYFASI (app.js kaynakSayfasiAc)
+   YALNIZ SOHBET KUTUSUNU KAPLAR: #sohbet-alani ızgarasında sohbetin hücresine
+   oturur (2. sütun, 2. satırdan aşağı). Sol bar, üstteki iş akışı barı ve
+   İş Akışı bölmesi görünür kalır; bölme açılıp kapanınca sayfa kendiliğinden
+   daralır / genişler.
    Üst şerit (başlık + Kapat), kaydırılan gövde (tablo ekleme, tablo kartları),
    alt şerit (sıradaki bölümler notu + onay). Tablo hücreleri ortalı.
    Renkler: sözlükten gelen açıklama mavi (bilgi), elle yazılan yeşil,
    dil modelinin yazdığı sarı (bakmanız istenir), açıklama yok gri.
    --------------------------------------------------------------------------- */
-body.kts-acik { overflow: hidden; }
-.kts-sayfa { position: fixed; inset: 0; z-index: 940; display: flex; flex-direction: column;
+.kts-sayfa { grid-column: 2; grid-row: 2 / 4; position: relative; z-index: 5; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
   background: var(--zemin); color: var(--metin); font-family: var(--font); font-size: var(--fs-govde);
   font-weight: var(--fw-normal); line-height: 1.4; }
 .kts-sayfa button, .kts-sayfa input, .kts-sayfa select, .kts-sayfa textarea { font-family: inherit; }
+/* Altta kalan sohbet görünmez ve odak almaz (yer kaplamaya devam eder: ızgara bozulmaz). */
+#sohbet-alani.kts-acik > #sohbet, #sohbet-alani.kts-acik > #giris-bolge { visibility: hidden; }
+/* Yedek: sohbet alanı bulunamazsa tam ekran. */
+.kts-sayfa.kts-tam { position: fixed; inset: 0; z-index: 940; }
 .kts-ust { display: flex; align-items: center; gap: var(--b-4); padding: var(--b-4) var(--b-6);
   border-bottom: 1px solid var(--kenar); background: var(--yuzey); }
 .kts-ust-sol { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-2) var(--b-4); }
@@ -6806,5 +6814,3 @@ body.kts-acik { overflow: hidden; }
 .kts-alt-sag { display: flex; align-items: center; gap: var(--b-3); margin-left: auto; }
 .kts-onay-not { color: var(--metin-soluk); }
 .kts-kart.kilitli .secim-onay { display: none; }
-/* Sayfa açıkken yüzen yardım düğmesi içeriğin üstüne binmesin (sayfa kapanınca geri gelir). */
-body.kts-acik #rehber-dugme, body.kts-acik #rehber-pencere { display: none !important; }

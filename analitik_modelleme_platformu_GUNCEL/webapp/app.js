@@ -23217,8 +23217,9 @@ function profilEsikKartiEkle(alan, blok) {
 
 /* Kart aciklamasi KARTIN ICINDE DUZ METIN olarak duruyor. */
 /* ==================== 01.1 KAYNAK TABLOLAR SAYFASI ====================
-   «Kaynak Tablolar Mevcut» seçilince tablolar sohbet kartında değil AYRI BİR TAM SAYFADA toplanır
-   (sunucu: fe_agent/kaynak_sayfa.py, uç: /kaynak_islem). Bu sürümde: tablo ekleme / çıkarma, tablo başına
+   «Kaynak Tablolar Mevcut» seçilince tablolar sohbet kartında değil AYRI BİR SAYFADA toplanır
+   (sunucu: fe_agent/kaynak_sayfa.py, uç: /kaynak_islem). SAYFA YALNIZ SOHBET KUTUSUNU KAPLAR (başlangıç
+   seçiminin durduğu alan): sol bar, üstteki iş akışı barı ve İş Akışı bölmesi yerinde kalır. Bu sürümde: tablo ekleme / çıkarma, tablo başına
    kolon açıklamaları (sözlük verisi, elle, dil modeli), kaynak özeti (tablonun tamamından) ve rol.
    KAPAT: sayfayı kapatır ve başlangıç seçimine döner (yanlışlıkla basıldıysa); taslak çalışmanın klasöründe
    saklıdır, yeniden açınca kaldığı yerden sürer. Sayılar ve öneri metinleri sunucudan; burada üretilmez. */
@@ -23230,7 +23231,7 @@ function kaynakSayfaKartiEkle(alan, blok) {
     const kilitli = !!(blok && blok.kilit);
     kart.appendChild(elYap("div", "secim-aciklama", kilitli
         ? "Kaynak tablolar onaylandı" + ((alan.secili || []).length ? ": " + alan.secili.join(", ") + "." : ".")
-        : "Kaynak tablolar ayrı bir sayfada eklenir: tablolar, kolon açıklamaları ve tabloların özeti. "
+        : "Kaynak tablolar bu alanda açılan sayfada eklenir: tablolar, kolon açıklamaları ve tabloların özeti. "
           + "Sayfayı kapatırsanız eklediğiniz her şey saklanır."));
     if (!kilitli) {
         const ac = elYap("button", "secim-onay", "Kaynak Tablolar Sayfasını Aç");
@@ -23248,9 +23249,10 @@ function kaynakSayfaKartiEkle(alan, blok) {
 function kaynakSayfasiAc(alan, kart) {
     if (KAYNAK_SAYFA_ACIK) return;
     const sayfa = elYap("div", "kts-sayfa");
-    sayfa.setAttribute("role", "dialog");
-    sayfa.setAttribute("aria-modal", "true");
+    sayfa.setAttribute("role", "region");
     sayfa.setAttribute("aria-label", "Kaynak Tablolar");
+    /* Sohbet kutusunun ızgara hücresine oturur (style.css: .kts-sayfa); alan bulunamazsa gövdeye, tam ekran. */
+    const yuva = document.getElementById("sohbet-alani");
 
     let veri = null;                /* sunucunun alanı */
     const kol = {};                 /* tablo -> [{ad, tur, metin, kaynak}] */
@@ -23555,7 +23557,7 @@ function kaynakSayfasiAc(alan, kart) {
         kapandi = true;
         clearTimeout(yoklama);
         sayfa.remove();
-        document.body.classList.remove("kts-acik");
+        if (yuva) yuva.classList.remove("kts-acik");
         KAYNAK_SAYFA_ACIK = null;
     };
     kapatBtn.onclick = () => {
@@ -23572,8 +23574,8 @@ function kaynakSayfasiAc(alan, kart) {
         gonder((alan.sablon || "tablolar: {liste}").replace("{liste}", adlar.join(", ")), false);
     };
 
-    document.body.appendChild(sayfa);
-    document.body.classList.add("kts-acik");
+    if (yuva) { yuva.appendChild(sayfa); yuva.classList.add("kts-acik"); }
+    else { sayfa.classList.add("kts-tam"); document.body.appendChild(sayfa); }
     KAYNAK_SAYFA_ACIK = { kapat: kapat };
     ekleDurumu();
     istek("durum");
@@ -24131,6 +24133,9 @@ function secimAlaniEkle(alan, blok) {
 /* ==================== Yanıtı ekrana uygula ==================== */
 /* /karsilama, /mesaj ve /sifirla ayni govdeyi dondurur. */
 function yanitUygula(d, metin) {
+    /* Kaynak Tablolar sayfası açıkken akış başka bir yoldan değiştiyse (iş akışından geri dönüş gibi)
+       sayfa kapanır; gelen adım yine o sayfaysa kartı onu yeniden açar. */
+    if (KAYNAK_SAYFA_ACIK) KAYNAK_SAYFA_ACIK.kapat();
     const hataMi = typeof metin === "string" && metin.startsWith("HATA:");
     yeniOdak = null;
     sonYanitMetni = metin;

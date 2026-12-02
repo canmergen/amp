@@ -4201,8 +4201,10 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 
 ## 01.1: «Kaynak Tablolar» sayfası (1. bölüm: tablolar, kolon açıklamaları, kaynak özeti, rol)
 
-- **Neden.** Baz tablo birden çok kaynak tablodan kurulacaksa iş doğrusal bir sohbet kartına sığmıyor (tablo eklenir, açıklamalar düzeltilir, özet beklenir, geri dönülür). «Kaynak Tablolar Mevcut» seçilince tablolar artık AYRI BİR TAM SAYFADA toplanır. Kaynak tablolar her çalışmada farklıdır; sayfa belirli tablolara göre değil, eklenen tabloya göre çalışır.
-- **Akış.** `ham_veri` adımının formu `tip: "kaynak_sayfa"` gelir; ön yüz (`kaynakSayfaKartiEkle`, `kaynakSayfasiAc`) sohbete küçük bir kart koyar ve tam sayfayı açar. Geçmişten çizilen (kilitli) kartta sayfa açılmaz.
+- **Neden.** Baz tablo birden çok kaynak tablodan kurulacaksa iş doğrusal bir sohbet kartına sığmıyor (tablo eklenir, açıklamalar düzeltilir, özet beklenir, geri dönülür). «Kaynak Tablolar Mevcut» seçilince tablolar artık AYRI BİR SAYFADA toplanır. Kaynak tablolar her çalışmada farklıdır; sayfa belirli tablolara göre değil, eklenen tabloya göre çalışır.
+- **Akış.** `ham_veri` adımının formu `tip: "kaynak_sayfa"` gelir; ön yüz (`kaynakSayfaKartiEkle`, `kaynakSayfasiAc`) sohbete küçük bir kart koyar ve sayfayı açar.
+  - **Sayfa yalnız sohbet kutusunu kaplar** (başlangıç seçiminin durduğu alan): `#sohbet-alani` ızgarasında sohbetin hücresine oturur. Sol bar, üstteki iş akışı barı ve İş Akışı bölmesi görünür kalır; bölme açılıp kapanınca sayfa ona göre daralır / genişler. Bütün ekranı kaplamaz.
+  - Sayfa açıkken akış başka yoldan değişirse (iş akışından geri dönüş) sayfa kapanır (`yanitUygula`). Geçmişten çizilen (kilitli) kartta sayfa açılmaz.
   - **Kapat** (sağ üst): sayfa kapanır, başlangıç seçimine dönülür (`geri dön`, adım `mod`). Yanlışlıkla basıldıysa hiçbir şey seçilmemiş olur. Taslak silinmez.
   - **Tabloları Onayla:** eski formla aynı mesaj gider (`tablolar: A, B, C`); en az iki tablo. Sözlükler ve açıklamalar sayfada toplandığı için «Kaynak Sözlükler» formu ayrıca sorulmaz (`kaynak_sozluk_girdi`; onaylanan tablolar sayfadakilerle aynıysa). Geri dönülürse eski form açılır.
   - Onaydan sonrası şimdilik eski yoldur (birleştirme planı sohbette). Gözlem aralığı, birleştirme, hedef ve önizleme bu sayfaya sırayla eklenecek; sayfanın altındaki mavi not bunu söyler.
@@ -4217,5 +4219,5 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Anahtar adayı: her satırda farklı VE tam sayı ya da metin. Ondalıklı ölçü (tutar) ve zaman damgası her satırda farklı olsa da anahtar sayılmaz.
 - **Rol:** iskelet (0/1 kolon var), boyut (anahtar başına tek satır), işlem (tek başına tekil kolon yok, zaman kolonu var). Kod özetten önerir, gerekçesini yazar; kullanıcı değiştirebilir, seçimi özet yenilense de kalır.
   - Sınır: bileşik anahtarın (kimlik + dönem) tekilliği bu özetle ölçülmez; birleştirme bölümünde ölçülecek.
-- **Bilinen sınırlar.** Özet, tam profil işidir: çok büyük tabloda uzun sürer (daha hafif bir kaynak özeti işi yazılabilir). Spark yolu bu ortamda denenemedi; testler pandas motoruyla. Sayfa açıkken yüzen yardım düğmesi gizlenir.
-- Testler: `kaynak_test.py` (56), `kaynak_ui.js` (34).
+- **Bilinen sınırlar.** Özet, tam profil işidir: çok büyük tabloda uzun sürer (daha hafif bir kaynak özeti işi yazılabilir). Spark yolu bu ortamda denenemedi; testler pandas motoruyla.
+- Testler: `kaynak_test.py` (56), `kaynak_ui.js` (38).
