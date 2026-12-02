@@ -4308,3 +4308,11 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Kolon özeti ilk 100.000 satırdan** hesaplanır (`OZET_SATIR`; önceden 10.000). Bu büyük okuma bellekte tutulmaz (`_satir_oku(..., onbellek=False)`). Başka satır sayısıyla hesaplanmış kayıtlı özet `eski` işaretlenir ve sekme açılınca bir kez kendiliğinden yeniden hesaplanır.
 - **Dil modeli:** kolon profili (tip, örnek güvenliği) için ilk 10.000 satırı okur (`ONERI_SATIR`); sayısal kolonun dağılımı kayıtlı kolon özetinden (100.000 satır) gider.
 - **Özet tablosunda kolonlar birbirine giriyordu:** kaldırılan eski «Özeti Çıkar» özelliğinden kalan aynı adlı stil kuralları (sabit kolon genişliği) yeni tabloyu eziyordu; silindi. Tablo içeriği kadar genişler, kendi kutusunda yatay kayar; kolon adı kayarken yerinde kalır.
+
+## Dil modeli açıklamaları: değere anlam yakıştırma yasağı
+
+- **Sorun:** dil modeli dağılımdaki en sık / medyan değere anlam uyduruyordu («… kodu; 120: varsayılan.», «…; nan: bilinmiyor.»).
+- **İstem** (`llm._ACIKLAMA_KURALLARI`, bütün açıklama yazdıran adımlarda geçerli): bir değerin anlamı yalnız 0 / 1 bayrağında, değerin kendisi anlamını söyleyen bir etiketse ya da kısaltma / onaylı / örnek tanımlarda geçiyorsa yazılır. Dağılımdaki hiçbir sayı tanıma taşınmaz; «varsayılan», «bilinmiyor», «tanımsız», «diğer» yakıştırması yasak. Kod kolonunun kalıbı artık «[Nitelik] kodu.».
+- **Boş hücreler** dil modeline «nan» diye değer olarak gitmiyor (`sozluk.profil_cikar`: sayımdan önce boşlar atılır).
+- **«Dil Modeli Yeniden Yazsın»** (Kaynak Tablolar, tablo sekmesi): dil modelinin daha önce yazdıkları silinip yeniden yazdırılır; elle yazılanlara ve sözlükten gelenlere dokunulmaz (`/kaynak_islem` `oneri` + `yeniden`).
+- **Sunucu tablosunda tip:** şema olmadığı için ilk 20 satırdan tahmin ediliyordu (ilk satırları boş metin kolonu «ondalıklı» görünüyordu). Kolon özeti gelince tip oradan düzelir (metin / tarih / tam sayı / ondalıklı).

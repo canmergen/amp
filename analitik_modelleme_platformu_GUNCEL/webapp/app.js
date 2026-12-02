@@ -23623,7 +23623,12 @@ function kaynakSayfasiAc(alan, kart) {
             k.oneriBtn = elYap("button", "dg-toplu-btn kts-oneri-btn", "Eksikleri Dil Modeli Yazsın");
             k.oneriBtn.type = "button";
             k.oneriBtn.onclick = () => { k.oneriBtn.disabled = true; istek("oneri", { tablo: t.ad }); };
-            sz.append(k.sozlukCombo.kok, k.sozlukBtn, k.oneriBtn);
+            /* DİL MODELİ YENİDEN YAZSIN: dil modelinin daha önce yazdıkları silinip yeniden yazdırılır (elle yazılanlara
+               ve sözlükten gelenlere dokunulmaz). */
+            k.yenidenBtn = elYap("button", "dg-toplu-btn kts-oneri-yeniden", "Dil Modeli Yeniden Yazsın");
+            k.yenidenBtn.type = "button";
+            k.yenidenBtn.onclick = () => { k.yenidenBtn.disabled = true; istek("oneri", { tablo: t.ad, yeniden: true, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad)); };
+            sz.append(k.sozlukCombo.kok, k.sozlukBtn, k.oneriBtn, k.yenidenBtn);
             el.appendChild(sz);
             k.oneriDurum = elYap("div", "gl-not kts-oneri-durum", "");
             el.appendChild(k.oneriDurum);
@@ -23634,6 +23639,10 @@ function kaynakSayfasiAc(alan, kart) {
             + (t.aciklamali ? " (sözlükten " + ftBinlik(s.sozluk || 0) + ", elle " + ftBinlik(s.elle || 0) + ", dil modeli " + ftBinlik(s["dil modeli"] || 0) + ")" : "") + ".";
         const oi = t.oneri_is || {};
         k.oneriBtn.disabled = oi.durum === "calisiyor" || eksik <= 0;
+        const dmSay = s["dil modeli"] || 0;
+        k.yenidenBtn.disabled = oi.durum === "calisiyor" || dmSay <= 0;
+        k.yenidenBtn.title = dmSay <= 0 ? "Dil modelinin yazdığı açıklama yok"
+            : "Dil modelinin yazdığı " + ftBinlik(dmSay) + " açıklama silinir ve yeniden yazdırılır; elle yazdıklarınıza ve sözlükten gelenlere dokunulmaz";
         k.oneriBtn.title = eksik <= 0 ? "Açıklaması olmayan kolon yok" : "Açıklaması olmayan " + ftBinlik(eksik) + " kolonu dil modeli yazar (kolon adına ve ilk satırların özetine bakar); yazdıkları ayrı işaretlenir, düzeltebilirsiniz";
         k.oneriDurum.className = "gl-not kts-oneri-durum" + (oi.durum === "hata" ? " hata" : "");
         k.oneriDurum.textContent = oi.durum === "calisiyor" ? "Dil modeli açıklamaları yazıyor. Geçen süre " + sureYaz(oi.sure) + "."

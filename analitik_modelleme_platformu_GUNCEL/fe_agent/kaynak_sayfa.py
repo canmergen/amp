@@ -305,7 +305,8 @@ def ozet_hesapla(bas):
                 q = sayi.quantile([0.01, 0.05, 0.5, 0.95, 0.99]).tolist()
                 kayit.update({"min": _sayi(sayi.min()), "p1": _sayi(q[0]), "p5": _sayi(q[1]), "medyan": _sayi(q[2]),
                               "ort": _sayi(sayi.mean()), "p95": _sayi(q[3]), "p99": _sayi(q[4]),
-                              "max": _sayi(sayi.max())})
+                              "max": _sayi(sayi.max()),
+                              "tam": bool((sayi == sayi.round()).all())})
         elif pd.api.types.is_datetime64_any_dtype(s):
             kayit["tur"] = "tarih"
             if len(dolu):
@@ -460,10 +461,20 @@ def kolonlar(durum, tablo):
                 pass
     cikti = []
     ozet = (t.get("ozet") or {}).get("kolon") or {}
+    # SUNUCU TABLOSUNDA tip ilk 20 satirdan tahmin edilir (sema yok): ilk satirlari bos olan metin kolonu
+    # «ondalıklı» gorunurdu. Kolon ozeti varsa tip ORADAN (cok daha fazla satir) duzeltilir.
+    sunucu = sunucu_tablo.sunucu_mu(tablo)
     for k in t["kolonlar"]:
         a = (t.get("aciklama") or {}).get(k) or {}
-        cikti.append({"ad": k, "tur": turler.get(k, ""), "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
-                      "ozet": ozet.get(k)})
+        o = ozet.get(k)
+        tur = turler.get(k, "")
+        if sunucu and o:
+            if o.get("tur") in ("metin", "tarih"):
+                tur = o["tur"]
+            elif o.get("tur") == "sayısal" and "tam" in o:
+                tur = "tam sayı" if o["tam"] else "ondalıklı"
+        cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
+                      "ozet": o})
     return cikti
 
 
@@ -582,9 +593,20 @@ def _oneri_calistir(klasor, tablo):
         _is_yaz(klasor, tablo, "oneri", durum="hata", bit=time.time(), hata=str(e)[:400] or e.__class__.__name__)
 
 
-def oneri_baslat(durum, tablo, esli=False):
-    """Aciklamasi olmayan kolonlari dil modeline yazdirir (arka planda). Yazilanlar «Dil modeli» kaynagiyla gelir."""
+def oneri_baslat(durum, tablo, esli=False, yeniden=False):
+    """Aciklamasi olmayan kolonlari dil modeline yazdirir (arka planda). Yazilanlar «Dil modeli» kaynagiyla gelir.
+    yeniden=True: dil modelinin DAHA ONCE yazdiklari once silinir ve yeniden yazdirilir (elle yazilanlara ve
+    sozlukten gelenlere dokunulmaz)."""
     klasor = _klasor(durum)
+    if yeniden:
+        with _KILIT:
+            if (_ISLER.get((klasor, tablo, "oneri")) or {}).get("durum") == "calisiyor":
+                return
+
+        def sil(veri):
+            t0 = _tablo(veri, tablo)
+            t0["aciklama"] = {k: v for k, v in (t0.get("aciklama") or {}).items() if v.get("kaynak") != "dil modeli"}
+        _guncelle(klasor, sil)
     t = _tablo(_oku(klasor), tablo)
     if all(k in (t.get("aciklama") or {}) for k in t["kolonlar"]):
         raise AdimHatasi("Bu tabloda açıklaması olmayan kolon yok.")
@@ -658,7 +680,7 @@ def islem(durum, ad, govde):
     elif ad == "aciklama_yaz":
         aciklama_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
     elif ad == "oneri":
-        oneri_baslat(durum, tablo)
+        oneri_baslat(durum, tablo, yeniden=bool(govde.get("yeniden")))
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
     if ad == "durum" and not govde.get("yoklama"):

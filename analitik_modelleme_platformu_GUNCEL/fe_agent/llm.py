@@ -529,6 +529,15 @@ TANIMI NASIL YAZARSIN
      "değerler tekrar eder". Bunlar yalnızca senin çıkarımın içindir.
      Biçim ("YYYYAA biçiminde") ve kod anlamları ("1: var, 0: yok")
      istatistik değildir; yazılır.
+     DEĞERE ANLAM YAKIŞTIRMA. Bir değerin ne anlama geldiğini yalnızca
+     şu durumlarda yaz: 0 / 1 bayrağı; değerin kendisi anlamını söyleyen
+     bir etiketse; ya da anlam KISALTMALAR, ONAYLI TANIMLAR ya da ÖRNEK
+     TANIMLAR bloğunda geçiyorsa. Dağılımda en sık görünen, medyan ya da
+     uç değer için (ör. 7, 120, -999) "varsayılan", "bilinmiyor",
+     "tanımsız", "diğer", "genel" gibi bir anlam yazma: sayısal bir kodun
+     neyi gösterdiği dağılımdan anlaşılmaz. Dağılımdaki hiçbir sayıyı
+     tanıma taşıma. Böyle kolonda tanım yalnızca kolonun ne olduğunu
+     söyler ("[Nitelik] kodu.").
   5. Veri seti adını ve kolon adını yazma. "muhtemelen", "büyük
      olasılıkla", "kesinlikle", "belki", "tahminen", "sanırım" yazma;
      emin olmadığın ayrıntıyı hiç yazma, tanımı emin olduğun kadarıyla
@@ -550,11 +559,15 @@ içeriği kopyalama):
   oran   : "[Pay] değerinin [payda] değerine oranı."
   kimlik : "Tekil kimlik numarası."
   dönem  : "YYYYAA biçiminde dönem."
-  kod    : "[Nitelik] kodu; 1: [sınıf A], 2: [sınıf B]."
+  kod    : "[Nitelik] kodu."
+           (değerlerin anlamı yalnızca BİLİNİYORSA eklenir:
+            "[Nitelik] kodu; 1: [sınıf A], 2: [sınıf B].")
 YANLIŞ TANIM ÖRNEKLERİ:
   "Kaydın tekil kimliği."              (genel özne)
   "Tekil kimliği"                      (yarım tamlama, nokta yok)
   "[Ölçü], 18 ile 75 arasında."        (istatistik)
+  "[Nitelik] kodu; 120: varsayılan."   (değere yakıştırılmış anlam)
+  "[Nitelik] kodu; -999: bilinmiyor."  (değere yakıştırılmış anlam)
   "Muhtemelen başvuru dönemi."         (tahmin sözcüğü)
   "[Ölçü] ve"                          (yarım cümle)
 """

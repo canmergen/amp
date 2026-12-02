@@ -296,7 +296,8 @@ def profil_cikar(df, haric=()):
                                % tuple(q))
                     ornekler = [round(float(x), 3) for x in sn.head(ORNEK_ADET)]
             else:
-                sayim = s.astype(str).value_counts().head(ORNEK_ADET)
+                # bos hucreler sayima GIRMEZ (astype(str) bosu "nan" metnine cevirirdi ve model onu deger sanardi)
+                sayim = s.dropna().astype(str).value_counts().head(ORNEK_ADET)
                 ornekler = [str(i) for i in sayim.index]
                 dagilim = " · ".join("%s (%s)" % (k, v) for k, v in
                                      list(sayim.items())[:5])
