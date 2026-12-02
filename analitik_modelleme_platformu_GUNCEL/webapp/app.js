@@ -23360,31 +23360,17 @@ function kaynakSayfasiAc(alan, kart) {
         ekleBtn.disabled = !(combo.gecerli() || elleAd());
         sunucuBtn.disabled = sunucuMetni().replace(/\./g, "").length < 3 || !!(sunucu && sunucu.durum === "ariyor");
     };
-    /* VERİ SETİ LİSTESİ: kaç veri seti listelendi, hangi projeler listelenemedi; «Listeyi Yenile» sunucudaki
-       önbelleği atlar. Aradığınız tablo çıkmıyorsa nedeni burada görünür. Sayılar sunucunun cevabından. */
-    const listeBilgi = elYap("div", "kts-liste-bilgi");
-    const listeMetin = elYap("span", "gl-not", "");
+    /* «Listeyi Yenile»: veri seti listesi sunucudaki önbellek atlanarak yeniden okunur. (Listeyle ilgili açıklama
+       yazısı kaldırıldı; liste yüklenirken ya da okunamadığında durum açılır listenin içinde yazar.) */
     const yenileBtn = elYap("button", "dg-toplu-btn kts-yenile", "Listeyi Yenile");
     yenileBtn.type = "button";
-    const listeBilgiYaz = () => {
-        const t = DATASET_TANI || {};
-        const projeler = new Set(DATASETLER.filter(x => String(x).indexOf(".") > 0).map(x => String(x).split(".")[0]));
-        listeMetin.textContent = DATASET_DURUMU === "yukleniyor" ? "Veri seti listesi yükleniyor."
-            : DATASET_DURUMU === "hata" ? "Veri seti listesi okunamadı; adı elle yazıp ekleyebilirsiniz."
-            : ftBinlik(DATASETLER.length) + " veri seti listelendi (bu proje ve erişebildiğiniz " + ftBinlik(projeler.size) + " başka proje)."
-              + (t.kapsam === "proje" ? " Liste yalnız bu proje ve ayarlarda tanımlı ek projelerle sınırlı." : "")
-              + ((t.atlanan || []).length ? " Listelenemeyen " + ftBinlik(t.atlanan.length) + " proje: " + t.atlanan.slice(0, 12).join(", ") + (t.atlanan.length > 12 ? " ve diğerleri" : "") + "." : "")
-              + " Listede olmayan bir veri setini PROJE.TABLO biçiminde elle yazıp ekleyebilirsiniz."
-              + " Veritabanı sunucusundaki bir tabloyu ŞEMA.TABLO yazıp ekleyebilir ya da adının bir parçasıyla «Sunucuda Ara» ile bulabilirsiniz; erişim eklerken sınanır.";
-    };
+    yenileBtn.title = "Veri seti listesini yeniden oku (yeni oluşturulan ya da yeni erişim verilen tablolar için)";
     yenileBtn.onclick = () => {
         yenileBtn.disabled = true;
-        DATASET_DURUMU = "yukleniyor"; listeBilgiYaz();
-        datasetleriYukle(true).then(() => { yenileBtn.disabled = false; listeBilgiYaz(); });
+        DATASET_DURUMU = "yukleniyor";
+        datasetleriYukle(true).then(() => { yenileBtn.disabled = false; });
     };
-    listeBilgi.append(listeMetin, yenileBtn);
-    DATASET_DINLEYICILER.push(() => { if (!kapandi) listeBilgiYaz(); });
-    listeBilgiYaz();
+    ekle.appendChild(yenileBtn);
 
     const liste = elYap("div", "kts-liste");
     const bos = elYap("div", "gl-not kts-bos", "Henüz tablo eklenmedi. Yukarıdan arayıp ekleyin.");
@@ -23406,23 +23392,21 @@ function kaynakSayfasiAc(alan, kart) {
         b_.title = ipucu || etiket;
         b_.append(elYap("span", "kts-sekme-ad", etiket), elYap("span", "dg-sekme-sayi", ""));
         b_.onclick = () => sekmeSec(ad);
-        /* TABLOYU ÇIKAR: sekmenin ucundaki «×». Yanlışlıkla basılmasın diye iki adım: ilk basışta «Çıkar?» olur,
-           ikinci basışta tablo çıkarılır; başka yere geçilince eski haline döner. */
+        /* TABLOYU ÇIKAR: sekmenin ucundaki «×». Basıldığı anda tablo çıkarılır (ayrıca sorulmaz). */
         if (ad !== BIR) {
             const x_ = elYap("span", "kts-sekme-cikar", "×");
             x_.setAttribute("role", "button");
             x_.tabIndex = 0;
-            const ilkHal = () => { x_.textContent = "×"; x_.classList.remove("sor"); x_.title = "Tabloyu çıkar"; x_.setAttribute("aria-label", "Tabloyu çıkar"); };
+            x_.title = "Tabloyu çıkar";
+            x_.setAttribute("aria-label", "Tabloyu çıkar");
             const bas_ = e => {
                 e.stopPropagation(); e.preventDefault();
-                if (!x_.classList.contains("sor")) { x_.textContent = "Çıkar?"; x_.classList.add("sor"); x_.title = "Tabloyu ve açıklamalarını sayfadan çıkarmak için yeniden basın"; return; }
-                istek("tablo_cikar", { tablo: ad });
+                if (x_.classList.contains("bekliyor")) return;      /* çift basışta ikinci istek gitmesin */
+                x_.classList.add("bekliyor");
+                istek("tablo_cikar", { tablo: ad }).then(() => x_.classList.remove("bekliyor"));
             };
             x_.onclick = bas_;
-            x_.onkeydown = e => { if (e.key === "Enter" || e.key === " ") bas_(e); else if (e.key === "Escape") ilkHal(); };
-            x_.onblur = ilkHal;
-            b_.addEventListener("mouseleave", ilkHal);
-            ilkHal();
+            x_.onkeydown = e => { if (e.key === "Enter" || e.key === " ") bas_(e); };
             b_.appendChild(x_);
         }
         sekmeDugme[ad] = b_;
@@ -23456,7 +23440,7 @@ function kaynakSayfasiAc(alan, kart) {
     birPanel.append(birBas, birOzet, birAlt);
 
     const govde = elYap("div", "kts-govde");
-    govde.append(hataEl, ekle, sunucuKutu, listeBilgi, sekmeBar, bos, liste, birPanel);
+    govde.append(hataEl, ekle, sunucuKutu, sekmeBar, bos, liste, birPanel);
     sayfa.append(ust, govde);
 
     /* ---- sunucu ---- */

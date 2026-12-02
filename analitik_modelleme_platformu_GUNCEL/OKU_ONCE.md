@@ -4283,10 +4283,15 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 ## Kaynak Tablolar: açılır listede sunucu tabloları, tablo çıkarma, kolon özeti
 
 - **Açılır listede sunucu tabloları:** «Kaynak Tablo Ara» kutusuna en az 3 harf yazılıp durulunca (450 ms) ad veritabanı sunucusunda da aranır; bulunan tablolar aynı açılır listede, veri setlerinin altında «sunucu · bağlantı» notuyla çıkar. Seçilen tablo kendi adıyla (bağlantısı belli) eklenir. `comboYap` seçenekleri: `ek`, `ekBilgi`, `ekGecerli`; dönen nesnede `tazele()`.
-- **Tablo çıkarma:** her tablo sekmesinin ucunda «×» (ilk basışta «Çıkar?» olur, ikinci basışta çıkarır); «Birleştirme» listesinde satır başına «Çıkar»; kart başlığındaki «Tabloyu Çıkar» duruyor.
+- **Tablo çıkarma:** her tablo sekmesinin ucunda «×» (basıldığı anda çıkarır; ayrıca sorulmaz); «Birleştirme» listesinde satır başına «Çıkar»; kart başlığındaki «Tabloyu Çıkar» duruyor.
 - **Kolon Özeti** (`kaynak_sayfa.ozet_hesapla`): her kolonun boş oranı, tekil değer sayısı; sayısalda en küçük, %1, %5, medyan, ortalama, %95, %99, en büyük; tarihte en küçük ve en büyük; metinde en sık 3 değer ve payı.
   - Tablonun **ilk 10.000 satırından** hesaplanır (`OZET_SATIR`); tablonun tamamı değil, rastgele örnek de değil. Bölüm başlığında kaç satırdan hesaplandığı yazar.
   - Tablo eklenince arka planda kendiliğinden hesaplanır, taslağa (`kaynak_sayfa.json`, tablo başına `ozet`) yazılır; «Yeniden Hesapla» ile yinelenir. Özeti olmayan (önceki sürümde eklenmiş) tabloda sekme açılınca bir kez kendiliğinden istenir.
   - Metin olarak duran rakamlar (kod gibi) sayıya çevrilmez. Kimlik benzeri, kişisel veri ya da uzun metin olabilecek kolonun değerleri (en sık değerler) taslağa yazılmaz (`sozluk._ornek_guvenli_mi`).
   - İşlem: `/kaynak_islem` `ozet`; `alan` tablo başına `ozet` ({satir, zaman}) ve `ozet_is`; `kolonlar` satır başına `ozet`.
 - **Dil modeli:** açıklama yazarken artık ilk 10.000 satırın türetilmiş özetini görür; sayısal kolonun dağılımı kolon özetinden gider (min, %1, %5, medyan, ortalama, %95, %99, maks). Sayıları kod hesaplar; kimlik benzeri ve kişisel veri kolonlarının değerleri yine gitmez.
+
+## Kaynak Tablolar: sadeleştirme
+
+- Sekmedeki «×» basıldığı anda tabloyu çıkarır; ayrıca sorulmaz.
+- Arama kutusunun altındaki açıklama yazısı («… veri seti listelendi …») kaldırıldı. «Listeyi Yenile» düğmesi «Sunucuda Ara»nın yanına taşındı.

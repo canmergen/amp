@@ -6760,9 +6760,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-kapat { flex: 0 0 auto; }
 .kts-govde { flex: 1; min-height: 0; overflow: auto; padding: var(--b-5) var(--b-6); display: flex; flex-direction: column; gap: var(--b-4); }
 .kts-hata[hidden] { display: none; }
-.kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 720px; }
+.kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 860px; }
 .kts-ekle .combo { flex: 1; min-width: 0; }
-.kts-ekle .kts-sunucu-btn { height: var(--btn-h); white-space: nowrap; }
+.kts-ekle .kts-sunucu-btn, .kts-ekle .kts-yenile { height: var(--btn-h); white-space: nowrap; }
 .kts-ekle .kts-ekle-btn { white-space: nowrap; }
 /* SUNUCUDA ARA: veritabanı sunucusundaki tabloların sonuç listesi (kendi kutusunda dikey kayar). */
 .kts-sunucu[hidden] { display: none; }
@@ -6774,8 +6774,6 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-sunucu-tablo th, .kts-sunucu-tablo td { text-align: center; vertical-align: middle; }
 .kts-sunucu-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 1; }
 .kts-sunucu-hata, .kts-sunucu-yok { margin-top: var(--b-2); }
-.kts-liste-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
-.kts-liste-bilgi .gl-not { flex: 1 1 420px; min-width: 0; }
 .kts-bos { padding: var(--b-5); text-align: center; border: 1px dashed var(--kenar-guclu); border-radius: var(--r-kucuk); }
 .kts-bos[hidden] { display: none; }
 /* SEKMELER: her tablo ayrı sekmede; «Birleştirme» en sonda (sağda). Çubuk sayfa kayarken üstte kalır. */
@@ -6788,11 +6786,11 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-sekme .dg-sekme-sayi[hidden] { display: none; }
 .kts-sekme .dg-sekme-sayi.kts-sekme-eksik { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); color: var(--metin); }
 .kts-sekme-bir { margin-left: auto; }
-/* Sekmenin ucundaki «×»: tabloyu çıkarır (ilk basışta «Çıkar?» olur; kırmızı = geri alınmaz işlem). */
+/* Sekmenin ucundaki «×»: basıldığı anda tabloyu çıkarır. */
 .kts-sekme-cikar { flex: none; min-width: 16px; padding: 0 4px; border-radius: var(--r-kucuk); line-height: 16px; text-align: center;
   color: var(--metin-soluk); font-size: var(--fs-govde); font-weight: var(--fw-normal, 400); cursor: pointer; }
 .kts-sekme-cikar:hover, .kts-sekme-cikar:focus-visible { color: var(--kirmizi); background: var(--yuzey-alt); outline: none; }
-.kts-sekme-cikar.sor { color: #fff; background: var(--kirmizi-dolgu); font-size: var(--fs-kucuk); padding: 0 6px; }
+.kts-sekme-cikar.bekliyor { opacity: .4; cursor: default; }
 .kts-bir-dugme { white-space: nowrap; }
 .kts-bir-dugme .dg-toplu-btn + .dg-toplu-btn { margin-left: var(--b-2); }
 /* Açılır listede listenin dışından gelen öneri (sunucu tablosu): sağında soluk not. */
