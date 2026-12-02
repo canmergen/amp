@@ -6766,6 +6766,22 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-liste-bilgi .gl-not { flex: 1 1 420px; min-width: 0; }
 .kts-bos { padding: var(--b-5); text-align: center; border: 1px dashed var(--kenar-guclu); border-radius: var(--r-kucuk); }
 .kts-bos[hidden] { display: none; }
+/* SEKMELER: her tablo ayrı sekmede; «Birleştirme» en sonda (sağda). Çubuk sayfa kayarken üstte kalır. */
+.dg-sekmeler.kts-sekmeler { position: sticky; top: calc(-1 * var(--b-5)); z-index: 4; flex-wrap: wrap; margin: 0;
+  padding-top: var(--b-2); background: var(--zemin); }
+.kts-sekmeler[hidden] { display: none; }
+.kts-sekme { max-width: 360px; }
+.kts-sekme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kts-sekme-bir { margin-left: auto; }
+.kts-tablo[hidden] { display: none; }
+.dg-tablo.kts-bir-tablo { width: 100%; margin: 0; table-layout: fixed; }
+.kts-bir-tablo th, .kts-bir-tablo td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
+.kts-bir-tablo th:nth-child(1) { width: 46%; }
+.kts-bir-tablo th:nth-child(2) { width: 14%; }
+.kts-bir-tablo th:nth-child(3) { width: 22%; }
+.kts-bir-tablo th:nth-child(4) { width: 18%; }
+.kts-bir-tablo td.gl-dg-kolon { width: auto; }
+.kts-bolum.kts-bir-alt { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--b-3) var(--b-5); }
 .kts-liste { display: flex; flex-direction: column; gap: var(--b-4); }
 .kts-tablo { border: 1px solid var(--kenar); border-radius: var(--r-kucuk); background: var(--yuzey); }
 .kts-tablo-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); padding: var(--b-3) var(--b-4);

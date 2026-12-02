@@ -4254,3 +4254,11 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Dil modeli açıklamaları:** girdi kolon adı ve tablonun ilk 200 satırından TÜRETİLMİŞ özet (`sozluk.profil_cikar`: tip, boş oranı, örnek; kimlik benzeri ve kişisel veri kolonlarının örnekleri gitmez). Sınır: ilk satırlar rastgele örnek değildir (çoğunlukla en eski kayıtlar); ilk dönemlerde boş olan kolon boş görünür.
 - Yukarıdaki bölümlerde geçen «kaynak özeti» ve «rol» anlatımı bu bölümle geçersizdir.
 - Testler: `kaynak_test.py` (55), `kaynak_ui.js` (44).
+
+## 01.2 Kaynak Tablolar: sekmeli düzen (her tablo ayrı, sonda «Birleştirme»)
+
+- **Neden.** Tablolar alt alta tek uzun sayfada duruyordu: üç tablo eklenince düzenlemek zorlaşıyor, dil modelinin yazdığı açıklamalar da «Açıklamaları Göster ve Düzenle»ye basılmadan görünmüyordu.
+- **Sekmeler** (`kaynakSayfasiAc`: `sekmeBar`, `secili`): her tablo AYRI sekmede; yalnız seçili tablonun kartı görünür. Sekmede kısa ad ve «açıklaması olan / kolon» sayacı; tam ad kartın başında ve ipucunda. Yeni eklenen tablo kendi sekmesinde açılır; tablo çıkarılınca sekmesi de kalkar. Çubuk sayfa kayarken üstte kalır.
+- **«Birleştirme» sekmesi** en sonda: bütün tablolar tek listede (tablo, kolon, açıklaması olan kolon, «Tabloyu Aç»), sıradaki bölümlerin notu ve «Baz Tabloyu Oluştur» (birleştirme bölümleri eklenene kadar kapalı). Sayfanın altındaki sabit şerit kalktı; içeriği bu sekmeye taşındı.
+- **Kolon açıklamaları sekmede doğrudan açık** (ayrı «göster» düğmesi yok): kolonlar sekme ilk açıldığında istenir. Dil modeli işi bitince yazdıkları tıklamadan görünür ve satırında düzenlenir (düzeltilen satırın kaynağı «Elle» olur).
+- Testler: `kaynak_ui.js` (51).
