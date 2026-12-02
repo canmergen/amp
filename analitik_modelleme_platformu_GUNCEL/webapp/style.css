@@ -6762,6 +6762,8 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hata[hidden] { display: none; }
 .kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 720px; }
 .kts-ekle .combo { flex: 1; min-width: 0; }
+.kts-liste-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.kts-liste-bilgi .gl-not { flex: 1 1 420px; min-width: 0; }
 .kts-bos { padding: var(--b-5); text-align: center; border: 1px dashed var(--kenar-guclu); border-radius: var(--r-kucuk); }
 .kts-bos[hidden] { display: none; }
 .kts-liste { display: flex; flex-direction: column; gap: var(--b-4); }

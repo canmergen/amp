@@ -7554,17 +7554,24 @@ function secenekEkle(secenekler, kilit, secili) {
 
 
 /* ==================== Dataset listesi ==================== */
-fetch(getWebAppBackendUrl("datasetler"))
-    .then(r => r.json())
-    .then(d => {
-        DATASETLER = (d && d.datasetler) || [];
-        /* Bos liste ayri bir durum: hata yokken de "hazir" sayilirsa
-           gecerli() daima false doner ve "Devam et" sonsuza kadar gri kalir. */
-        if (d && d.hata) DATASET_DURUMU = "hata";
-        else DATASET_DURUMU = DATASETLER.length ? "hazir" : "bos";
-    })
-    .catch(() => { DATASETLER = []; DATASET_DURUMU = "hata"; })
-    .finally(() => { DATASET_DINLEYICILER.forEach(f => f()); });
+/* tazele=true: sunucudaki önbellek atlanır (yeni eklenen veri seti / proje görünsün; sunucu 30 sn'de bir izin verir).
+   DATASET_TANI: listelenemeyen projeler ve kapsam (Kaynak Tablolar sayfası kullanıcıya söyler). */
+let DATASET_TANI = { atlanan: [], belirsiz: [], kapsam: "" };
+function datasetleriYukle(tazele) {
+    return fetch(getWebAppBackendUrl("datasetler") + (tazele ? "?tazele=1" : ""))
+        .then(r => r.json())
+        .then(d => {
+            DATASETLER = (d && d.datasetler) || [];
+            DATASET_TANI = { atlanan: (d && d.atlanan) || [], belirsiz: (d && d.belirsiz_yetki) || [], kapsam: (d && d.kapsam) || "" };
+            /* Bos liste ayri bir durum: hata yokken de "hazir" sayilirsa
+               gecerli() daima false doner ve "Devam et" sonsuza kadar gri kalir. */
+            if (d && d.hata) DATASET_DURUMU = "hata";
+            else DATASET_DURUMU = DATASETLER.length ? "hazir" : "bos";
+        })
+        .catch(() => { DATASETLER = []; DATASET_DURUMU = "hata"; })
+        .finally(() => { DATASET_DINLEYICILER.forEach(f => f()); });
+}
+datasetleriYukle(false);
 
 
 /* ==================== Kolon listesi ==================== */
@@ -7936,6 +7943,9 @@ function comboYap(etiket, degisince, baslangic, secenekler) {
     /* LİSTE HER ZAMAN YUKARI AÇILIR. Alanın üstünde yer yoksa
        sohbet kaydırılarak yer açılır. */
     function konumla() {
+        /* asagi: true (Kaynak Tablolar sayfası gibi, alanın sayfanın üstünde durduğu yerler): liste AŞAĞI açılır;
+           yukarı açılsaydı sayfanın üst kenarında kesilirdi. */
+        if (s.asagi) { liste.classList.remove("yukari"); return; }
         liste.classList.add("yukari");
         if (!sohbetEl) return;
         const g = giris.getBoundingClientRect();
@@ -23278,11 +23288,38 @@ function kaynakSayfasiAc(alan, kart) {
     /* ---- tablo ekleme ---- */
     const ekle = elYap("div", "kts-ekle");
     const combo = comboYap("Kaynak Tablo Ara", () => ekleDurumu(), "",
-        { kaynak: alan.kaynak, haric: () => (veri ? veri.tablolar.map(t => t.ad) : []) });
+        { kaynak: alan.kaynak, asagi: true, haric: () => (veri ? veri.tablolar.map(t => t.ad) : []) });
     const ekleBtn = elYap("button", "secim-onay kts-ekle-btn", "Tabloyu Ekle");
     ekleBtn.type = "button";
     ekle.append(combo.kok, ekleBtn);
-    const ekleDurumu = () => { ekleBtn.disabled = !combo.gecerli(); };
+    /* LİSTEDE OLMAYAN AD DA EKLENEBİLİR (PROJE.TABLO biçiminde elle): liste eksik kalabilir; erişimi sunucu
+       eklerken sınar ve erişilemiyorsa nedenini yazar. */
+    const elleAd = () => /^[\p{L}\p{N}_.\-]{2,}$/u.test(combo.giris.value.trim());
+    const ekleDurumu = () => { ekleBtn.disabled = !(combo.gecerli() || elleAd()); };
+    /* VERİ SETİ LİSTESİ: kaç veri seti listelendi, hangi projeler listelenemedi; «Listeyi Yenile» sunucudaki
+       önbelleği atlar. Aradığınız tablo çıkmıyorsa nedeni burada görünür. Sayılar sunucunun cevabından. */
+    const listeBilgi = elYap("div", "kts-liste-bilgi");
+    const listeMetin = elYap("span", "gl-not", "");
+    const yenileBtn = elYap("button", "dg-toplu-btn kts-yenile", "Listeyi Yenile");
+    yenileBtn.type = "button";
+    const listeBilgiYaz = () => {
+        const t = DATASET_TANI || {};
+        const projeler = new Set(DATASETLER.filter(x => String(x).indexOf(".") > 0).map(x => String(x).split(".")[0]));
+        listeMetin.textContent = DATASET_DURUMU === "yukleniyor" ? "Veri seti listesi yükleniyor."
+            : DATASET_DURUMU === "hata" ? "Veri seti listesi okunamadı; adı elle yazıp ekleyebilirsiniz."
+            : ftBinlik(DATASETLER.length) + " veri seti listelendi (bu proje ve erişebildiğiniz " + ftBinlik(projeler.size) + " başka proje)."
+              + (t.kapsam === "proje" ? " Liste yalnız bu proje ve ayarlarda tanımlı ek projelerle sınırlı." : "")
+              + ((t.atlanan || []).length ? " Listelenemeyen " + ftBinlik(t.atlanan.length) + " proje: " + t.atlanan.slice(0, 12).join(", ") + (t.atlanan.length > 12 ? " ve diğerleri" : "") + "." : "")
+              + " Listede olmayan bir tabloyu PROJE.TABLO biçiminde elle yazıp ekleyebilirsiniz; erişiminiz eklerken sınanır.";
+    };
+    yenileBtn.onclick = () => {
+        yenileBtn.disabled = true;
+        DATASET_DURUMU = "yukleniyor"; listeBilgiYaz();
+        datasetleriYukle(true).then(() => { yenileBtn.disabled = false; listeBilgiYaz(); });
+    };
+    listeBilgi.append(listeMetin, yenileBtn);
+    DATASET_DINLEYICILER.push(() => { if (!kapandi) listeBilgiYaz(); });
+    listeBilgiYaz();
 
     const liste = elYap("div", "kts-liste");
     const bos = elYap("div", "gl-not kts-bos", "Henüz tablo eklenmedi. Yukarıdan arayıp ekleyin.");
@@ -23300,7 +23337,7 @@ function kaynakSayfasiAc(alan, kart) {
     alt.append(altNot, altSag);
 
     const govde = elYap("div", "kts-govde");
-    govde.append(hataEl, ekle, bos, liste);
+    govde.append(hataEl, ekle, listeBilgi, bos, liste);
     sayfa.append(ust, govde, alt);
 
     /* ---- sunucu ---- */
@@ -23391,7 +23428,7 @@ function kaynakSayfasiAc(alan, kart) {
             satir.appendChild(k.sayim);
             el.appendChild(satir);
             const sz = elYap("div", "kts-sozluk");
-            k.sozlukCombo = comboYap("Bu Tablonun Sözlük Verisi (İsteğe Bağlı)", () => {}, t.sozluk || "", { kaynak: alan.kaynak, zorunlu: false });
+            k.sozlukCombo = comboYap("Bu Tablonun Sözlük Verisi (İsteğe Bağlı)", () => {}, t.sozluk || "", { kaynak: alan.kaynak, zorunlu: false, asagi: true });
             k.sozlukBtn = elYap("button", "dg-toplu-btn", "Sözlüğü Uygula");
             k.sozlukBtn.type = "button";
             k.sozlukBtn.onclick = () => {
@@ -23545,7 +23582,7 @@ function kaynakSayfasiAc(alan, kart) {
     };
 
     const ekleTikla = () => {
-        if (!combo.gecerli()) { combo.isaretle(); return; }
+        if (!(combo.gecerli() || elleAd())) { combo.isaretle(); return; }
         const ad = combo.deger();
         ekleBtn.disabled = true;
         istek("tablo_ekle", { tablo: ad }).then(j => { if (j && j.tamam) { combo.giris.value = ""; combo.isaretle(); } ekleDurumu(); });

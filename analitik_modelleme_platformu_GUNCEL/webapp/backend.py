@@ -111,6 +111,7 @@ _dosya_haritasi = None
 # Dataset listesi onbellegi KULLANICI BAZLIDIR. Tek global onbellek,
 # bir kullanicinin gordugu listeyi digerine sizdirirdi.
 _dataset_onbellek = {}         # kullanici_ozeti -> (zaman, liste)
+_dataset_tani = {}             # kullanici_ozeti -> {"atlanan": [...], "belirsiz_yetki": [...]}
 _kolon_onbellek = {}           # veri_seti -> (zaman, kolonlar)
 _son_tazeleme = {}             # kullanici_ozeti -> zaman
 
@@ -498,17 +499,54 @@ def _kapsam():
     return deger if deger in ("proje", "erisim") else VARSAYILAN_KAPSAM
 
 
+def _tarayici_gruplari(istemci, login):
+    """Istegi yapan kullanicinin gruplari, TARAYICI BASLIKLARINDAN (yonetici yetkisi gerektirmez).
+    Kimlik login ile ayni degilse ya da bilgi alinamazsa None."""
+    cozucu = getattr(istemci, "get_auth_info_from_browser_headers", None)
+    if not callable(cozucu):
+        return None
+    try:
+        basliklar = dict(request.headers)
+    except Exception:
+        return None
+    for cagri in (lambda: cozucu(basliklar), lambda: cozucu(headers=basliklar)):
+        try:
+            bilgi = cagri() or {}
+        except Exception:
+            continue
+        if _bilgiden_kimlik(bilgi) == login and isinstance(bilgi.get("groups"), (list, tuple, set)):
+            return set(bilgi["groups"])
+    return None
+
+
+def _backend_kullanici_mi(istemci, login):
+    """Webapp'i goruntuleyen kisi backend'in KENDI kimligi mi (webapp sahibi)? Oyleyse API'nin
+    listeledigi her sey zaten o kisinin yetkisiyle listelenir; ayrica yetki sorgusu gerekmez."""
+    if not login:
+        return False
+    try:
+        return _bilgiden_kimlik(istemci.get_auth_info() or {}) == login
+    except Exception:
+        return False
+
+
 def _kullanici_gruplari(istemci, login):
-    """Kullanicinin gruplari ve admin bayragi. Alinamazsa (None, False)."""
+    """Kullanicinin gruplari ve admin bayragi. Gruplar alinamazsa (None, False).
+
+    Gruplar once tarayici basliklarindan okunur (yonetici yetkisi gerektirmez); get_user yalniz
+    yonetici kimligiyle calisir, o yuzden basarisiz olmasi olagandir ve gruplari silmez."""
     if not login:
         return None, False
+    gruplar = _tarayici_gruplari(istemci, login)
+    yonetici = False
     try:
         ham = istemci.get_user(login).get_settings().get_raw() or {}
+        yonetici = bool(ham.get("admin"))
+        if gruplar is None:
+            gruplar = set(ham.get("groups") or [])
     except Exception as e:
-        _hata_kaydet("get_user:%s" % login, e)
-        return None, False
-    gruplar = set(ham.get("groups") or [])
-    yonetici = bool(ham.get("admin"))
+        if gruplar is None:
+            _hata_kaydet("get_user:%s" % login, e)
     return gruplar, yonetici
 
 
@@ -530,16 +568,25 @@ def _okuyabilir_mi(istemci, proje_key, login, gruplar, yonetici):
         return None
     if login and izin.get("ownerLogin") == login:
         return True
+    grup_izni = False
     for satir in (izin.get("permissions") or []):
         if not isinstance(satir, dict):
             continue
-        if not (satir.get("readProjectContent") or satir.get("admin")):
+        # Yazma yetkisi okumayi da kapsar.
+        if not (satir.get("readProjectContent") or satir.get("writeProjectContent") or satir.get("admin")):
             continue
         grup = satir.get("group")
+        if grup:
+            grup_izni = True
         if grup and gruplar and grup in gruplar:
             return True
         if satir.get("user") and login and satir.get("user") == login:
             return True
+    # KULLANICININ GRUPLARI BILINMIYORSA ve projeyi bir GRUP okuyabiliyorsa "yetkisi yok" DENEMEZ:
+    # kullanici o grupta olabilir. Belirsiz doner; liste denenir, erisim yoksa Dataiku zaten reddeder.
+    # (Onceden burada False donuyordu: kullanicinin grup uzerinden erisebildigi proje listeden dusuyordu.)
+    if grup_izni and gruplar is None:
+        return None
     return False
 
 
@@ -570,6 +617,10 @@ def _dataset_adlari(login=None):
             hepsi = []
         hedefler = [p for p in hepsi if p != varsayilan_key]
         gruplar, yonetici = _kullanici_gruplari(istemci, login)
+        # Goruntuleyen kisi webapp'in kendi kimligiyse listeleme zaten onun yetkisiyle yapilir:
+        # ayrica yetki sorgusu yapilmaz (yanlis "yetkisi yok" sonucu projeyi listeden dusurmesin).
+        if _backend_kullanici_mi(istemci, login):
+            yonetici = True
 
     belirsiz, atlanan = [], []
     for p in hedefler:
@@ -662,8 +713,8 @@ def datasetler_endpoint():
 
     kayit = (_dataset_onbellek or {}).get(kova)
     if kayit and not tazele and simdi - kayit[0] < ONBELLEK_SURESI:
-        return jsonify({"datasetler": kayit[1], "onbellek": True,
-                        "kapsam": _kapsam()})
+        return jsonify(dict(_dataset_tani.get(kova) or {}, datasetler=kayit[1], onbellek=True,
+                            kapsam=_kapsam()))
 
     try:
         adlar, kapsam_tani = _dataset_adlari(login)
@@ -673,6 +724,8 @@ def datasetler_endpoint():
         govde = {"datasetler": adlar, "onbellek": False,
                  "kapsam": _kapsam()}
         govde.update(kapsam_tani)
+        # Listelenemeyen projeler onbellekten donen cevapta da gorunsun (ekran soyler)
+        _dataset_tani[kova] = dict(kapsam_tani)
         return jsonify(govde)
     except Exception as e:
         kod = _hata_kaydet("datasetler", e)

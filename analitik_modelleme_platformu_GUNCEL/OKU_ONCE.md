@@ -4219,3 +4219,19 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Sınır: bileşik anahtarın (kimlik + dönem) tekilliği bu özetle ölçülmez; birleştirme bölümünde ölçülecek.
 - **Bilinen sınırlar.** Özet, tam profil işidir: çok büyük tabloda uzun sürer (daha hafif bir kaynak özeti işi yazılabilir). Spark yolu bu ortamda denenemedi; testler pandas motoruyla.
 - Testler: `kaynak_test.py` (56), `kaynak_ui.js` (38).
+
+## Veri seti listesi: erişilen proje listeden düşmesin; Kaynak Tablolar sayfasında arama
+
+- **Hata.** Kullanıcının GRUP üzerinden erişebildiği bir projenin veri setleri listede çıkmıyordu. Neden: kullanıcının grupları yalnız yönetici API'siyle (`get_user`) okunuyordu; webapp kimliği yönetici değilse gruplar bilinmiyor, proje izinlerinde yalnız grup satırı varsa `_okuyabilir_mi` «yetkisi yok» diyor ve proje atlanıyordu.
+- **Düzeltme** (`backend.py`):
+  - Görüntüleyen kişi webapp'in kendi kimliğiyse (`_backend_kullanici_mi`) yetki sorgusu yapılmaz: API'nin listelediği her şey zaten o kişinin yetkisiyle listelenir.
+  - Gruplar önce tarayıcı başlıklarından okunur (`_tarayici_gruplari`; yönetici yetkisi gerektirmez), olmazsa yönetici API'sinden.
+  - Gruplar hiç bilinmiyorsa ve projeyi bir grup okuyabiliyorsa sonuç «belirsiz»dir (liste denenir; erişim yoksa Dataiku reddeder), «yetkisi yok» değil.
+  - Yazma yetkisi (`writeProjectContent`) okumayı kapsar.
+  - Önbellekten dönen cevap da listelenemeyen projeleri taşır (`_dataset_tani`).
+- **Kaynak Tablolar sayfası:**
+  - Açılır liste AŞAĞI açılır (`comboYap` seçeneği `asagi: true`); yukarı açılınca sayfanın üst kenarında kesiliyordu. Sohbet kartlarındaki listeler eskisi gibi yukarı açılır.
+  - Listede olmayan ad `PROJE.TABLO` biçiminde elle yazılıp eklenebilir; erişimi sunucu eklerken sınar, erişilemiyorsa nedeni kırmızı kutuda yazar.
+  - Arama kutusunun altında liste bilgisi: kaç veri seti listelendi, kaç başka proje, listelenemeyen projeler; «Listeyi Yenile» sunucudaki önbelleği atlar (`datasetleriYukle(true)`).
+- Bilinen sınır: başka projedeki bir tablonun özeti Spark recipe'iyle çıkarılacaksa Dataiku o veri setinin webapp'in projesine açılmış (exposed) olmasını isteyebilir; iş hata verirse nedeni tablonun kartında yazar.
+- Testler: `yetki_test.py` (7), `kaynak_ui.js` (43).
