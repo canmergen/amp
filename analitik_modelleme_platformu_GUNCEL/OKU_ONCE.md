@@ -4316,3 +4316,20 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Boş hücreler** dil modeline «nan» diye değer olarak gitmiyor (`sozluk.profil_cikar`: sayımdan önce boşlar atılır).
 - **«Dil Modeli Yeniden Yazsın»** (Kaynak Tablolar, tablo sekmesi): dil modelinin daha önce yazdıkları silinip yeniden yazdırılır; elle yazılanlara ve sözlükten gelenlere dokunulmaz (`/kaynak_islem` `oneri` + `yeniden`).
 - **Sunucu tablosunda tip:** şema olmadığı için ilk 20 satırdan tahmin ediliyordu (ilk satırları boş metin kolonu «ondalıklı» görünüyordu). Kolon özeti gelince tip oradan düzelir (metin / tarih / tam sayı / ondalıklı).
+
+## Kaynak Tablolar, Birleştirme 1. bölüm: iskelet, gözlem aralığı ve hedef
+
+- **Ne:** «Birleştirme» sekmesinde, tablo listesinin altında. İskelet, baz tablonun satırlarını belirleyen tablodur (her satırı bir gözlem; ör. müşteri ve referans tarihi). Kod: `fe_agent/iskelet.py`, arayüz `iskeletCiz` (`webapp/app.js`).
+- **Seçilenler:** iskelet tablosu, anahtar kolon(lar) (en çok 6), gözlem tarihi kolonu, tarih biçimi (Tarih / YYYYAA sayısı / YYYYAAGG sayısı; boş bırakılırsa kolon özetinden bulunur), gözlem başlangıcı ve bitişi (ikisi de dahil; boş = sınırsız), hazır hedef kolonu (iskelet tablosunda) ya da «sonra kurulacak».
+- **Dil Modeli Önersin:** tablo ve kolon adlarına, tiplerine, tekilliğine, boş oranına ve açıklamalarına bakarak öneri verir (ham değer gitmez). Öneri kaydedilmez; formu doldurur. Önerilen adlar kodla doğrulanır (uydurma ad atılır).
+- **Kaydet ve Denetle:** plan taslağa (`kaynak_sayfa.json` → `iskelet`) yazılır ve denetim arka planda çalışır (`iskelet_denetim`). Bütün sayılar kodla hesaplanır:
+  - satır, tekil anahtar, aynı anahtar ve tarihle tekrar eden satır, anahtarı / tarihi boş satır, en küçük / en büyük tarih,
+  - hedef seçildiyse: olay, olay olmayan, olay oranı, hedefi boş, 0 / 1 dışı,
+  - ay ay satır ve olay.
+- **Nerede hesaplanır:**
+  - Sunucu tablosu: veritabanında, tablonun tamamından, dört SELECT ile (toplamlar veritabanında; satır çekilmez).
+  - Dataiku veri seti: yalnız gereken kolonlar, ilk 1.000.000 satır (`DENETIM_SATIR`) okunur. Tablo daha kısaysa sonuç tamdır; değilse ekranda sarı notla «tablonun tamamı değil» yazar.
+  - İki yol aynı sonucu verir (`denetle_sql` / `denetle_pandas`; test sqlite ile karşılaştırır).
+- **Renkler:** gözlem aralığında satır yok, hedefte 0 / 1 dışı değer, hiç olay yok = kırmızı; tekrar eden satır, boş anahtar / tarih / hedef, tablonun tamamı okunmadı, seçim değişti = sarı; sorun yok = yeşil; dil modelinin önerisi = mavi.
+- **İşlemler** (`/kaynak_islem`): `iskelet_kaydet` (plan + denetim), `iskelet_denetle`, `iskelet_oner`. `alan.iskelet`: `plan`, `denetim` (+ `guncel`), `is`, `bicimler`, `denetim_satir`.
+- **Sınırlar:** bu bölüm baz tabloyu oluşturmaz; «Baz Tabloyu Oluştur» kapalı. İskelet şimdilik seçilen tablonun satırlarıdır (müşteri × ay sonu gibi çoğaltarak kurma yok). Hazır hedef yalnız iskelet tablosundaki kolon olabilir; başka tablodaki hedef ve olay tablosundan kurma sonraki bölümlerde. Metin olarak tutulan tarih kolonu desteklenmiyor.

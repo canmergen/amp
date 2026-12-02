@@ -242,6 +242,8 @@ def tablo_cikar(durum, ad):
     def islev(veri):
         veri["tablolar"] = [t for t in veri.get("tablolar") or [] if t != ad]
         (veri.get("tablo") or {}).pop(ad, None)
+        from fe_agent import iskelet        # iskelet bu tabloysa plani ve denetimi de silinir
+        iskelet.tablo_cikti(veri, ad)
     _guncelle(klasor, islev)
     with _KILIT:
         _ISLER.pop((klasor, ad, "oneri"), None)
@@ -649,9 +651,12 @@ def alan(durum):
                           "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0,
                                     "eski": t["ozet"].get("istenen") != OZET_SATIR}
                                    if t.get("ozet") else None)})
+    from fe_agent import iskelet
+    isk = iskelet.alan(klasor, veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
-            "ozet_satir": OZET_SATIR,
-            "calisan": any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is"))}
+            "ozet_satir": OZET_SATIR, "iskelet": isk,
+            "calisan": ((isk["is"] or {}).get("durum") == "calisiyor"
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
 
 
 def islem(durum, ad, govde):
@@ -665,6 +670,15 @@ def islem(durum, ad, govde):
         ozet_baslat(durum, cikti["onizleme_tablo"])           # kolon ozeti arka planda (ilk OZET_SATIR satir)
     elif ad == "ozet":
         ozet_baslat(durum, tablo)
+    elif ad in ("iskelet_kaydet", "iskelet_denetle", "iskelet_oner"):
+        # BIRLESTIRME 1. bolum (fe_agent/iskelet.py): iskelet, gozlem araligi, hedef
+        from fe_agent import iskelet
+        if ad == "iskelet_oner":
+            cikti["oneri"] = iskelet.oner(durum)
+        else:
+            if ad == "iskelet_kaydet":
+                iskelet.kaydet(durum, govde.get("plan"))
+            iskelet.denetim_baslat(durum)
     elif ad == "sunucu_ara":
         # oneri: yazarken gelen istek (tablo listesi hazir degilken sunucu her harfte sorgulanmaz)
         cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum), oneri=bool(govde.get("oneri")))

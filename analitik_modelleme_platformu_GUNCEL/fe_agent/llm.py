@@ -991,6 +991,70 @@ def sozluk_aciklama_uret(profiller, parca=40, kategoriler=None, baglam=None,
 
 
 # ===========================================================================
+# ISKELET ONERISI («Kaynak Tablolar» sayfasi, Birlestirme 1. bolum)
+# ===========================================================================
+SISTEM_ISKELET = """Sen bir bankacılık modelleme veri uzmanısın. Görevin: verilen
+kaynak tabloların arasından baz tablonun İSKELETİNİ önermek.
+
+İSKELET: baz tablonun satırlarını belirleyen tablo. Her satırı bir
+gözlemdir (ör. bir müşteri ve o müşterinin referans tarihi). İşlem ya da
+hareket tabloları (aynı müşteri için çok sayıda satır) iskelet DEĞİLDİR;
+onlar sonra iskelete bağlanır. Kitle, başvuru, portföy, hedef gibi her
+gözlemi bir kez tutan tablo iskelettir.
+
+GİRDİ: TABLOLAR bloğunda her tablonun adı ve kolonları: kolon adı, tipi,
+tekil değer sayısı / okunan satır sayısı, boş oranı, tarih biçimi (varsa)
+ve açıklaması.
+
+SEÇECEKLERİN
+  tablo   : iskelet tablosu.
+  anahtar : gözlemi tanımlayan kolon(lar) (ör. müşteri numarası). Tarih
+            kolonunu anahtara koyma.
+  tarih   : gözlem (referans) tarihi kolonu; tipi tarih olan ya da tarih
+            biçimi verilen bir kolon.
+  hedef   : varsa HAZIR hedef kolonu (yalnızca 0 ve 1 değerli, açıklaması
+            ya da adı hedef / olay olduğunu söyleyen kolon). Yoksa "".
+
+KURALLAR
+  1. Yalnızca TABLOLAR bloğundaki tablo ve kolon adlarını, aynen yazıldığı
+     gibi kullan. Ad uydurma.
+  2. Emin olamadığın alanı boş bırak ("" ya da []); tahminle doldurma.
+  3. "gerekce": en çok iki kısa cümle, Türkçe; neden bu tabloyu ve bu
+     kolonları seçtiğini söyler. Sayı, oran, istatistik yazma.
+
+ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
+{"tablo": "...", "anahtar": ["..."], "tarih": "...", "hedef": "", "gerekce": "..."}""" + SINIRLAYICI_KURALI
+
+
+def iskelet_oner(tablolar, model=None, zaman_asimi=None, deneme=None):
+    """tablolar: [{"ad", "kolonlar": [{"ad", "tip", "tekil", "satir", "bos", "bicim", "aciklama"}]}]
+    Doner: (oneri, hata). oneri: {"tablo", "anahtar", "tarih", "hedef", "gerekce"} (adlari cagiran dogrular)."""
+    satirlar = []
+    for t in tablolar or []:
+        satirlar.append("TABLO: %s" % t.get("ad"))
+        for k in t.get("kolonlar") or []:
+            parca = [str(k.get("ad")), str(k.get("tip") or "")]
+            if k.get("tekil") is not None and k.get("satir"):
+                parca.append("%s tekil / %s satır" % (k["tekil"], k["satir"]))
+            if k.get("bos") is not None:
+                parca.append("boş %%%s" % round(float(k["bos"]) * 100, 1))
+            if k.get("bicim"):
+                parca.append("tarih biçimi: %s" % k["bicim"])
+            if k.get("aciklama"):
+                parca.append(str(k["aciklama"])[:200])
+            satirlar.append("  - " + " | ".join(parca))
+    try:
+        ham = _cagir(SISTEM_ISKELET, _veri_blogu("TABLOLAR", "\n".join(satirlar)), model=model, sicaklik=0.1,
+                     zaman_asimi=zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if not isinstance(veri, dict) or not veri.get("tablo"):
+        return None, "dil modeli okunabilir bir öneri döndürmedi"
+    return veri, None
+
+
+# ===========================================================================
 # ORKESTRA — sozluk aciklamasini ve tanim kontrolunu BIRDEN FAZLA MODELLE
 # ===========================================================================
 # Tek modelin tek cevabi yerine roller:

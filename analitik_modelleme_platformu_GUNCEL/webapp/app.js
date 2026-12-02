@@ -23432,18 +23432,19 @@ function kaynakSayfasiAc(alan, kart) {
     birBas.append(elYap("b", "kts-tablo-ad", "Birleştirme"), elYap("span", "kts-tablo-bilgi", "Eklediğiniz tabloların hepsi burada, tek seferde birleştirilir."));
     const birOzet = elYap("div", "kts-bolum kts-bir-ozet");
     const altNot = elYap("div", "gl-olcum-uyari ornek kts-alt-not");
-    altNot.append(elYap("b", "", "Sıradaki bölümler"), elYap("span", "", "Gözlem aralığı, tabloların birleştirilmesi, hedefin kurulması ve önizleme bu sekmeye sırayla eklenecek. "
+    altNot.append(elYap("b", "", "Sıradaki bölümler"), elYap("span", "", "Diğer tabloların iskelete bağlanması, işlem tablolarından toplamalar, hedefin olay tablosundan kurulması ve önizleme bu sekmeye sırayla eklenecek. "
         + "Baz tablo o bölümler gelince buradan oluşturulacak; o zamana kadar bu adım tamamlanamaz. Eklediğiniz her şey saklanır."));
     const onayBtn = elYap("button", "secim-onay kts-onay", "Baz Tabloyu Oluştur");
     onayBtn.type = "button";
     onayBtn.disabled = true;
-    onayBtn.title = "Birleştirme ve hedef bölümleri bu sekmeye eklenince açılacak";
-    const onayNot = elYap("span", "kts-onay-not", "Birleştirme bölümü eklenince açılacak.");
+    onayBtn.title = "Kalan bölümler bu sekmeye eklenince açılacak";
+    const onayNot = elYap("span", "kts-onay-not", "Kalan bölümler eklenince açılacak.");
     const altSag = elYap("div", "kts-alt-sag");
     altSag.append(onayNot, onayBtn);
     const birAlt = elYap("div", "kts-bolum kts-bir-alt");
     birAlt.append(altNot, altSag);
-    birPanel.append(birBas, birOzet, birAlt);
+    const iskEl = elYap("div", "kts-bolum kts-isk");
+    birPanel.append(birBas, birOzet, iskEl, birAlt);
 
     const govde = elYap("div", "kts-govde");
     govde.append(hataEl, ekle, sunucuKutu, sekmeBar, bos, liste, birPanel);
@@ -23732,6 +23733,174 @@ function kaynakSayfasiAc(alan, kart) {
         govdeCiz();
     };
 
+    /* ---- BİRLEŞTİRME 1. BÖLÜM: İSKELET, GÖZLEM ARALIĞI VE HEDEF.
+       İskelet, baz tablonun satırlarını belirleyen tablodur (her satırı bir gözlem). Kullanıcı tabloyu, anahtar
+       kolon(lar)ı, gözlem tarihini, aralığı ve varsa hazır hedefi seçer; «Dil Modeli Önersin» formu doldurur (kaydetmez).
+       «Kaydet ve Denetle» planı kaydeder ve sunucu denetler: BÜTÜN SAYILAR SUNUCUDAN gelir. ---- */
+    let iskForm = null, iskGerekce = "", iskMesgul = "", iskFormImza = "", iskSonucImza = "";
+    const iskK = {};
+    const iskBosForm = () => ({ tablo: "", anahtar: [], tarih: "", bicim: "", bas: "", bit: "", hedef: "" });
+    const iskPlandan = p_ => ({ tablo: p_.tablo, anahtar: (p_.anahtar || []).slice(), tarih: p_.tarih || "", bicim: p_.bicim || "", bas: p_.bas || "", bit: p_.bit || "", hedef: (p_.hedef && p_.hedef.kolon) || "" });
+    const iskPlan = () => ({ tablo: iskForm.tablo, anahtar: iskForm.anahtar.slice(), tarih: iskForm.tarih, bicim: iskForm.bicim, bas: iskForm.bas, bit: iskForm.bit,
+                             hedef: iskForm.hedef ? { tur: "hazir", kolon: iskForm.hedef } : { tur: "sonra", kolon: "" } });
+    const iskKolonIste = ad => { if (ad && !kol[ad] && !kolIstenen[ad]) { kolIstenen[ad] = 1; istek("kolonlar", { tablo: ad, kolonlar_tablo: ad }); } };
+    const iskSec = (secenekler, deger, degisince, kapali) => {
+        const sl = document.createElement("select");
+        secenekler.forEach(o => { const op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; sl.appendChild(op); });
+        sl.value = deger || "";
+        sl.disabled = !!kapali;
+        sl.onchange = () => degisince(sl.value);
+        return sl;
+    };
+    const iskAlan = (etiket, kontrol, sinif) => { const l = elYap("label", "kts-isk-alan" + (sinif ? " " + sinif : "")); l.append(elYap("span", "", etiket), kontrol); return l; };
+    const iskFormCiz = () => {
+        const isk = veri.iskelet || {}, tablolar_ = veri.tablolar || [];
+        const kolonlar = (iskForm.tablo && kol[iskForm.tablo]) || null;
+        const imza_ = JSON.stringify([tablolar_.map(t => t.ad), iskForm.tablo, kolonlar ? kolonlar.length : -1, iskForm.anahtar, iskForm.tarih, iskForm.hedef, iskForm.bicim, iskMesgul]);
+        if (imza_ === iskFormImza) return;
+        iskFormImza = imza_;
+        const f = iskK.form;
+        f.textContent = "";
+        const kolSec = [["", kolonlar ? "Kolon seçin" : (iskForm.tablo ? "Kolonlar getiriliyor" : "Önce tabloyu seçin")]]
+            .concat((kolonlar || []).map(r => [r.ad, r.ad + ((r.ozet && r.ozet.tur) || r.tur ? " (" + ((r.ozet && r.ozet.tur) || r.tur) + ")" : "")]));
+        f.appendChild(iskAlan("İskelet Tablosu", iskSec([["", "Tablo seçin"]].concat(tablolar_.map(t => [t.ad, gorunenAd(t)])), iskForm.tablo, v => {
+            iskForm = Object.assign(iskBosForm(), { tablo: v, bas: iskForm.bas, bit: iskForm.bit }); iskGerekce = ""; iskKolonIste(v); iskeletCiz();
+        }), "kts-isk-tablo"));
+        /* anahtar kolonlar: seçilenler çip olarak; «Kolon ekle» ile eklenir, çipteki × ile çıkarılır */
+        const ak = elYap("div", "kts-isk-anahtar");
+        iskForm.anahtar.forEach(a_ => {
+            const cip = elYap("span", "kts-isk-cip", a_);
+            const x_ = elYap("button", "kts-isk-cip-x", "×");
+            x_.type = "button"; x_.title = a_ + " kolonunu anahtardan çıkar"; x_.setAttribute("aria-label", x_.title);
+            x_.onclick = () => { iskForm.anahtar = iskForm.anahtar.filter(k_ => k_ !== a_); iskeletCiz(); };
+            cip.appendChild(x_);
+            ak.appendChild(cip);
+        });
+        ak.appendChild(iskSec([["", kolonlar ? "Kolon ekle" : kolSec[0][1]]].concat(kolSec.slice(1).filter(o => iskForm.anahtar.indexOf(o[0]) < 0 && o[0] !== iskForm.tarih)), "", v => {
+            if (v) { iskForm.anahtar.push(v); if (iskForm.hedef === v) iskForm.hedef = ""; iskeletCiz(); }
+        }, !kolonlar));
+        f.appendChild(iskAlan("Anahtar Kolonlar", ak, "kts-isk-genis"));
+        f.appendChild(iskAlan("Gözlem Tarihi Kolonu", iskSec(kolSec.filter(o => iskForm.anahtar.indexOf(o[0]) < 0), iskForm.tarih, v => { iskForm.tarih = v; iskForm.bicim = ""; if (iskForm.hedef === v) iskForm.hedef = ""; iskeletCiz(); }, !kolonlar), "kts-isk-tarih"));
+        f.appendChild(iskAlan("Tarih Biçimi", iskSec([["", "Kendiliğinden bulunsun"]].concat(Object.keys(isk.bicimler || {}).map(b_ => [b_, isk.bicimler[b_]])), iskForm.bicim, v => { iskForm.bicim = v; }), "kts-isk-bicim"));
+        const tarihGir = (alan_, etiket, sinif) => {
+            const g = document.createElement("input");
+            g.type = "date"; g.value = iskForm[alan_] || "";
+            g.onchange = () => { iskForm[alan_] = g.value; iskSonucCiz(); };
+            return iskAlan(etiket, g, sinif);
+        };
+        f.appendChild(tarihGir("bas", "Gözlem Başlangıcı (Dahil)", "kts-isk-bas"));
+        f.appendChild(tarihGir("bit", "Gözlem Bitişi (Dahil)", "kts-isk-bit"));
+        f.appendChild(iskAlan("Hazır Hedef Kolonu", iskSec([["", "Hazır hedef yok; sonra kurulacak"]].concat(kolSec.slice(1).filter(o => iskForm.anahtar.indexOf(o[0]) < 0 && o[0] !== iskForm.tarih)), iskForm.hedef, v => { iskForm.hedef = v; iskSonucCiz(); }, !kolonlar), "kts-isk-hedef"));
+        iskK.oneriBtn.disabled = !!iskMesgul || !tablolar_.length;
+        iskK.oneriBtn.textContent = iskMesgul === "oneri" ? "Dil Modeli Öneriyor" : "Dil Modeli Önersin";
+        iskK.kaydetBtn.disabled = !!iskMesgul || !iskForm.tablo || !iskForm.anahtar.length || !iskForm.tarih;
+        iskK.kaydetBtn.title = iskK.kaydetBtn.disabled && !iskMesgul ? "Tablo, en az bir anahtar kolon ve gözlem tarihi kolonu seçilmeli" : "Seçimi kaydeder ve iskeleti denetler";
+        iskK.gerekce.hidden = !iskGerekce;
+        iskK.gerekce.textContent = "";
+        if (iskGerekce) iskK.gerekce.append(elYap("b", "", "Dil modelinin önerisi (kaydedilmedi; gözden geçirip «Kaydet ve Denetle»ye basın)"), elYap("span", "", iskGerekce));
+    };
+    const iskBulgu = (sinif, baslik, metin) => { const u = elYap("div", "gl-olcum-uyari kts-bulgu" + (sinif ? " " + sinif : "")); u.append(elYap("b", "", baslik), elYap("span", "", metin)); return u; };
+    const iskSonucCiz = () => {
+        const isk = veri.iskelet || {}, dn = isk.denetim, is_ = isk.is || {}, el = iskK.sonuc;
+        const degisti = !!isk.plan && JSON.stringify(iskPlandan(isk.plan)) !== JSON.stringify(Object.assign({}, iskForm, { bicim: iskForm.bicim || isk.plan.bicim }));
+        const imza_ = JSON.stringify([dn ? [dn.zaman, dn.guncel] : 0, is_.durum || "", is_.hata || "", is_.sure || 0, degisti]);
+        if (imza_ === iskSonucImza) return;
+        iskSonucImza = imza_;
+        el.textContent = "";
+        if (is_.durum === "calisiyor") el.appendChild(elYap("div", "gl-not kts-is kts-isk-calisiyor", "İskelet denetleniyor. Geçen süre " + sureYaz(is_.sure) + "."));
+        if (is_.durum === "hata") el.appendChild(iskBulgu("", "Denetim yapılamadı", is_.hata || ""));
+        if (!dn) { if (!is_.durum) el.appendChild(elYap("div", "gl-not kts-isk-yok", "Henüz denetlenmedi. Seçimleri yapıp «Kaydet ve Denetle»ye basın.")); return; }
+        if (!dn.guncel || degisti) el.appendChild(iskBulgu("bilgi", "Seçim değişti", "Aşağıdaki sonuç önceki seçime ait. Güncel sonuç için «Kaydet ve Denetle»ye basın."));
+        const kp = dn.kapsam || {};
+        el.appendChild(kp.tam ? elYap("div", "gl-not kts-isk-kapsam", kp.motor === "veritabanı" ? "Tablonun tamamından, veritabanında hesaplandı." : "Tablonun tamamından hesaplandı (" + ftBinlik(kp.okunan) + " satır okundu).")
+            : iskBulgu("bilgi", "Tablonun tamamı değil", "Sayılar tablonun ilk " + ftBinlik(kp.okunan) + " satırından hesaplandı; tablonun geri kalanı bu sayılara girmedi."));
+        const h_ = dn.hedef;
+        const olcu = [["Satır", ftBinlik(dn.satir)], ["Tekil Anahtar", ftBinlik(dn.tekil_anahtar)], ["Tekrar Eden Satır", ftBinlik(dn.tekrar)], ["Anahtarı Boş Satır", ftBinlik(dn.bos_anahtar)],
+                      ["Tarihi Boş Satır", ftBinlik(dn.bos_tarih)], ["En Küçük Tarih", dn.tarih_min || "-"], ["En Büyük Tarih", dn.tarih_max || "-"]]
+            .concat(h_ ? [["Olay", ftBinlik(h_.olay)], ["Olay Olmayan", ftBinlik(h_.olmayan)], ["Olay Oranı", h_.oran === null || h_.oran === undefined ? "-" : ftOran(h_.oran)], ["Hedefi Boş", ftBinlik(h_.bos)], ["0 / 1 Dışı", ftBinlik(h_.diger)]] : []);
+        const sar = elYap("div", "kts-isk-sar");
+        const tb = elYap("table", "dg-tablo kts-isk-olcu");
+        const hr = elYap("tr"), dr = elYap("tr");
+        olcu.forEach(o => { hr.appendChild(elYap("th", "", o[0])); dr.appendChild(elYap("td", "", o[1])); });
+        const thd = elYap("thead"); thd.appendChild(hr); const gv = elYap("tbody"); gv.appendChild(dr);
+        tb.append(thd, gv); sar.appendChild(tb); el.appendChild(sar);
+        /* bulgular: kırmızı = böyle alınamaz, sarı = karar sizde, yeşil = sorun yok */
+        const bulgular = [];
+        if (!dn.satir) bulgular.push(["", "Gözlem aralığında satır yok", "Seçtiğiniz aralıkta iskelet tablosunda hiç satır bulunmadı; aralığı ya da tarih kolonunu gözden geçirin."]);
+        if (dn.tekrar > 0) bulgular.push(["bilgi", "Aynı anahtar ve tarihle birden çok satır var", ftBinlik(dn.tekrar) + " satır, başka bir satırla aynı anahtar ve tarihi taşıyor. Baz tabloda her gözlem tek satır olmalı; anahtar kolonlarını gözden geçirin."]);
+        if (dn.bos_anahtar > 0) bulgular.push(["bilgi", "Anahtarı boş satır var", ftBinlik(dn.bos_anahtar) + " satırın anahtar kolonlarından en az biri boş; bu satırlar diğer tablolara bağlanamaz."]);
+        if (dn.bos_tarih > 0) bulgular.push(["bilgi", "Tarihi boş satır var", ftBinlik(dn.bos_tarih) + " satırın gözlem tarihi boş."]);
+        if (h_ && h_.diger > 0) bulgular.push(["", "Hedef kolonu yalnız 0 ve 1 olmalı", ftBinlik(h_.diger) + " satırda hedef 0 ya da 1 değil."]);
+        if (h_ && dn.satir > 0 && !h_.olay) bulgular.push(["", "Gözlem aralığında hiç olay yok", "Hedefi 1 olan satır bulunmadı."]);
+        if (h_ && h_.bos > 0) bulgular.push(["bilgi", "Hedefi boş satır var", ftBinlik(h_.bos) + " satırın hedefi boş."]);
+        if (!bulgular.length) bulgular.push(["tamam", "Sorun görülmedi", "Her gözlem tek satır; anahtar ve tarih dolu" + (h_ ? "; hedef yalnız 0 ve 1." : ".")]);
+        bulgular.forEach(b_ => el.appendChild(iskBulgu(b_[0], b_[1], b_[2])));
+        if ((dn.aylar || []).length) {
+            const ab = elYap("div", "kts-bolum-bas");
+            ab.append(elYap("b", "", "Ay Ay Dağılım"), elYap("span", "kts-ozet-bilgi", ftBinlik(dn.ay_sayisi) + " ay" + (dn.ay_sayisi > dn.aylar.length ? "; son " + ftBinlik(dn.aylar.length) + " ay gösteriliyor." : ".")));
+            el.appendChild(ab);
+            const as_ = elYap("div", "kts-isk-sar kts-isk-ay-sar");
+            const at = elYap("table", "dg-tablo kts-isk-ay");
+            const ah = elYap("tr");
+            ["Ay", "Satır"].concat(h_ ? ["Olay", "Olay Oranı"] : []).forEach(b_ => ah.appendChild(elYap("th", "", b_)));
+            const athd = elYap("thead"); athd.appendChild(ah); at.appendChild(athd);
+            const ag = elYap("tbody");
+            dn.aylar.forEach(a_ => {
+                const tr_ = elYap("tr");
+                tr_.append(elYap("td", "", a_.ay), elYap("td", "", ftBinlik(a_.satir)));
+                if (h_) tr_.append(elYap("td", "", ftBinlik(a_.olay)), elYap("td", "", a_.satir ? ftOran(a_.olay / a_.satir) : "-"));
+                ag.appendChild(tr_);
+            });
+            at.appendChild(ag); as_.appendChild(at); el.appendChild(as_);
+        }
+    };
+    const iskeletCiz = () => {
+        if (!veri) return;
+        const isk = veri.iskelet || {};
+        if (!iskK.form) {
+            const bas = elYap("div", "kts-bolum-bas");
+            bas.append(elYap("b", "", "1. İskelet, Gözlem Aralığı ve Hedef"),
+                elYap("span", "kts-ozet-bilgi", "İskelet, baz tablonun satırlarını belirleyen tablodur: her satırı bir gözlem (ör. müşteri ve referans tarihi). Diğer tablolar sonraki bölümlerde bu satırlara bağlanacak."));
+            iskK.form = elYap("div", "kts-isk-form");
+            iskK.gerekce = elYap("div", "gl-olcum-uyari ornek kts-isk-gerekce");
+            iskK.gerekce.hidden = true;
+            const dg = elYap("div", "kts-isk-dugme");
+            iskK.oneriBtn = elYap("button", "dg-toplu-btn kts-isk-oneri", "Dil Modeli Önersin");
+            iskK.oneriBtn.type = "button";
+            iskK.oneriBtn.title = "Dil modeli tablo ve kolon adlarına, tiplerine ve açıklamalarına bakarak iskeleti önerir; önerisi kaydedilmez, formu doldurur";
+            iskK.oneriBtn.onclick = () => {
+                iskMesgul = "oneri"; iskeletCiz();
+                istek("iskelet_oner").then(j => {
+                    iskMesgul = "";
+                    if (j && j.tamam && j.oneri) {
+                        iskForm = Object.assign(iskBosForm(), { tablo: j.oneri.tablo, anahtar: (j.oneri.anahtar || []).slice(), tarih: j.oneri.tarih || "", hedef: (j.oneri.hedef && j.oneri.hedef.kolon) || "", bas: iskForm.bas, bit: iskForm.bit });
+                        iskGerekce = j.oneri.gerekce || "Dil modeli gerekçe yazmadı.";
+                        iskKolonIste(iskForm.tablo);
+                    }
+                    iskeletCiz();
+                });
+            };
+            iskK.kaydetBtn = elYap("button", "secim-onay kts-isk-kaydet", "Kaydet ve Denetle");
+            iskK.kaydetBtn.type = "button";
+            iskK.kaydetBtn.onclick = () => {
+                iskMesgul = "kaydet"; iskeletCiz();
+                istek("iskelet_kaydet", { plan: iskPlan() }).then(j => {
+                    iskMesgul = "";
+                    if (j && j.tamam && j.alan && j.alan.iskelet && j.alan.iskelet.plan) { iskForm = iskPlandan(j.alan.iskelet.plan); iskGerekce = ""; }
+                    iskeletCiz();
+                });
+            };
+            dg.append(iskK.oneriBtn, iskK.kaydetBtn);
+            iskK.sonuc = elYap("div", "kts-isk-sonuc");
+            iskEl.append(bas, iskK.form, iskK.gerekce, dg, iskK.sonuc);
+        }
+        if (!iskForm) iskForm = isk.plan ? iskPlandan(isk.plan) : iskBosForm();
+        if (iskForm.tablo && !(veri.tablolar || []).some(t => t.ad === iskForm.tablo)) { iskForm = iskBosForm(); iskGerekce = ""; }
+        iskKolonIste(iskForm.tablo);
+        iskFormCiz();
+        iskSonucCiz();
+    };
+
     /* ---- genel çizim: sekmeler ve kartlar eklenir / çıkarılır; içleri yerinde tazelenir. Yalnız SEÇİLİ sekmenin
        kartı görünür. ---- */
     const gorunenAd = t => String((t && (t.gorunen || t.ad)) || "");
@@ -23823,6 +23992,7 @@ function kaynakSayfasiAc(alan, kart) {
             });
             tb.appendChild(gv);
             birOzet.appendChild(tb);
+            iskeletCiz();
         }
         bos.hidden = adlar.length > 0;
         ekleDurumu();
