@@ -6,25 +6,25 @@ sayfada toplar. Sayfa adim adim buyuyecek (gozlem araligi, birlestirme,
 hedef, onizleme); BU SURUMDE olanlar:
 
   1. KAYNAKLAR      : tablo ekleme / cikarma (Dataiku veri setleri).
-  2. KOLON ACIKLAMALARI (tablo basina):
+  2. ILK SATIRLAR   : tablo eklenince ILK 20 SATIRI gosterilir (Dataiku'nun
+     kendi goruntulemesi gibi: tablo bastan sona OKUNMAZ, yalniz ilk satirlar
+     cekilir). Satirlar kaydedilmez; sayfa acildikca yeniden okunur.
+  3. KOLON ACIKLAMALARI (tablo basina):
        - tablonun ayri bir sozluk verisi varsa secilir, aciklamalar oradan dolar,
        - her kolonun aciklamasi ELLE yazilabilir / duzeltilebilir,
        - aciklamasi olmayan kolonlari DIL MODELI yazar (istenirse).
      Oncelik: elle > sozluk > dil modeli. Kaynak her satirda gorunur.
-  3. KAYNAK OZETI   : satir sayisi, anahtar / hedef / donem adaylari, tarih
-     araliklari. Tablonun TAMAMINDAN, mevcut profil isiyle (boyuta gore Spark
-     ya da pandas: motor.sec). Tablo webapp'e cekilmez (buyuk tabloda).
-  4. TABLONUN ROLU  : iskelet / boyut / islem. Kod ozetten ONERIR (gerekcesiyle),
-     kullanici degistirebilir.
 
-HICBIR SAYI DIL MODELINDEN GELMEZ: sayilar profil isinden; dil modeli yalniz
-aciklama METNI yazar (kolon adi + turetilmis ozet; kimlik benzeri kolonlarin
-ornek degerleri gitmez: sozluk.profil_cikar_profilden).
+TABLONUN TAMAMINI TARAYAN IS YOK (onceki «Özeti Çıkar» kaldirildi: buyuk
+kaynak tablolarda cok uzun suruyordu). Tabloyu kullanan isler (birlestirme)
+tabloyu durdugu yerde okuyacak; webapp tabloyu kendine cekmez.
+
+Dil modeli yalniz aciklama METNI yazar. Girdisi kolon adi ve tablonun ilk
+satirlarindan TURETILMIS ozet (tip, bos orani, ornek); kimlik benzeri ve
+kisisel veri kolonlarinin ornek degerleri gitmez (sozluk.profil_cikar).
 
 KAYIT: calismanin klasorunde kaynak_sayfa.json (taslak; sayfa kapatilip acilinca
-kaldigi yerden surer) ve tablo basina kaynak_profil_<ad>.json (tam profil).
-Uzun isler (ozet, dil modeli) arka planda calisir; sayfa durumu yoklar.
-Ozet isleri SIRAYLA calisir (Spark profil isi ayni anda tek calisabilir).
+kaldigi yerden surer). Dil modeli isi arka planda calisir; sayfa durumu yoklar.
 """
 
 import copy
@@ -37,12 +37,15 @@ from fe_agent.akis_durum import AdimHatasi, _dataset_var_mi, _df_oku, metin_yaz
 
 DOSYA = "kaynak_sayfa.json"
 SURUM = 1
-EN_AZ_TABLO = 2
 ACIKLAMA_EN_UZUN = 600
 
-ROL_ADI = {"iskelet": "İskelet: her satır bir gözlem, hedef burada",
-           "boyut": "Boyut: anahtar başına tek satır",
-           "islem": "İşlem: anahtar başına çok satır"}
+ONIZLEME_SATIR = 20          # tablo eklenince gosterilen satir
+ONIZLEME_HUCRE_EN_UZUN = 80  # uzun deger kisaltilir (tamami ipucunda degil; yalniz gosterim)
+ONERI_ORNEK_SATIR = 200      # dil modeline giden turetilmis ozet icin okunan ilk satir
+# Dataiku sema tipi -> ekranda gorunen tip
+_TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "smallint": "tam sayı", "tinyint": "tam sayı",
+            "double": "ondalıklı", "float": "ondalıklı", "decimal": "ondalıklı", "boolean": "mantıksal",
+            "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli"}
 # Bir aciklamanin ustune hangi kaynak yazabilir (buyuk olan kalir)
 _ONCELIK = {"dil modeli": 1, "sozluk": 2, "elle": 3}
@@ -50,8 +53,6 @@ _ONCELIK = {"dil modeli": 1, "sozluk": 2, "elle": 3}
 _KILIT = threading.RLock()
 _BELLEK = {}                # yol -> veri (dosya yazilamasa da ayni surecte gecerli)
 _ISLER = {}                 # (klasor, tablo, tur) -> {"durum", "hata", "bas", "bit"}
-_KUYRUK = []                # ozet isleri: [(klasor, tablo, sahip)]
-_ISCI = [None]
 
 
 # ===========================================================================
@@ -64,10 +65,6 @@ def _klasor(durum):
 
 def _yol(klasor):
     return "/%s/%s" % (klasor, DOSYA)
-
-
-def _profil_yolu(klasor, tablo):
-    return "/%s/kaynak_profil_%s.json" % (klasor, re.sub(r"[^A-Za-z0-9_.-]", "_", str(tablo)))
 
 
 def _oku(klasor):
@@ -125,17 +122,76 @@ def tablo_ekle(durum, ad):
     if ad in (_oku(klasor).get("tablolar") or []):
         raise AdimHatasi("«%s» zaten eklendi." % ad)
     try:
-        kolonlar = [str(c) for c in _df_oku(ad, limit=1).columns]
+        bas = _df_oku(ad, limit=ONIZLEME_SATIR)
     except Exception as e:      # pylint: disable=broad-except
-        raise AdimHatasi("«%s» tablosunun kolonları okunamadı: %s" % (ad, str(e)[:160]))
+        raise AdimHatasi("«%s» tablosu okunamadı: %s" % (ad, str(e)[:160]))
+    kolonlar = [str(c) for c in bas.columns]
     if not kolonlar:
         raise AdimHatasi("«%s» tablosunda kolon yok." % ad)
+    turler = _tipler(ad, bas)
 
     def islev(veri):
         veri.setdefault("tablolar", []).append(ad)
-        veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "sozluk": "", "aciklama": {},
-                                             "ozet": None, "rol": "", "rol_kaynak": ""}
+        veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {}}
     _guncelle(klasor, islev)
+    return _onizleme_kur(bas)
+
+
+def _tipler(ad, bas):
+    """{kolon: tip}: once veri setinin SEMASINDAN (tablo okunmaz); okunamazsa ilk satirlarin tipinden."""
+    try:
+        import dataiku
+        sema = {str(k.get("name")): str(k.get("type") or "") for k in (dataiku.Dataset(ad).read_schema() or [])
+                if isinstance(k, dict) and k.get("name")}
+    except Exception:           # pylint: disable=broad-except
+        sema = {}
+    cikti = {}
+    for k in bas.columns:
+        ham = sema.get(str(k))
+        if ham:
+            cikti[str(k)] = _TIP_ADI.get(ham.lower(), ham)
+            continue
+        tip = str(bas[k].dtype)
+        cikti[str(k)] = ("tarih" if "datetime" in tip else "mantıksal" if tip == "bool" else
+                         "tam sayı" if tip.startswith(("int", "Int", "uint")) else
+                         "ondalıklı" if tip.startswith("float") else "metin")
+    return cikti
+
+
+def _hucre(v):
+    """Onizlemede bir hucrenin metni (bos hucre bos metin; uzun deger kisalir)."""
+    try:
+        if v is None or (isinstance(v, float) and v != v):
+            return ""
+        import pandas as pd
+        if v is pd.NaT:
+            return ""
+    except Exception:           # pylint: disable=broad-except
+        pass
+    if isinstance(v, float) and v == int(v) and abs(v) < 1e15:
+        m = str(int(v))
+    else:
+        m = str(v)
+    if m.endswith(" 00:00:00"):
+        m = m[:-9]
+    return m if len(m) <= ONIZLEME_HUCRE_EN_UZUN else m[:ONIZLEME_HUCRE_EN_UZUN - 1] + "…"
+
+
+def _onizleme_kur(bas):
+    bas = bas.head(ONIZLEME_SATIR)
+    return {"kolonlar": [str(c) for c in bas.columns],
+            "satirlar": [[_hucre(v) for v in r] for r in bas.itertuples(index=False, name=None)],
+            "adet": int(len(bas))}
+
+
+def onizleme(durum, tablo):
+    """Tablonun ILK SATIRLARI ({"kolonlar", "satirlar", "adet"}). Tablo bastan sona okunmaz; satirlar
+    kaydedilmez (her istekte kaynaktan, kisa sure bellekte tutulan okumayla)."""
+    _tablo(_oku(_klasor(durum)), tablo)
+    try:
+        return _onizleme_kur(_df_oku(tablo, limit=ONIZLEME_SATIR))
+    except Exception as e:      # pylint: disable=broad-except
+        raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (tablo, str(e)[:160]))
 
 
 def tablo_cikar(durum, ad):
@@ -146,9 +202,7 @@ def tablo_cikar(durum, ad):
         (veri.get("tablo") or {}).pop(ad, None)
     _guncelle(klasor, islev)
     with _KILIT:
-        _KUYRUK[:] = [k for k in _KUYRUK if not (k[0] == klasor and k[1] == ad)]
-        for tur in ("ozet", "oneri"):
-            _ISLER.pop((klasor, ad, tur), None)
+        _ISLER.pop((klasor, ad, "oneri"), None)
 
 
 # ===========================================================================
@@ -225,13 +279,10 @@ def aciklama_yaz(durum, tablo, kolon, metin):
 
 
 def kolonlar(durum, tablo):
-    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak"}] (tur ozet ciktiysa dolu)."""
+    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak"}] (tur: veri setinin semasindan)."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
-    turler = {}
-    prof = _profil_oku(klasor, tablo) if t.get("ozet") else None
-    for kp in (prof or {}).get("kolonlar") or []:
-        turler[kp["ad"]] = kp.get("kaynak_tip") or kp.get("tur") or ""
+    turler = t.get("tur") or {}
     cikti = []
     for k in t["kolonlar"]:
         a = (t.get("aciklama") or {}).get(k) or {}
@@ -285,162 +336,6 @@ def _is_durumu(klasor, tablo, tur):
             "sure": int(max(0, bit - (k.get("bas") or bit))), "sira": k.get("sira") or 0}
 
 
-def _profil_oku(klasor, tablo):
-    yol = _profil_yolu(klasor, tablo)
-    with _KILIT:
-        if yol in _BELLEK:
-            return _BELLEK[yol]
-    try:
-        from fe_agent import spark_is
-        from fe_agent.akis_durum import _folder
-        prof = spark_is.json_oku(_folder(), yol)
-    except Exception:           # pylint: disable=broad-except
-        prof = None
-    return prof if isinstance(prof, dict) else None
-
-
-def _profil_cikar(tablo, sahip):
-    """Tablonun TAM profili: boyuta gore pandas ya da Spark (motor.sec). Doner: profil sozlugu."""
-    from fe_agent import motor, profil as profil_mod
-    secilen, toplam = motor.sec([tablo])
-    prof = profil_mod._pandas_profil(tablo) if secilen == motor.PANDAS else profil_mod._spark_profil(tablo, sahip)
-    prof["motor"], prof["dosya_boyutu"] = secilen, toplam
-    return prof
-
-
-def _ozet_calistir(klasor, tablo, sahip):
-    _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", sira=0)
-    try:
-        prof = _profil_cikar(tablo, sahip)
-        yol = _profil_yolu(klasor, tablo)
-        with _KILIT:
-            _BELLEK[yol] = prof
-            while len(_BELLEK) > 8:
-                _BELLEK.pop(next(iter(_BELLEK)))
-        metin_yaz(yol, json.dumps(prof, ensure_ascii=False, default=str))
-        ozet = ozet_kur(prof)
-
-        def islev(veri):
-            t = (veri.get("tablo") or {}).get(tablo)
-            if t is None:               # is surerken tablo cikarildi
-                return
-            t["ozet"] = ozet
-            if t.get("rol_kaynak") != "elle":
-                t["rol"], t["rol_kaynak"] = ozet["rol_oneri"]["rol"], "kod" if ozet["rol_oneri"]["rol"] else ""
-        _guncelle(klasor, islev)
-        _is_yaz(klasor, tablo, "ozet", durum="bitti", bit=time.time())
-    except Exception as e:      # pylint: disable=broad-except
-        import traceback
-        print("01.1 kaynak özeti çıkarılamadı (%s): %s" % (tablo, traceback.format_exc()[-1500:]), flush=True)
-        _is_yaz(klasor, tablo, "ozet", durum="hata", bit=time.time(), hata=str(e)[:400] or e.__class__.__name__)
-
-
-def _isci():
-    while True:
-        with _KILIT:
-            if not _KUYRUK:
-                _ISCI[0] = None
-                return
-            klasor, tablo, sahip = _KUYRUK.pop(0)
-            for no, k in enumerate(_KUYRUK):
-                _ISLER.setdefault((k[0], k[1], "ozet"), {})["sira"] = no + 1
-        _ozet_calistir(klasor, tablo, sahip)
-
-
-def ozet_baslat(durum, tablo, esli=False):
-    """Tablonun ozetini cikaran isi SIRAYA koyar (isler sirayla calisir). esli=True: testlerde ayni is parcaciginda."""
-    klasor = _klasor(durum)
-    _tablo(_oku(klasor), tablo)
-    sahip = str(durum.get("_oturum_id") or "")
-    with _KILIT:
-        k = _ISLER.get((klasor, tablo, "ozet")) or {}
-        if k.get("durum") in ("sirada", "calisiyor"):
-            return
-        _ISLER[(klasor, tablo, "ozet")] = {"durum": "sirada", "hata": "", "bas": time.time(), "bit": None,
-                                             "sira": len(_KUYRUK) + (1 if _ISCI[0] is not None else 0)}
-        _KUYRUK.append((klasor, tablo, sahip))
-        baslat = _ISCI[0] is None
-        if baslat and not esli:
-            _ISCI[0] = threading.Thread(target=_isci, daemon=True)
-            _ISCI[0].start()
-    if esli:
-        _isci()
-
-
-# ===========================================================================
-# OZET VE ROL ONERISI (profilden; sayilar tablonun tamamindan)
-# ===========================================================================
-def ozet_kur(prof):
-    """Profil -> sayfada gosterilen ozet. Butun sayilar profil isinin (tam tablo) sayilari."""
-    from fe_agent import profil_kural as pk
-    satir = int(prof.get("satir") or 0)
-    kolon = {k["ad"]: k for k in prof.get("kolonlar") or []}
-    # ZAMAN KOLONLARI. Tarih tipindeki kolon «tarih», tarih olmayan ama donem bicimindeki (202401 gibi)
-    # kolon «donem» satirinda gosterilir. (Profil, tarih kolonunu da donem adayi sayar; burada ayrilir.)
-    donem, tarih = [], []
-    for k in prof.get("kolonlar") or []:
-        if k.get("tur") == pk.TUR_TARIH:
-            tarih.append({"ad": k["ad"], "en_eski": _deger(k.get("min"))[:10], "en_yeni": _deger(k.get("max"))[:10],
-                          "sayi": int(k.get("tekil") or 0)})
-    for ad in prof.get("donem_adaylari") or []:
-        k = kolon.get(ad) or {}
-        if k.get("tur") == pk.TUR_TARIH:
-            continue
-        d = sorted(str(x) for x in (k.get("donem_degerleri") or []))
-        donem.append({"ad": ad, "bicim": k.get("donem_bicim") or "", "sayi": len(d) or int(k.get("tekil") or 0),
-                      "en_eski": d[0] if d else _deger(k.get("min")), "en_yeni": d[-1] if d else _deger(k.get("max"))})
-    # ANAHTAR ADAYI: her satirda farkli VE anahtar olabilecek tipte (tam sayi ya da metin). Ondalikli olcu
-    # (tutar gibi) ve zaman damgasi her satirda farkli olabilir ama anahtar degildir.
-    anahtar = [ad for ad in prof.get("kimlik_adaylari") or []
-               if (kolon.get(ad) or {}).get("tur") not in (pk.TUR_ONDALIK, pk.TUR_TARIH) and not (kolon.get(ad) or {}).get("ondalikli")]
-    ozet = {"satir": satir, "kolon": int(prof.get("kolon") or len(kolon)), "motor": prof.get("motor") or "",
-            "tekrar_satir": int(prof.get("duplicate") or 0),
-            "anahtar": anahtar, "hedef": list(prof.get("hedef_adaylari") or []),
-            "donem": donem, "tarih": tarih}
-    ozet["rol_oneri"] = rol_oner(ozet)
-    return ozet
-
-
-def _deger(v):
-    return "" if v is None else str(v)
-
-
-def _say(n):
-    return format(int(n), ",d").replace(",", ".")
-
-
-def rol_oner(ozet):
-    """Kodun rol onerisi ve gerekcesi (ozetteki sayilardan). Belirlenemezse rol bos.
-    Not: bilesik anahtarin (kimlik + donem) tekilligi bu ozetle OLCULMEZ; sonraki bolumde olculecek."""
-    zaman = [d["ad"] for d in ozet.get("donem") or []] + [t["ad"] for t in ozet.get("tarih") or []]
-    if ozet.get("hedef"):
-        return {"rol": "iskelet", "gerekce": "Yalnız 0 ve 1 değeri alan kolon var (%s)%s; hedef bu tabloda olabilir." % (
-            ", ".join(ozet["hedef"][:3]), ("; zaman kolonu: " + ", ".join(zaman[:2])) if zaman else "")}
-    if ozet.get("anahtar"):
-        return {"rol": "boyut", "gerekce": "%s kolonu her satırda farklı (%s satır): anahtar başına tek satır." % (
-            ", ".join(ozet["anahtar"][:3]), _say(ozet.get("satir") or 0))}
-    if zaman:
-        return {"rol": "islem", "gerekce": "Hiçbir kolon tek başına her satırda farklı değil ve zaman kolonu var (%s): "
-                                           "aynı anahtar birden çok satırda geçiyor olabilir." % ", ".join(zaman[:2])}
-    return {"rol": "", "gerekce": "Özetten rol çıkarılamadı (her satırda farklı kolon, 0/1 kolon ve zaman kolonu yok); "
-                                  "rolü siz seçin."}
-
-
-def rol_sec(durum, tablo, rol):
-    rol = str(rol or "").strip()
-    if rol and rol not in ROL_ADI:
-        raise AdimHatasi("Bilinmeyen rol.")
-
-    def islev(veri):
-        t = _tablo(veri, tablo)
-        if rol:
-            t["rol"], t["rol_kaynak"] = rol, "elle"
-        else:                                           # kodun onerisine don
-            oneri = ((t.get("ozet") or {}).get("rol_oneri") or {}).get("rol") or ""
-            t["rol"], t["rol_kaynak"] = oneri, "kod" if oneri else ""
-    _guncelle(_klasor(durum), islev)
-
-
 # ===========================================================================
 # DIL MODELI: ACIKLAMASI OLMAYAN KOLONLAR
 # ===========================================================================
@@ -455,15 +350,18 @@ def _oneri_calistir(klasor, tablo):
         if not eksik:
             _is_yaz(klasor, tablo, "oneri", durum="bitti", bit=time.time())
             return
-        prof = _profil_oku(klasor, tablo) if t.get("ozet") else None
-        if prof:
-            profiller = [p for p in sozluk_mod.profil_cikar_profilden(prof) if p["ad"] in set(eksik)]
-            satir = int(prof.get("satir") or 0)
+        # TURETILMIS OZET tablonun ILK SATIRLARINDAN (tablo bastan sona okunmaz). Kimlik benzeri ve kisisel
+        # veri kolonlarinin ornek degerleri gitmez (sozluk.profil_cikar). Satirlar okunamazsa yalniz kolon adi.
+        try:
+            bas = _df_oku(tablo, limit=ONERI_ORNEK_SATIR)
+            profiller = [p for p in sozluk_mod.profil_cikar(bas) if p["ad"] in set(eksik)]
             for p in profiller:
-                p["satir"] = satir
-        else:
+                p["satir"] = int(len(bas))
+        except Exception:           # pylint: disable=broad-except
+            profiller = []
+        if not profiller:
             profiller = [{"ad": k, "tip": "", "null_oran": 0.0, "tekil": "",
-                          "not": "tablonun özeti çıkarılmadı; yalnız kolon adı"} for k in eksik]
+                          "not": "ilk satırlar okunamadı; yalnız kolon adı"} for k in eksik]
         baglam = {"veri_seti": tablo, "tanimlar": {k: v["metin"] for k, v in var.items()}}
         try:
             from fe_agent import kisaltma_okuma, tanim_hafiza
@@ -520,7 +418,7 @@ def oneri_baslat(durum, tablo, esli=False):
 # SAYFANIN VERISI
 # ===========================================================================
 def alan(durum):
-    """Sayfanin cizdigi her sey (kolon listeleri haric: onlar tablo basina ayri istenir)."""
+    """Sayfanin cizdigi her sey (kolon listeleri ve ilk satirlar haric: onlar tablo basina ayri istenir)."""
     klasor = _klasor(durum)
     veri = _oku(klasor)
     tablolar_ = []
@@ -530,39 +428,32 @@ def alan(durum):
         sayim = {}
         for v in acik.values():
             sayim[v.get("kaynak")] = sayim.get(v.get("kaynak"), 0) + 1
-        ozet = t.get("ozet")
-        tablolar_.append({
-            "ad": ad, "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
-            "aciklamali": len(acik), "kaynak_sayim": sayim,
-            "ozet": ozet, "ozet_is": _is_durumu(klasor, ad, "ozet"), "oneri_is": _is_durumu(klasor, ad, "oneri"),
-            "rol": t.get("rol") or "", "rol_kaynak": t.get("rol_kaynak") or "",
-            "rol_oneri": (ozet or {}).get("rol_oneri"),
-        })
-    return {"tablolar": tablolar_, "en_az": EN_AZ_TABLO, "rol_adi": ROL_ADI, "kaynak_adi": KAYNAK_ADI,
-            "onaylanabilir": len(tablolar_) >= EN_AZ_TABLO,
-            "calisan": any((t["ozet_is"] or {}).get("durum") in ("sirada", "calisiyor")
-                           or (t["oneri_is"] or {}).get("durum") == "calisiyor" for t in tablolar_)}
+        tablolar_.append({"ad": ad, "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
+                          "aciklamali": len(acik), "kaynak_sayim": sayim,
+                          "oneri_is": _is_durumu(klasor, ad, "oneri")})
+    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
+            "calisan": any((t["oneri_is"] or {}).get("durum") == "calisiyor" for t in tablolar_)}
 
 
 def islem(durum, ad, govde):
-    """Sayfadan gelen tek istek. Doner: {"alan", "kolonlar" (istenirse)}."""
+    """Sayfadan gelen tek istek. Doner: {"alan", "kolonlar" (istenirse), "onizleme" (ilk satirlar)}."""
     govde = govde or {}
     tablo = str(govde.get("tablo") or "")
     cikti = {}
     if ad == "tablo_ekle":
-        tablo_ekle(durum, tablo)
+        cikti["onizleme"] = tablo_ekle(durum, tablo)          # eklenen tablonun ilk satirlari ayni cevapta
+        cikti["onizleme_tablo"] = tablo
+    elif ad == "onizleme":
+        cikti["onizleme"] = onizleme(durum, tablo)
+        cikti["onizleme_tablo"] = tablo
     elif ad == "tablo_cikar":
         tablo_cikar(durum, tablo)
     elif ad == "sozluk_sec":
         cikti["dolan"] = sozluk_sec(durum, tablo, govde.get("sozluk"))
     elif ad == "aciklama_yaz":
         aciklama_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
-    elif ad == "ozet":
-        ozet_baslat(durum, tablo)
     elif ad == "oneri":
         oneri_baslat(durum, tablo)
-    elif ad == "rol":
-        rol_sec(durum, tablo, govde.get("rol"))
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["alan"] = alan(durum)

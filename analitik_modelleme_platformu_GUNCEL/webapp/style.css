@@ -6775,7 +6775,15 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-bolum { padding: var(--b-3) var(--b-4); display: flex; flex-direction: column; gap: var(--b-2); }
 .kts-bolum + .kts-bolum { border-top: 1px solid var(--kenar-acik); }
 .kts-bolum-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); }
-.kts-sayim { flex: 1; min-width: 0; color: var(--metin-soluk); }
+.kts-sayim, .kts-onz-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
+/* İLK SATIRLAR: geniş tablo kendi kutusunda yatay ve dikey kayar; başlık satırı yerinde kalır. Hücreler ortalı. */
+.kts-onz-sar { max-height: min(46vh, 420px); overflow: auto; border: 1px solid var(--kenar); border-radius: var(--r-kucuk); }
+.kts-onz-sar:focus-visible { outline: 2px solid var(--mavi); outline-offset: 1px; }
+.dg-tablo.kts-onz-tablo { width: max-content; min-width: 100%; margin: 0; table-layout: auto; }
+.kts-onz-tablo th, .kts-onz-tablo td { text-align: center; vertical-align: middle; white-space: nowrap; width: auto;
+  max-width: 320px; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; }
+.kts-onz-tablo thead th { position: sticky; top: 0; z-index: 1; background: var(--yuzey-alt); }
+.kts-onz-tablo td.kts-onz-bos { background: var(--yuzey-alt); }
 .dg-tablo.kts-ozet-tablo { width: 100%; margin: 0; table-layout: fixed; }
 .kts-ozet-tablo th, .kts-ozet-tablo td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
 .kts-ozet-tablo th { width: 26%; white-space: normal; }

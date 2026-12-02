@@ -4244,3 +4244,13 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Düzeltme** (`spark_is._girdi_ogeleri`, `_bolum_boyutlari`): girdi veri seti bölümlüyse recipe'e her çıktı ve her bölüm boyutu için «mevcut bütün bölümler» bağımlılığı yazılır (`{"out", "func": "all_available", "idim"}`); iş tablonun tamamına bakar. Bölümsüz girdide hiçbir şey değişmez. Girdi aynı kalsa da bağımlılık eksikse recipe yeniden kaydedilir.
 - **Denenmedi.** Bağımlılığın yazım biçimi bu ortamda Dataiku'ya karşı sınanamadı; canlıda ilk denemede aynı hata sürerse recipe'in ham tanımındaki (`get_recipe_raw_definition`) girdi bölümüne bakılmalı.
 - Testler: `bolum_test.py` (7).
+
+## 01.2 Kaynak Tablolar: «Özeti Çıkar» kalktı, tablo eklenince ilk 20 satır
+
+- **Neden.** «Özeti Çıkar» tablonun TAMAMINI tarayan tam profil işiydi (her kolonun kesin sayıları); büyük kaynak tablolarda çok uzun sürüyordu ve kullanıcının istediği şey o değildi: tabloyu görmek.
+- **Şimdi.** Tablo eklenince İLK 20 SATIRI gösterilir (`kaynak_sayfa.tablo_ekle`, `onizleme`; `_df_oku(ad, limit=20)`). Tablo baştan sona okunmaz. Satırlar taslağa YAZILMAZ; sayfa yeniden açılınca her tablo için yeniden istenir (`islem: "onizleme"`). Geniş tablo kendi kutusunda yatay kayar; okunamazsa nedeni tablonun kartında yazar («Yeniden Dene»).
+- **Kalkanlar:** özet işi, iş kuyruğu, tablonun rolü (iskelet / boyut / işlem) ve kodun rol önerisi. Rol ve anahtar tekilliği birleştirme bölümünde, yalnız ilgili kolonlar sayılarak ölçülecek (tam profil değil).
+- **Kolon tipleri** veri setinin şemasından (tablo okunmaz); şema okunamazsa ilk satırların tipinden.
+- **Dil modeli açıklamaları:** girdi kolon adı ve tablonun ilk 200 satırından TÜRETİLMİŞ özet (`sozluk.profil_cikar`: tip, boş oranı, örnek; kimlik benzeri ve kişisel veri kolonlarının örnekleri gitmez). Sınır: ilk satırlar rastgele örnek değildir (çoğunlukla en eski kayıtlar); ilk dönemlerde boş olan kolon boş görünür.
+- Yukarıdaki bölümlerde geçen «kaynak özeti» ve «rol» anlatımı bu bölümle geçersizdir.
+- Testler: `kaynak_test.py` (55), `kaynak_ui.js` (44).
