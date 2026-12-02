@@ -36,9 +36,7 @@ Ham veriden final modele kadar model geliştirme sürecini tek ve izlenebilir bi
 | `yeni_calisma` | `yeni_calisma.png` | Sol bar: Yeni Çalışma |
 | `robot_alt` | `robot_alt.png` | Sol bar: Görünüm'ün üstünde robot, kitaplar ve kupa |
 | `anasayfa_aciklama` | `anasayfa_aciklama.png` | Ana Sayfa: üst bölümün görseli (saydam zeminli, geniş; yazının altında tam en) |
-| `karsilama` | `robot_welcome.png` | Sohbetteki ilk robot |
-| `bot` | `robot_chat.png` | Normal konuşma |
-| `dusunme` | `robot_think.png` | Arkada iş sürerken |
+| `robot` | `robot_head.png` | Robot, HER YERDE AYNI: sohbetteki avatar (ilk mesaj, normal konuşma, arkada iş sürerken) ve soldaki sürüklenen Platform Rehberi düğmesi. Eski anahtarlar (`karsilama`, `bot`, `dusunme`, `rehber`) da aynı dosyayı verir |
 | `user` | `robot_llm_person.png` | Kullanıcı balonu |
 
 Görsel bulunamazsa yerinde boşluk kalır, sayfa bozulmaz. Sol bar
@@ -4017,7 +4015,7 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 
 ## Platform Rehberi: görselli düğme, boyutlanan pencere, dışarı tıklayınca kapanma, hafif bellek
 
-- **Düğme:** `LLM_WEBAPP_GORSEL` klasöründeki `katip.png` (backend.py `GORSELLER["rehber"]`), kırmızı halkalı beyaz yuvarlağın içinde (64 piksel). Görsel yüklenemezse çizgi simge kalır. Görseli değiştirmek için yalnız `GORSELLER["rehber"]` değişir.
+- **Düğme:** `LLM_WEBAPP_GORSEL` klasöründeki `robot_head.png` (backend.py `GORSELLER["robot"]`; sohbetteki avatarla aynı görsel), kırmızı halkalı beyaz yuvarlağın içinde (64 piksel). Görsel yüklenemezse çizgi simge kalır. Görseli değiştirmek için yalnız `GORSELLER["rehber"]` değişir.
 - **Kapanma:** pencerenin ve düğmenin dışında bir yere basılınca kapanır; «Kapat» ve Escape de çalışır.
 - **Boyut:** pencerenin düğmeden uzak üst köşesindeki tutamak sürüklenir (en az 300 x 300, ekranın içinde). Boyut tarayıcıda hatırlanır (`amp_rehber_boyut`).
 - **Hafif bellek:** konuşma 8 mesajı geçince son 4 mesaj dışındakiler sunucuda kısa bir özete katılır (`rehber.ozetle`, uç `/rehber_ozet`; önceki özet de birlikte gider, özet birikerek ilerler). Her soruda rehbere özet ve son mesajlar gönderilir. Özet ve son mesajlar tarayıcıda, çalışma başına saklanır (`amp_rehber_bellek:<çalışma>`); sayfa yenilense de sürer. Sunucuda hiçbir şey kaydedilmez.

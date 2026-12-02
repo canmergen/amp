@@ -82,9 +82,11 @@ const CALISMALARIM_ETIKETI = "Arşiv";
 
 const GORSEL = {
     kurumLogo:  getWebAppBackendUrl("gorsel/kurum_logo"),
-    bot:        getWebAppBackendUrl("gorsel/bot"),
-    karsilama:  getWebAppBackendUrl("gorsel/karsilama"),
-    dusunme:    getWebAppBackendUrl("gorsel/dusunme"),
+    /* ROBOT HER YERDE AYNI GÖRSEL (robot_head.png; backend.py: GORSELLER["robot"]): ilk mesajda, normal
+       konuşmada ve arkada iş sürerken avatar DEĞİŞMEZ; soldaki Platform Rehberi düğmesi de aynı görseldir. */
+    bot:        getWebAppBackendUrl("gorsel/robot"),
+    karsilama:  getWebAppBackendUrl("gorsel/robot"),
+    dusunme:    getWebAppBackendUrl("gorsel/robot"),
     user:       getWebAppBackendUrl("gorsel/user"),
 };
 /* ÖNCEDEN YÜKLE: avatar görselleri açılışta tarayıcı önbelleğine alınır;
@@ -6785,9 +6787,7 @@ function metinBicimle(metin) {
 
    Gorsel YUKLENMEZSE (folder'da yok, ag hatasi) <img> kendini gizler:
    kirik resim ikonu, olmayan bir seyin yerini tutmaktan kotudur. */
-/* ROBOT GÖRSELLERİ: sohbetteki İLK robot (karşılama)
-   el sallayan görsel, normal konuşmada konuşan görsel, arkada iş
-   sürerken düşünen görsel (bkz. calismaGostergesi). */
+/* ROBOT GÖRSELİ: her durumda aynı görsel (bkz. GORSEL). */
 function avatarYap(rol) {
     const img = document.createElement("img");
     img.className = "balon-avatar " + rol;
@@ -25107,9 +25107,9 @@ calismaAc();
         + "background:#ffffff;color:var(--kirmizi,#d0141a);box-shadow:0 4px 14px rgba(0,0,0,0.28);";
     dugme.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none">'
         + '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>';
-    /* GÖRSEL: klasördeki rehber görseli (backend.py: GORSELLER["rehber"]) kırmızı halkalı yuvarlağın içinde.
+    /* GÖRSEL: robotun görseli (backend.py: GORSELLER["robot"]; sohbetteki avatarla aynı) kırmızı halkalı yuvarlağın içinde.
        Kenarlardaki boşluk kırpılır; görsel yüklenemezse çizgi simge kalır. */
-    saydamKirp(getWebAppBackendUrl("gorsel/rehber"), src => {
+    saydamKirp(getWebAppBackendUrl("gorsel/robot"), src => {
         const g = new Image();
         g.alt = "";
         g.draggable = false;

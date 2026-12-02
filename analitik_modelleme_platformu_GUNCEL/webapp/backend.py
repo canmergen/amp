@@ -53,15 +53,16 @@ GORSELLER = {
     "robot_alt":       "robot_alt.png",
     # Ana Sayfa'nın üst bölümündeki görsel
     "anasayfa_aciklama": "anasayfa_aciklama.png",
-    # Sohbetteki ilk (karsilama) mesajin robotu
-    "karsilama":  "robot_welcome.png",
-    # Normal konusma
-    "bot":        "robot_chat.png",
-    # Arkada calisirken (islem suruyor, sure sayaci)
-    "dusunme":    "robot_think.png",
+    # ROBOT HER YERDE AYNI GORSEL (robot_head.png): sohbetteki avatar (ilk mesajda, normal konusmada,
+    # arkada is surerken) ve soldaki suruklenen Platform Rehberi dugmesi. On yuz hepsini "robot"
+    # anahtarindan ister; eski anahtarlar (karsilama, bot, dusunme, rehber) da ayni dosyayi verir.
+    "robot":      "robot_head.png",
+    "karsilama":  "robot_head.png",
+    "bot":        "robot_head.png",
+    "dusunme":    "robot_head.png",
+    "rehber":     "robot_head.png",
+    # Kullanici balonu
     "user":       "robot_llm_person.png",
-    # Platform Rehberi dugmesindeki gorsel (soldaki yuvarlak simge)
-    "rehber":     "katip.png",
 }
 
 _MIME = {".png": "image/png", ".jpg": "image/jpeg",
