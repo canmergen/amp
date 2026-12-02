@@ -6762,7 +6762,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hata[hidden] { display: none; }
 .kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 720px; }
 .kts-ekle .combo { flex: 1; min-width: 0; }
-.kts-ekle .kts-sunucu-btn { box-sizing: border-box; min-height: 24.3px; white-space: nowrap; }
+.kts-ekle .kts-sunucu-btn { height: var(--btn-h); white-space: nowrap; }
 .kts-ekle .kts-ekle-btn { white-space: nowrap; }
 /* SUNUCUDA ARA: veritabanı sunucusundaki tabloların sonuç listesi (kendi kutusunda dikey kayar). */
 .kts-sunucu[hidden] { display: none; }
