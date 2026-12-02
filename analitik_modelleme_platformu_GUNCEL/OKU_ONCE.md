@@ -4251,7 +4251,7 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Şimdi.** Tablo eklenince İLK 20 SATIRI gösterilir (`kaynak_sayfa.tablo_ekle`, `onizleme`; `_df_oku(ad, limit=20)`). Tablo baştan sona okunmaz. Satırlar taslağa YAZILMAZ; sayfa yeniden açılınca her tablo için yeniden istenir (`islem: "onizleme"`). Geniş tablo kendi kutusunda yatay kayar; okunamazsa nedeni tablonun kartında yazar («Yeniden Dene»).
 - **Kalkanlar:** özet işi, iş kuyruğu, tablonun rolü (iskelet / boyut / işlem) ve kodun rol önerisi. Rol ve anahtar tekilliği birleştirme bölümünde, yalnız ilgili kolonlar sayılarak ölçülecek (tam profil değil).
 - **Kolon tipleri** veri setinin şemasından (tablo okunmaz); şema okunamazsa ilk satırların tipinden.
-- **Dil modeli açıklamaları:** girdi kolon adı ve tablonun ilk 200 satırından TÜRETİLMİŞ özet (`sozluk.profil_cikar`: tip, boş oranı, örnek; kimlik benzeri ve kişisel veri kolonlarının örnekleri gitmez). Sınır: ilk satırlar rastgele örnek değildir (çoğunlukla en eski kayıtlar); ilk dönemlerde boş olan kolon boş görünür.
+- **Dil modeli açıklamaları:** (güncel: ilk 10.000 satır ve kolon özeti; aşağıdaki «Kolon Özeti» bölümüne bakın) girdi kolon adı ve tablonun ilk 200 satırından TÜRETİLMİŞ özet (`sozluk.profil_cikar`: tip, boş oranı, örnek; kimlik benzeri ve kişisel veri kolonlarının örnekleri gitmez). Sınır: ilk satırlar rastgele örnek değildir (çoğunlukla en eski kayıtlar); ilk dönemlerde boş olan kolon boş görünür.
 - Yukarıdaki bölümlerde geçen «kaynak özeti» ve «rol» anlatımı bu bölümle geçersizdir.
 - Testler: `kaynak_test.py` (55), `kaynak_ui.js` (44).
 
@@ -4273,9 +4273,20 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Dataiku'da veri seti olarak tanımlı olmayan, veritabanı sunucusundaki tablolar (ŞEMA.TABLO) da eklenebilir: `fe_agent/sunucu_tablo.py`.
 - **Ekleme:** kutuya ŞEMA.TABLO yazıp «Tabloyu Ekle». Ad bir Dataiku veri seti değilse bilinen veritabanı bağlantılarında sırayla denenir; okunabildiği ilk bağlantıyla eklenir. Hiçbirinde okunamazsa veritabanının verdiği neden bağlantı bağlantı yazılır.
 - **Arama:** «Sunucuda Ara», kutudaki metni (en az 3 harf; ŞEMA.PARÇA ya da ŞEMA. da olur) veritabanının kendi kataloğunda arar (Oracle: ALL_TABLES ve ALL_VIEWS; diğerleri: INFORMATION_SCHEMA.TABLES). En çok 200 sonuç; satır başına «Ekle».
-- **Okuma:** `dataiku.SQLExecutor2` ile, yalnız SELECT. İlk 20 satır (dil modeli açıklamaları için ilk 200 satır) çekilir; tablo baştan sona okunmaz. Sunucuya hiçbir şey yazılmaz, akışta veri seti ya da reçete oluşturulmaz.
+- **Okuma:** `dataiku.SQLExecutor2` ile, yalnız SELECT. İlk 20 satır (kolon özeti ve dil modeli açıklamaları için ilk 10.000 satır) çekilir; tablo baştan sona okunmaz. Sunucuya hiçbir şey yazılmaz, akışta veri seti ya da reçete oluşturulmaz.
 - **Bağlantılar:** kullanıcıdan istenmez; erişilen projelerdeki SQL veri setlerinin tanımından ve (sürüm destekliyorsa) Dataiku'nun bağlantı adları listesinden toplanır.
 - **Yetki:** sorgular webapp arka ucunun kimliğiyle ve bağlantının veritabanı hesabıyla çalışır; webapp'i açabilen herkes bu yolla o hesabın gördüğü tabloları okuyabilir.
 - **Ad:** taslakta `sql:<bağlantı>:<ŞEMA>.<TABLO>`; ekranda ŞEMA.TABLO ve «Sunucu tablosu, bağlantı: …» görünür.
 - **Güvenlik:** SQL'e giren şema ve tablo adı yalnız harf, rakam, `_ $ #` içerebilir; arama metni aynı kümeye indirgenir.
 - **Sınır:** tablonun sözlük verisi hâlâ yalnız Dataiku veri seti olabilir. Birleştirme bölümleri kurulurken sunucu tabloları veritabanında (SQL ile) birleştirilecek; o kısım henüz yok.
+
+## Kaynak Tablolar: açılır listede sunucu tabloları, tablo çıkarma, kolon özeti
+
+- **Açılır listede sunucu tabloları:** «Kaynak Tablo Ara» kutusuna en az 3 harf yazılıp durulunca (450 ms) ad veritabanı sunucusunda da aranır; bulunan tablolar aynı açılır listede, veri setlerinin altında «sunucu · bağlantı» notuyla çıkar. Seçilen tablo kendi adıyla (bağlantısı belli) eklenir. `comboYap` seçenekleri: `ek`, `ekBilgi`, `ekGecerli`; dönen nesnede `tazele()`.
+- **Tablo çıkarma:** her tablo sekmesinin ucunda «×» (ilk basışta «Çıkar?» olur, ikinci basışta çıkarır); «Birleştirme» listesinde satır başına «Çıkar»; kart başlığındaki «Tabloyu Çıkar» duruyor.
+- **Kolon Özeti** (`kaynak_sayfa.ozet_hesapla`): her kolonun boş oranı, tekil değer sayısı; sayısalda en küçük, %1, %5, medyan, ortalama, %95, %99, en büyük; tarihte en küçük ve en büyük; metinde en sık 3 değer ve payı.
+  - Tablonun **ilk 10.000 satırından** hesaplanır (`OZET_SATIR`); tablonun tamamı değil, rastgele örnek de değil. Bölüm başlığında kaç satırdan hesaplandığı yazar.
+  - Tablo eklenince arka planda kendiliğinden hesaplanır, taslağa (`kaynak_sayfa.json`, tablo başına `ozet`) yazılır; «Yeniden Hesapla» ile yinelenir. Özeti olmayan (önceki sürümde eklenmiş) tabloda sekme açılınca bir kez kendiliğinden istenir.
+  - Metin olarak duran rakamlar (kod gibi) sayıya çevrilmez. Kimlik benzeri, kişisel veri ya da uzun metin olabilecek kolonun değerleri (en sık değerler) taslağa yazılmaz (`sozluk._ornek_guvenli_mi`).
+  - İşlem: `/kaynak_islem` `ozet`; `alan` tablo başına `ozet` ({satir, zaman}) ve `ozet_is`; `kolonlar` satır başına `ozet`.
+- **Dil modeli:** açıklama yazarken artık ilk 10.000 satırın türetilmiş özetini görür; sayısal kolonun dağılımı kolon özetinden gider (min, %1, %5, medyan, ortalama, %95, %99, maks). Sayıları kod hesaplar; kimlik benzeri ve kişisel veri kolonlarının değerleri yine gitmez.
