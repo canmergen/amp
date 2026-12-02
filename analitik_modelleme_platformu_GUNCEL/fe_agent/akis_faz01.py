@@ -363,7 +363,25 @@ KAYNAK_TABLO_METNI = (
     "olacağını ve diğerlerinin hangi anahtarla bağlanacağını önerir.")
 
 
+KAYNAK_SAYFA_METNI = (
+    "Baz veri seti kaynak tablolardan bu adımda kurulur. Tabloları, kolon açıklamalarını ve "
+    "tabloların özetini açılan Kaynak Tablolar sayfasında toplarsınız; sayfayı kapatırsanız "
+    "eklediğiniz her şey saklanır.")
+
+
 def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
+    # «KAYNAK TABLOLAR MEVCUT» (B): bu adimin tamami Kaynak Tablolar SAYFASINDA yapilir
+    # (fe_agent/kaynak_sayfa.py). Ayri Kaynak Sozlukleri ve Birlestirme Plani adimlari yoktur; adim,
+    # baz tablo sayfada kuruldugunda biter (sayfa durum["kaynak_sayfa_bitti"] yazar). Baz tabloyu kuran
+    # bolumler sayfaya eklenene kadar adim TAMAMLANMAZ: eski birlestirme yoluna gecilmez.
+    if durum.get("mod") != "D":
+        if durum.get("kaynak_sayfa_bitti") and not yeniden_sor:
+            durum["_secim_alani"] = None
+            return True, None
+        durum["_secim_alani"] = {"tip": "kaynak_sayfa", "baslik": "Kaynak Tablolar",
+                                 "etiket": "Kaynak Tablo Ara",
+                                 "secili": list(durum.get("ham_tablolar") or [])}
+        return False, KAYNAK_SAYFA_METNI
     metin = (mesaj or "").strip()
     # "tablolar: ..." oneki varsa kullanici ACIKCA tablo listesi veriyor
     # demektir; serbest bir cumleyi tablo listesi sanip uyari basmayalim.
@@ -379,10 +397,8 @@ def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
     # kullaniciya hangi adin neden dustugunu soyleyip secimi tazeletiyoruz.
     if yeniden_sor or kabul_edilmeyen or len(adaylar) < 2:
         durum["_secim_alani"] = {
-            # KAYNAK TABLOLAR SAYFASI (fe_agent/kaynak_sayfa.py): tablolar, kolon aciklamalari ve kaynak
-            # ozeti ayri bir tam sayfada toplanir; sayfa onaylaninca asagidaki sablonla ayni mesaj gelir.
-            # (Sayfa cizilemezse on yuz ayni alanlarla eski liste formunu cizer.)
-            "tip": "kaynak_sayfa",
+            # (Yalniz eski «D» baslangici bu forma gelir; «B» yukarida Kaynak Tablolar sayfasina gider.)
+            "tip": "liste",
             "baslik": "Kaynak Tablolar",
             "etiket": "Kaynak Tablo Ara",
             # Dugme etiketi Baslik Buyuk Harfi: her kelime buyuk baslar,

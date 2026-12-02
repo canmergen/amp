@@ -352,7 +352,7 @@ def _mod_goc(durum):
 # Eski kayitlarda adim konumu (durum["i"]) kaydin surumundeki adim
 # listesine gore bir SAYIDIR; okunurken surum surum guncel siraya
 # kaydirilir (bkz. _sira_goc, _faz_sirasi_goc).
-SIRA_SURUMU = 16
+SIRA_SURUMU = 17
 # surum -> (eklenen adim sayisi (cikan adimda -1), {mod: eklenen adimdan
 # ONCEKI adimin yeri ya da cikan adimin yeri})
 _SIRA_GOCLERI = {
@@ -375,6 +375,10 @@ _SIRA_GOCLERI = {
     # girdi. "Yer" eski Veri Profili'nin konumudur: o adimda duran calisma
     # yeni Kontrol Ayarlari'nda kalir (ayni sayi), sonrakiler bir kayar.
     16: (1, {"A": 13, "B": 14, "C": 6, "D": 7}),
+    # «Kaynak Tablolar Mevcut»te Kaynak Sozlukleri ve Birlestirme Plani ADIMLARI KALKTI: tablolar,
+    # sozlukler ve baz tablonun kurulmasi tek adimda, Kaynak Tablolar sayfasinda. O iki adimdan
+    # sonraki adimda duran calisma iki geri kayar (baz tablosu zaten kurulmustur).
+    17: (-2, {"B": 1}),
 }
 # Faz 01 DISINA eklenen adimlar (surum 12 gocundeki Faz 01 sayimina girmez).
 _FAZ01_DISI_GOCLER = (16,)
@@ -388,6 +392,9 @@ _YENIDEN_ACILAN = {
     # Eski 02.1'de (esik formu ya da karar karti) duran calisma yeni
     # 02.1.1 Kontrol Ayarlari'nda yeniden acilir; esikler ve kararlar durur.
     16: {"A": (13, 13), "B": (14, 14), "C": (6, 6), "D": (7, 7)},
+    # Eski Kaynak Tablolar / Kaynak Sozlukleri / Birlestirme Plani'nda duran calisma Kaynak Tablolar
+    # sayfasinda yeniden acilir.
+    17: {"B": (1, 3)},
 }
 # Yeniden acilan calismada eski kararlar temizlenir.
 _YENIDEN_ACILAN_ALANLAR = {

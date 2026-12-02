@@ -23327,10 +23327,15 @@ function kaynakSayfasiAc(alan, kart) {
     /* ---- alt şerit ---- */
     const alt = elYap("div", "kts-alt");
     const altNot = elYap("div", "gl-olcum-uyari ornek kts-alt-not");
+    /* VERİ TOPLAMA, SÖZLÜK VE BİRLEŞTİRME YALNIZ BU SAYFADA: ayrı «Kaynak Sözlükleri» ve «Birleştirme Planı»
+       adımları yok. Baz tablo bu sayfadan oluşturulacak; onu kuran bölümler eklenene kadar düğme kapalıdır
+       (eski birleştirme yoluna geçilmez). */
     altNot.append(elYap("b", "", "Sıradaki bölümler"), elYap("span", "", "Gözlem aralığı, tabloların birleştirilmesi, hedefin kurulması ve önizleme bu sayfaya sırayla eklenecek. "
-        + "Şimdilik onaydan sonra birleştirme planı sohbet ekranında çıkar."));
-    const onayBtn = elYap("button", "secim-onay kts-onay", alan.buton || "Tabloları Onayla");
+        + "Baz tablo o bölümler gelince buradan oluşturulacak; o zamana kadar bu adım tamamlanamaz. Eklediğiniz her şey saklanır."));
+    const onayBtn = elYap("button", "secim-onay kts-onay", "Baz Tabloyu Oluştur");
     onayBtn.type = "button";
+    onayBtn.disabled = true;
+    onayBtn.title = "Birleştirme ve hedef bölümleri bu sayfaya eklenince açılacak";
     const onayNot = elYap("span", "kts-onay-not", "");
     const altSag = elYap("div", "kts-alt-sag");
     altSag.append(onayNot, onayBtn);
@@ -23572,10 +23577,8 @@ function kaynakSayfasiAc(alan, kart) {
             acikBasCiz(t, k.acikBas, k);
         });
         bos.hidden = veri.tablolar.length > 0;
-        const n = veri.tablolar.length;
-        onayBtn.disabled = !veri.onaylanabilir || veri.calisan;
-        onayBtn.textContent = (alan.buton || "Tabloları Onayla") + (n ? "  (" + n + ")" : "");
-        onayNot.textContent = n < veri.en_az ? "En az " + veri.en_az + " tablo ekleyin." : (veri.calisan ? "Süren iş bitince onaylayabilirsiniz." : "");
+        onayBtn.disabled = true;
+        onayNot.textContent = "Birleştirme bölümü eklenince açılacak.";
         ekleDurumu();
         clearTimeout(yoklama);
         if (veri.calisan && !kapandi) yoklama = setTimeout(() => istek("durum"), 3000);
@@ -23602,13 +23605,6 @@ function kaynakSayfasiAc(alan, kart) {
         kapat();
         /* Başlangıç seçimine dön: yanlışlıkla basıldıysa hiçbir şey seçilmemiş olur (taslak saklı). */
         gonder("geri dön", false, { adim: "mod" });
-    };
-    onayBtn.onclick = () => {
-        if (mesgul || !veri || !veri.onaylanabilir) return;
-        const adlar = veri.tablolar.map(t => t.ad);
-        kapat();
-        if (kart) { kart.classList.add("kilitli"); const b_ = kart.querySelector(".secim-onay"); if (b_) b_.hidden = true; }
-        gonder((alan.sablon || "tablolar: {liste}").replace("{liste}", adlar.join(", ")), false);
     };
 
     if (yuva) { yuva.appendChild(sayfa); yuva.classList.add("kts-acik"); }

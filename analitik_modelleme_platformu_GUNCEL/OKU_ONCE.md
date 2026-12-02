@@ -4204,8 +4204,10 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - **Sayfa yalnız sohbet kutusunu kaplar** (başlangıç seçiminin durduğu alan): `#sohbet-alani` ızgarasında sohbetin hücresine oturur. Sol bar, üstteki iş akışı barı ve İş Akışı bölmesi görünür kalır; bölme açılıp kapanınca sayfa ona göre daralır / genişler. Bütün ekranı kaplamaz.
   - Sayfa açıkken akış başka yoldan değişirse (iş akışından geri dönüş) sayfa kapanır (`yanitUygula`). Geçmişten çizilen (kilitli) kartta sayfa açılmaz.
   - **Kapat** (sağ üst): sayfa kapanır, başlangıç seçimine dönülür (`geri dön`, adım `mod`). Yanlışlıkla basıldıysa hiçbir şey seçilmemiş olur. Taslak silinmez.
-  - **Tabloları Onayla:** eski formla aynı mesaj gider (`tablolar: A, B, C`); en az iki tablo. Sözlükler ve açıklamalar sayfada toplandığı için «Kaynak Sözlükler» formu ayrıca sorulmaz (`kaynak_sozluk_girdi`; onaylanan tablolar sayfadakilerle aynıysa). Geri dönülürse eski form açılır.
-  - Onaydan sonrası şimdilik eski yoldur (birleştirme planı sohbette). Gözlem aralığı, birleştirme, hedef ve önizleme bu sayfaya sırayla eklenecek; sayfanın altındaki mavi not bunu söyler.
+  - **Tek adım.** «Kaynak Tablolar Mevcut» akışında ayrı «Kaynak Sözlükleri» ve «Birleştirme Planı» adımları YOKTUR (`FAZ01_ADIMLARI["B"]`: `mod`, `ham_veri`, `tanimlar`, ...). Veri toplama, sözlük ve birleştirme yalnız bu sayfadadır; adım, baz tablo sayfada kurulunca biter (`durum["kaynak_sayfa_bitti"]`).
+  - **Şu an tamamlanamaz.** Baz tabloyu kuran bölümler (gözlem aralığı, birleştirme, hedef, önizleme) sayfaya eklenene kadar «Baz Tabloyu Oluştur» kapalıdır; eski birleştirme yoluna (dil modelinin tek seferlik planı, pandas) GEÇİLMEZ. Tablo listesi mesajı (`tablolar: ...`) adımı tamamlamaz.
+  - Kayıtlı çalışmalar: eski Kaynak Tablolar / Kaynak Sözlükleri / Birleştirme Planı adımında duran çalışma Kaynak Tablolar sayfasında yeniden açılır; sonraki adımlardaki çalışma aynı adımda kalır (`akis_durum.SIRA_SURUMU` 17).
+  - Eski «D» başlangıcı (kapalı) eski formunda kalır.
 - **Sunucu:** `fe_agent/kaynak_sayfa.py`, tek uç `/kaynak_islem` (işlemler: durum, tablo_ekle, tablo_cikar, sozluk_sec, aciklama_yaz, ozet, oneri, rol, kolonlar). Kullanıcıya söylenecek hata (`AdimHatasi`) `{tamam: False, hata}` olarak döner.
   - Taslak çalışmanın klasöründe `kaynak_sayfa.json`; tablo başına tam profil `kaynak_profil_<ad>.json`. Oturum dosyasına yazılmaz.
 - **Kolon açıklamaları** (tablo başına): tablonun ayrı sözlük verisi seçilebilir (açıklamalar oradan dolar); her açıklama elle yazılıp düzeltilebilir; açıklaması olmayanları dil modeli yazar («Eksikleri Dil Modeli Yazsın»).
@@ -4235,3 +4237,10 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Arama kutusunun altında liste bilgisi: kaç veri seti listelendi, kaç başka proje, listelenemeyen projeler; «Listeyi Yenile» sunucudaki önbelleği atlar (`datasetleriYukle(true)`).
 - Bilinen sınır: başka projedeki bir tablonun özeti Spark recipe'iyle çıkarılacaksa Dataiku o veri setinin webapp'in projesine açılmış (exposed) olmasını isteyebilir; iş hata verirse nedeni tablonun kartında yazar.
 - Testler: `yetki_test.py` (7), `kaynak_ui.js` (43).
+
+## Spark işleri: bölümlü (partitioned) girdi
+
+- **Hata (canlıda görüldü).** Kaynak tablo bölümlüyse profil işi başlamıyordu: «for partitioned source ..., don't have enough dependency information to compute required partitions». Neden: recipe'in girdisi bölüm bağımlılığı olmadan (`deps: []`) yazılıyordu.
+- **Düzeltme** (`spark_is._girdi_ogeleri`, `_bolum_boyutlari`): girdi veri seti bölümlüyse recipe'e her çıktı ve her bölüm boyutu için «mevcut bütün bölümler» bağımlılığı yazılır (`{"out", "func": "all_available", "idim"}`); iş tablonun tamamına bakar. Bölümsüz girdide hiçbir şey değişmez. Girdi aynı kalsa da bağımlılık eksikse recipe yeniden kaydedilir.
+- **Denenmedi.** Bağımlılığın yazım biçimi bu ortamda Dataiku'ya karşı sınanamadı; canlıda ilk denemede aynı hata sürerse recipe'in ham tanımındaki (`get_recipe_raw_definition`) girdi bölümüne bakılmalı.
+- Testler: `bolum_test.py` (7).

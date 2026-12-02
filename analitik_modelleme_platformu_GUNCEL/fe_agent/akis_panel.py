@@ -747,11 +747,11 @@ def sol_panel_adi(anahtar):
 
 # Veri setini hangi adim getiriyor - moda gore. B ve D'de tablo
 # birlestirme planindan uretiliyor; A ve C'de gruplu adimda seciliyor.
-VERI_ADIMI_ANAHTARI = {"A": "kurulum", "B": "birlestirme",
+VERI_ADIMI_ANAHTARI = {"A": "kurulum", "B": "ham_veri",
                        "C": "veri_sec", "D": "birlestirme"}
 # Sozlugu hangi adim getiriyor: A'da kurulumda secilir; B'de birlestirmede
 # kaynak sozluklerden kurulur; C ve D'de veriden uretilir.
-SOZLUK_ADIMI_ANAHTARI = {"A": "kurulum", "B": "birlestirme",
+SOZLUK_ADIMI_ANAHTARI = {"A": "kurulum", "B": "ham_veri",
                          "C": "sozluk_uret", "D": "sozluk_uret"}
 
 

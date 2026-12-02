@@ -201,6 +201,28 @@ def _cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket):
                      % (etiket, ad, str(son_hata)[:200]))
 
 
+def _bolum_boyutlari(ref):
+    """Girdi veri setinin BOLUM (partition) boyutlarinin adlari; bolumlu degilse ya da okunamazsa []."""
+    try:
+        ayar = dataiku.Dataset(ref).get_config() or {}
+        return [str(b.get("name")) for b in ((ayar.get("partitioning") or {}).get("dimensions") or [])
+                if isinstance(b, dict) and b.get("name")]
+    except Exception:           # pylint: disable=broad-except
+        return []
+
+
+def _girdi_ogeleri(girdiler, cikti_refleri):
+    """Recipe'in girdi ogeleri. BOLUMLU (partitioned) girdide her cikti ve her bolum boyutu icin
+    "mevcut butun bolumler" bagimliligi yazilir: yoksa Dataiku isi "don't have enough dependency
+    information to compute required partitions" diye baslatmaz. Is tablonun TAMAMINA bakar."""
+    ogeler = []
+    for g in girdiler:
+        boyutlar = _bolum_boyutlari(g)
+        ogeler.append({"ref": g, "deps": [{"out": c, "func": "all_available", "idim": b}
+                                           for c in cikti_refleri for b in boyutlar]})
+    return ogeler
+
+
 def _recete_kur(proje, tanim, girdiler, cikti_refleri):
     """Recipe yoksa olusturur; varsa girdilerini ve kodunu tazeler."""
     ad = tanim["recete"]
@@ -222,13 +244,22 @@ def _recete_kur(proje, tanim, girdiler, cikti_refleri):
         except Exception as e:      # pylint: disable=broad-except
             raise AdimHatasi("%s için PySpark recipe'i (%s) oluşturulamadı: %s"
                              % (tanim["etiket"], ad, str(e)[:200]))
-        return
+        # Yeni recipe'te de bolum bagimliliklari yazilmali (kurucu yazamaz): bolumlu girdi yoksa is biter.
+        if not any(_bolum_boyutlari(g) for g in girdiler):
+            return
+        try:
+            ayarlar = proje.get_recipe(ad).get_settings()
+        except Exception as e:      # pylint: disable=broad-except
+            raise AdimHatasi("%s recipe'i (%s) oluşturuldu ama ayarları okunamadı: %s"
+                             % (tanim["etiket"], ad, str(e)[:200]))
     tanimi = ayarlar.get_recipe_raw_definition()
     girdi_rolu = (tanimi.setdefault("inputs", {})).setdefault("main", {"items": []})
-    mevcut = [x.get("ref") for x in girdi_rolu.get("items") or []]
+    istenen = _girdi_ogeleri(girdiler, cikti_refleri)
+    sade = lambda ogeler: [(x.get("ref"), [(d.get("out"), d.get("func"), d.get("idim")) for d in x.get("deps") or []])
+                           for x in ogeler or []]
     degisti = False
-    if mevcut != list(girdiler):
-        girdi_rolu["items"] = [{"ref": g, "deps": []} for g in girdiler]
+    if sade(girdi_rolu.get("items")) != sade(istenen):
+        girdi_rolu["items"] = istenen
         degisti = True
     try:
         if (ayarlar.get_payload() or "") != tanim["kod"]:

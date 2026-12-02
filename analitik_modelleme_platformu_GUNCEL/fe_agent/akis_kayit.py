@@ -53,8 +53,9 @@ ADIMLAR = {
 
     "ham_veri": {
         "baslik": "Kaynak Tablolar",
-        "aciklama": "Baz veri setini oluşturacak kaynak tablolar seçilir; "
-                    "boyutları ve kolon sayıları çıkarılır.",
+        "aciklama": "Baz veri seti bu adımda, Kaynak Tablolar sayfasında kurulur: "
+                    "tablolar eklenir, kolon açıklamaları toplanır, tablolar "
+                    "birleştirilir ve hedef belirlenir.",
         # plan=None: FORMUN KENDISI ONAYDIR. Tablolar secilince birlestirme
         # plani dogrudan cikarilir; arada "Planı çıkarayım mı?" yok.
         "girdi": ham_veri_girdi, "plan": None, "uygula": ham_veri_uygula},
@@ -308,7 +309,9 @@ FAZ01_ADIMLARI = {
     # Sozlukler birlestirmeden ONCE eslenir, nihai sozluk birlestirmede
     # bunlardan kurulur. Kaynagi tanimsiz kolonlar icin A gibi
     # sozluk_tanim adimi var.
-    "B":  ["mod", "ham_veri", "kaynak_sozluk", "birlestirme", "tanimlar",
+    # KAYNAK TABLOLAR SAYFASI: veri toplama, kaynak sozlukleri ve birlestirme AYRI ADIM DEGIL; hepsi
+    # "ham_veri" adiminin sayfasinda (fe_agent/kaynak_sayfa.py). Adim, baz tablo sayfada kurulunca biter.
+    "B":  ["mod", "ham_veri", "tanimlar",
            "sozluk_tanim", "tanimsiz_karar", "sozluk_kontrol", "donem",
            "parca", "aciklama",
            "kolon_ad", "teyit", "bolme"],
