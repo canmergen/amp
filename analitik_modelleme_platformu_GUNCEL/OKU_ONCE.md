@@ -4295,3 +4295,10 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 
 - Sekmedeki «×» basıldığı anda tabloyu çıkarır; ayrıca sorulmaz.
 - Arama kutusunun altındaki açıklama yazısı («… veri seti listelendi …») kaldırıldı. «Listeyi Yenile» düğmesi «Sunucuda Ara»nın yanına taşındı.
+
+## Kaynak Tablolar: sunucu tabloları yazdıkça bulunur, bağlantı hataları gösterilmez
+
+- **Tablo listesi bir kez okunur** (`sunucu_tablo.katalog_hazirla`): sayfa açılınca her kullanılabilir bağlantının tablo ve görünüm adları tek sorguyla (Oracle: ALL_OBJECTS, sistem şemaları hariç) arka planda, sırayla okunur; bellekte ve çalışma klasöründe (`_sunucu_tablo_listesi.json`) tutulur. 12 saat sonra ya da «Listeyi Yenile» ile tazelenir.
+- **Yazarken arama bellekten:** şema yazılmasa da sonuç anında gelir (adı yazılanla başlayan ve kısa olan önce). Liste hazır değilken yazarken sunucu sorgulanmaz; açılır listede «tablo listesi hazırlanıyor» yazar ve hazır olunca sonuç kendiliğinden gelir. Şema yazıldıysa ya da «Sunucuda Ara»ya basıldıysa katalog doğrudan sorgulanır.
+- **Kullanılamayan bağlantı** (sorgu izni yok / bağlantı tanımlı değil) hata olarak gösterilmez; sessizce atlanır ve 1 saat yeniden denenmez. Hata yalnız hiçbir bağlantıda aranamadıysa, tek satır yazar.
+- **Aynı ŞEMA.TABLO birden çok bağlantıdan görünüyorsa bir kez listelenir**; önce bu projenin veri setlerinin kullandığı bağlantılar denenir.

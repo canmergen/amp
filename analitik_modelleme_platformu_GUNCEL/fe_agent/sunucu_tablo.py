@@ -11,8 +11,12 @@ NASIL OKUNUR
   Dataiku akisinda veri seti ya da recete OLUSTURULMAZ.
 
   - ilk satirlar : SELECT * ... (yalniz ilk N satir; tablo bastan sona okunmaz)
-  - arama        : veritabaninin kendi katalogundan (Oracle: ALL_TABLES ve
-                   ALL_VIEWS; digerleri: INFORMATION_SCHEMA.TABLES)
+  - arama        : TABLO LISTESI (katalog) baglanti basina BIR KEZ okunur,
+                   bellekte ve calisma klasorunde tutulur; yazdikca oradan
+                   suzulur (sunucuya her harfte sorgu gitmez). Liste hazir
+                   degilken «Sunucuda Ara» dogrudan katalogu sorgular
+                   (Oracle: ALL_TABLES ve ALL_VIEWS; digerleri:
+                   INFORMATION_SCHEMA.TABLES).
 
 HANGI BAGLANTILAR
   Baglanti adi kullanicidan istenmez. Kaynaklari:
@@ -22,8 +26,13 @@ HANGI BAGLANTILAR
 
 YETKI
   Sorgular webapp'in arka ucunun kimligiyle ve baglantinin veritabani
-  hesabiyla calisir. Baglanti kullanilamiyorsa ya da tablo o hesaba kapaliysa
-  veritabaninin verdigi neden ekrana yazilir.
+  hesabiyla calisir. KULLANILAMAYAN BAGLANTI (sorgu izni yok / baglanti yok)
+  SESSIZCE ATLANIR ve bir sure yeniden denenmez; ekrana hata olarak yazilmaz.
+  Hata yalniz hicbir baglanti kullanilamiyorsa (tek satir) gosterilir.
+
+AYNI TABLO BIRDEN COK BAGLANTIDA
+  Ayni SEMA.TABLO birden cok baglantidan gorunuyorsa BIR KEZ listelenir
+  (once bu projenin kullandigi baglantilar).
 
 AD
   Sayfada sunucu tablosunun adi "sql:<baglanti>:<SEMA>.<TABLO>" dur
@@ -34,6 +43,7 @@ GUVENLIK
   iceremez; arama metni ayni kumeye indirgenir. Baska metin SQL'e girmez.
 """
 
+import json
 import re
 import threading
 import time
@@ -54,12 +64,28 @@ OKUMA_OMRU_SN = 900.0
 OKUMA_KAPASITE = 6
 HATA_EN_UZUN = 200
 
+# TABLO LISTESI (katalog): baglanti basina bir kez okunur; KATALOG_OMRU_SN sonra arka planda tazelenir.
+KATALOG_OMRU_SN = 12 * 3600.0
+KATALOG_HATA_BEKLEME_SN = 600.0     # okunamayan baglanti bu sure sonra yeniden denenir
+KATALOG_EN_COK = 400000             # bir baglantidan okunan en cok tablo (asarsa liste «eksik» sayilir)
+KATALOG_DOSYA = "/_sunucu_tablo_listesi.json"
+# Oracle'in kendi semalari listeye alinmaz
+_ORACLE_SISTEM = ("SYS", "SYSTEM", "XDB", "MDSYS", "CTXSYS", "WMSYS", "ORDSYS", "ORDDATA", "OLAPSYS", "DBSNMP", "OUTLN",
+                  "GSMADMIN_INTERNAL", "LBACSYS", "DVSYS", "AUDSYS", "APPQOSSYS", "OJVMSYS")
+
 _AD = re.compile(r"^[A-Za-z_][A-Za-z0-9_$#]{0,127}$")
 
 _KILIT = threading.RLock()
 _BILDIRILEN = {}            # baglanti adi -> tip (arka ucun veri seti taramasindan)
 _BAGLANTI = {"zaman": 0.0, "liste": None}
 _OKUNAN = {}                # (ad, limit) -> (zaman, df)
+_ONCELIKLI = set()          # bu projenin veri setlerinin kullandigi baglantilar (aramada once gelir)
+_KAPALI = {}                # kullanilamayan baglanti -> zaman (KAPALI_OMRU_SN boyunca atlanir)
+KAPALI_OMRU_SN = 3600.0
+# Baglantinin KENDISI kullanilamiyor (tabloyla ilgili degil): sorgu izni yok ya da baglanti tanimli degil
+_BAGLANTI_HATASI = re.compile(r"may not submit queries|connection\s+'?[^'\s]+'?\s+does not exist|not allowed to (use|query)", re.I)
+_KATALOG = {}               # baglanti -> {"durum": "yukleniyor" | "hazir" | "hata", "zaman", "satirlar", "eksik", "hata"}
+_KATALOG_DOSYA_OKUNDU = [False]
 
 
 # ===========================================================================
@@ -130,6 +156,7 @@ def baglantilar(tazele=False):
                 baglanti = str((d.get("params") or {}).get("connection") or "")
                 if baglanti and tip in SQL_TIPLERI:
                     bulunan.setdefault(baglanti, tip)
+                    _ONCELIKLI.add(baglanti)
         except Exception:       # pylint: disable=broad-except
             pass
         adlar_al = getattr(istemci, "list_connections_names", None)
@@ -143,10 +170,35 @@ def baglantilar(tazele=False):
     except Exception:           # pylint: disable=broad-except
         pass
     liste = sorted(({"ad": a, "tip": t} for a, t in bulunan.items()),
-                   key=lambda b: (b["tip"] != "Oracle", b["ad"]))
+                   key=lambda b: (b["ad"] not in _ONCELIKLI, b["tip"] != "Oracle", b["ad"]))
     with _KILIT:
         _BAGLANTI.update(zaman=time.time(), liste=liste)
     return list(liste)
+
+
+def _kapali_mi(baglanti):
+    with _KILIT:
+        z = _KAPALI.get(baglanti)
+        if z is None:
+            return False
+        if time.time() - z > KAPALI_OMRU_SN:
+            _KAPALI.pop(baglanti, None)
+            return False
+        return True
+
+
+def _baglanti_hatasi(baglanti, e):
+    """Hata baglantinin KENDISIYLE ilgiliyse (izin yok / baglanti yok) baglantiyi bir sure kapatir. Doner: oyle mi."""
+    if not _BAGLANTI_HATASI.search(str(e) or ""):
+        return False
+    with _KILIT:
+        _KAPALI[baglanti] = time.time()
+    return True
+
+
+def kullanilabilir_baglantilar():
+    """Aramada / eklemede denenecek baglantilar: kullanilamadigi gorulenler haric, en cok BAGLANTI_EN_COK."""
+    return [b for b in baglantilar() if not _kapali_mi(b["ad"])][:BAGLANTI_EN_COK]
 
 
 def _tip(baglanti):
@@ -215,23 +267,151 @@ def oku(ad, limit):
 
 def bul(sema, tablo, limit):
     """"SEMA.TABLO" hangi baglantida okunuyorsa: (ad, ilk satirlar). Hicbirinde okunamazsa nedenleriyle AdimHatasi."""
-    liste = baglantilar()[:BAGLANTI_EN_COK]
-    if not liste:
+    if not baglantilar():
         raise AdimHatasi("«%s.%s» bir Dataiku veri seti değil; sunucuda aramak için kullanabileceğim bir veritabanı "
                          "bağlantısı da bulamadım. Bu projede o bağlantıyı kullanan en az bir veri seti olmalı." % (sema, tablo))
+    liste = kullanilabilir_baglantilar()
     nedenler = []
     for b in liste:
         try:
             df = _ilk_satirlar(b["ad"], b["tip"], sema, tablo, limit)
         except Exception as e:  # pylint: disable=broad-except
-            nedenler.append("%s: %s" % (b["ad"], _hata_metni(e)))
+            if not _baglanti_hatasi(b["ad"], e):            # kullanilamayan baglanti neden olarak yazilmaz
+                nedenler.append("%s: %s" % (b["ad"], _hata_metni(e)))
             continue
         ad = ad_kur(b["ad"], sema, tablo)
         with _KILIT:
             _OKUNAN[(ad, int(limit))] = (time.time(), df)
         return ad, df.copy()
     raise AdimHatasi("«%s.%s» bir Dataiku veri seti değil ve sunucuda da okunamadı. %s"
-                     % (sema, tablo, " | ".join(nedenler[:4])))
+                     % (sema, tablo, " | ".join(nedenler[:4]) or "Kullanabildiğim bir veritabanı bağlantısı yok."))
+
+
+# ===========================================================================
+# TABLO LISTESI (KATALOG)
+# ===========================================================================
+def _katalog_sql(tip, n):
+    if tip == "Oracle":
+        return ("SELECT OWNER, OBJECT_NAME, OBJECT_TYPE FROM ALL_OBJECTS WHERE OBJECT_TYPE IN ('TABLE', 'VIEW') "
+                "AND OWNER NOT IN (%s) AND ROWNUM <= %d" % (", ".join("'%s'" % x for x in _ORACLE_SISTEM), n))
+    govde = "TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES"
+    if tip in _UST_TIPLER:
+        return "SELECT TOP %d %s" % (n, govde)
+    return "SELECT %s LIMIT %d" % (govde, n)
+
+
+def _kalici_oku():
+    """Calisma klasorundeki tablo listesi ({baglanti: {"zaman", "satirlar", "eksik"}}); yoksa {}."""
+    try:
+        from fe_agent import spark_is
+        from fe_agent.akis_durum import _folder
+        veri = spark_is.json_oku(_folder(), KATALOG_DOSYA)
+        return veri if isinstance(veri, dict) else {}
+    except Exception:           # pylint: disable=broad-except
+        return {}
+
+
+def _kalici_yaz():
+    try:
+        from fe_agent.akis_durum import metin_yaz
+        with _KILIT:
+            veri = {b: {"zaman": k["zaman"], "eksik": bool(k.get("eksik")), "satirlar": k["satirlar"]}
+                    for b, k in _KATALOG.items() if k.get("durum") == "hazir"}
+        metin_yaz(KATALOG_DOSYA, json.dumps(veri, ensure_ascii=False))
+    except Exception:           # pylint: disable=broad-except
+        pass
+
+
+def _katalog_yukle(b):
+    """Bir baglantinin tablo listesini okur (tek sorgu). Onceki liste, yenisi gelene kadar kullanilir."""
+    try:
+        df = _calistir(b["ad"], _katalog_sql(b["tip"], KATALOG_EN_COK + 1))
+        satirlar = []
+        for s in df.itertuples(index=False, name=None):
+            sema, tablo = str(s[0]).strip(), str(s[1]).strip()
+            if _AD.match(sema) and _AD.match(tablo):        # adi SQL'e guvenle yazilamayan tablo listelenmez
+                satirlar.append([sema, tablo, "V" if str(s[2] if len(s) > 2 else "").upper().startswith("V") else "T"])
+        eksik = len(df) > KATALOG_EN_COK
+        satirlar.sort()
+        with _KILIT:
+            _KATALOG[b["ad"]] = {"durum": "hazir", "zaman": time.time(), "satirlar": satirlar, "eksik": eksik, "hata": ""}
+        _kalici_yaz()
+    except Exception as e:      # pylint: disable=broad-except
+        _baglanti_hatasi(b["ad"], e)
+        with _KILIT:
+            onceki = _KATALOG.get(b["ad"]) or {}
+            if onceki.get("satirlar"):                      # eski liste kullanilmaya devam eder
+                _KATALOG[b["ad"]] = dict(onceki, durum="hazir", hata=_hata_metni(e), deneme=time.time(), yukleniyor=False)
+            else:
+                _KATALOG[b["ad"]] = {"durum": "hata", "zaman": time.time(), "satirlar": [], "eksik": False,
+                                     "hata": _hata_metni(e)}
+
+
+def _katalog_calistir(tazele, esli):
+    liste = kullanilabilir_baglantilar()
+    with _KILIT:
+        if not _KATALOG_DOSYA_OKUNDU[0]:
+            _KATALOG_DOSYA_OKUNDU[0] = True
+            for ad, k in _kalici_oku().items():
+                if ad not in _KATALOG and isinstance(k, dict) and isinstance(k.get("satirlar"), list):
+                    _KATALOG[ad] = {"durum": "hazir", "zaman": float(k.get("zaman") or 0), "satirlar": k["satirlar"],
+                                    "eksik": bool(k.get("eksik")), "hata": ""}
+        simdi = time.time()
+        gereken = []
+        for b in liste:
+            k = _KATALOG.get(b["ad"])
+            if k and k.get("yukleniyor"):
+                continue
+            if k and not tazele:
+                if k["durum"] == "hazir" and simdi - max(k["zaman"], k.get("deneme") or 0) <= KATALOG_OMRU_SN:
+                    continue
+                if k["durum"] == "hata" and simdi - k["zaman"] <= KATALOG_HATA_BEKLEME_SN:
+                    continue
+            # eski liste (varsa) yenisi gelene kadar kullanilir
+            _KATALOG[b["ad"]] = dict(k or {"durum": "yukleniyor", "zaman": simdi, "satirlar": [], "eksik": False, "hata": ""},
+                                     yukleniyor=True)
+            if not (k and k.get("durum") == "hazir"):
+                _KATALOG[b["ad"]]["durum"] = "yukleniyor"
+            gereken.append(b)
+    # SIRAYLA okunur (ayni anda birden cok katalog taramasi veritabanini yormasin); once projenin kendi baglantilari.
+    for b in gereken:
+        _katalog_yukle(b)
+
+
+def katalog_hazirla(tazele=False, esli=False):
+    """Bilinen baglantilarin tablo listesini (yoksa ya da eskidiyse) ARKA PLANDA okur. Beklemez."""
+    if esli:
+        _katalog_calistir(tazele, True)
+    else:
+        threading.Thread(target=_katalog_calistir, args=(tazele, False), daemon=True).start()
+
+
+def _katalog_durumu(baglanti):
+    """(durum, satirlar): "hazir" (liste kullanilabilir), "yukleniyor", "hata" ya da "yok"."""
+    with _KILIT:
+        k = _KATALOG.get(baglanti)
+        if not k:
+            return "yok", []
+        if k["durum"] == "hazir" and not k.get("eksik"):
+            return "hazir", k["satirlar"]
+        if k["durum"] == "hazir":
+            return "eksik", []
+        return k["durum"], []
+
+
+def _bellekte_ara(satirlar, sema_p, tablo_p, n):
+    """Tablo listesinde arama: adi yazilanla BASLAYAN once, sonra kisa adli olan. Doner: en cok n + 1 satir."""
+    sema_b, tablo_b = sema_p.upper(), tablo_p.upper()
+    bulunan = []
+    for sema, tablo, tur in satirlar:
+        if sema_b and sema.upper() != sema_b:
+            continue
+        tb = tablo.upper()
+        if tablo_b and tablo_b not in tb:
+            continue
+        bulunan.append((not tb.startswith(tablo_b), len(tablo), sema, tablo, tur))
+    bulunan.sort()
+    return [(s[2], s[3], s[4]) for s in bulunan[:n + 1]]
 
 
 # ===========================================================================
@@ -265,28 +445,51 @@ def _arama_sql(tip, sema_p, tablo_p, n):
     return "SELECT %s LIMIT %d" % (govde, n)
 
 
-def ara(metin, haric=()):
+def ara(metin, haric=(), oneri=False):
     """Sunucudaki tablolari adindan arar. metin: "PARCA" ya da "SEMA.PARCA" ya da "SEMA.".
-    Doner: {"sonuc": [{"ad", "sema", "tablo", "tur", "baglanti"}], "fazla", "baglanti_sayisi", "hatalar"}."""
+
+    Tablo listesi bellekteyse ORADAN suzulur (sunucuya sorgu gitmez). Degilse:
+      - oneri=True (yazarken gelen istek) ve sema yazilmadiysa sunucu SORGULANMAZ (her harfte butun katalogu
+        taramak cok uzun surer); "hazirlaniyor" doner, liste hazir olunca sonuc gelir,
+      - aksi halde (sema yazildi ya da «Sunucuda Ara»ya basildi) katalog dogrudan sorgulanir.
+    Doner: {"sonuc": [{"ad", "sema", "tablo", "tur", "baglanti"}], "fazla", "baglanti_sayisi", "hatalar",
+            "hazirlaniyor"}."""
     ham = re.sub(r"[^A-Za-z0-9_$#.]", "", str(metin or ""))
     sema_p, _, tablo_p = ham.rpartition(".")
     sema_p = sema_p.split(".")[-1]
     if len(sema_p) + len(tablo_p) < ARAMA_EN_AZ:
         raise AdimHatasi("Sunucuda aramak için tablo adından en az %d harf yazın (ŞEMA.TABLO biçiminde de yazabilirsiniz)."
                          % ARAMA_EN_AZ)
-    liste = baglantilar()[:BAGLANTI_EN_COK]
-    if not liste:
+    if not baglantilar():
         raise AdimHatasi("Sunucuda aramak için kullanabileceğim bir veritabanı bağlantısı bulamadım. "
                          "Bu projede o bağlantıyı kullanan en az bir veri seti olmalı.")
-    haric = set(haric or ())
-    sonuc, hatalar, fazla = [], [], False
-    for b in liste:
+    liste = kullanilabilir_baglantilar()
+    # sayfaya eklenmis tablolar (hangi baglantidan eklendiyse eklensin) sonuclarda gelmez
+    haric_st = set()
+    for h in haric or ():
         try:
-            df = _calistir(b["ad"], _arama_sql(b["tip"], sema_p, tablo_p, ARAMA_EN_COK + 1))
-        except Exception as e:  # pylint: disable=broad-except
-            hatalar.append({"baglanti": b["ad"], "hata": _hata_metni(e)})
+            _b, hs, ht = ad_coz(h)
+            haric_st.add((hs.upper(), ht.upper()))
+        except AdimHatasi:
             continue
-        satirlar = list(df.itertuples(index=False, name=None))
+    sonuc, hatalar, fazla, hazirlaniyor = [], [], False, False
+    gorulen, aranan = set(), 0
+    for b in liste:
+        durum, katalog = _katalog_durumu(b["ad"])
+        if durum == "hazir":
+            satirlar = _bellekte_ara(katalog, sema_p, tablo_p, ARAMA_EN_COK)
+        elif oneri and not sema_p and durum in ("yok", "yukleniyor"):
+            hazirlaniyor = True
+            continue
+        else:
+            try:
+                df = _calistir(b["ad"], _arama_sql(b["tip"], sema_p, tablo_p, ARAMA_EN_COK + 1))
+            except Exception as e:  # pylint: disable=broad-except
+                if not _baglanti_hatasi(b["ad"], e):
+                    hatalar.append({"baglanti": b["ad"], "hata": _hata_metni(e)})
+                continue
+            satirlar = list(df.itertuples(index=False, name=None))
+        aranan += 1
         if len(satirlar) > ARAMA_EN_COK:
             fazla = True
             satirlar = satirlar[:ARAMA_EN_COK]
@@ -295,7 +498,12 @@ def ara(metin, haric=()):
             if not _AD.match(sema) or not _AD.match(tablo):
                 continue        # adi SQL'e guvenle yazilamayan tablo listelenmez
             ad = ad_kur(b["ad"], sema, tablo)
-            if ad in haric:
+            # AYNI SEMA.TABLO birden cok baglantidan gorunuyorsa BIR KEZ listelenir (ilk bulunan baglantiyla)
+            anahtar = (sema.upper(), tablo.upper())
+            if anahtar in gorulen:
+                continue
+            gorulen.add(anahtar)
+            if anahtar in haric_st:
                 continue
             tur = str(s[2] if len(s) > 2 else "").upper()
             sonuc.append({"ad": ad, "sema": sema, "tablo": tablo, "baglanti": b["ad"],
@@ -303,5 +511,15 @@ def ara(metin, haric=()):
     if len(sonuc) > ARAMA_EN_COK:
         fazla = True
         sonuc = sonuc[:ARAMA_EN_COK]
-    return {"sonuc": sonuc, "fazla": fazla, "baglanti_sayisi": len(liste), "hatalar": hatalar,
-            "en_cok": ARAMA_EN_COK}
+    if hazirlaniyor or any(_katalog_durumu(b["ad"])[0] == "yok" for b in kullanilabilir_baglantilar()):
+        katalog_hazirla()       # liste yoksa arka planda okunmaya baslar (beklenmez)
+    # HATA yalniz hicbir baglantida aranamadiysa ve sonuc yoksa gosterilir (tek satir); bir baglanti sonuc
+    # verdiyse digerlerinin hatasi ekrana yazilmaz.
+    if aranan or sonuc or hazirlaniyor:
+        hatalar = []
+    elif not hatalar:
+        hatalar = [{"baglanti": "", "hata": "Kullanabildiğim bir veritabanı bağlantısı yok (bilinen bağlantılara sorgu izni verilmemiş)."}]
+    else:
+        hatalar = hatalar[:1]
+    return {"sonuc": sonuc, "fazla": fazla, "baglanti_sayisi": aranan, "hatalar": hatalar,
+            "en_cok": ARAMA_EN_COK, "hazirlaniyor": hazirlaniyor}

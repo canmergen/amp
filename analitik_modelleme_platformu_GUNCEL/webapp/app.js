@@ -23319,7 +23319,9 @@ function kaynakSayfasiAc(alan, kart) {
               return oneri.sonuc.filter(r => !var_.has(r.ad) && ftSade(oneriAd(r)).includes(y)).slice(0, 40)
                   .map(r => ({ deger: oneriAd(r), not: "sunucu · " + r.baglanti }));
           },
-          ekBilgi: () => oneri.durum === "ariyor" ? "Veritabanı sunucusunda aranıyor." : "",
+          ekBilgi: () => oneri.durum === "ariyor" ? "Veritabanı sunucusunda aranıyor."
+              : oneri.durum === "hazirlaniyor" ? "Sunucudaki tablo listesi hazırlanıyor; hazır olunca yazdıkça burada çıkacak. Şemasını biliyorsanız ŞEMA.TABLO yazın."
+              : "",
           ekGecerli: y => !!oneriBul(y) });
     const ekleBtn = elYap("button", "secim-onay kts-ekle-btn", "Tabloyu Ekle");
     ekleBtn.type = "button";
@@ -23340,10 +23342,13 @@ function kaynakSayfasiAc(alan, kart) {
         const no_ = ++oneriNo;
         fetch(getWebAppBackendUrl("kaynak_islem"), {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ oturum_id: OTURUM_ID, islem: "sunucu_ara", metin: metin })
+            body: JSON.stringify({ oturum_id: OTURUM_ID, islem: "sunucu_ara", metin: metin, oneri: true })
         }).then(r => r.json()).catch(() => null).then(j => {
             if (kapandi || no_ !== oneriNo) return;
-            oneri = { metin: metin, sonuc: (j && j.tamam && j.sunucu && j.sunucu.sonuc) || [], durum: "hazir" };
+            const sn_ = (j && j.tamam && j.sunucu) || {};
+            /* tablo listesi henüz hazır değilse (ilk okuma sürüyor) aynı metin kısa aralıkla yeniden sorulur */
+            oneri = { metin: sn_.hazirlaniyor ? "" : metin, sonuc: sn_.sonuc || [], durum: sn_.hazirlaniyor ? "hazirlaniyor" : "hazir" };
+            if (sn_.hazirlaniyor) { clearTimeout(oneriZaman); oneriZaman = setTimeout(() => { if (sunucuMetni() === metin) oneriAra(metin); }, 2500); }
             combo.tazele(); ekleDurumu();
         });
     };
@@ -23352,9 +23357,9 @@ function kaynakSayfasiAc(alan, kart) {
         const metin = sunucuMetni();
         if (metin.replace(/\./g, "").length < 3) { oneriNo++; oneri.durum = ""; return; }
         if (metin === oneri.metin && oneri.durum === "hazir") return;
-        oneri.durum = "ariyor";
+        if (oneri.durum !== "hazirlaniyor") oneri.durum = "ariyor";
         combo.tazele();
-        oneriZaman = setTimeout(() => oneriAra(metin), 450);
+        oneriZaman = setTimeout(() => oneriAra(metin), 200);
     });
     const ekleDurumu = () => {
         ekleBtn.disabled = !(combo.gecerli() || elleAd());
@@ -23369,6 +23374,7 @@ function kaynakSayfasiAc(alan, kart) {
         yenileBtn.disabled = true;
         DATASET_DURUMU = "yukleniyor";
         datasetleriYukle(true).then(() => { yenileBtn.disabled = false; });
+        istek("katalog_yenile");            /* sunucudaki tablo listesi de arka planda yeniden okunur */
     };
     ekle.appendChild(yenileBtn);
 
@@ -23811,7 +23817,7 @@ function kaynakSayfasiAc(alan, kart) {
         bos.hidden = adlar.length > 0;
         ekleDurumu();
         clearTimeout(yoklama);
-        if (veri.calisan && !kapandi) yoklama = setTimeout(() => istek("durum"), 3000);
+        if (veri.calisan && !kapandi) yoklama = setTimeout(() => istek("durum", { yoklama: 1 }), 3000);
     };
 
     const ekleTikla = () => {
@@ -23841,7 +23847,7 @@ function kaynakSayfasiAc(alan, kart) {
         sunucuKutu.appendChild(bas);
         (v.hatalar || []).forEach(h => {
             const u = elYap("div", "gl-olcum-uyari kts-sunucu-hata");
-            u.append(elYap("b", "", "«" + h.baglanti + "» bağlantısında aranamadı"), elYap("span", "", h.hata));
+            u.append(elYap("b", "", h.baglanti ? "«" + h.baglanti + "» bağlantısında aranamadı" : "Sunucuda aranamadı"), elYap("span", "", h.hata));
             sunucuKutu.appendChild(u);
         });
         if (sunucu.durum !== "hazir" || !sonuc.length) {

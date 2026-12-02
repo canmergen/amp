@@ -641,7 +641,10 @@ def islem(durum, ad, govde):
     elif ad == "ozet":
         ozet_baslat(durum, tablo)
     elif ad == "sunucu_ara":
-        cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum))
+        # oneri: yazarken gelen istek (tablo listesi hazir degilken sunucu her harfte sorgulanmaz)
+        cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum), oneri=bool(govde.get("oneri")))
+    elif ad == "katalog_yenile":
+        sunucu_tablo.katalog_hazirla(tazele=True)             # «Listeyi Yenile»: sunucudaki tablo listesi de tazelenir
     elif ad == "onizleme":
         cikti["onizleme"] = onizleme(durum, tablo)
         cikti["onizleme_tablo"] = tablo
@@ -655,6 +658,11 @@ def islem(durum, ad, govde):
         oneri_baslat(durum, tablo)
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
+    if ad == "durum" and not govde.get("yoklama"):
+        try:
+            sunucu_tablo.katalog_hazirla()                    # sayfa acilinca sunucudaki tablo listesi arka planda okunur
+        except Exception:       # pylint: disable=broad-except
+            pass
     cikti["alan"] = alan(durum)
     if govde.get("kolonlar_tablo"):
         cikti["kolonlar"] = kolonlar(durum, str(govde["kolonlar_tablo"]))
