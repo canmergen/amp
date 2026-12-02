@@ -4267,3 +4267,15 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 
 - Tablo sekmesinde «açıklaması olan / toplam» sayacı kalktı. Açıklaması eksik kolon varsa sekmede sarı «N eksik» yazar; hepsi tamamsa etiket görünmez. Ayrıntı sekmenin ipucunda ve «Kolon Açıklamaları» başlığında durur.
 - Tipleri kaydedilmeden önce eklenmiş tabloda «Tip» sütunu boş geliyordu. Kolonlar ilk istendiğinde tipler veri setinin şemasından (okunamazsa ilk satırlardan) bulunur ve taslağa bir kez yazılır.
+
+## Kaynak Tablolar: veritabanı sunucusundaki tablolar
+
+- Dataiku'da veri seti olarak tanımlı olmayan, veritabanı sunucusundaki tablolar (ŞEMA.TABLO) da eklenebilir: `fe_agent/sunucu_tablo.py`.
+- **Ekleme:** kutuya ŞEMA.TABLO yazıp «Tabloyu Ekle». Ad bir Dataiku veri seti değilse bilinen veritabanı bağlantılarında sırayla denenir; okunabildiği ilk bağlantıyla eklenir. Hiçbirinde okunamazsa veritabanının verdiği neden bağlantı bağlantı yazılır.
+- **Arama:** «Sunucuda Ara», kutudaki metni (en az 3 harf; ŞEMA.PARÇA ya da ŞEMA. da olur) veritabanının kendi kataloğunda arar (Oracle: ALL_TABLES ve ALL_VIEWS; diğerleri: INFORMATION_SCHEMA.TABLES). En çok 200 sonuç; satır başına «Ekle».
+- **Okuma:** `dataiku.SQLExecutor2` ile, yalnız SELECT. İlk 20 satır (dil modeli açıklamaları için ilk 200 satır) çekilir; tablo baştan sona okunmaz. Sunucuya hiçbir şey yazılmaz, akışta veri seti ya da reçete oluşturulmaz.
+- **Bağlantılar:** kullanıcıdan istenmez; erişilen projelerdeki SQL veri setlerinin tanımından ve (sürüm destekliyorsa) Dataiku'nun bağlantı adları listesinden toplanır.
+- **Yetki:** sorgular webapp arka ucunun kimliğiyle ve bağlantının veritabanı hesabıyla çalışır; webapp'i açabilen herkes bu yolla o hesabın gördüğü tabloları okuyabilir.
+- **Ad:** taslakta `sql:<bağlantı>:<ŞEMA>.<TABLO>`; ekranda ŞEMA.TABLO ve «Sunucu tablosu, bağlantı: …» görünür.
+- **Güvenlik:** SQL'e giren şema ve tablo adı yalnız harf, rakam, `_ $ #` içerebilir; arama metni aynı kümeye indirgenir.
+- **Sınır:** tablonun sözlük verisi hâlâ yalnız Dataiku veri seti olabilir. Birleştirme bölümleri kurulurken sunucu tabloları veritabanında (SQL ile) birleştirilecek; o kısım henüz yok.

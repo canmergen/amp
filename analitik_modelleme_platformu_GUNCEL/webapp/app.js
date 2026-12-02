@@ -23293,11 +23293,23 @@ function kaynakSayfasiAc(alan, kart) {
         { kaynak: alan.kaynak, asagi: true, haric: () => (veri ? veri.tablolar.map(t => t.ad) : []) });
     const ekleBtn = elYap("button", "secim-onay kts-ekle-btn", "Tabloyu Ekle");
     ekleBtn.type = "button";
-    ekle.append(combo.kok, ekleBtn);
+    /* SUNUCUDA ARA: Dataiku'da veri seti olarak tanımlı olmayan, veritabanı sunucusundaki tablolar (ŞEMA.TABLO)
+       kutuya yazılan metinle sunucunun kendi kataloğunda aranır; sonuçlar altta listelenir. */
+    const sunucuBtn = elYap("button", "dg-toplu-btn kts-sunucu-btn", "Sunucuda Ara");
+    sunucuBtn.type = "button";
+    sunucuBtn.title = "Yazdığınız adı veritabanı sunucusundaki tablolarda ara (en az 3 harf; ŞEMA.TABLO da yazılabilir)";
+    ekle.append(combo.kok, ekleBtn, sunucuBtn);
+    const sunucuKutu = elYap("div", "kts-bolum kts-sunucu");
+    sunucuKutu.hidden = true;
+    let sunucu = null;              /* { durum: "ariyor" | "hazir", metin, veri: {sonuc, fazla, baglanti_sayisi, hatalar, en_cok} } */
     /* LİSTEDE OLMAYAN AD DA EKLENEBİLİR (PROJE.TABLO biçiminde elle): liste eksik kalabilir; erişimi sunucu
        eklerken sınar ve erişilemiyorsa nedenini yazar. */
     const elleAd = () => /^[\p{L}\p{N}_.\-]{2,}$/u.test(combo.giris.value.trim());
-    const ekleDurumu = () => { ekleBtn.disabled = !(combo.gecerli() || elleAd()); };
+    const sunucuMetni = () => combo.giris.value.trim().replace(/[^A-Za-z0-9_$#.]/g, "");
+    const ekleDurumu = () => {
+        ekleBtn.disabled = !(combo.gecerli() || elleAd());
+        sunucuBtn.disabled = sunucuMetni().replace(/\./g, "").length < 3 || !!(sunucu && sunucu.durum === "ariyor");
+    };
     /* VERİ SETİ LİSTESİ: kaç veri seti listelendi, hangi projeler listelenemedi; «Listeyi Yenile» sunucudaki
        önbelleği atlar. Aradığınız tablo çıkmıyorsa nedeni burada görünür. Sayılar sunucunun cevabından. */
     const listeBilgi = elYap("div", "kts-liste-bilgi");
@@ -23312,7 +23324,8 @@ function kaynakSayfasiAc(alan, kart) {
             : ftBinlik(DATASETLER.length) + " veri seti listelendi (bu proje ve erişebildiğiniz " + ftBinlik(projeler.size) + " başka proje)."
               + (t.kapsam === "proje" ? " Liste yalnız bu proje ve ayarlarda tanımlı ek projelerle sınırlı." : "")
               + ((t.atlanan || []).length ? " Listelenemeyen " + ftBinlik(t.atlanan.length) + " proje: " + t.atlanan.slice(0, 12).join(", ") + (t.atlanan.length > 12 ? " ve diğerleri" : "") + "." : "")
-              + " Listede olmayan bir tabloyu PROJE.TABLO biçiminde elle yazıp ekleyebilirsiniz; erişiminiz eklerken sınanır.";
+              + " Listede olmayan bir veri setini PROJE.TABLO biçiminde elle yazıp ekleyebilirsiniz."
+              + " Veritabanı sunucusundaki bir tabloyu ŞEMA.TABLO yazıp ekleyebilir ya da adının bir parçasıyla «Sunucuda Ara» ile bulabilirsiniz; erişim eklerken sınanır.";
     };
     yenileBtn.onclick = () => {
         yenileBtn.disabled = true;
@@ -23374,7 +23387,7 @@ function kaynakSayfasiAc(alan, kart) {
     birPanel.append(birBas, birOzet, birAlt);
 
     const govde = elYap("div", "kts-govde");
-    govde.append(hataEl, ekle, listeBilgi, sekmeBar, bos, liste, birPanel);
+    govde.append(hataEl, ekle, sunucuKutu, listeBilgi, sekmeBar, bos, liste, birPanel);
     sayfa.append(ust, govde);
 
     /* ---- sunucu ---- */
@@ -23386,6 +23399,8 @@ function kaynakSayfasiAc(alan, kart) {
             if (kapandi) return j;
             if (j && j.alan) veri = j.alan;
             if (j && j.kolonlar && g.kolonlar_tablo) kol[g.kolonlar_tablo] = j.kolonlar;
+            /* eklenen tablo kendi sekmesinde açılır (sunucu tablosunun adı sunucudan gelir) */
+            if (islem === "tablo_ekle" && j && j.tamam && j.onizleme_tablo) bekleyenSecim = j.onizleme_tablo;
             if (j && j.tamam && j.onizleme && j.onizleme_tablo) onz[j.onizleme_tablo] = { durum: "hazir", veri: j.onizleme };
             else if (islem === "onizleme") onz[g.tablo] = { durum: "hata", hata: (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi." };
             if (islem === "onizleme") { /* hatası tablonun kartında yazar */ }
@@ -23578,7 +23593,8 @@ function kaynakSayfasiAc(alan, kart) {
 
     /* ---- genel çizim: sekmeler ve kartlar eklenir / çıkarılır; içleri yerinde tazelenir. Yalnız SEÇİLİ sekmenin
        kartı görünür. ---- */
-    const kisaAd = ad => { const k_ = String(ad).split(".").pop(); return veri.tablolar.filter(t => String(t.ad).split(".").pop() === k_).length > 1 ? String(ad) : k_; };
+    const gorunenAd = t => String((t && (t.gorunen || t.ad)) || "");
+    const kisaAd = t => { const k_ = String(t.ad).split(".").pop(); return veri.tablolar.filter(x => String(x.ad).split(".").pop() === k_).length > 1 ? gorunenAd(t) : k_; };
     const kolIstenen = {};
     const ciz = () => {
         if (!veri) return;
@@ -23596,7 +23612,7 @@ function kaynakSayfasiAc(alan, kart) {
                 k = kartlar[t.ad] = { kok: elYap("section", "kts-tablo"), bas: elYap("div", "kts-tablo-bas"), onz: elYap("div", "kts-bolum kts-onz"),
                                       acikBas: elYap("div", "kts-bolum kts-acik"), acikGovde: elYap("div", "kts-acik-govde") };
                 k.kok.setAttribute("role", "tabpanel");
-                k.ad = elYap("b", "kts-tablo-ad", t.ad);
+                k.ad = elYap("b", "kts-tablo-ad", gorunenAd(t));
                 k.bilgi = elYap("span", "kts-tablo-bilgi", "");
                 const cikar = elYap("button", "dg-toplu-btn kts-cikar", "Tabloyu Çıkar");
                 cikar.type = "button";
@@ -23606,7 +23622,7 @@ function kaynakSayfasiAc(alan, kart) {
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
-            k.bilgi.textContent = ftBinlik(t.kolon) + " kolon";
+            k.bilgi.textContent = ftBinlik(t.kolon) + " kolon" + (t.yer ? " · " + t.yer : "");
             k.kok.hidden = t.ad !== secili;
             /* İlk satırlar: gelen cevapta yoksa (sayfa yeniden açıldı) istenir; kutusu yalnız verisi değişince çizilir. */
             if (!onz[t.ad]) onizlemeIste(t.ad);
@@ -23619,14 +23635,14 @@ function kaynakSayfasiAc(alan, kart) {
                 istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad));
             }
             const sd = sekmeDugme[t.ad];
-            sd.querySelector(".kts-sekme-ad").textContent = kisaAd(t.ad);
+            sd.querySelector(".kts-sekme-ad").textContent = kisaAd(t);
             /* Sekmede yalnız yapılacak iş görünür: açıklaması eksik kolon varsa sarı «N eksik»; hepsi tamamsa etiket yok. */
             const eksik = Math.max(0, Number(t.kolon || 0) - Number(t.aciklamali || 0));
             const sayac = sd.querySelector(".dg-sekme-sayi");
             sayac.textContent = eksik ? ftBinlik(eksik) + " eksik" : "";
             sayac.hidden = !eksik;
             sayac.classList.toggle("kts-sekme-eksik", eksik > 0);
-            sd.title = t.ad + " · " + ftBinlik(t.kolon) + " kolon, "
+            sd.title = gorunenAd(t) + (t.yer ? " (" + t.yer + ")" : "") + " · " + ftBinlik(t.kolon) + " kolon, "
                 + (eksik ? ftBinlik(eksik) + " kolonun açıklaması eksik" : "hepsinin açıklaması var");
         });
         Object.keys(sekmeDugme).forEach(ad => { const sc = ad === secili; sekmeDugme[ad].classList.toggle("secili", sc); sekmeDugme[ad].setAttribute("aria-selected", sc ? "true" : "false"); });
@@ -23637,7 +23653,7 @@ function kaynakSayfasiAc(alan, kart) {
             birOzet.textContent = "";
             const tb = elYap("table", "dg-tablo kts-bir-tablo");
             const hr = elYap("tr");
-            ["Tablo", "Kolon", "Açıklaması Olan Kolon", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            ["Tablo", "Kaynak", "Kolon", "Açıklaması Olan Kolon", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
             veri.tablolar.forEach(t => {
@@ -23646,7 +23662,7 @@ function kaynakSayfasiAc(alan, kart) {
                 git.type = "button";
                 git.onclick = () => sekmeSec(t.ad);
                 const tdG = elYap("td", ""); tdG.appendChild(git);
-                tr_.append(elYap("td", "gl-dg-kolon", t.ad), elYap("td", "", ftBinlik(t.kolon)), elYap("td", "", ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon)), tdG);
+                tr_.append(elYap("td", "gl-dg-kolon", gorunenAd(t)), elYap("td", "", t.yer ? "Veritabanı sunucusu" : "Dataiku veri seti"), elYap("td", "", ftBinlik(t.kolon)), elYap("td", "", ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon)), tdG);
                 gv.appendChild(tr_);
             });
             tb.appendChild(gv);
@@ -23664,6 +23680,66 @@ function kaynakSayfasiAc(alan, kart) {
         ekleBtn.disabled = true;
         bekleyenSecim = ad;                 /* eklenen tablo kendi sekmesinde açılır */
         istek("tablo_ekle", { tablo: ad }).then(j => { if (j && j.tamam) { combo.giris.value = ""; combo.isaretle(); } ekleDurumu(); });
+    };
+    /* ---- SUNUCUDA ARA: sonuç listesi (şema.tablo, tür, bağlantı) ve satır başına «Ekle». Sayılar sunucunun cevabından. ---- */
+    const sunucuCiz = () => {
+        sunucuKutu.textContent = "";
+        sunucuKutu.hidden = !sunucu;
+        if (!sunucu) return;
+        const bas = elYap("div", "kts-bolum-bas");
+        bas.appendChild(elYap("b", "", "Sunucudaki Tablolar"));
+        const v = sunucu.veri || {}, sonuc = v.sonuc || [];
+        bas.appendChild(elYap("span", "kts-onz-bilgi", sunucu.durum === "ariyor" ? "«" + sunucu.metin + "» veritabanı sunucusunda aranıyor."
+            : "«" + sunucu.metin + "» için " + ftBinlik(sonuc.length) + " tablo bulundu (" + ftBinlik(v.baglanti_sayisi || 0) + " bağlantıda arandı)."
+              + (v.fazla ? " Daha fazlası var; yalnız ilk " + ftBinlik(v.en_cok || sonuc.length) + " gösteriliyor, aramayı daraltın." : "")));
+        const kapa = elYap("button", "dg-toplu-btn kts-sunucu-kapat", "Sonuçları Kapat");
+        kapa.type = "button";
+        kapa.onclick = () => { sunucu = null; sunucuCiz(); ekleDurumu(); };
+        bas.appendChild(kapa);
+        sunucuKutu.appendChild(bas);
+        (v.hatalar || []).forEach(h => {
+            const u = elYap("div", "gl-olcum-uyari kts-sunucu-hata");
+            u.append(elYap("b", "", "«" + h.baglanti + "» bağlantısında aranamadı"), elYap("span", "", h.hata));
+            sunucuKutu.appendChild(u);
+        });
+        if (sunucu.durum !== "hazir" || !sonuc.length) {
+            if (sunucu.durum === "hazir" && !(v.hatalar || []).length) sunucuKutu.appendChild(elYap("div", "gl-not kts-sunucu-yok", "Bu adla eşleşen, okuyabildiğiniz bir tablo bulunamadı. Adın başka bir parçasıyla ya da ŞEMA.TABLO biçiminde deneyin."));
+            return;
+        }
+        const sar = elYap("div", "kts-sunucu-sar");
+        const tb = elYap("table", "dg-tablo kts-sunucu-tablo");
+        const hr = elYap("tr");
+        ["Tablo", "Tür", "Bağlantı", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+        const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+        const gv = elYap("tbody");
+        sonuc.forEach(r => {
+            const tr_ = elYap("tr");
+            const eb = elYap("button", "dg-toplu-btn kts-sunucu-ekle", "Ekle");
+            eb.type = "button";
+            eb.onclick = () => {
+                eb.disabled = true;
+                istek("tablo_ekle", { tablo: r.ad }).then(j => {
+                    if (j && j.tamam) { v.sonuc = (v.sonuc || []).filter(x => x.ad !== r.ad); sunucuCiz(); } else eb.disabled = false;
+                });
+            };
+            const tdE = elYap("td", ""); tdE.appendChild(eb);
+            tr_.append(elYap("td", "gl-dg-kolon", r.sema + "." + r.tablo), elYap("td", "", r.tur), elYap("td", "", r.baglanti), tdE);
+            gv.appendChild(tr_);
+        });
+        tb.appendChild(gv);
+        sar.appendChild(tb);
+        sunucuKutu.appendChild(sar);
+    };
+    sunucuBtn.onclick = () => {
+        const metin = sunucuMetni();
+        if (metin.replace(/\./g, "").length < 3) return;
+        sunucu = { durum: "ariyor", metin: metin };
+        sunucuCiz(); ekleDurumu();
+        istek("sunucu_ara", { metin: metin }).then(j => {
+            if (kapandi) return;
+            sunucu = (j && j.tamam && j.sunucu) ? { durum: "hazir", metin: metin, veri: j.sunucu } : null;
+            sunucuCiz(); ekleDurumu();
+        });
     };
     ekleBtn.onclick = ekleTikla;
     combo.giris.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ekleTikla(); } });

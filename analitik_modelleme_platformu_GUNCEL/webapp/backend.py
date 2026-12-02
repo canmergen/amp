@@ -604,7 +604,13 @@ def _dataset_adlari(login=None):
     varsayilan = istemci.get_default_project()
     varsayilan_key = getattr(varsayilan, "project_key", None)
 
-    adlar = [d["name"] for d in varsayilan.list_datasets()]
+    # Veri seti tanimlarindaki SQL baglantilari not edilir: «Kaynak Tablolar» sayfasi veritabani
+    # sunucusundaki (veri seti olarak tanimli olmayan) tablolari bu baglantilar uzerinden arar.
+    from fe_agent import sunucu_tablo
+    adlar = []
+    for d in varsayilan.list_datasets():
+        adlar.append(d["name"])
+        sunucu_tablo.veri_setinden_bildir(d)
 
     if _kapsam() == "proje":
         hedefler = [p for p in _ek_projeler() if p != varsayilan_key]
@@ -639,6 +645,7 @@ def _dataset_adlari(login=None):
         try:
             for d in istemci.get_project(p).list_datasets():
                 adlar.append("%s.%s" % (p, d["name"]))
+                sunucu_tablo.veri_setinden_bildir(d)
         except Exception as e:
             _hata_kaydet("proje:%s" % p, e)
             if p in belirsiz:
@@ -2943,7 +2950,7 @@ def geleneksel_kolonlar_endpoint():
 def kaynak_islem_endpoint():
     """01.1 «Kaynak Tablolar» sayfasi (fe_agent/kaynak_sayfa.py): sayfanin verisi ve sayfadan gelen
     islemler. Govde: {oturum_id, islem, tablo, ...}; islem: durum / tablo_ekle / tablo_cikar /
-    sozluk_sec / aciklama_yaz / ozet / oneri / rol / kolonlar. "kolonlar_tablo" verilirse o tablonun
+    onizleme / sozluk_sec / aciklama_yaz / oneri / kolonlar / sunucu_ara. "kolonlar_tablo" verilirse o tablonun
     kolon listesi de doner. Taslak calismanin klasorundedir; oturum dosyasi yazilmaz.
     Kullaniciya soylenecek hata (erisilemeyen tablo gibi) {"tamam": False, "hata"} olarak doner."""
     from fe_agent.akis_durum import AdimHatasi

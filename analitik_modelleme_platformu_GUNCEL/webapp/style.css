@@ -6762,6 +6762,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hata[hidden] { display: none; }
 .kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 720px; }
 .kts-ekle .combo { flex: 1; min-width: 0; }
+.kts-ekle .kts-sunucu-btn { box-sizing: border-box; min-height: 24.3px; white-space: nowrap; }
+.kts-ekle .kts-ekle-btn { white-space: nowrap; }
+/* SUNUCUDA ARA: veritabanı sunucusundaki tabloların sonuç listesi (kendi kutusunda dikey kayar). */
+.kts-sunucu[hidden] { display: none; }
+.kts-sunucu { border: 1px solid var(--kenar); border-radius: var(--r-kucuk); padding: var(--b-3); }
+.kts-sunucu .kts-bolum-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.kts-sunucu .kts-sunucu-kapat { margin-left: auto; }
+.kts-sunucu-sar { max-height: 320px; overflow: auto; margin-top: var(--b-2); }
+.dg-tablo.kts-sunucu-tablo { width: 100%; margin: 0; }
+.kts-sunucu-tablo th, .kts-sunucu-tablo td { text-align: center; vertical-align: middle; }
+.kts-sunucu-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 1; }
+.kts-sunucu-hata, .kts-sunucu-yok { margin-top: var(--b-2); }
 .kts-liste-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .kts-liste-bilgi .gl-not { flex: 1 1 420px; min-width: 0; }
 .kts-bos { padding: var(--b-5); text-align: center; border: 1px dashed var(--kenar-guclu); border-radius: var(--r-kucuk); }
@@ -6779,10 +6791,11 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-tablo[hidden] { display: none; }
 .dg-tablo.kts-bir-tablo { width: 100%; margin: 0; table-layout: fixed; }
 .kts-bir-tablo th, .kts-bir-tablo td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
-.kts-bir-tablo th:nth-child(1) { width: 46%; }
-.kts-bir-tablo th:nth-child(2) { width: 14%; }
-.kts-bir-tablo th:nth-child(3) { width: 22%; }
+.kts-bir-tablo th:nth-child(1) { width: 38%; }
+.kts-bir-tablo th:nth-child(2) { width: 18%; }
+.kts-bir-tablo th:nth-child(3) { width: 10%; }
 .kts-bir-tablo th:nth-child(4) { width: 18%; }
+.kts-bir-tablo th:nth-child(5) { width: 16%; }
 .kts-bir-tablo td.gl-dg-kolon { width: auto; }
 .kts-bolum.kts-bir-alt { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--b-3) var(--b-5); }
 .kts-liste { display: flex; flex-direction: column; gap: var(--b-4); }

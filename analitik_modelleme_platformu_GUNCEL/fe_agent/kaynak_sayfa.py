@@ -5,7 +5,9 @@ Baz tablo birden cok kaynak tablodan kurulacaksa kullanici tablolari bu
 sayfada toplar. Sayfa adim adim buyuyecek (gozlem araligi, birlestirme,
 hedef, onizleme); BU SURUMDE olanlar:
 
-  1. KAYNAKLAR      : tablo ekleme / cikarma (Dataiku veri setleri).
+  1. KAYNAKLAR      : tablo ekleme / cikarma. Kaynak ya bir Dataiku veri setidir ya da veritabani
+     SUNUCUSUNDAKI bir tablodur (veri seti olarak tanimli olmayan SEMA.TABLO; fe_agent/sunucu_tablo.py:
+     baglanti uzerinden yalniz SELECT ile okunur, akista hicbir sey olusturulmaz).
   2. ILK SATIRLAR   : tablo eklenince ILK 20 SATIRI gosterilir (Dataiku'nun
      kendi goruntulemesi gibi: tablo bastan sona OKUNMAZ, yalniz ilk satirlar
      cekilir). Satirlar kaydedilmez; sayfa acildikca yeniden okunur.
@@ -33,6 +35,7 @@ import re
 import threading
 import time
 
+from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi, _dataset_var_mi, _df_oku, metin_yaz
 
 DOSYA = "kaynak_sayfa.json"
@@ -102,6 +105,13 @@ def _guncelle(klasor, islev):
         return cikti
 
 
+def _satir_oku(ad, limit):
+    """Tablonun ILK `limit` satiri: Dataiku veri seti ya da sunucu tablosu (ikisi de bastan sona okunmaz)."""
+    if sunucu_tablo.sunucu_mu(ad):
+        return sunucu_tablo.oku(ad, limit)
+    return _df_oku(ad, limit=limit)
+
+
 def _tablo(veri, tablo):
     t = (veri.get("tablo") or {}).get(tablo)
     if t is None:
@@ -116,30 +126,52 @@ def tablo_ekle(durum, ad):
     ad = str(ad or "").strip()
     if not ad:
         raise AdimHatasi("Eklenecek tabloyu seçin.")
-    if not _dataset_var_mi(ad):
-        raise AdimHatasi("«%s» veri setine erişemedim; adını kontrol edin." % ad)
     klasor = _klasor(durum)
+    bas = None
+    if sunucu_tablo.sunucu_mu(ad):
+        sunucu_tablo.ad_coz(ad)                                 # bicim denetimi (arama sonucundan gelen ad)
+    elif not _dataset_var_mi(ad):
+        # Dataiku veri seti degil: SEMA.TABLO yazildiysa veritabani sunucusunda aranir (bilinen baglantilarda).
+        sema, tablo = sunucu_tablo.sema_tablo(ad)
+        if not sema:
+            raise AdimHatasi("«%s» veri setine erişemedim; adını kontrol edin. Veritabanı sunucusundaki bir tablo "
+                             "için ŞEMA.TABLO biçiminde yazın." % ad)
+        ad, bas = sunucu_tablo.bul(sema, tablo, ONIZLEME_SATIR)
     if ad in (_oku(klasor).get("tablolar") or []):
-        raise AdimHatasi("«%s» zaten eklendi." % ad)
-    try:
-        bas = _df_oku(ad, limit=ONIZLEME_SATIR)
-    except Exception as e:      # pylint: disable=broad-except
-        raise AdimHatasi("«%s» tablosu okunamadı: %s" % (ad, str(e)[:160]))
+        raise AdimHatasi("«%s» zaten eklendi." % gorunen_ad(ad))
+    if bas is None:
+        try:
+            bas = _satir_oku(ad, ONIZLEME_SATIR)
+        except AdimHatasi:
+            raise
+        except Exception as e:      # pylint: disable=broad-except
+            raise AdimHatasi("«%s» tablosu okunamadı: %s" % (gorunen_ad(ad), str(e)[:160]))
     kolonlar = [str(c) for c in bas.columns]
     if not kolonlar:
-        raise AdimHatasi("«%s» tablosunda kolon yok." % ad)
+        raise AdimHatasi("«%s» tablosunda kolon yok." % gorunen_ad(ad))
     turler = _tipler(ad, bas)
 
     def islev(veri):
         veri.setdefault("tablolar", []).append(ad)
         veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {}}
     _guncelle(klasor, islev)
-    return _onizleme_kur(bas)
+    return ad, _onizleme_kur(bas)
+
+
+def gorunen_ad(ad):
+    """Ekranda gorunen tablo adi (sunucu tablosunda SEMA.TABLO)."""
+    try:
+        return sunucu_tablo.gorunen(ad)[0] if sunucu_tablo.sunucu_mu(ad) else str(ad)
+    except AdimHatasi:
+        return str(ad)
 
 
 def _tipler(ad, bas):
-    """{kolon: tip}: once veri setinin SEMASINDAN (tablo okunmaz); okunamazsa ilk satirlarin tipinden."""
+    """{kolon: tip}: once veri setinin SEMASINDAN (tablo okunmaz); okunamazsa (ve sunucu tablosunda) ilk
+    satirlarin tipinden."""
     try:
+        if sunucu_tablo.sunucu_mu(ad):
+            raise ValueError("sunucu tablosu")
         import dataiku
         sema = {str(k.get("name")): str(k.get("type") or "") for k in (dataiku.Dataset(ad).read_schema() or [])
                 if isinstance(k, dict) and k.get("name")}
@@ -189,9 +221,9 @@ def onizleme(durum, tablo):
     kaydedilmez (her istekte kaynaktan, kisa sure bellekte tutulan okumayla)."""
     _tablo(_oku(_klasor(durum)), tablo)
     try:
-        return _onizleme_kur(_df_oku(tablo, limit=ONIZLEME_SATIR))
+        return _onizleme_kur(_satir_oku(tablo, ONIZLEME_SATIR))
     except Exception as e:      # pylint: disable=broad-except
-        raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (tablo, str(e)[:160]))
+        raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (gorunen_ad(tablo), str(e)[:160]))
 
 
 def tablo_cikar(durum, ad):
@@ -286,7 +318,7 @@ def kolonlar(durum, tablo):
     if not turler:
         # Tipler kaydedilmeden once eklenmis tablo: tipler simdi bulunur ve taslaga yazilir (bir kez).
         try:
-            turler = _tipler(tablo, _df_oku(tablo, limit=ONIZLEME_SATIR))
+            turler = _tipler(tablo, _satir_oku(tablo, ONIZLEME_SATIR))
         except Exception:       # pylint: disable=broad-except
             turler = {}
         if turler:
@@ -366,7 +398,7 @@ def _oneri_calistir(klasor, tablo):
         # TURETILMIS OZET tablonun ILK SATIRLARINDAN (tablo bastan sona okunmaz). Kimlik benzeri ve kisisel
         # veri kolonlarinin ornek degerleri gitmez (sozluk.profil_cikar). Satirlar okunamazsa yalniz kolon adi.
         try:
-            bas = _df_oku(tablo, limit=ONERI_ORNEK_SATIR)
+            bas = _satir_oku(tablo, ONERI_ORNEK_SATIR)
             profiller = [p for p in sozluk_mod.profil_cikar(bas) if p["ad"] in set(eksik)]
             for p in profiller:
                 p["satir"] = int(len(bas))
@@ -375,7 +407,7 @@ def _oneri_calistir(klasor, tablo):
         if not profiller:
             profiller = [{"ad": k, "tip": "", "null_oran": 0.0, "tekil": "",
                           "not": "ilk satırlar okunamadı; yalnız kolon adı"} for k in eksik]
-        baglam = {"veri_seti": tablo, "tanimlar": {k: v["metin"] for k, v in var.items()}}
+        baglam = {"veri_seti": gorunen_ad(tablo), "tanimlar": {k: v["metin"] for k, v in var.items()}}
         try:
             from fe_agent import kisaltma_okuma, tanim_hafiza
             hafiza = tanim_hafiza.tanimlar(klasor)
@@ -441,7 +473,14 @@ def alan(durum):
         sayim = {}
         for v in acik.values():
             sayim[v.get("kaynak")] = sayim.get(v.get("kaynak"), 0) + 1
-        tablolar_.append({"ad": ad, "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
+        yer = ""
+        if sunucu_tablo.sunucu_mu(ad):
+            try:
+                yer = "Sunucu tablosu, bağlantı: %s" % sunucu_tablo.gorunen(ad)[1]
+            except AdimHatasi:
+                yer = "Sunucu tablosu"
+        tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
+                          "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri")})
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
@@ -454,8 +493,10 @@ def islem(durum, ad, govde):
     tablo = str(govde.get("tablo") or "")
     cikti = {}
     if ad == "tablo_ekle":
-        cikti["onizleme"] = tablo_ekle(durum, tablo)          # eklenen tablonun ilk satirlari ayni cevapta
-        cikti["onizleme_tablo"] = tablo
+        # eklenen tablonun ilk satirlari ayni cevapta; ad sunucu tablosunda "sql:..." olarak doner
+        cikti["onizleme_tablo"], cikti["onizleme"] = tablo_ekle(durum, tablo)
+    elif ad == "sunucu_ara":
+        cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum))
     elif ad == "onizleme":
         cikti["onizleme"] = onizleme(durum, tablo)
         cikti["onizleme_tablo"] = tablo
