@@ -6803,7 +6803,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 /* genel tablo kuralındaki sabit kolon genişlikleri (1., 2., 4. kolon) burada geçersiz: her kolon içeriği kadar */
 .dg-tablo.kts-ozet-tablo th:nth-child(n) { width: auto; white-space: nowrap; }
 .kts-ozet-tablo thead th { position: sticky; top: 0; z-index: 2; background: var(--yuzey); }
-.kts-ozet-tablo th:first-child, .kts-ozet-tablo td:first-child { position: sticky; left: 0; z-index: 1; background: var(--yuzey); }
+.kts-ozet-tablo th:first-child, .kts-ozet-tablo td:first-child { position: sticky; left: 0; z-index: 1; background: var(--yuzey);
+  border-right: 1px solid var(--kenar); }
+.kts-ozet-tablo td.kts-ozet-kolon { font-weight: var(--fw-kalin); }
 .kts-ozet-tablo thead th:first-child { z-index: 3; }
 .kts-ozet-tablo td.kts-ozet-yok { color: var(--metin-soluk); background: var(--yuzey-alt); }
 .dg-tablo.kts-ozet-tablo th, .dg-tablo.kts-ozet-tablo td { overflow: visible; text-overflow: clip; max-width: none; }
@@ -6835,15 +6837,6 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   max-width: 320px; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; }
 .kts-onz-tablo thead th { position: sticky; top: 0; z-index: 1; background: var(--yuzey-alt); }
 .kts-onz-tablo td.kts-onz-bos { background: var(--yuzey-alt); }
-.dg-tablo.kts-ozet-tablo { width: 100%; margin: 0; table-layout: fixed; }
-.kts-ozet-tablo th, .kts-ozet-tablo td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
-.kts-ozet-tablo th { width: 26%; white-space: normal; }
-.kts-rol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); }
-.kts-rol-etiket { display: inline-flex; align-items: center; gap: var(--b-2); font-weight: var(--fw-kalin); }
-.kts-rol-sec { font: inherit; font-weight: var(--fw-normal); height: var(--btn-h); padding: 0 var(--b-2);
-  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
-.kts-rol-gerekce { flex: 1; min-width: 240px; color: var(--metin-soluk); line-height: 1.45; }
-.kts-rol-gerekce.farkli { color: var(--metin); }
 .kts-sozluk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .kts-sozluk .combo { flex: 1 1 280px; min-width: 0; max-width: 520px; }
 .kts-oneri-durum[hidden] { display: none; }

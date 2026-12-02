@@ -4302,3 +4302,9 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Yazarken arama bellekten:** şema yazılmasa da sonuç anında gelir (adı yazılanla başlayan ve kısa olan önce). Liste hazır değilken yazarken sunucu sorgulanmaz; açılır listede «tablo listesi hazırlanıyor» yazar ve hazır olunca sonuç kendiliğinden gelir. Şema yazıldıysa ya da «Sunucuda Ara»ya basıldıysa katalog doğrudan sorgulanır.
 - **Kullanılamayan bağlantı** (sorgu izni yok / bağlantı tanımlı değil) hata olarak gösterilmez; sessizce atlanır ve 1 saat yeniden denenmez. Hata yalnız hiçbir bağlantıda aranamadıysa, tek satır yazar.
 - **Aynı ŞEMA.TABLO birden çok bağlantıdan görünüyorsa bir kez listelenir**; önce bu projenin veri setlerinin kullandığı bağlantılar denenir.
+
+## Kaynak Tablolar: kolon özeti 100.000 satırdan, özet tablosunda çakışma düzeltmesi
+
+- **Kolon özeti ilk 100.000 satırdan** hesaplanır (`OZET_SATIR`; önceden 10.000). Bu büyük okuma bellekte tutulmaz (`_satir_oku(..., onbellek=False)`). Başka satır sayısıyla hesaplanmış kayıtlı özet `eski` işaretlenir ve sekme açılınca bir kez kendiliğinden yeniden hesaplanır.
+- **Dil modeli:** kolon profili (tip, örnek güvenliği) için ilk 10.000 satırı okur (`ONERI_SATIR`); sayısal kolonun dağılımı kayıtlı kolon özetinden (100.000 satır) gider.
+- **Özet tablosunda kolonlar birbirine giriyordu:** kaldırılan eski «Özeti Çıkar» özelliğinden kalan aynı adlı stil kuralları (sabit kolon genişliği) yeni tabloyu eziyordu; silindi. Tablo içeriği kadar genişler, kendi kutusunda yatay kayar; kolon adı kayarken yerinde kalır.

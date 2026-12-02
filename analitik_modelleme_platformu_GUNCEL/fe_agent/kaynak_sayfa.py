@@ -12,7 +12,7 @@ hedef, onizleme); BU SURUMDE olanlar:
      kendi goruntulemesi gibi: tablo bastan sona OKUNMAZ, yalniz ilk satirlar
      cekilir). Satirlar kaydedilmez; sayfa acildikca yeniden okunur.
   3. KOLON OZETI    : her kolonun bos orani, tekil deger sayisi, en kucuk / en buyuk, ortalama, medyan,
-     %1 / %5 / %95 / %99 (ILK 10.000 satirdan; arka planda hesaplanir, taslaga yazilir).
+     %1 / %5 / %95 / %99 (ILK 100.000 satirdan; arka planda hesaplanir, taslaga yazilir).
   4. KOLON ACIKLAMALARI (tablo basina):
        - tablonun ayri bir sozluk verisi varsa secilir, aciklamalar oradan dolar,
        - her kolonun aciklamasi ELLE yazilabilir / duzeltilebilir,
@@ -50,7 +50,8 @@ ONIZLEME_HUCRE_EN_UZUN = 80  # uzun deger kisaltilir (tamami ipucunda degil; yal
 # %95 / %99 / en buyuk; tarihte en kucuk / en buyuk; metinde en sik degerler. Tablonun ILK OZET_SATIR satirindan
 # hesaplanir (tablo bastan sona okunmaz); ekranda "ilk N satirdan" diye yazar. Dil modeline giden turetilmis
 # ozet de ayni satirlardan cikar.
-OZET_SATIR = 10000
+OZET_SATIR = 100000
+ONERI_SATIR = 10000          # dil modelinin kolon profili (tip, ornek guvenligi) icin okunan ilk satir
 OZET_EN_SIK = 3              # metin kolonunda gosterilen en sik deger sayisi
 OZET_DEGER_EN_UZUN = 40
 # Dataiku sema tipi -> ekranda gorunen tip
@@ -113,11 +114,12 @@ def _guncelle(klasor, islev):
         return cikti
 
 
-def _satir_oku(ad, limit):
-    """Tablonun ILK `limit` satiri: Dataiku veri seti ya da sunucu tablosu (ikisi de bastan sona okunmaz)."""
+def _satir_oku(ad, limit, onbellek=True):
+    """Tablonun ILK `limit` satiri: Dataiku veri seti ya da sunucu tablosu (ikisi de bastan sona okunmaz).
+    onbellek=False: okunan satirlar bellekte TUTULMAZ (kolon ozetinin buyuk okumasi icin)."""
     if sunucu_tablo.sunucu_mu(ad):
-        return sunucu_tablo.oku(ad, limit)
-    return _df_oku(ad, limit=limit)
+        return sunucu_tablo.oku(ad, limit, onbellek=onbellek)
+    return _df_oku(ad, limit=limit, onbellek=onbellek)
 
 
 def _tablo(veri, tablo):
@@ -334,14 +336,15 @@ def _ozet_yaz(klasor, tablo, ozet):
     def islev(veri):
         t = (veri.get("tablo") or {}).get(tablo)
         if t is not None:
-            t["ozet"] = dict(ozet, zaman=time.time())
+            t["ozet"] = dict(ozet, zaman=time.time(), istenen=OZET_SATIR)
     _guncelle(klasor, islev)
 
 
 def _ozet_calistir(klasor, tablo):
     _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="")
     try:
-        _ozet_yaz(klasor, tablo, ozet_hesapla(_satir_oku(tablo, OZET_SATIR)))
+        # buyuk okuma bellekte tutulmaz: ozet hesaplanir, satirlar birakilir
+        _ozet_yaz(klasor, tablo, ozet_hesapla(_satir_oku(tablo, OZET_SATIR, onbellek=False)))
         _is_yaz(klasor, tablo, "ozet", durum="bitti", bit=time.time())
     except Exception as e:      # pylint: disable=broad-except
         import traceback
@@ -529,12 +532,10 @@ def _oneri_calistir(klasor, tablo):
         # Sayisal kolonun dagilimi KOLON OZETINDEN (min, %1, %5, medyan, ortalama, %95, %99, maks): sayilari kod
         # hesaplar, dil modeli yalniz okur. Dagilim da yalniz ornegi paylasilabilir kolonda gider.
         try:
-            bas = _satir_oku(tablo, OZET_SATIR)
+            bas = _satir_oku(tablo, ONERI_SATIR)
             profiller = [p for p in sozluk_mod.profil_cikar(bas) if p["ad"] in set(eksik)]
-            ozet = t.get("ozet") if (t.get("ozet") or {}).get("satir") == int(len(bas)) else None
-            if ozet is None:
-                ozet = ozet_hesapla(bas)
-                _ozet_yaz(klasor, tablo, ozet)
+            # dagilim: kayitli kolon ozeti varsa ORADAN (ilk OZET_SATIR satir); yoksa bu okumadan hesaplanir
+            ozet = t.get("ozet") or ozet_hesapla(bas)
             for p in profiller:
                 p["satir"] = int(len(bas))
                 o = (ozet.get("kolon") or {}).get(p["ad"]) or {}
@@ -622,7 +623,9 @@ def alan(durum):
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
-                          "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0}
+                          # eski: ozet su anki OZET_SATIR ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
+                          "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0,
+                                    "eski": t["ozet"].get("istenen") != OZET_SATIR}
                                    if t.get("ozet") else None)})
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
             "ozet_satir": OZET_SATIR,

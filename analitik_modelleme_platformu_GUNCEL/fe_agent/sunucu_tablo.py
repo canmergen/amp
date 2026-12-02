@@ -246,18 +246,21 @@ def _ilk_satirlar(baglanti, tip, sema, tablo, n):
     raise son
 
 
-def oku(ad, limit):
-    """Sunucu tablosunun ILK `limit` SATIRI (tablo bastan sona okunmaz). Kisa sure bellekte tutulur."""
+def oku(ad, limit, onbellek=True):
+    """Sunucu tablosunun ILK `limit` SATIRI (tablo bastan sona okunmaz). Kisa sure bellekte tutulur
+    (onbellek=False: tutulmaz; buyuk okumalar icin)."""
     baglanti, sema, tablo = ad_coz(ad)
     limit = int(limit) if limit and int(limit) > 0 else 0
     if not limit:
         raise AdimHatasi("Sunucu tablosu baştan sona okunmaz; yalnız ilk satırları çekilir.")
     anahtar = (str(ad), limit)
     with _KILIT:
-        kayit = _OKUNAN.get(anahtar)
+        kayit = _OKUNAN.get(anahtar) if onbellek else None
         if kayit and time.time() - kayit[0] <= OKUMA_OMRU_SN:
             return kayit[1].copy()
     df = _ilk_satirlar(baglanti, _tip(baglanti), sema, tablo, limit)
+    if not onbellek:
+        return df
     with _KILIT:
         while len(_OKUNAN) >= OKUMA_KAPASITE:
             _OKUNAN.pop(min(_OKUNAN, key=lambda k: _OKUNAN[k][0]), None)

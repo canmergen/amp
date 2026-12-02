@@ -23584,7 +23584,7 @@ function kaynakSayfasiAc(alan, kart) {
         const yok = ipucu => { const td = elYap("td", "kts-ozet-yok", "-"); if (ipucu) td.title = ipucu; return td; };
         satirlar.forEach(r => {
             const o = r.ozet, tr_ = elYap("tr");
-            tr_.appendChild(elYap("td", "gl-dg-kolon", r.ad));
+            tr_.appendChild(elYap("td", "kts-ozet-kolon", r.ad));
             if (!o) { tr_.appendChild(elYap("td", "", r.tur || "-")); for (let i = 0; i < OZET_KOLONLARI.length + 3; i++) tr_.appendChild(yok("Bu kolon özet hesaplandıktan sonra eklenmiş")); gv.appendChild(tr_); return; }
             tr_.append(elYap("td", "", o.tur || r.tur || "-"), elYap("td", "", o.bos === null || o.bos === undefined ? "-" : ftOran(o.bos)), elYap("td", "", ftBinlik(o.tekil)));
             OZET_KOLONLARI.forEach(c => {
@@ -23767,7 +23767,8 @@ function kaynakSayfasiAc(alan, kart) {
             if (k.ozetZaman === undefined) k.ozetZaman = oz_;
             else if (oz_ !== k.ozetZaman) { k.ozetZaman = oz_; if (kol[t.ad]) istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }); }
             if (t.ad === secili) {
-                if (!t.ozet && !t.ozet_is && !k.ozetIstendi) { k.ozetIstendi = 1; istek("ozet", { tablo: t.ad }); }
+                /* özeti hiç olmayan ya da ESKİ satır sayısıyla hesaplanmış tabloda bir kez kendiliğinden istenir */
+                if ((!t.ozet || t.ozet.eski) && !(t.ozet_is && t.ozet_is.durum === "calisiyor") && !k.ozetIstendi) { k.ozetIstendi = 1; istek("ozet", { tablo: t.ad }); }
                 ozetCiz(t, k);
             }
             /* Kolon açıklamaları: sekme ilk açıldığında istenir, sonra yerinde kalır. */
