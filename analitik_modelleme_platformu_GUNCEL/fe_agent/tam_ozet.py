@@ -727,9 +727,13 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
         except Durduruldu:
             raise
         except Exception as e:  # pylint: disable=broad-except
-            uyari = "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % re.sub(r"\s+", " ", str(e))[:240]
+            neden = re.sub(r"\s+", " ", str(e))[:240]
+            uyari = "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
             if ilerleme:
-                ilerleme("Spark işi çalıştırılamadı; tablo okunuyor")
+                # Okuma yolu buyuk tabloda COK yavastir; neden bu yola gecildigi is surerken de ekranda kalir.
+                asil = ilerleme
+                ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (neden[:160], m))  # noqa: E731
+                ilerleme("başlıyor")
     ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
     if uyari:
         ozet["uyari"] = uyari

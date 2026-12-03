@@ -23750,7 +23750,15 @@ function kaynakSayfasiAc(alan, kart) {
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
         k.ozetImza = imza;
         k.ozetImzaSuresiz = suresiz;
-        const isMetni = () => "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".";
+        /* SIRADA BEKLİYORSA neyi beklediği yazar: sırayı tutan işin tablosu, hangi çalışmada olduğu, aşaması ve süresi. */
+        const ondeMetni = () => {
+            const o = is_.onde;
+            if (!o) return "";
+            return " Bekleme nedeni: özet işleri sırayla çalışır ve önce «" + o.tablo + "» tablosunun özeti hesaplanıyor (" + (o.ayni_calisma ? "bu çalışmada" : "başka bir çalışmada")
+                + (o.asama ? "; aşaması: " + o.asama : "") + "; " + sureYaz(o.sure) + " önce başladı)."
+                + (o.birakildi ? " O iş durduruldu; o an çalışan adımı bitince sıra boşalır." : o.ayni_tablo ? " Aynı tablo olduğu için o iş bitince sonucu burada da kullanılır; yeniden hesaplanmaz." : "");
+        };
+        const isMetni = () => "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + "." + ondeMetni();
         /* yalnız aşama ya da geçen süre değiştiyse bölüm yeniden kurulmaz (açık değer listeleri ve kaydırma yerinde kalır) */
         if (yalnizSure && k.ozetIsNot.isConnected) { k.ozetIsNot.textContent = isMetni(); return; }
         if (g_.ozetZaman !== ((t.ozet || {}).zaman || 0)) { g_.ozetZaman = (t.ozet || {}).zaman || 0; g_.dagilim = {}; g_.dagilimAcik = {}; }
@@ -23763,7 +23771,8 @@ function kaynakSayfasiAc(alan, kart) {
         const oz_ = t.ozet;
         bas.appendChild(elYap("span", "kts-ozet-bilgi", !oz_ ? (is_.durum === "calisiyor" ? "" : "Henüz hesaplanmadı.")
             : !oz_.tam ? "Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk " + ftBinlik(oz_.satir) + " satırı. Tablonun tamamı hesaplanınca yenilenecek."
-            : "Tablonun tamamından hesaplandı: " + ftBinlik(oz_.satir) + " satır (" + (oz_.motor === "veritabanı" ? "veritabanında" : oz_.motor === "spark" ? "Spark ile" : "tablo baştan sona okunarak") + ")."
+            : (oz_.hafizadan ? "Bu tablonun özeti daha önce (" + zamanMetni(oz_.hesap_zaman) + ") hesaplanmıştı; yeniden hesaplanmadı, o kullanılıyor. Tablo o zamandan beri değiştiyse «Yeniden Hesapla»ya basın. " : "")
+              + "Tablonun tamamından hesaplandı: " + ftBinlik(oz_.satir) + " satır (" + (oz_.motor === "veritabanı" ? "veritabanında" : oz_.motor === "spark" ? "Spark ile" : "tablo baştan sona okunarak") + ")."
                 + (!oz_.yaklasik ? "" : oz_.motor === "spark" ? " Medyan, yüzdelikler ve kategorik olmayan kolonlarda farklı değer sayısı yaklaşık; diğer ölçüler tam."
                     : " Medyan ve yüzdelikler, değerlerin tamamı belleğe sığmadığı için rastgele bir örnekten yaklaşık hesaplandı; diğer ölçüler tam.")
                 + (oz_.uyari ? " " + oz_.uyari : "")));
@@ -23793,7 +23802,7 @@ function kaynakSayfasiAc(alan, kart) {
         yeniden.type = "button";
         yeniden.disabled = is_.durum === "calisiyor";
         yeniden.title = "Özet tablonun tamamından yeniden hesaplanır; büyük tabloda uzun sürebilir";
-        yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad }); };
+        yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1 }); };
         bas.appendChild(yeniden);
         el.appendChild(bas);
         if (is_.durum === "calisiyor") { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }

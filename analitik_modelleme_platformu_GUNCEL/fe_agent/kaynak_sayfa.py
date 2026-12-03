@@ -586,9 +586,32 @@ def _dagilim_oku(klasor, tablo):
     return veri
 
 
-def _ozet_yaz(klasor, tablo, ozet, dagilim=None):
+# OZET HAFIZASI (calismalar arasi): kolon ozeti TABLOYA aittir, calismaya degil. Tablonun tamamindan hesaplanan ozet
+# kalici hafizaya da yazilir; ayni tablo baska bir calismaya eklenince (ya da ayni tablonun ozeti o sirada baska bir
+# calismada hesaplaniyorsa, bitince) YENIDEN HESAPLANMAZ, hafizadaki kullanilir. Ne zaman hesaplandigi ekranda yazar;
+# «Yeniden Hesapla» her zaman bastan hesaplar.
+_OZET_CALISAN = {}          # sirayi tutan is: {"klasor", "tablo", "kayit", "bas"} (bekleyen is neyi bekledigini buradan yazar)
+
+
+def _ozet_hafiza_yolu(ad):
+    return "%s/%s_ozet.json" % (HAFIZA_KLASORU, hashlib.sha1(hafiza_anahtari(ad).encode("utf-8")).hexdigest()[:20])
+
+
+def _ozet_hafiza_oku(ad, kolonlar):
+    """Tablonun hafizadaki ozeti: {"ozet", "dagilim", "zaman"}; yoksa, eski surumse, tablonun tamamindan degilse ya da
+    tablonun kolonlari degistiyse None."""
+    h = _hafiza_dosya_oku(_ozet_hafiza_yolu(ad))
+    if not isinstance(h, dict) or not isinstance(h.get("ozet"), dict):
+        return None
+    if h["ozet"].get("surum") != OZET_SURUM or not h["ozet"].get("tam") or list(h.get("kolonlar") or []) != list(kolonlar or []):
+        return None
+    return h
+
+
+def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
     """Ozeti taslaga, KATEGORIK kolonlarin deger dagilimini (deger -> satir sayisi) ayri dosyaya yazar: dagilim
-    buyuk olabilir, her istekte tasinmaz; kolon basina istenince okunur (dagilim)."""
+    buyuk olabilir, her istekte tasinmaz; kolon basina istenince okunur (dagilim). hafizadan: ozet kalici hafizadan
+    alindiysa ASIL hesaplandigi zaman (yeniden hesaplanmadi); yeni hesaplanan ozet hafizaya da yazilir."""
     zaman = time.time()
     icerik = {"satir": int(ozet.get("satir") or 0), "zaman": zaman, "kolon": dagilim or {}}
     yol = _dagilim_yolu(klasor, tablo)
@@ -596,12 +619,31 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None):
         _DAGILIM[yol] = icerik
     metin_yaz(yol, json.dumps(icerik, ensure_ascii=False, default=str))
 
+    kolonlar = []
+
     def islev(veri):
         t = (veri.get("tablo") or {}).get(tablo)
         if t is not None:
-            t["ozet"] = dict(ozet, zaman=zaman, surum=OZET_SURUM)
+            t["ozet"] = dict(ozet, zaman=zaman, surum=OZET_SURUM, hafizadan=bool(hafizadan), hesap_zaman=hafizadan or zaman)
             t.pop("ozet_dur", None)
+            kolonlar.extend(t.get("kolonlar") or [])
     _guncelle(klasor, islev)
+    if not hafizadan and ozet.get("tam") and kolonlar:
+        _hafiza_dosya_yaz(_ozet_hafiza_yolu(tablo), json.dumps(
+            {"ad": hafiza_anahtari(tablo), "kolonlar": kolonlar, "zaman": zaman, "dagilim": dagilim or {},
+             "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman)}, ensure_ascii=False, default=str))
+
+
+def _ozet_hafizadan(klasor, tablo, en_erken=0.0):
+    """Tablonun ozeti hafizada varsa (ve en_erken'den sonra hesaplandiysa) bu calismaya yazar. Doner: yazildi mi."""
+    t = (_oku(klasor).get("tablo") or {}).get(tablo)
+    if t is None:
+        return False
+    h = _ozet_hafiza_oku(tablo, t.get("kolonlar") or [])
+    if not h or float(h.get("zaman") or 0) < en_erken:
+        return False
+    _ozet_yaz(klasor, tablo, h["ozet"], h.get("dagilim") or {}, hafizadan=float(h.get("zaman") or 0) or time.time())
+    return True
 
 
 def dagilim(durum, tablo, kolon):
@@ -630,15 +672,30 @@ def _ozet_calistir(klasor, tablo):
         return bool(kayit.get("dur"))
     _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="sırada bekliyor")
     try:
-        with _OZET_SIRA:
+        # SIRA: ozet isleri tek tek calisir. Beklerken «Durdur» hemen etki eder (sira gelmesi beklenmez).
+        while not _OZET_SIRA.acquire(timeout=1.0):
             if dur():
                 raise tam_ozet.Durduruldu()
-            _is_yaz(klasor, tablo, "ozet", asama="ilk satırlar okunuyor")
-            t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
-            ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
-            ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
-                                         ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor)
-        _ozet_yaz(klasor, tablo, ozet, dag)
+        hazir = False
+        try:
+            with _KILIT:
+                _OZET_CALISAN.update(klasor=klasor, tablo=tablo, kayit=kayit, bas=time.time())
+            if dur():
+                raise tam_ozet.Durduruldu()
+            # Bu is sirada beklerken AYNI TABLONUN ozeti baska bir calismada hesaplandiysa o kullanilir.
+            hazir = _ozet_hafizadan(klasor, tablo, en_erken=float(kayit.get("bas") or time.time()))
+            if not hazir:
+                _is_yaz(klasor, tablo, "ozet", asama="ilk satırlar okunuyor")
+                t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
+                ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
+                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
+                                             ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor)
+        finally:
+            with _KILIT:
+                _OZET_CALISAN.clear()
+            _OZET_SIRA.release()
+        if not hazir:
+            _ozet_yaz(klasor, tablo, ozet, dag)
         _is_yaz(klasor, tablo, "ozet", durum="bitti", bit=time.time(), asama="")
     except tam_ozet.Durduruldu:
         def islev(veri):
@@ -657,10 +714,18 @@ def _ozet_calistir(klasor, tablo):
                 hata=re.sub(r"\s+", " ", str(e))[:300] or e.__class__.__name__)
 
 
-def ozet_baslat(durum, tablo, esli=False):
-    """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir)."""
+def ozet_baslat(durum, tablo, esli=False, zorla=False):
+    """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir).
+    Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
+    kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir."""
     klasor = _klasor(durum)
-    _tablo(_oku(klasor), tablo)
+    t = _tablo(_oku(klasor), tablo)
+    o = t.get("ozet") or {}
+    if not zorla and not (o.get("surum") == OZET_SURUM and o.get("tam")):
+        with _KILIT:
+            calisiyor = (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor"
+        if not calisiyor and _ozet_hafizadan(klasor, tablo):
+            return
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor":
             return
@@ -1113,8 +1178,19 @@ def _is_durumu(klasor, tablo, tur):
     if not k:
         return None
     bit = k.get("bit") or time.time()
-    return {"durum": k.get("durum") or "", "hata": k.get("hata") or "", "asama": k.get("asama") or "",
-            "sure": int(max(0, bit - (k.get("bas") or bit))), "sira": k.get("sira") or 0}
+    sonuc = {"durum": k.get("durum") or "", "hata": k.get("hata") or "", "asama": k.get("asama") or "",
+             "sure": int(max(0, bit - (k.get("bas") or bit))), "sira": k.get("sira") or 0}
+    if tur == "ozet" and sonuc["durum"] == "calisiyor":
+        # SIRADA BEKLIYORSA neyi bekledigi: sirayi tutan isin tablosu, asamasi ve ne zamandir calistigi
+        with _KILIT:
+            c = dict(_OZET_CALISAN)
+            onde = dict(_ISLER.get((c.get("klasor"), c.get("tablo"), "ozet")) or {}) if c else {}
+        if c and (c.get("klasor"), c.get("tablo")) != (klasor, tablo):
+            kayit = c.get("kayit") or {}
+            sonuc["onde"] = {"tablo": gorunen_ad(c["tablo"]), "ayni_tablo": hafiza_anahtari(c["tablo"]) == hafiza_anahtari(tablo),
+                             "ayni_calisma": c["klasor"] == klasor, "asama": onde.get("asama") or kayit.get("asama") or "",
+                             "birakildi": bool(kayit.get("dur")), "sure": int(max(0, time.time() - (c.get("bas") or time.time())))}
+    return sonuc
 
 
 # ===========================================================================
@@ -1338,7 +1414,10 @@ def alan(durum):
                                     "eski": t["ozet"].get("surum") != OZET_SURUM,
                                     # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
                                     "tam": bool(t["ozet"].get("tam")), "uyari": t["ozet"].get("uyari") or "",
-                                    "motor": t["ozet"].get("motor") or "", "yaklasik": bool(t["ozet"].get("yaklasik"))}
+                                    "motor": t["ozet"].get("motor") or "", "yaklasik": bool(t["ozet"].get("yaklasik")),
+                                    # hafizadan: ozet bu calismada hesaplanmadi, tablonun kalici hafizasindan alindi
+                                    "hafizadan": bool(t["ozet"].get("hafizadan")),
+                                    "hesap_zaman": t["ozet"].get("hesap_zaman") or t["ozet"].get("zaman") or 0}
                                    if t.get("ozet") else None)})
     from fe_agent import adim_birlestirme, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
@@ -1361,7 +1440,7 @@ def islem(durum, ad, govde):
         cikti["onizleme_tablo"], cikti["onizleme"] = tablo_ekle(durum, tablo)
         ozet_baslat(durum, cikti["onizleme_tablo"])           # kolon ozeti arka planda (tablonun tamamindan)
     elif ad == "ozet":
-        ozet_baslat(durum, tablo)
+        ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")))      # zorla: «Yeniden Hesapla» (hafizadaki kullanilmaz)
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":

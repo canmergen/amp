@@ -4509,3 +4509,18 @@ Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** he
 Tablo sekmesinin başlık kartında adın yanında artık «N satır × K kolon» yazar (önce yalnız kolon sayısı yazıyordu). Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir. Özet henüz yoksa ya da yalnız ilk satırlardan hesaplanmış eski özetse satır sayısı yazılmaz: «K kolon · satır sayısı hesaplanıyor» (iş sürerken) ya da «K kolon · satır sayısı henüz hesaplanmadı».
 
 Birleştirme sekmesindeki «Eklenen Tablolar» listesinde de **Satır** sütunu var (Kaynak ile Kolon arasında): aynı kaynaktan (tablonun tamamından hesaplanan kolon özeti); özet yokken «-» yazar, nedeni ipucunda.
+
+## Kaynak Tablolar: kolon özeti sırası (neyi beklediği yazar) ve özet hafızası
+
+**Sorun.** Özet işleri arka uçta tek sırayla çalışır (Spark recipe'i ve veritabanı sorguları aynı anda tek tablo için). Sırayı tutan iş uzun sürerse (ör. Spark işi Dataiku'da bekliyorsa ya da büyük bir tablo webapp tarafından okunuyorsa) diğer işler ekranda yalnız «sırada bekliyor» yazıyordu: neyi beklediği görünmüyordu; öndeki iş aynı tablonun başka bir çalışmadaki özeti olsa bile bitince tablo yeniden hesaplanıyordu.
+
+- **Bekleme nedeni yazar.** Sırada bekleyen işin notunda sırayı tutan tablo, bu çalışmada mı başka çalışmada mı olduğu, aşaması ve ne zaman başladığı yazar (`ozet_is.onde`: `tablo`, `ayni_tablo`, `ayni_calisma`, `asama`, `sure`, `birakildi`).
+- **Özet hafızası** (`/_kaynak_tablo_hafizasi/<kimlik>_ozet.json`). Kolon özeti tabloya aittir, çalışmaya değil. Tablonun tamamından hesaplanan özet (dağılımlarıyla) kalıcı hafızaya da yazılır.
+  - Aynı tablo başka bir çalışmaya eklenince özet YENİDEN HESAPLANMAZ; hafızadaki kullanılır. Bölüm başlığında ne zaman hesaplandığı ve yeniden hesaplanmadığı yazar (`ozet.hafizadan`, `ozet.hesap_zaman`).
+  - Sırada beklerken aynı tablonun özeti öndeki işte hesaplandıysa bekleyen iş onu kullanır; tablo ikinci kez okunmaz.
+  - Tablonun kolonları değiştiyse ya da hafızadaki özet eski sürümse kullanılmaz.
+  - «Yeniden Hesapla» (`ozet` işlemi, `zorla: 1`) her zaman baştan hesaplar ve hafızayı yeniler.
+- **«Durdur» sırada beklerken hemen etki eder** (önce sıranın gelmesi beklenmez).
+- **Spark işi çalıştırılamazsa** nedeni ve yavaş yola (tablonun webapp tarafından okunması) geçildiği iş SÜRERKEN de aşamada yazar; önce yalnız iş bitince özetin başlığında görünüyordu.
+
+**Sınır.** Sırayı tutan iş Spark'taysa «Durdur» Dataiku işini kesmez; iş bitene kadar sıra dolu kalır. Okuma yolu büyük tabloda yavaştır (satırlar webapp'e akar); hız tablonun bulunduğu depoya bağlıdır.
