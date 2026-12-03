@@ -1,0 +1,692 @@
+# -*- coding: utf-8 -*-
+"""fe_agent/tam_ozet.py - KOLON OZETI, TABLONUN TAMAMINDAN.
+
+«Kaynak Tablolar» sayfasindaki kolon ozeti tablonun ILK SATIRLARINDAN degil,
+TAMAMINDAN hesaplanir. Butun sayilar burada, kodla hesaplanir.
+
+IKI YOL (ikisi de AYNI kayit yapisini verir; testte birbiriyle karsilastirilir)
+
+  1. VERITABANI (sql_ozet): sunucu tablosu ya da SQL tablosuna dayanan Dataiku
+     veri seti. Toplamlar veritabaninda hesaplanir (yalniz SELECT; satirlar
+     webapp'e cekilmez). Sirayla:
+       - satir sayisi,
+       - temel olculer (dolu sayisi, en kucuk / en buyuk, ortalama, standart
+         sapma, sifir / negatif / tam sayi olmayan satir, metin uzunluklari ve
+         kelime sayisi), kolonlar partiler halinde tek sorguda,
+       - farkli deger sayisi (COUNT DISTINCT), partiler halinde,
+       - KATEGORIK kolonlarin deger dagilimi (kolon basina bir GROUP BY),
+       - surekli sayisal kolonlarin yuzdelikleri (PERCENTILE_CONT), partiler halinde.
+     Bir parti hata verirse ikiye bolunerek yeniden denenir; tek basina hata
+     veren kolonun o olcusu bos kalir (digerleri etkilenmez).
+     Kolonun tipi ve kisisel veri denetimi tablonun ILK SATIRLARINDAN (ornek)
+     belirlenir; ornekte tamami bos olan kolonun tipi, dolu satirlarindan
+     ayrica okunarak bulunur.
+
+  2. OKUMA (Toplayici): diger Dataiku veri setleri. Tablo PARCA PARCA okunur
+     (bellekte tutulmaz) ve olculer biriktirilir. Satir, bos, en kucuk / en
+     buyuk, ortalama, standart sapma, oranlar ve uzunluklar TAMDIR. Sinirlar:
+       - yuzdelikler icin sayisal degerler bellekte tutulur; toplam DEGER_BUTCE'yi
+         asarsa her kolondan rastgele ornek tutulur ve yuzdelikler YAKLASIK olur
+         (kayitta "yaklasik"),
+       - farkli deger sayisi kolon basina TEKIL_KOLON_SINIR'a kadar tam sayilir;
+         asarsa alt sinir olarak yazilir ("tekil_alt").
+
+KOLON TURLERI (kayit_kur; iki yolda da ayni kural)
+  kategorik : en cok KATEGORI_TEKIL farkli degeri olan, kimlik benzeri olmayan
+              kolon. TAM SAYI kolonlari da (kod, bayrak, sinif numarasi)
+              kategoriktir. Butun degerleri ve satir sayilari AYRI saklanir
+              (dagilim); ozette en sik uc deger yazar.
+  sayısal   : surekli sayi kolonu (en kucuk, yuzdelikler, ortalama ...).
+  tarih     : tarih tipinde, tarih nesnesi ya da YYYY-AA-GG bicimli metin.
+  metin     : digerleri. "metin_turu": serbest (ortalama en az SERBEST_KELIME
+              kelime: dil isleme adayi), kimlik (neredeyse her satirda farkli),
+              kisisel (kisisel veri), kisa.
+
+Kisisel veri kolonunun degerleri SAKLANMAZ (dagilimi cikarilmaz).
+"""
+
+import datetime
+import re
+
+from fe_agent import kaynak_sayfa as ks
+from fe_agent import sunucu_tablo
+
+KATEGORI_TEKIL = 250         # en cok bu kadar farkli degeri olan kolon kategoriktir
+PARCA_SATIR = 200000         # okuma yolunda bir parcanin satir sayisi
+DEGER_BUTCE = 40000000       # okuma yolunda yuzdelik icin bellekte tutulan en cok sayi (butun kolonlar)
+ORNEK_EN_AZ = 20000          # butce asilinca kolon basina tutulan en az ornek
+TEKIL_KOLON_SINIR = 2000000  # okuma yolunda kolon basina tam sayilan en cok farkli deger
+TEKIL_BUTCE = 20000000       # okuma yolunda butun kolonlarda tutulan en cok farkli deger
+TOPLU_IFADE = 600            # bir sorgudaki en cok ifade
+TEKIL_PARTI = 20             # bir sorguda COUNT DISTINCT alinan kolon
+YUZDELIK_PARTI = 6           # bir sorguda yuzdeligi alinan kolon
+EN_SIK = 3
+DEGER_EN_UZUN = 80
+SERBEST_KELIME = 3.0         # ortalama kelime sayisi en az bu kadarsa serbest metin
+SERBEST_UZUNLUK = 15.0
+YUZDELIKLER = ((0.01, "p1"), (0.05, "p5"), (0.5, "medyan"), (0.95, "p95"), (0.99, "p99"))
+_UST = ("SQLServer", "Synapse")
+_YUZDELIKSIZ = ("MySQL", "BigQuery")     # PERCENTILE_CONT ... WITHIN GROUP yok
+METIN_TURU = {"serbest": "Serbest metin", "kimlik": "Kimlik benzeri", "kisisel": "Kişisel veri", "kisa": "Kısa metin"}
+
+
+class Durduruldu(Exception):
+    """Kullanici hesabi durdurdu."""
+
+
+# ===========================================================================
+# ORTAK: tip, kisisel veri, kayit
+# ===========================================================================
+def tur_bul(s):
+    """Kolonun turu dolu degerlerinden: "sayısal" / "tarih" / "metin"; dolu deger yoksa None."""
+    import pandas as pd
+    dolu = s.dropna()
+    if not len(dolu):
+        return None
+    if ks._sayisal_seri(s) is not None:
+        return "sayısal"
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return "tarih"
+    if (s.dtype == object or pd.api.types.is_string_dtype(s)) and ks._tarih_nesneleri(dolu) is not None:
+        return "tarih"
+    return "metin"
+
+
+def _pii(ad, s=None):
+    """(kolon adindan, degerlerden) kisisel veri isareti."""
+    from fe_agent import sozluk
+    try:
+        pii_ad = sozluk._pii_ad_mi(ad)
+    except Exception:           # pylint: disable=broad-except
+        pii_ad = None
+    pii_deger = None
+    if s is not None:
+        try:
+            pii_deger = sozluk._pii_deger_mi(s)
+        except Exception:       # pylint: disable=broad-except
+            pii_deger = None
+    return pii_ad, pii_deger
+
+
+def _tarih_degeri(v):
+    """Veritabanindan / pandas'tan gelen tarih degeri -> datetime (olmazsa None)."""
+    try:
+        if v is None or v != v:
+            return None
+    except Exception:           # pylint: disable=broad-except
+        return None
+    if hasattr(v, "to_pydatetime"):
+        v = v.to_pydatetime()
+    if isinstance(v, datetime.datetime):
+        return v.replace(tzinfo=None)
+    if isinstance(v, datetime.date):
+        return datetime.datetime(v.year, v.month, v.day)
+    if isinstance(v, str):
+        liste = ks._tarih_metinleri([v])
+        return liste[0] if liste else None
+    try:
+        import pandas as pd
+        return pd.Timestamp(v).to_pydatetime().replace(tzinfo=None)
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def _deger_metni(d):
+    if isinstance(d, float):
+        return ks._hucre(d)
+    m = str(d)
+    return m if len(m) <= DEGER_EN_UZUN else m[:DEGER_EN_UZUN - 1] + "…"
+
+
+def kategorik_aday(ham):
+    """Kolon kategorik mi (deger dagilimi cikarilacak mi): en cok KATEGORI_TEKIL farkli deger; kimlik benzeri degil;
+    sayi ise tam sayi; metin ise kisisel veri ve uzun metin degil."""
+    from fe_agent import sozluk
+    n, tekil = ham.get("n") or 0, ham.get("tekil")
+    if not n or tekil is None or ham.get("tekil_alt") or tekil > KATEGORI_TEKIL:
+        return False
+    if tekil > 1 and float(tekil) / n > sozluk.KIMLIK_ESIK:
+        return False
+    if ham.get("tur") == "sayısal":
+        return bool(ham.get("tam"))
+    if ham.get("tur") == "metin":
+        return (not ham.get("metin_tarih") and not ham.get("pii_ad") and not ham.get("pii_deger")
+                and (ham.get("uz_ort") or 0) <= sozluk.UZUN_METIN)
+    return False
+
+
+def kayit_kur(ham, satir):
+    """Ham olculerden kolonun ozet kaydi ve (kategorikse) dagilimi: (kayit, dagilim | None).
+    dagilim: [[deger metni, satir sayisi], ...] (coktan aza)."""
+    from fe_agent import sozluk
+    n = int(ham.get("n") or 0)
+    k = {"bos": round(1.0 - float(n) / satir, 6) if satir else None, "tekil": int(ham.get("tekil") or 0) if n else 0}
+    if ham.get("tekil_alt"):
+        k["tekil_alt"] = True
+    tur = ham.get("tur")
+    if not n or tur is None:
+        k["tur"] = tur or "metin"
+        return k, None
+    if kategorik_aday(ham) and ham.get("sayim") is not None and len(ham["sayim"]) <= KATEGORI_TEKIL:
+        dag = sorted(([_deger_metni(d), int(a)] for d, a in ham["sayim"].items()), key=lambda x: (-x[1], x[0]))
+        k.update({"tur": "kategorik", "kaynak_tur": tur, "tekil": len(dag),
+                  "en_sik": [[d, round(float(a) / satir, 6)] for d, a in dag[:EN_SIK]]})
+        if tur == "sayısal":
+            k.update({"min": ks._sayi(ham.get("min")), "max": ks._sayi(ham.get("max")), "tam": True})
+        return k, dag
+    if tur == "sayısal":
+        k.update({"tur": "sayısal", "min": ks._sayi(ham.get("min")), "max": ks._sayi(ham.get("max")),
+                  "ort": ks._sayi(ham.get("ort")), "std": ks._sayi(ham.get("std")) if n > 1 else None,
+                  "sifir": round(float(ham.get("sifir") or 0) / satir, 6),
+                  "negatif": round(float(ham.get("negatif") or 0) / satir, 6), "tam": bool(ham.get("tam"))})
+        for _oran, ad in YUZDELIKLER:
+            k[ad] = ks._sayi((ham.get("yuzdelik") or {}).get(ad))
+        if ham.get("yaklasik"):
+            k["yaklasik"] = True
+        return k, None
+    if tur == "tarih" or ham.get("metin_tarih"):
+        k["tur"] = "tarih"
+        if tur == "metin":
+            k["metin_tarih"] = True
+        en_k, en_b = _tarih_degeri(ham.get("t_min")), _tarih_degeri(ham.get("t_max"))
+        if en_k is not None and en_b is not None:
+            k.update({"min": ks._hucre(en_k), "max": ks._hucre(en_b), "gun": int((en_b - en_k).days)})
+        return k, None
+    k["tur"] = "metin"
+    uz_ort, kelime = ham.get("uz_ort"), ham.get("kelime_ort")
+    if ham.get("uz_min") is not None:
+        k.update({"uz_min": int(ham["uz_min"]), "uz_ort": ks._sayi(round(float(uz_ort or 0), 2)), "uz_max": int(ham["uz_max"]),
+                  "kelime_ort": ks._sayi(round(float(kelime or 0), 2))})
+    if ham.get("pii_ad") or ham.get("pii_deger"):
+        k["metin_turu"] = "kisisel"
+        k["saklanmaz"] = ("kişisel veri (kolon adı: %s)" % ham["pii_ad"]) if ham.get("pii_ad") \
+            else "kişisel veri (değer deseni: %s)" % ham["pii_deger"]
+    elif (kelime or 0) >= SERBEST_KELIME and (uz_ort or 0) >= SERBEST_UZUNLUK:
+        k["metin_turu"] = "serbest"
+    elif float(k["tekil"]) / n > sozluk.KIMLIK_ESIK:
+        k["metin_turu"] = "kimlik"
+    else:
+        k["metin_turu"] = "kisa"
+    return k, None
+
+
+def _sonuc(hamlar, sira, satir, motor, yaklasik=False):
+    kolon, dagilim = {}, {}
+    for ad in sira:
+        kayit, dag = kayit_kur(hamlar[ad], satir)
+        if hamlar[ad].get("hata"):
+            kayit["hata"] = hamlar[ad]["hata"]
+        kolon[ad] = kayit
+        if dag is not None:
+            dagilim[ad] = dag
+    return {"satir": int(satir), "kolon": kolon, "motor": motor, "yaklasik": bool(yaklasik), "tam": True}, dagilim
+
+
+# ===========================================================================
+# OKUMA YOLU: parca parca biriktirme
+# ===========================================================================
+class _Kolon(object):
+    def __init__(self, ad, ipucu=None):
+        self.ad, self.tur = ad, ipucu
+        self.n = 0
+        self.sayim, self.kume, self.tekil_alt, self.tekil_son = {}, None, False, 0
+        self.pii_ad, self.pii_deger, self.pii_bakildi = _pii(ad)[0], None, False
+        self.min = self.max = None
+        self.n_s, self.ort, self.m2, self.sifir, self.negatif, self.tam = 0, 0.0, 0.0, 0, 0, True
+        self.parcalar, self.ornek, self.ornek_dolu, self.gorulen = [], None, 0, 0
+        self.uz_min = self.uz_max = None
+        self.uz_top = self.kelime_top = 0
+        self.metin_tarih, self.t_min, self.t_max = True, None, None
+
+    # ---- farkli degerler ----
+    def _tekil(self, degerler, adetler):
+        if self.tekil_alt:
+            return
+        if self.sayim is not None:
+            if len(degerler) <= 4 * KATEGORI_TEKIL:
+                for d, a in zip(degerler, adetler):
+                    self.sayim[d] = self.sayim.get(d, 0) + int(a)
+                if len(self.sayim) <= KATEGORI_TEKIL:
+                    return
+            self.kume, self.sayim = set(self.sayim), None
+        self.kume.update(degerler)
+        if len(self.kume) > TEKIL_KOLON_SINIR:
+            self.birak()
+
+    def birak(self):
+        """Farkli deger sayimi birakilir: o ana kadarki sayi ALT SINIR olarak kalir."""
+        if self.kume is not None:
+            self.tekil_alt, self.tekil_son, self.kume = True, len(self.kume), None
+
+    def tekil(self):
+        return self.tekil_son if self.tekil_alt else len(self.sayim if self.sayim is not None else self.kume)
+
+    # ---- sayisal ----
+    def _sayisal(self, v, rng):
+        import numpy as np
+        n2, ort2 = len(v), float(v.mean())
+        fark = ort2 - self.ort
+        toplam = self.n_s + n2
+        self.m2 += float(((v - ort2) ** 2).sum()) + fark * fark * self.n_s * n2 / toplam
+        self.ort += fark * n2 / toplam
+        self.n_s = toplam
+        en_k, en_b = float(v.min()), float(v.max())
+        self.min = en_k if self.min is None else min(self.min, en_k)
+        self.max = en_b if self.max is None else max(self.max, en_b)
+        self.sifir += int((v == 0).sum())
+        self.negatif += int((v < 0).sum())
+        self.tam = self.tam and bool((v == np.round(v)).all())
+        if self.ornek is None:
+            self.parcalar.append(v)
+        else:
+            self._ornekle(v, rng)
+        self.gorulen += n2
+
+    def ornege_gec(self, boy, rng):
+        """Butun degerler yerine `boy` degerlik rastgele ornek tutulur (yuzdelikler yaklasik olur)."""
+        import numpy as np
+        if self.ornek is not None:
+            return
+        hepsi = np.concatenate(self.parcalar) if self.parcalar else np.empty(0)
+        self.parcalar = []
+        self.ornek = np.empty(boy, dtype="float64")
+        al = hepsi if len(hepsi) <= boy else rng.choice(hepsi, boy, replace=False)
+        self.ornek[:len(al)] = al
+        self.ornek_dolu = len(al)
+
+    def _ornekle(self, v, rng):
+        """Hazne orneklemesi: su ana kadar gorulen her deger ornekte esit olasilikla bulunur."""
+        import numpy as np
+        boy, bas = len(self.ornek), self.gorulen
+        if self.ornek_dolu < boy:                       # ornek henuz dolmadi: dogrudan eklenir
+            al = min(boy - self.ornek_dolu, len(v))
+            self.ornek[self.ornek_dolu:self.ornek_dolu + al] = v[:al]
+            self.ornek_dolu += al
+            v, bas = v[al:], bas + al
+            if not len(v):
+                return
+        sira = np.arange(bas + 1, bas + len(v) + 1, dtype="float64")
+        for x in v[rng.random_sample(len(v)) < (boy / sira)]:
+            self.ornek[rng.randint(boy)] = x
+
+    def tutulan(self):
+        return sum(len(p) for p in self.parcalar) if self.ornek is None else 0
+
+    # ---- bir parca ----
+    def ekle(self, s, rng):
+        import numpy as np
+        import pandas as pd
+        dolu = s.dropna()
+        if not len(dolu):
+            return
+        if not self.pii_bakildi:                        # kisisel veri deger deseni: ilk dolu parcadan
+            self.pii_bakildi, self.pii_deger = True, _pii(self.ad, s)[1]
+        if self.tur is None:
+            self.tur = tur_bul(s)
+        if self.tur == "sayısal":
+            sayi = ks._sayisal_seri(s)
+            if sayi is None:
+                sayi = pd.to_numeric(dolu, errors="coerce").dropna()
+            v = sayi.to_numpy(dtype="float64")
+            v = v[np.isfinite(v)]
+            if not len(v):
+                return
+            self.n += len(v)
+            self._sayisal(v, rng)
+            d, a = np.unique(v, return_counts=True)
+            self._tekil(d.tolist(), a.tolist())
+        elif self.tur == "tarih":
+            if pd.api.types.is_datetime64_any_dtype(dolu):
+                liste = None
+                en_k, en_b = _tarih_degeri(dolu.min()), _tarih_degeri(dolu.max())
+                if getattr(dolu.dt, "tz", None) is not None:
+                    dolu = dolu.dt.tz_localize(None)
+                d, a = np.unique(dolu.to_numpy().astype("datetime64[s]").astype("int64"), return_counts=True)
+            else:
+                liste = ks._tarih_nesneleri(dolu)
+                if liste is None:
+                    liste = [x for x in (_tarih_degeri(v) for v in dolu) if x is not None]
+                if not liste:
+                    return
+                en_k, en_b = min(liste), max(liste)
+                sayac = pd.Series(liste, dtype=object).value_counts()
+                d, a = list(sayac.index), list(sayac.values)
+            self.n += len(dolu) if liste is None else len(liste)
+            self.t_min = en_k if self.t_min is None else min(self.t_min, en_k)
+            self.t_max = en_b if self.t_max is None else max(self.t_max, en_b)
+            self._tekil(list(d), list(a))
+        else:
+            if pd.api.types.is_numeric_dtype(dolu) and not pd.api.types.is_bool_dtype(dolu):
+                # metin kolonu bu parcada sayi olarak okunmus: tam sayilar ".0" eki olmadan metne cevrilir
+                m = dolu.map(lambda v: str(int(v)) if float(v) == int(v) else str(v))
+            else:
+                m = dolu.astype(str)
+            self.n += len(m)
+            uz = m.str.len()
+            self.uz_min = int(uz.min()) if self.uz_min is None else min(self.uz_min, int(uz.min()))
+            self.uz_max = int(uz.max()) if self.uz_max is None else max(self.uz_max, int(uz.max()))
+            self.uz_top += int(uz.sum())
+            self.kelime_top += int((uz - m.str.replace(" ", "", regex=False).str.len() + 1).sum())
+            sayac = m.value_counts()
+            if self.metin_tarih:
+                liste = ks._tarih_metinleri(list(sayac.index))
+                if liste is None:
+                    self.metin_tarih = False
+                else:
+                    self.t_min = min(liste) if self.t_min is None else min(self.t_min, min(liste))
+                    self.t_max = max(liste) if self.t_max is None else max(self.t_max, max(liste))
+            self._tekil(list(sayac.index), list(sayac.values))
+
+    def ham(self):
+        import numpy as np
+        h = {"tur": self.tur, "n": self.n, "tekil": self.tekil() if self.n else 0, "tekil_alt": self.tekil_alt,
+             "pii_ad": self.pii_ad, "pii_deger": self.pii_deger, "sayim": self.sayim}
+        if self.tur == "sayısal" and self.n:
+            dizi = (np.concatenate(self.parcalar) if self.parcalar else np.empty(0)) if self.ornek is None \
+                else self.ornek[:self.ornek_dolu]
+            q = np.percentile(dizi, [o * 100 for o, _a in YUZDELIKLER]) if len(dizi) else []
+            h.update({"min": self.min, "max": self.max, "ort": self.ort,
+                      "std": (self.m2 / (self.n_s - 1)) ** 0.5 if self.n_s > 1 else None,
+                      "sifir": self.sifir, "negatif": self.negatif, "tam": self.tam,
+                      "yuzdelik": {ad: float(q[i]) for i, (_o, ad) in enumerate(YUZDELIKLER)} if len(dizi) else {},
+                      "yaklasik": self.ornek is not None})
+        elif self.tur == "tarih":
+            h.update({"t_min": self.t_min, "t_max": self.t_max})
+        elif self.tur == "metin" and self.n:
+            h.update({"uz_min": self.uz_min, "uz_max": self.uz_max, "uz_ort": float(self.uz_top) / self.n,
+                      "kelime_ort": float(self.kelime_top) / self.n, "metin_tarih": self.metin_tarih,
+                      "t_min": self.t_min, "t_max": self.t_max})
+        return h
+
+
+class Toplayici(object):
+    """Tablonun parcalarini (DataFrame) alir, olculeri biriktirir. bitir(): (ozet, dagilim)."""
+
+    def __init__(self, ipuclari=None):
+        import numpy as np
+        self.ipuclari = ipuclari or {}
+        self.kolon, self.sira, self.satir, self.yaklasik = {}, [], 0, False
+        self.rng = np.random.RandomState(7)
+
+    def ekle(self, df):
+        self.satir += int(len(df))
+        for c in df.columns:
+            ad = str(c)
+            if ad not in self.kolon:
+                self.kolon[ad] = _Kolon(ad, self.ipuclari.get(ad))
+                self.sira.append(ad)
+            self.kolon[ad].ekle(df[c], self.rng)
+        self._butce()
+
+    def _butce(self):
+        kolonlar = list(self.kolon.values())
+        if not self.yaklasik and sum(k.tutulan() for k in kolonlar) > DEGER_BUTCE:
+            sayisal = [k for k in kolonlar if k.tur == "sayısal"]
+            boy = max(ORNEK_EN_AZ, DEGER_BUTCE // (2 * max(1, len(sayisal))))
+            for k in sayisal:
+                k.ornege_gec(boy, self.rng)
+            self.yaklasik = True
+        tutulan = sorted((k for k in kolonlar if k.kume is not None), key=lambda k: -len(k.kume))
+        toplam = sum(len(k.kume) for k in tutulan)
+        for k in tutulan:                               # butce asildiysa en buyukten baslanarak birakilir
+            if toplam <= TEKIL_BUTCE:
+                break
+            toplam -= len(k.kume)
+            k.birak()
+
+    def bitir(self):
+        hamlar = {ad: self.kolon[ad].ham() for ad in self.sira}
+        return _sonuc(hamlar, self.sira, self.satir, "okuma", any(h.get("yaklasik") for h in hamlar.values()))
+
+
+def ipucu(tip_adi):
+    """Veri setinin semasindaki tip adi -> kolon turu ipucu (okuma yolunda pandas'in tahminine birakilmaz)."""
+    tip_adi = str(tip_adi or "")
+    if tip_adi in ("tam sayı", "ondalıklı"):
+        return "sayısal"
+    if tip_adi == "tarih":
+        return "tarih"
+    if tip_adi in ("metin", "mantıksal"):
+        return "metin"
+    return None
+
+
+def _parcalar(ad):
+    """Dataiku veri setini parca parca okur (uretec)."""
+    import dataiku
+    return dataiku.Dataset(ad).iter_dataframes(chunksize=PARCA_SATIR)
+
+
+def okuma_ozet(parcalar, ipuclari=None, ilerleme=None, dur=None):
+    t = Toplayici(ipuclari)
+    for df in parcalar:
+        if dur and dur():
+            raise Durduruldu()
+        t.ekle(df)
+        if ilerleme:
+            ilerleme("%s satır okundu" % format(t.satir, ",d").replace(",", "."))
+    return t.bitir()
+
+
+# ===========================================================================
+# VERITABANI YOLU
+# ===========================================================================
+def _ifadeler(tip, k, ham):
+    """Kolonun temel olcu ifadeleri (sonuclari _isle ayni sirayla okur)."""
+    uz = "LEN" if tip in _UST else "CHAR_LENGTH" if tip in ("Teradata", "MySQL") else "LENGTH"
+    std = "STDEV" if tip in _UST else "STDDEV_SAMP"
+    tur = ham.get("tur")
+    if tur == "sayısal":
+        return ["COUNT(%s)" % k, "MIN(%s)" % k, "MAX(%s)" % k, "AVG(%s * 1.0)" % k, "%s(%s)" % (std, k),
+                "SUM(CASE WHEN %s = 0 THEN 1 ELSE 0 END)" % k, "SUM(CASE WHEN %s < 0 THEN 1 ELSE 0 END)" % k,
+                "SUM(CASE WHEN %s <> FLOOR(%s) THEN 1 ELSE 0 END)" % (k, k)]
+    if tur == "tarih":
+        return ["COUNT(%s)" % k, "MIN(%s)" % k, "MAX(%s)" % k]
+    if tur == "metin":
+        u = "%s(%s)" % (uz, k)
+        ifade = ["COUNT(%s)" % k, "MIN(%s)" % u, "AVG(%s * 1.0)" % u, "MAX(%s)" % u,
+                 "AVG((%s - COALESCE(%s(REPLACE(%s, ' ', '')), 0) + 1) * 1.0)" % (u, uz, k)]
+        if ham.get("metin_tarih"):
+            ifade += ["MIN(%s)" % k, "MAX(%s)" % k,
+                      "SUM(CASE WHEN %s IS NOT NULL AND %s NOT LIKE '____-__-__%%' THEN 1 ELSE 0 END)" % (k, k)]
+        return ifade
+    return ["COUNT(%s)" % k]
+
+
+def _isle(ham, r):
+    tur = ham.get("tur")
+    ham["n"] = ks._sayi(r[0]) or 0
+    if tur == "sayısal":
+        ham.update({"min": r[1], "max": r[2], "ort": r[3], "std": r[4], "sifir": ks._sayi(r[5]) or 0,
+                    "negatif": ks._sayi(r[6]) or 0, "tam": not (ks._sayi(r[7]) or 0)})
+    elif tur == "tarih":
+        ham.update({"t_min": r[1], "t_max": r[2]})
+    elif tur == "metin":
+        ham.update({"uz_min": ks._sayi(r[1]), "uz_ort": ks._sayi(r[2]), "uz_max": ks._sayi(r[3]), "kelime_ort": ks._sayi(r[4])})
+        if ham.get("metin_tarih"):
+            ham.update({"t_min": r[5], "t_max": r[6]})
+            if (ks._sayi(r[7]) or 0) or _tarih_degeri(r[5]) is None or _tarih_degeri(r[6]) is None:
+                ham["metin_tarih"] = False
+
+
+def _toplu(sor, hedef, ogeler, on_ek="SELECT "):
+    """ogeler: [(anahtar, [ifade, ...])]. Tek sorguda dener; hata verirse ikiye bolerek yeniden dener.
+    Doner: {anahtar: satir dilimi | None (tek basina da hata verdi)}."""
+    if not ogeler:
+        return {}
+    try:
+        # her ifadeye kisa bir takma ad (A0, A1, ...): sonuc kolonlarinin adi uzun ya da ayni olmasin
+        ifadeler_ = [i for _a, ifadeler in ogeler for i in ifadeler]
+        satir = sor("%s%s FROM %s" % (on_ek, ", ".join("%s AS A%d" % (i, n) for n, i in enumerate(ifadeler_)), hedef))[0]
+    except Durduruldu:
+        raise
+    except Exception:           # pylint: disable=broad-except
+        if len(ogeler) == 1:
+            return {ogeler[0][0]: None}
+        orta = len(ogeler) // 2
+        cikti = _toplu(sor, hedef, ogeler[:orta], on_ek)
+        cikti.update(_toplu(sor, hedef, ogeler[orta:], on_ek))
+        return cikti
+    cikti, i = {}, 0
+    for anahtar, ifadeler in ogeler:
+        cikti[anahtar] = satir[i:i + len(ifadeler)]
+        i += len(ifadeler)
+    return cikti
+
+
+def _partiler(ogeler, ifade_siniri=None, adet_siniri=None):
+    parti, ifade = [], 0
+    for oge in ogeler:
+        if parti and ((ifade_siniri and ifade + len(oge[1]) > ifade_siniri) or (adet_siniri and len(parti) >= adet_siniri)):
+            yield parti
+            parti, ifade = [], 0
+        parti.append(oge)
+        ifade += len(oge[1])
+    if parti:
+        yield parti
+
+
+def _temel(sor, tip, hedef, kolonlar, hamlar):
+    """Temel olculer. Sayisal ifadeleri hata veren kolon METIN olarak, o da olmazsa yalniz dolu sayisiyla denenir."""
+    kalan = list(kolonlar)
+    for _tur in range(3):
+        yeniden = []
+        ogeler = [(k, _ifadeler(tip, k, hamlar[k])) for k in kalan]
+        for parti in _partiler(ogeler, ifade_siniri=TOPLU_IFADE):
+            for k, r in _toplu(sor, hedef, parti).items():
+                if r is not None:
+                    _isle(hamlar[k], r)
+                elif hamlar[k].get("tur") == "sayısal":
+                    hamlar[k]["tur"] = "metin"
+                    yeniden.append(k)
+                elif hamlar[k].get("tur") is not None:
+                    hamlar[k].update({"tur": None, "metin_tarih": False, "hata": "ölçüler hesaplanamadı"})
+                    yeniden.append(k)
+                else:
+                    hamlar[k].update({"n": 0, "hata": "kolon okunamadı"})
+        kalan = yeniden
+        if not kalan:
+            break
+
+
+def sql_ozet(calistir, tip, hedef, ornek, ilerleme=None, dur=None, ipuclari=None):
+    """Kolon ozeti VERITABANINDA, tablonun tamamindan. calistir(sql) -> satir listesi. ornek: tablonun ilk satirlari
+    (kolon listesi, tipler ve kisisel veri denetimi icin). ipuclari: {kolon: tur} (veri setinin semasindan; ornekten
+    cikan ture ONCELIKLIDIR). Doner: (ozet, dagilim). Ilk sorgu hata verirse istisna."""
+    import pandas as pd
+    from fe_agent import adim_birlestirme
+    ilerleme = ilerleme or (lambda m: None)
+
+    def sor(sql):
+        if dur and dur():
+            raise Durduruldu()
+        return calistir(sql)
+    ilerleme("satırlar sayılıyor")
+    satir = int(ks._sayi(sor("SELECT COUNT(*) AS A0 FROM %s" % hedef)[0][0]) or 0)
+    sira = [str(c) for c in ornek.columns]
+    hamlar, guvenli = {}, []
+    for c in ornek.columns:
+        ad, s = str(c), ornek[c]
+        tur = (ipuclari or {}).get(ad) or tur_bul(s)
+        pii_ad, pii_deger = _pii(ad, s)
+        hamlar[ad] = {"tur": tur, "n": 0, "tekil": None, "pii_ad": pii_ad, "pii_deger": pii_deger, "sayim": None,
+                      "metin_tarih": tur == "metin" and ks._tarih_metinleri(list(pd.unique(s.dropna().astype(str)))) is not None}
+        if sunucu_tablo._AD.match(ad):
+            guvenli.append(ad)
+        else:
+            hamlar[ad].update({"tur": None, "hata": "kolon adı sorguya güvenle yazılamıyor"})
+    if not satir:
+        return _sonuc(hamlar, sira, 0, "veritabanı")
+    ilerleme("temel ölçüler")
+    _temel(sor, tip, hedef, guvenli, hamlar)
+    # ornekte tamami bos gorunen ama tabloda dolu satiri olan kolon: tipi dolu satirlarindan bulunur
+    bilinmeyen = [k for k in guvenli if hamlar[k]["tur"] is None and hamlar[k]["n"] and not hamlar[k].get("hata")]
+    for k in bilinmeyen:
+        for sql in adim_birlestirme._ilk_satir_sqlleri(tip, "SELECT %s AS A0 FROM %s WHERE %s IS NOT NULL" % (k, hedef, k), 200):
+            try:
+                s = pd.Series([r[0] for r in sor(sql)])
+            except Durduruldu:
+                raise
+            except Exception:   # pylint: disable=broad-except
+                continue
+            hamlar[k]["tur"] = tur_bul(s) or "metin"
+            hamlar[k]["pii_deger"] = _pii(k, s)[1]
+            break
+    _temel(sor, tip, hedef, [k for k in bilinmeyen if hamlar[k]["tur"] is not None], hamlar)
+    dolu = [k for k in guvenli if hamlar[k]["n"]]
+    ilerleme("farklı değer sayıları")
+    ogeler = [(k, ["COUNT(DISTINCT %s)" % k]) for k in dolu]
+    for i, parti in enumerate(_partiler(ogeler, adet_siniri=TEKIL_PARTI)):
+        ilerleme("farklı değer sayıları (%d / %d kolon)" % (min(len(dolu), (i + 1) * TEKIL_PARTI), len(dolu)))
+        for k, r in _toplu(sor, hedef, parti).items():
+            hamlar[k]["tekil"] = ks._sayi(r[0]) if r is not None else None
+    adaylar = [k for k in dolu if kategorik_aday(hamlar[k])]
+    for i, k in enumerate(adaylar):
+        ilerleme("kategorik kolonların değerleri (%d / %d kolon)" % (i + 1, len(adaylar)))
+        try:
+            satirlar = sor("SELECT %s AS A0, COUNT(*) AS A1 FROM %s WHERE %s IS NOT NULL GROUP BY %s" % (k, hedef, k, k))
+        except Durduruldu:
+            raise
+        except Exception:       # pylint: disable=broad-except
+            continue
+        if len(satirlar) <= KATEGORI_TEKIL:
+            sayisal = hamlar[k]["tur"] == "sayısal"
+            hamlar[k]["sayim"] = {(float(d) if sayisal else str(d)): int(a) for d, a in satirlar}
+    surekli = [k for k in dolu if hamlar[k]["tur"] == "sayısal" and hamlar[k]["sayim"] is None]
+    if surekli and tip not in _YUZDELIKSIZ:
+        on_ek = "SELECT TOP 1 " if tip in _UST else "SELECT "
+        kalip = "PERCENTILE_CONT(%s) WITHIN GROUP (ORDER BY %s)" + (" OVER ()" if tip in _UST else "")
+        ogeler = [(k, [kalip % (o, k) for o, _a in YUZDELIKLER]) for k in surekli]
+        for i, parti in enumerate(_partiler(ogeler, adet_siniri=YUZDELIK_PARTI)):
+            ilerleme("yüzdelikler (%d / %d kolon)" % (min(len(surekli), (i + 1) * YUZDELIK_PARTI), len(surekli)))
+            for k, r in _toplu(sor, hedef, parti, on_ek).items():
+                if r is not None:
+                    hamlar[k]["yuzdelik"] = {ad: r[j] for j, (_o, ad) in enumerate(YUZDELIKLER)}
+    return _sonuc(hamlar, sira, satir, "veritabanı")
+
+
+def sql_konumu(ad):
+    """Dataiku veri seti bir SQL tablosuna dayaniyorsa (baglanti, tip, hedef); degilse None."""
+    try:
+        import dataiku
+        bilgi = dataiku.Dataset(ad).get_location_info() or {}
+        if str(bilgi.get("locationInfoType") or "").upper() != "SQL":
+            return None
+        i = bilgi.get("info") or {}
+        baglanti, tablo, sema = str(i.get("connectionName") or ""), str(i.get("table") or ""), str(i.get("schema") or "")
+        if not baglanti or not sunucu_tablo._AD.match(tablo) or (sema and not sunucu_tablo._AD.match(sema)):
+            return None
+        return baglanti, sunucu_tablo._tip(baglanti) or str(i.get("databaseType") or ""), \
+            ("%s.%s" % (sema, tablo)) if sema else tablo
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def _satirlar(baglanti, sql):
+    return list(sunucu_tablo._calistir(baglanti, sql).itertuples(index=False, name=None))
+
+
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None):
+    """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
+    tipler: {kolon: tip adi} (veri setinin semasindan). Doner: (ozet, dagilim)."""
+    if sunucu_tablo.sunucu_mu(ad):
+        baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
+        return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
+                        ornek, ilerleme, dur)
+    ipuclari = {k: ipucu(v) for k, v in (tipler or {}).items() if ipucu(v)}
+    konum = sql_konumu(ad)
+    if konum:
+        try:    # veri seti bir SQL tablosu: toplamlar veritabaninda. Sorgu calistirilamiyorsa okuma yoluna gecilir.
+            return sql_ozet(lambda q: _satirlar(konum[0], q), konum[1], konum[2], ornek, ilerleme, dur, ipuclari)
+        except Durduruldu:
+            raise
+        except Exception:       # pylint: disable=broad-except
+            pass
+    return okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
+
+
+def pandas_ozet(df):
+    """Bellekteki tablonun ozeti (tek parca): (ozet, dagilim). Testler ve kucuk okumalar icin."""
+    t = Toplayici()
+    t.ekle(df)
+    return t.bitir()

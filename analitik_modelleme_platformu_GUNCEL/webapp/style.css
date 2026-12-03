@@ -6867,6 +6867,22 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-ozet-grup-bas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-3); padding-left: var(--b-2); border-left: 3px solid var(--kenar-guclu); }
 .kts-ozet-grup-sayi { color: var(--metin-soluk); font-size: var(--fs-ustbar); }
 .kts-ozet-bos-liste { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.kts-ozet-tablo td.kts-ozet-mavi { background: var(--mavi-acik); }
+.kts-ozet-aday { margin: 0; }
+/* KATEGORİK KOLONUN DEĞERLERİ: satırın altında açılan liste (değer, satır, oran, oran çubuğu) */
+.dg-tablo.kts-ozet-tablo tr.kts-dag-satir > td { position: static; padding: var(--b-2) var(--b-3); background: var(--yuzey-alt); white-space: normal; }
+.kts-dag { display: flex; flex-direction: column; gap: var(--b-2); max-width: 760px; margin: 0 auto; position: sticky; left: var(--b-3); }
+.kts-dag .gl-not, .kts-dag .gl-olcum-uyari { margin: 0; text-align: left; }
+.kts-dag-sar { max-height: 300px; overflow: auto; border: 1px solid var(--kenar); border-radius: var(--r-kucuk); background: var(--yuzey); }
+.dg-tablo.kts-dag-tablo { margin: 0; width: 100%; table-layout: auto; border-collapse: separate; border-spacing: 0; }
+.dg-tablo.kts-dag-tablo th, .dg-tablo.kts-dag-tablo td { position: static; text-align: center; vertical-align: middle; padding: 3px var(--b-3); white-space: nowrap; width: auto; border-right: 0;
+  font-variant-numeric: tabular-nums; background: var(--yuzey); }
+.dg-tablo.kts-dag-tablo thead th { position: sticky; top: 0; z-index: 1; }
+.dg-tablo.kts-dag-tablo td:first-child { max-width: 320px; overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-kalin); }
+.dg-tablo.kts-dag-tablo th:last-child, .dg-tablo.kts-dag-tablo td.kts-dag-cubuk { width: 40%; text-align: left; }
+.kts-dag-cubuk span { display: block; height: 10px; border-radius: 2px; background: var(--mavi); }
+.kts-dag-tablo tr.kts-dag-bos td { color: var(--metin-soluk); }
+.kts-dag-tablo tr.kts-dag-bos .kts-dag-cubuk span { background: var(--kenar-guclu); }
 /* BİRLEŞTİRME ADIMLARI: akış şeması (HTML düğüm + SVG bağlantı) ve adım kartları */
 .kts-akis-alan { display: flex; flex-direction: column; gap: var(--b-2); }
 .kts-akis-kutu { overflow: auto; max-height: 460px; padding: var(--b-4); border: 1px solid var(--kenar); border-radius: var(--r-kucuk); background: var(--yuzey-alt); }

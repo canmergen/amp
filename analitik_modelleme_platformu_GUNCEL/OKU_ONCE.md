@@ -4424,3 +4424,36 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Önceki sürümden geçiş:** elle yazılmış eski tablo açıklaması (taslakta ya da hafızada) açıklama olarak gelmez; dil modeline yazılmış ilk not sayılır. Açıklama boş kalır; «Dil Modeli Yazsın» ile yazdırılır.
 - Kolon açıklamaları yazılırken ve iskelet önerisinde tablo açıklaması ile (açıklama henüz yoksa da) kullanıcının tablo hakkında yazdıkları bağlam olarak gider.
 - **İşlemler** (`/kaynak_islem`): `tablo_yaz` (+ `not`), `tablo_onayla` (+ `onay`), `tablo_not_sil`. `tablo_aciklama_yaz` kaldırıldı. `alan` tablo başına: `tablo_aciklama`, `tablo_onay`, `tablo_notlar`.
+
+## Kaynak Tablolar: kolon özeti tablonun tamamından; kategorik kolonlar ve değerleri; dil işleme adayı metin kolonları
+
+Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** hesaplanır (`fe_agent/tam_ozet.py`). Bütün sayılar kodla hesaplanır.
+
+**İki yol; aynı kayıt yapısı (testte birbiriyle karşılaştırılır).**
+
+- **Veritabanı** (`tam_ozet.sql_ozet`): sunucu tablosu ya da SQL tablosuna dayanan Dataiku veri seti. Toplamlar veritabanında hesaplanır (yalnız SELECT; satırlar webapp'e çekilmez). Sırayla: satır sayısı; temel ölçüler (kolonlar partiler halinde tek sorguda); farklı değer sayıları (`COUNT(DISTINCT)`, 20 kolonluk partiler); kategorik kolonların değerleri (kolon başına bir `GROUP BY`); sürekli sayısal kolonların yüzdelikleri (`PERCENTILE_CONT`, 6 kolonluk partiler).
+  - Bir parti hata verirse ikiye bölünerek yeniden denenir. Tek başına hata veren kolonun o ölçüsü boş kalır; diğer kolonlar etkilenmez. Sayısal ifadesi hata veren kolon metin olarak yeniden denenir.
+  - Kolonun tipi ve kişisel veri denetimi tablonun ilk 10.000 satırından (örnek) belirlenir; veri setinde şema tipi önceliklidir. Örnekte tamamı boş görünen ama tabloda dolu olan kolonun tipi, dolu satırlarından ayrıca okunarak bulunur.
+  - Veritabanı tipine göre: uzunluk `LENGTH` / `LEN` / `CHAR_LENGTH`, standart sapma `STDDEV_SAMP` / `STDEV`; SQL Server'da yüzdelik pencere işlevi olarak sorulur; yüzdelik işlevi olmayan veritabanında (MySQL, BigQuery) yüzdelikler boş kalır.
+  - Veri setinin bağlantısında sorgu çalıştırılamıyorsa (izin yoksa) okuma yoluna geçilir.
+- **Okuma** (`tam_ozet.Toplayici`): diğer veri setleri. Tablo 200.000 satırlık parçalarla baştan sona okunur (bellekte tutulmaz) ve ölçüler biriktirilir. Satır, boş, en küçük / en büyük, ortalama, standart sapma, oranlar ve uzunluklar tamdır. Sınırlar:
+  - Yüzdelikler için sayısal değerler bellekte tutulur; toplam 40 milyon değeri aşarsa her kolondan rastgele örnek tutulur ve yüzdelikler **yaklaşık** olur (ekranda yazar).
+  - Farklı değer sayısı kolon başına 2 milyona kadar tam sayılır; aşarsa «N ve üzeri» diye alt sınır yazar.
+
+**Kolon türleri** (`tam_ozet.kayit_kur`).
+
+- **Kategorik:** en çok 250 farklı değeri olan kolon (`KATEGORI_TEKIL`). **Tam sayı kolonları da kategoriktir** (kod, bayrak, sınıf numarası); tam sayı olmayan sayılar sürekli kalır. Neredeyse her satırı farklı olan kolon (küçük tablodaki kimlik gibi) ve kişisel veri kolonu kategorik sayılmaz.
+  - Ekranda «Kategorik Kolonlar» tablosu: tip (sayı / metin), boş oranı, farklı değer sayısı, en sık üç değer ve **«Değerleri Gör»**: kolonun bütün değerleri, satır sayıları, oranları ve oran çubuğu (çoktan aza; boş satırlar en sonda).
+  - Değerler taslakta tutulmaz; çalışma klasöründe `kaynak_dagilim_<tablo>.json` dosyasına yazılır ve kolon başına istenince okunur (`/kaynak_islem` `dagilim`).
+  - YYYYAA gibi az farklı değerli tam sayı kolonu da kategorik görünür; iskelet tarih biçimini yine bulur (`kaynak_tur`).
+- **Sayısal (sürekli):** en küçük, %1, %5, medyan, ortalama, %95, %99, en büyük, standart sapma, sıfır oranı, negatif oranı.
+- **Metin:** en kısa / ortalama / en uzun uzunluk, **ortalama kelime sayısı** ve **metin türü**:
+  - *Serbest metin · dil işleme adayı*: ortalama en az 3 kelime ve 15 karakter. Mavi işaretlenir; metin tablosunun üstünde mavi notla listelenir. Bu kolonlardan dil işleme ile ayrıca değişken üretilebilir (üretim henüz yok; yalnız aday işaretlenir).
+  - *Kimlik benzeri*: neredeyse her satırda farklı değer. *Kişisel veri*: kolon adından ya da değer deseninden; değerleri saklanmaz. *Kısa metin*: diğerleri.
+- **Tarih:** en erken, en geç, aradaki gün.
+
+**İş.** Özet işleri sırayla çalışır (veritabanına aynı anda tek tablonun sorguları gider). Ekranda aşama ve geçen süre yazar. **«Durdur»** işi bırakır (o an çalışan sorgu ya da okunan parça bitince); durdurulan hesap sayfa yeniden açılınca kendiliğinden başlamaz. Önceki sürümle hesaplanmış özet «eski» sayılır ve sekme açılınca bir kez yeniden hesaplanır.
+
+**İşlemler** (`/kaynak_islem`): `ozet`, `ozet_durdur`, `dagilim` (+ `kolon`). `alan` tablo başına `ozet` (`satir`, `motor`, `yaklasik`, `eski`), `ozet_is` (`durum`, `asama`, `sure`), `ozet_dur`; üstte `kategori_tekil`, `metin_turu`.
+
+**Sınır:** büyük tabloda özet uzun sürer (kategorik kolon başına bir tarama; yüzdelikler sıralama ister). Okuma yolunda büyük veri seti webapp üzerinden baştan sona okunur; çok büyük dosya tabanlı veri setinde saatler sürebilir. Canlı veritabanında denenmedi; sorgu biçimleri testte sqlite üzerinde sınandı.
