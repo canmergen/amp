@@ -4524,3 +4524,10 @@ Birleştirme sekmesindeki «Eklenen Tablolar» listesinde de **Satır** sütunu 
 - **Spark işi çalıştırılamazsa** nedeni ve yavaş yola (tablonun webapp tarafından okunması) geçildiği iş SÜRERKEN de aşamada yazar; önce yalnız iş bitince özetin başlığında görünüyordu.
 
 **Sınır.** Sırayı tutan iş Spark'taysa «Durdur» Dataiku işini kesmez; iş bitene kadar sıra dolu kalır. Okuma yolu büyük tabloda yavaştır (satırlar webapp'e akar); hız tablonun bulunduğu depoya bağlıdır.
+
+## Kaynak Tablolar: Spark işi çalıştırılamadığında hatanın tamamı
+
+Kolon özetinin Spark işi başarısız olunca ekranda nedenin yalnız ilk 160 karakteri görünüyordu (Dataiku günlüğünün genel ilk satırı); asıl neden kesiliyordu.
+
+- **Hatanın tamamı saklanır ve gösterilir.** Özet bölümünde sarı «Spark işi çalıştırılamadı» uyarısı ve «Hatanın Ayrıntısını Göster» düğmesi çıkar; açılınca Dataiku işinin hata satırları, recipe'in kendi hata kaydı ve veri setinin depo bilgisi (depo türü, veri seti türü, biçim, bölümleme) yazar; «Hatayı Kopyala» ile kopyalanır. İş sürerken (`ozet_is.ayrinti`) ve bittikten sonra (`ozet.uyari_ayrinti`) görünür. Kısa neden notta ve başlıkta tek satır kalır.
+- **Recipe kendi hatasını yazar** (`fe_agent/ozet_spark.py`): Python kodu hata verirse hangi aşamada olduğu (Spark oturumu açılıyor / veri seti Spark tablosu olarak okunuyor / özet hesaplanıyor) ve traceback sonuç klasörüne yazılır (`/<veri seti>/ozet_hata.json`, koşu kimliğiyle). Webapp bunu hataya ekler; Dataiku'nun günlük arayüzüne bağlı kalmaz. Kayıt yoksa işin kod çalışmadan önce başarısız olduğu ve Jobs ekranında hangi işe bakılacağı yazar.

@@ -673,8 +673,27 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None):
     pii = {str(c): _pii(str(c), ornek[c]) for c in ornek.columns}
     if ilerleme:
         ilerleme("Spark işi çalışıyor (Dataiku'da Jobs ekranından izlenebilir)")
-    kosu = spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL,
-                                           "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip)
+    import uuid
+    kosu = uuid.uuid4().hex
+    try:
+        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL,
+                                         "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu)
+    except Exception as e:      # pylint: disable=broad-except
+        # Is basarisiz: recipe'in kendi yazdigi hata kaydi (hangi asamada, hangi Python hatasi) varsa hataya eklenir.
+        ek = ""
+        try:
+            kayit = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.hata_yolu(ad))
+        except Exception:       # pylint: disable=broad-except
+            kayit = None
+        if isinstance(kayit, dict) and kayit.get("kosu_id") == kosu:
+            ek = "\n\nRecipe'in kendi hata kaydı (aşama: %s):\n%s" % (kayit.get("asama") or "?", kayit.get("hata") or "")
+        else:
+            ek = ("\n\nRecipe'in Python kodu hata kaydı yazmadı: iş, kod çalışmaya başlamadan önce (girdi / çıktı hazırlığı, "
+                  "bağımlılıklar, Spark ayarı) başarısız olmuş olabilir. Dataiku'da Jobs ekranında «compute_AMP_OZET» işinin "
+                  "günlüğüne bakın.")
+        hata = RuntimeError(str(e) + ek)
+        hata.kisa = str(e)            # ekranda tek satirda yazan kisa neden (ayrinti ayri gosterilir)
+        raise hata
     sonuc = spark_is.sonuc_oku("ozet", ozet_spark.sonuc_yolu(ad), kosu)
     hamlar, sira = {}, [str(k) for k in sonuc.get("sira") or []]
     for k in sira:
@@ -693,12 +712,40 @@ def _satirlar(baglanti, sql):
     return list(sunucu_tablo._calistir(baglanti, sql).itertuples(index=False, name=None))
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
+AYRINTI_EN_UZUN = 6000
+
+
+def depo_bilgisi(ad):
+    """Veri setinin nerede ve nasil durdugu (hata ayrintisinda yazar; teshis icin): tur, bicim, bolumleme. Okunamazsa ""."""
+    parca = []
+    try:
+        import dataiku
+        ds = dataiku.Dataset(ad)
+        try:
+            parca.append("depo türü: %s" % ((ds.get_location_info() or {}).get("locationInfoType") or "bilinmiyor"))
+        except Exception as e:      # pylint: disable=broad-except
+            parca.append("depo türü okunamadı (%s)" % str(e)[:80])
+        try:
+            ayar = ds.get_config() or {}
+            parca.append("veri seti türü: %s" % (ayar.get("type") or "bilinmiyor"))
+            if ayar.get("formatType"):
+                parca.append("biçim: %s" % ayar.get("formatType"))
+            boyut = [str(b.get("name")) for b in ((ayar.get("partitioning") or {}).get("dimensions") or []) if isinstance(b, dict)]
+            parca.append("bölümlü: %s" % (("evet (%s)" % ", ".join(boyut)) if boyut else "hayır"))
+        except Exception as e:      # pylint: disable=broad-except
+            parca.append("ayarları okunamadı (%s)" % str(e)[:80])
+    except Exception:               # pylint: disable=broad-except
+        return ""
+    return "; ".join(parca)
+
+
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
     kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
-    Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari"). Doner: (ozet, dagilim)."""
+    Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari": kisa; "uyari_ayrinti": hatanin
+    TAMAMI ve veri setinin depo bilgisi). ayrinti(metin): ayni ayrinti is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
     if sunucu_tablo.sunucu_mu(ad):
         baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
         return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
@@ -712,7 +759,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
             raise
         except Exception:       # pylint: disable=broad-except
             pass
-    uyari = ""
+    uyari, uzun = "", ""
     try:
         from fe_agent import motor
         spark_mi = motor.sec([ad])[0] == motor.SPARK
@@ -727,8 +774,12 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
         except Durduruldu:
             raise
         except Exception as e:  # pylint: disable=broad-except
-            neden = re.sub(r"\s+", " ", str(e))[:240]
+            neden = re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:240]
             uyari = "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
+            depo = depo_bilgisi(ad)
+            uzun = (str(e).strip() + (("\n\nVeri seti: " + depo) if depo else ""))[:AYRINTI_EN_UZUN]
+            if ayrinti:
+                ayrinti(uzun)
             if ilerleme:
                 # Okuma yolu buyuk tabloda COK yavastir; neden bu yola gecildigi is surerken de ekranda kalir.
                 asil = ilerleme
@@ -737,6 +788,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
     ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
     if uyari:
         ozet["uyari"] = uyari
+        ozet["uyari_ayrinti"] = uzun
     return ozet, dagilim
 
 

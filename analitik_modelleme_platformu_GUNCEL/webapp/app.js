@@ -23743,8 +23743,10 @@ function kaynakSayfasiAc(alan, kart) {
         const var_ = !!t.ozet && satirlar.some(r => r.ozet);
         /* Yalnız içerik değişince yeniden çizilir (yoklama sırasında kutunun kaydırması sıfırlanmasın): imzada özetin
            kendisi de var, çünkü yeni sayılar iş bittikten SONRA, kolonlar yeniden okununca gelir. */
+        /* Spark işi çalıştırılamadıysa hatanın TAMAMI: iş sürerken işin kaydından, bitince özetten */
+        const sparkAyrinti = (is_.durum === "calisiyor" ? is_.ayrinti : "") || (t.ozet || {}).uyari_ayrinti || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
-                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0]))].join("|");
+                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0].join("|");
         if (k.ozetImza === imza) return;
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -23806,6 +23808,28 @@ function kaynakSayfasiAc(alan, kart) {
         bas.appendChild(yeniden);
         el.appendChild(bas);
         if (is_.durum === "calisiyor") { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
+        if (sparkAyrinti) {
+            /* SPARK HATASI: kısa nedeni notta / başlıkta yazar; tamamı (Dataiku işinin hata satırları ve veri setinin
+               depo bilgisi) düğmeyle açılır, kopyalanabilir. */
+            const sb = elYap("div", "gl-olcum-uyari bilgi kts-bulgu kts-spark-hata");
+            sb.append(elYap("b", "", "Spark işi çalıştırılamadı"), elYap("span", "", "Bu yüzden tablo webapp tarafından baştan sona okunuyor; bu yol büyük tabloda çok yavaştır. "
+                + "Hatanın tamamı aşağıda açılır; nedeni giderilince «Yeniden Hesapla» özeti Spark ile hesaplar."));
+            const ab_ = elYap("button", "dg-toplu-btn kts-spark-ayrinti-btn", g_.sparkAcik ? "Hatanın Ayrıntısını Gizle" : "Hatanın Ayrıntısını Göster");
+            ab_.type = "button";
+            ab_.onclick = () => { g_.sparkAcik = !g_.sparkAcik; ozetCiz(t, k); };
+            el.append(sb, ab_);
+            if (g_.sparkAcik) {
+                const pre = elYap("pre", "kts-adim-sql kts-spark-ayrinti", sparkAyrinti);
+                pre.tabIndex = 0;
+                const kop = elYap("button", "dg-toplu-btn kts-adim-sql-kopyala kts-spark-kopyala", "Hatayı Kopyala");
+                kop.type = "button";
+                kop.onclick = () => {
+                    const bitti = ok => { kop.textContent = ok ? "Kopyalandı" : "Kopyalanamadı; metni seçip kopyalayın"; setTimeout(() => { kop.textContent = "Hatayı Kopyala"; }, 2500); };
+                    try { navigator.clipboard.writeText(sparkAyrinti).then(() => bitti(true), () => bitti(false)); } catch (e) { bitti(false); }
+                };
+                el.append(pre, kop);
+            }
+        }
         if (is_.durum === "durduruldu") el.appendChild(elYap("div", "gl-not kts-ozet-durduruldu", "Hesap durduruldu." + (t.ozet ? " Aşağıdaki özet önceki hesaptan." : " «Özeti Hesapla» ile yeniden başlatabilirsiniz.")));
         if (is_.durum === "hata") {
             const h_ = elYap("div", "gl-olcum-uyari kts-is-hata");

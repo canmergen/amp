@@ -670,7 +670,7 @@ def _ozet_calistir(klasor, tablo):
 
     def dur():
         return bool(kayit.get("dur"))
-    _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="sırada bekliyor")
+    _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="sırada bekliyor", ayrinti="")
     try:
         # SIRA: ozet isleri tek tek calisir. Beklerken «Durdur» hemen etki eder (sira gelmesi beklenmez).
         while not _OZET_SIRA.acquire(timeout=1.0):
@@ -689,7 +689,8 @@ def _ozet_calistir(klasor, tablo):
                 t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
                 ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
                 ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
-                                             ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor)
+                                             ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
+                                             ayrinti=lambda m: _is_yaz(klasor, tablo, "ozet", ayrinti=m))
         finally:
             with _KILIT:
                 _OZET_CALISAN.clear()
@@ -1180,6 +1181,8 @@ def _is_durumu(klasor, tablo, tur):
     bit = k.get("bit") or time.time()
     sonuc = {"durum": k.get("durum") or "", "hata": k.get("hata") or "", "asama": k.get("asama") or "",
              "sure": int(max(0, bit - (k.get("bas") or bit))), "sira": k.get("sira") or 0}
+    if tur == "ozet":
+        sonuc["ayrinti"] = k.get("ayrinti") or ""       # Spark isi calistirilamadiysa hatanin tamami (is surerken de)
     if tur == "ozet" and sonuc["durum"] == "calisiyor":
         # SIRADA BEKLIYORSA neyi bekledigi: sirayi tutan isin tablosu, asamasi ve ne zamandir calistigi
         with _KILIT:
@@ -1414,6 +1417,7 @@ def alan(durum):
                                     "eski": t["ozet"].get("surum") != OZET_SURUM,
                                     # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
                                     "tam": bool(t["ozet"].get("tam")), "uyari": t["ozet"].get("uyari") or "",
+                                    "uyari_ayrinti": t["ozet"].get("uyari_ayrinti") or "",
                                     "motor": t["ozet"].get("motor") or "", "yaklasik": bool(t["ozet"].get("yaklasik")),
                                     # hafizadan: ozet bu calismada hesaplanmadi, tablonun kalici hafizasindan alindi
                                     "hafizadan": bool(t["ozet"].get("hafizadan")),

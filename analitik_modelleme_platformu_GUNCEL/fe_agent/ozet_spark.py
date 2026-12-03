@@ -203,6 +203,11 @@ def sonuc_yolu(veri_seti):
     return "/%s/%s" % (veri_seti, OZET_DOSYA)
 
 
+def hata_yolu(veri_seti):
+    """Recipe'in Python kodu hata verirse traceback'i buraya yazar (webapp nedeni Dataiku gunlugune bagli kalmadan okur)."""
+    return "/%s/ozet_hata.json" % veri_seti
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdi: ozeti cikarilacak veri seti. Cikti: AMP_OZET klasoru
     (sonuc /<veri_seti>/ozet.json'a yazilir)."""
@@ -219,15 +224,29 @@ def recete_calistir():
     tam_ad = girdiler[0]
     kisa_ad = tam_ad.split(".")[-1]
     klasor = dataiku.Folder(ciktilar[0].split(".")[-1])
-    sc = SparkContext.getOrCreate()
-    sql = SQLContext(sc)
-    df = dkuspark.get_dataframe(sql, dataiku.Dataset(tam_ad))
     # Webapp veri setini kendi projesindeyse kisa adla, baska projedeyse tam adla ister; ikisi de ayni veri setidir.
     istek = _istek()
     eslesir = istek.get("veri_seti") in (tam_ad, kisa_ad)
     veri_ad = istek["veri_seti"] if eslesir else kisa_ad
     baslangic = datetime.datetime.now().isoformat()
-    sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or ())
+    asama = "Spark oturumu açılıyor"
+    try:
+        sc = SparkContext.getOrCreate()
+        sql = SQLContext(sc)
+        asama = "veri seti Spark tablosu olarak okunuyor"
+        df = dkuspark.get_dataframe(sql, dataiku.Dataset(tam_ad))
+        asama = "özet hesaplanıyor"
+        sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or ())
+    except Exception:           # pylint: disable=broad-except
+        # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
+        import traceback
+        try:
+            klasor.upload_stream(hata_yolu(veri_ad), json.dumps(
+                {"kosu_id": istek.get("kosu_id") if eslesir else None, "asama": asama, "hata": traceback.format_exc()[-4000:],
+                 "zaman": datetime.datetime.now().isoformat()}, ensure_ascii=False).encode("utf-8"))
+        except Exception:       # pylint: disable=broad-except
+            pass
+        raise
     sonuc.update({"kosu_id": istek.get("kosu_id") if eslesir else None, "_baslangic": baslangic,
                   "_bitis": datetime.datetime.now().isoformat()})
     klasor.upload_stream(sonuc_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))

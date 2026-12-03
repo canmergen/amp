@@ -6965,6 +6965,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-adim-sql { margin: 0; max-height: 320px; overflow: auto; padding: var(--b-3); text-align: left; white-space: pre; font-family: Consolas, "Courier New", monospace;
   font-size: var(--fs-ustbar); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); background: var(--yuzey-alt); color: var(--metin); }
 .kts-adim-sql-kopyala { align-self: flex-start; }
+.kts-spark-hata { margin: 0; }
+.kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
+.kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kts-sayim, .kts-onz-bilgi, .kts-ozet-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
 /* İLK SATIRLAR: geniş tablo kendi kutusunda yatay ve dikey kayar; başlık satırı yerinde kalır. Hücreler ortalı. */
 .kts-onz-sar { max-height: min(46vh, 420px); overflow: auto; border: 1px solid var(--kenar); border-radius: var(--r-kucuk); }
