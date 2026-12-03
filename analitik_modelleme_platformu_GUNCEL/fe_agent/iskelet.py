@@ -83,7 +83,8 @@ def bicim_bul(o):
     if not o:
         return ""
     if o.get("tur") == "tarih":
-        return "tarih"
+        # degerleri tarih olan METIN kolonunda bicim kendiliginden secilmez (veritabaninda tarih gibi karsilastirilamayabilir)
+        return "" if o.get("metin_tarih") else "tarih"
     if o.get("tur") == "sayısal" and o.get("tam") and o.get("max") is not None:
         # en kucuk deger -999 gibi bir doldurma olabilir: en buyuk ve medyan bicime uyuyorsa yeter
         for sinama, ad in ((_yyyymm_mi, "yyyymm"), (_yyyymmdd_mi, "yyyymmdd")):

@@ -65,6 +65,7 @@ ONIZLEME_HUCRE_EN_UZUN = 80  # uzun deger kisaltilir (tamami ipucunda degil; yal
 OZET_SATIR = 100000
 ONERI_SATIR = 10000          # dil modelinin kolon profili (tip, ornek guvenligi) icin okunan ilk satir
 OZET_EN_SIK = 3              # metin kolonunda gosterilen en sik deger sayisi
+OZET_SURUM = 2               # ozetin ICERIGI degisince artar: eski surumle hesaplanan ozet bir kez yeniden hesaplanir
 OZET_DEGER_EN_UZUN = 40
 # Dataiku sema tipi -> ekranda gorunen tip
 _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "smallint": "tam sayı", "tinyint": "tam sayı",
@@ -401,8 +402,51 @@ def _sayisal_seri(s):
     return None
 
 
+def _tarih_nesneleri(dolu):
+    """object tipindeki kolonun BUTUN dolu degerleri tarih nesnesiyse [datetime, ...]; degilse None.
+    (Veritabanindan gelen tarih kolonunda 9999-12-31 gibi bir deger varsa pandas kolonu tarih tipine ceviremez;
+    kolon nesne olarak kalir. Boyle kolon metin sayilmasin, tarih ozeti cikarilsin.)"""
+    import datetime
+    cikti = []
+    for v in dolu:
+        if isinstance(v, datetime.datetime):
+            cikti.append(v.replace(tzinfo=None))
+        elif isinstance(v, datetime.date):
+            cikti.append(datetime.datetime(v.year, v.month, v.day))
+        else:
+            return None
+    return cikti
+
+
+_TARIH_METNI = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$")
+
+
+def _tarih_metinleri(dolu):
+    """Butun dolu degerleri YYYY-AA-GG (istege bagli saatli) METIN olan kolon icin [datetime, ...]; degilse None.
+    (Tarih kolonu veritabanindan metin olarak gelebilir; boyle kolonun da en erken / en gec tarihi cikarilir.)"""
+    import datetime
+    cikti = []
+    for v in dolu:
+        m = _TARIH_METNI.match(v.strip()) if isinstance(v, str) else None
+        if not m:
+            return None
+        try:
+            cikti.append(datetime.datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4) or 0),
+                                           int(m.group(5) or 0), int(m.group(6) or 0)))
+        except ValueError:
+            return None
+    return cikti
+
+
 def ozet_hesapla(bas):
-    """Kolon ozeti: {"satir", "kolon": {ad: {"tur", "bos", "tekil", ...}}}. Butun sayilar burada, kodla hesaplanir."""
+    """Kolon ozeti: {"satir", "kolon": {ad: {"tur", "bos", "tekil", ...}}}. Butun sayilar burada, kodla hesaplanir.
+
+    HER TIPTE o tipe UYAN olculerin hepsi cikar (ekranda tip basina ayri tablo: bos hucre kalmaz):
+      sayısal : min, p1, p5, medyan, ort, p95, p99, max, std, sifir (0 olan satirlarin orani), negatif, tam
+      tarih   : min, max, gun (en erken ile en gec arasindaki gun sayisi). Tarih tipindeki kolon; butun dolu degerleri
+                tarih NESNESI olan kolon; butun dolu degerleri YYYY-AA-GG bicimli METIN olan kolon (metin_tarih)
+      metin   : uz_min, uz_ort, uz_max (karakter uzunlugu), en_sik (paylasilabilirse) ya da saklanmaz (nedeni)
+    Oranlar TOPLAM satira gore (bos orani gibi). Dolu degeri olmayan kolonda yalniz bos ve tekil yazar."""
     import pandas as pd
     from fe_agent import sozluk as sozluk_mod
     satir = int(len(bas))
@@ -416,6 +460,13 @@ def ozet_hesapla(bas):
             tekil = int(dolu.astype(str).nunique())
         kayit = {"bos": round(1.0 - float(len(dolu)) / satir, 6) if satir else None, "tekil": tekil}
         sayi = _sayisal_seri(s)
+        tarihler, metin_tarih = None, False
+        # metin kolonu pandas surumune gore "object" ya da "str" tipindedir: ikisi de sinanir
+        if sayi is None and len(dolu) and (s.dtype == object or pd.api.types.is_string_dtype(s)):
+            tarihler = _tarih_nesneleri(dolu)
+            if tarihler is None:
+                tarihler = _tarih_metinleri(dolu)
+                metin_tarih = tarihler is not None
         if sayi is not None:
             kayit["tur"] = "sayısal"
             if len(sayi):
@@ -423,22 +474,40 @@ def ozet_hesapla(bas):
                 kayit.update({"min": _sayi(sayi.min()), "p1": _sayi(q[0]), "p5": _sayi(q[1]), "medyan": _sayi(q[2]),
                               "ort": _sayi(sayi.mean()), "p95": _sayi(q[3]), "p99": _sayi(q[4]),
                               "max": _sayi(sayi.max()),
+                              "std": _sayi(sayi.std()) if len(sayi) > 1 else None,
+                              "sifir": round(float((sayi == 0).sum()) / satir, 6),
+                              "negatif": round(float((sayi < 0).sum()) / satir, 6),
                               "tam": bool((sayi == sayi.round()).all())})
-        elif pd.api.types.is_datetime64_any_dtype(s):
+        elif pd.api.types.is_datetime64_any_dtype(s) or tarihler is not None:
             kayit["tur"] = "tarih"
+            if metin_tarih:
+                kayit["metin_tarih"] = True     # kolon METIN tipinde ama degerleri tarih (iskelette bicim kendiliginden secilmez)
             if len(dolu):
-                kayit.update({"min": _hucre(dolu.min()), "max": _hucre(dolu.max())})
+                en_k, en_b = (min(tarihler), max(tarihler)) if tarihler is not None else (dolu.min(), dolu.max())
+                kayit.update({"min": _hucre(en_k), "max": _hucre(en_b)})
+                try:
+                    kayit["gun"] = int((en_b - en_k).days)
+                except Exception:   # pylint: disable=broad-except
+                    kayit["gun"] = None
         else:
             kayit["tur"] = "metin"
+            if len(dolu):
+                try:
+                    uz = dolu.astype(str).str.len()
+                    kayit.update({"uz_min": int(uz.min()), "uz_ort": _sayi(round(float(uz.mean()), 2)), "uz_max": int(uz.max())})
+                except Exception:   # pylint: disable=broad-except
+                    pass
             # EN SIK DEGERLER yalniz ornek degeri paylasilabilir kolonda tutulur: kimlik benzeri, kisisel veri
-            # ya da uzun metin kolonunun degerleri taslaga YAZILMAZ (sozluk._ornek_guvenli_mi).
+            # ya da uzun metin kolonunun degerleri taslaga YAZILMAZ (sozluk._ornek_guvenli_mi); nedeni yazilir.
             try:
-                guvenli, _neden = sozluk_mod._ornek_guvenli_mi(s, satir, str(k))
+                guvenli, neden = sozluk_mod._ornek_guvenli_mi(s, satir, str(k))
             except Exception:   # pylint: disable=broad-except
-                guvenli = False
+                guvenli, neden = False, "değerler sınanamadı"
             if guvenli and len(dolu):
                 sayim = dolu.astype(str).value_counts().head(OZET_EN_SIK)
                 kayit["en_sik"] = [[str(d)[:OZET_DEGER_EN_UZUN], round(float(n) / satir, 6)] for d, n in sayim.items()]
+            elif len(dolu):
+                kayit["saklanmaz"] = str(neden or "paylaşılamaz")[:80]
         kolon[str(k)] = kayit
     return {"satir": satir, "kolon": kolon}
 
@@ -454,7 +523,7 @@ def _ozet_yaz(klasor, tablo, ozet):
     def islev(veri):
         t = (veri.get("tablo") or {}).get(tablo)
         if t is not None:
-            t["ozet"] = dict(ozet, zaman=time.time(), istenen=OZET_SATIR)
+            t["ozet"] = dict(ozet, zaman=time.time(), istenen=OZET_SATIR, surum=OZET_SURUM)
     _guncelle(klasor, islev)
 
 
@@ -862,7 +931,7 @@ def kolonlar(durum, tablo):
         tur = turler.get(k, "")
         if sunucu and o:
             if o.get("tur") in ("metin", "tarih"):
-                tur = o["tur"]
+                tur = "tarih (metin)" if o.get("metin_tarih") else o["tur"]
             elif o.get("tur") == "sayısal" and "tam" in o:
                 tur = "tam sayı" if o["tam"] else "ondalıklı"
         sm = (t.get("sozluk_metin") or {}).get(k) or ""
@@ -1127,15 +1196,17 @@ def alan(durum):
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
-                          # eski: ozet su anki OZET_SATIR ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
+                          # eski: ozet su anki OZET_SATIR ya da OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0,
-                                    "eski": t["ozet"].get("istenen") != OZET_SATIR}
+                                    "eski": (t["ozet"].get("istenen") != OZET_SATIR
+                                             or t["ozet"].get("surum") != OZET_SURUM)}
                                    if t.get("ozet") else None)})
-    from fe_agent import iskelet
+    from fe_agent import adim_birlestirme, iskelet
     isk = iskelet.alan(klasor, veri)
+    bir = adim_birlestirme.alan(klasor, veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
-            "ozet_satir": OZET_SATIR, "iskelet": isk,
-            "calisan": ((isk["is"] or {}).get("durum") == "calisiyor"
+            "ozet_satir": OZET_SATIR, "iskelet": isk, "birlestirme": bir,
+            "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
 
 
@@ -1159,6 +1230,22 @@ def islem(durum, ad, govde):
             if ad == "iskelet_kaydet":
                 iskelet.kaydet(durum, govde.get("plan"))
             iskelet.denetim_baslat(durum)
+    elif ad in ("adim_kaydet", "adim_sil", "adim_denetle", "adim_onizle", "adim_sql"):
+        # BIRLESTIRME 2. bolum (fe_agent/adim_birlestirme.py): adim adim birlestirme
+        from fe_agent import adim_birlestirme
+        id_ = str(govde.get("id") or "")
+        if ad == "adim_kaydet":
+            id_ = adim_birlestirme.kaydet(durum, govde.get("adim"))
+            cikti["adim_id"] = id_
+            adim_birlestirme.denetim_baslat(durum, id_)            # kaydedilen adim hemen denetlenir (arka planda)
+        elif ad == "adim_sil":
+            adim_birlestirme.sil(durum, id_)
+        elif ad == "adim_denetle":
+            adim_birlestirme.denetim_baslat(durum, id_)
+        elif ad == "adim_onizle":
+            cikti["adim_onizleme"] = adim_birlestirme.onizle(durum, id_)
+        else:
+            cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
     elif ad == "sunucu_ara":
         # oneri: yazarken gelen istek (tablo listesi hazir degilken sunucu her harfte sorgulanmaz)
         cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum), oneri=bool(govde.get("oneri")))
@@ -1206,6 +1293,10 @@ def islem(durum, ad, govde):
         except Exception:       # pylint: disable=broad-except
             pass
     cikti["alan"] = alan(durum)
+    if govde.get("adim_kaynak"):
+        # birlestirme adimlarinin kaynak secenekleri ve kolonlari (yalniz istenince: her yoklamada gitmez)
+        from fe_agent import adim_birlestirme
+        cikti["kaynaklar"] = adim_birlestirme.kaynaklar(_oku(_klasor(durum)))
     if govde.get("kolonlar_tablo"):
         cikti["kolonlar"] = kolonlar(durum, str(govde["kolonlar_tablo"]))
     return cikti

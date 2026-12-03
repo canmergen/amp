@@ -4375,3 +4375,38 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Kayıt:** tablo başına `aciklama` (metin, kaynak, onay), `sozluk_metin`, `notlar`, `sozluk_bilgi`. Hepsi kalıcı tablo hafızasına da yazılır; yeni çalışmada son haliyle gelir.
 - **İşlemler** (`/kaynak_islem`): `sozluk_sec` (+ `aciklama_sutunu`), `oneri` (toplu), `kolon_yaz` (+ `not`), `onayla` (+ `kolon`, `onay`), `sozluk_kullan`, `not_sil`, `aciklama_yaz`. `kolonlar` satırı: `metin`, `kaynak`, `onay`, `sozluk`, `sozluk_uyari`, `notlar`. `alan` tablo başına: `onayli`, `dm_hedef`, `sozluk_bilgi`, `sozluk_kolon`.
 - **Sınır:** onay henüz sonraki adımları kilitlemiyor (birleştirme bölümleri gelince bağlanacak). Sözlük sütununu dil modeli seçerken sözlüğün başlıkları ve sınamadan geçen sütunlardan üçer örnek değer dil modeline gider.
+
+## Kaynak Tablolar: sayfa düzeni (numaralı bölüm kartları), tipe göre kolon özeti, adım adım birleştirme
+
+**Sayfa düzeni.** Bir sekmenin içeriği artık ayrı kartlardan oluşur; hangi bölümün hangi tabloya ait olduğu başlığında yazar.
+
+- Tablo sekmesi: en üstte **başlık kartı** («TABLO», ad, kaynak, durum çipleri: açıklaması olan kolon, onaylı açıklama, sözlük, kolon özeti; sayılar sunucudan). Altında dört **numaralı bölüm kartı**: 01 Tablo Açıklaması, 02 İlk 20 Satır, 03 Kolon Özeti, 04 Kolon Açıklamaları. Her kartın başlık şeridinde numara, bölümün adı ve tablonun adı (etiket) var; açıklaması başlığın altında, düğmeleri sağda. Açıklama tablosu «Kolon Açıklamaları» kartının içindedir.
+- Birleştirme sekmesi: 01 Eklenen Tablolar (yeni «Kullanıldığı Adım» sütunu), 02 İskelet, Gözlem Aralığı ve Hedef, 03 Birleştirme Adımları, 04 Baz Tablo.
+- Çip renkleri: yeşil = tamam, sarı = sizden iş bekliyor, kırmızı = bu haliyle olmaz, mavi = bilgi, gri = yok.
+- Arayüzde `bolumBas(no, baslik, etiket)` bölüm başlığını, `satirTablosu` ilk satır tablosunu kurar (`webapp/app.js`, `kaynakSayfasiAc`).
+
+**Kolon özeti, tipe göre** (`kaynak_sayfa.ozet_hesapla`, `OZET_SURUM = 2`). Tek geniş tabloda her tipin uymayan ölçüleri «-» kalıyordu; artık tip başına ayrı tablo var ve her tabloda yalnız o tipe uyan ölçüler yazar.
+
+- Sayısal: boş oranı, tekil değer, en küçük, %1, %5, medyan, ortalama, %95, %99, en büyük, **standart sapma, sıfır oranı, negatif oranı**.
+- Metin: boş oranı, tekil değer, **en kısa / ortalama / en uzun uzunluk**, en sık değerler. Değerleri paylaşılamayan kolonda (kimlik benzeri, kişisel veri, uzun metin) en sık değer yerine **nedeni** yazar.
+- Tarih: boş oranı, tekil değer, en erken, en geç, **aradaki gün**.
+- Tamamı boş kolonlar ve özeti olmayan kolonlar ayrı listelenir. 12'den çok kolonda kolon adı araması çıkar.
+- **Nesne tarih kolonu:** veritabanından gelen tarih kolonunda pandas'ın tarih tipine çeviremediği bir değer (ör. 9999-12-31) varsa kolon nesne tipinde kalıyor ve metin sayılıyordu; artık bütün dolu değerleri tarih nesnesi olan kolon tarih sayılır.
+- **Metin olarak gelen tarih:** bütün dolu değerleri YYYY-AA-GG (isteğe bağlı saatli) biçiminde metin olan kolon da tarih özeti alır (`metin_tarih` işaretiyle; tip sütununda «tarih (metin)»). İskelette böyle kolonun tarih biçimi kendiliğinden seçilmez; kullanıcı seçer.
+- Oranlar toplam satıra göredir. Önceki sürümle hesaplanmış özet «eski» sayılır; sekme açılınca bir kez kendiliğinden yeniden hesaplanır.
+
+**Adım adım birleştirme** (`fe_agent/adim_birlestirme.py`; `fe_agent/birlestirme.py` ayrı, önceki dönem tabanlı plan modülüdür, dokunulmadı).
+
+- Tablolar ikişer ikişer birleştirilir. Her **adım** iki kaynağı birleştirip adı olan bir ara veri üretir; sonraki adım o ara veriyi başka bir tabloyla ya da başka bir adımın çıktısıyla birleştirebilir (ör. `MUSTERI + HESAP -> MUSTERI_HESAP`, sonra `MUSTERI_HESAP + KANAL -> BAZ`).
+- Bir adım: çıktının adı, sol kaynak (satırları belirler), sağ kaynak (kolon ekler), tür («soldaki bütün satırlar kalsın» / «yalnız eşleşen satırlar kalsın»), anahtar eşleşmeleri (sol kolon = sağ kolon; en çok 6), sağdan gelecek kolonlar (hepsi ya da seçilenler). Adım yalnız kendinden önceki adımları kullanabilir.
+- Çıktının kolonları: solun hepsi + sağdan seçilenler. Sağın anahtar kolonları ayrıca gelmez. Sağdan gelen bir kolonun adı solda da varsa sonuna `_SAG` eklenir.
+- **Akış şeması:** tablolar ve adımlar kutu, bağlantılar çizgi (düz = sol kaynak, kesikli = sağ kaynak). Merdiven yerleşimi: tablo, kendisini kullanan ilk adımın hemen önceki sütununda durur. Adım kutusunun rengi durumundan; son adımda «Sonuç» etiketi; hiçbir adımda kullanılmayan tablo kesikli kenarlıkla görünür. Kutuya basınca tablo ya da adım açılır.
+- **Denetim** (bütün sayılar kodla): sol / sağ satır, anahtarı boş satır, sağda tekil anahtar ve tekrar eden satır, eşleşen / eşleşmeyen sol satır, çıktı satır ve kolon sayısı. Boş anahtar eşleşmez.
+  - Bütün kaynaklar aynı bağlantıdaki sunucu tablolarıysa veritabanında, tabloların tamamından (yalnız SELECT; iç içe alt sorgu; adım başına 5 sorgu).
+  - Değilse (Dataiku veri seti ya da farklı bağlantılar) her tablonun yalnız anahtar kolonları, ilk 1.000.000 satır okunur ve pandas ile hesaplanır; tablo daha uzunsa ekranda «tabloların tamamı değil» notu ve hangi tablodan kaç satır okunduğu yazar.
+  - İki yol aynı sonuç yapısını verir (testte sqlite ile karşılaştırılır).
+- **Bulgular:** hiç eşleşme yok (kırmızı); sağda aynı anahtar birden çok satırda, satırlar çoğalır (sarı); eşleşmeyen sol satır ve anahtarı boş satır (mavi); sorun yok (yeşil).
+- «İlk Satırları Göster»: adımın çıktısının ilk 20 satırı (sunucu tablolarında veritabanından; diğerlerinde tabloların ilk 20.000 satırından). «Sorguyu Göster» (yalnız sunucu tablolarında): adımın SELECT sorgusu; kopyalanıp bir SQL adımında çalıştırılabilir.
+- Adım ya da kullandığı önceki adım değişince eski denetim «Yeniden denetlenmeli» olur. Çıktısı başka adımda kullanılan adım silinemez. Kullanılan tablo sayfadan çıkarılırsa adım silinmez; «Kurulamıyor» diye işaretlenir.
+- **Kayıt:** taslakta `adimlar` (sıralı) ve `adim_denetim`. **İşlemler** (`/kaynak_islem`): `adim_kaydet` (+ `adim`), `adim_sil`, `adim_denetle`, `adim_onizle`, `adim_sql` (+ `id`); `adim_kaynak: 1` ile kaynak seçenekleri ve kolonları (`kaynaklar`) döner. `alan.birlestirme`: `adimlar`, `sonuclar`, `kullanilmayan`, `turler`.
+- **Sınır:** bu bölüm veri oluşturmaz (baz tablonun yazılması sonraki iş). İskeletin gözlem aralığı adımlara henüz uygulanmıyor: adımlar tabloların tamamını birleştirir. Bir tablo kendisiyle birleştirilemez. Anahtar eşitlikle eşleşir (aralık / tarih koşullu eşleşme yok).
