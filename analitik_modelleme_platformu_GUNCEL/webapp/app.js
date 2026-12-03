@@ -23603,8 +23603,12 @@ function kaynakSayfasiAc(alan, kart) {
         el.appendChild(sar);
     };
 
-    /* ---- açıklama bölümü: başlık (sözlük seçimi, sayım, düğmeler) ---- */
-    const KAYNAK_SINIF = { elle: "kts-k-elle", sozluk: "kts-k-sozluk", "dil modeli": "kts-k-dm", iyilestirme: "kts-k-elle" };
+    /* ---- KOLON AÇIKLAMALARI.
+       Her kolonda: SÖZLÜKTEKİ metin (sözlük seçildiyse; değişmez, hep görünür) ve yanında AÇIKLAMA (dil modelinin
+       sözlüğü esas alıp düzenlediği ya da sözlük yoksa kendi yorumu; elle de yazılır). Kullanıcı kolona NOT yazıp
+       o kolonu tek başına YENİDEN YAZDIRIR (notlar birikir), beğenince ONAYLAR. Onaylı açıklamaya dil modeli ve
+       sözlük dokunmaz. Sayılar ve durumlar sunucudan gelir. ---- */
+    const KAYNAK_SINIF = { elle: "kts-k-elle", sozluk: "kts-k-sozluk", "dil modeli": "kts-k-dm", iyilestirme: "kts-k-dm" };
     /* SÖZLÜK DOSYALARI: sözlük bir Dataiku veri seti olabileceği gibi projedeki bir klasörde duran .xlsx / .csv de
        olabilir. Dosyalar sunucudan bir kez okunur ve sözlük kutusunun açılır listesinde veri setlerinin altında çıkar. */
     let sozlukDosya = [];
@@ -23630,11 +23634,11 @@ function kaynakSayfasiAc(alan, kart) {
                 { kaynak: alan.kaynak, zorunlu: false, asagi: true, placeholder: "Veri seti ya da klasördeki Excel / CSV dosyası ara",
                   ek: f => { const y = ftSade(f || ""); return sozlukDosya.filter(d_ => ftSade(d_.gorunen).includes(y)).slice(0, 40).map(d_ => ({ deger: d_.gorunen, not: "klasördeki dosya" })); },
                   ekGecerli: y => { const y_ = ftSade(y || ""); return sozlukDosya.some(d_ => ftSade(d_.gorunen) === y_); } });
-            k.sozlukBtn = elYap("button", "dg-toplu-btn", "Sözlüğü Uygula");
-            k.sozlukBtn.type = "button";
-            k.sozlukBtn.onclick = () => {
+            k.sozlukUygula = sutun => {
                 const ad_ = k.sozlukCombo.giris.value.trim();
-                istek("sozluk_sec", { tablo: t.ad, sozluk: ad_, kolonlar_tablo: t.ad }).then(j => {
+                k.sozlukBtn.disabled = true;
+                istek("sozluk_sec", Object.assign({ tablo: t.ad, sozluk: ad_, kolonlar_tablo: t.ad }, sutun ? { aciklama_sutunu: sutun } : {})).then(j => {
+                    k.sozlukBtn.disabled = false;
                     if (!(j && j.tamam)) return;
                     /* kutuda sözlüğün sunucudaki adı yazar (yalnız dosya adı yazıldıysa klasörüyle tamamlanır) */
                     const t_ = ((j.alan && j.alan.tablolar) || []).find(x => x.ad === t.ad);
@@ -23642,103 +23646,182 @@ function kaynakSayfasiAc(alan, kart) {
                     tabloCiz(t.ad);
                 });
             };
-            k.oneriBtn = elYap("button", "dg-toplu-btn kts-oneri-btn", "Eksikleri Dil Modeli Yazsın");
+            k.sozlukBtn = elYap("button", "dg-toplu-btn kts-sozluk-btn", "Sözlüğü Uygula");
+            k.sozlukBtn.type = "button";
+            k.sozlukBtn.onclick = () => k.sozlukUygula("");
+            /* TOPLU: onaylanmamış ve elle yazılmamış bütün kolonları dil modeli yazar (sözlük uygulanınca kendiliğinden de başlar) */
+            k.oneriBtn = elYap("button", "dg-toplu-btn kts-oneri-btn", "Onaylanmamışları Dil Modeli Yazsın");
             k.oneriBtn.type = "button";
             k.oneriBtn.onclick = () => { k.oneriBtn.disabled = true; istek("oneri", { tablo: t.ad }); };
-            /* DİL MODELİ YENİDEN YAZSIN: dil modelinin daha önce yazdıkları silinip yeniden yazdırılır (elle yazılanlara
-               ve sözlükten gelenlere dokunulmaz). */
-            k.yenidenBtn = elYap("button", "dg-toplu-btn kts-oneri-yeniden", "Dil Modeli Yeniden Yazsın");
-            k.yenidenBtn.type = "button";
-            k.yenidenBtn.onclick = () => { k.yenidenBtn.disabled = true; istek("oneri", { tablo: t.ad, yeniden: true, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad)); };
-            /* SÖZLÜK İÇİN DİL MODELİ ÖNERSİN: sözlükten gelen her açıklama için dil modeli kendi önerisini yazar (sözlükteki
-               tanımı esas alır). Öneri açıklamanın yerine geçmez; satırın altında görünür, siz kabul edersiniz. Sözlük
-               uygulanınca kendiliğinden de başlar. */
-            k.iyiBtn = elYap("button", "dg-toplu-btn kts-iyi-btn", "Sözlük İçin Dil Modeli Önersin");
-            k.iyiBtn.type = "button";
-            k.iyiBtn.onclick = () => { k.iyiBtn.disabled = true; istek("iyilestir", { tablo: t.ad }); };
-            sz.append(k.sozlukCombo.kok, k.sozlukBtn, k.oneriBtn, k.yenidenBtn, k.iyiBtn);
+            k.hepsiOnayBtn = elYap("button", "dg-toplu-btn kts-hepsi-onay", "Hepsini Onayla");
+            k.hepsiOnayBtn.type = "button";
+            k.hepsiOnayBtn.onclick = () => { k.hepsiOnayBtn.disabled = true; istek("onayla", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad)); };
+            sz.append(k.sozlukCombo.kok, k.sozlukBtn, k.oneriBtn, k.hepsiOnayBtn);
             el.appendChild(sz);
+            /* SÖZLÜKTEN NE OKUNDU: kolon adları ve açıklamalar hangi sütundan, kim seçti; istenirse açıklama sütunu değiştirilir */
+            k.sozlukBilgi = elYap("div", "gl-not kts-sozluk-bilgi");
+            k.sozlukMetin = elYap("span", "", "");
+            k.sutunSec = document.createElement("select");
+            k.sutunSec.className = "kts-sutun-sec";
+            k.sutunSec.setAttribute("aria-label", "Sözlükte açıklamaların okunacağı sütun");
+            k.sutunSec.onchange = () => { if (k.sutunSec.value) k.sozlukUygula(k.sutunSec.value); };
+            k.sozlukBilgi.append(k.sozlukMetin, k.sutunSec);
             k.oneriDurum = elYap("div", "gl-not kts-oneri-durum", "");
-            k.iyiDurum = elYap("div", "gl-not kts-iyi-durum", "");
-            el.append(k.oneriDurum, k.iyiDurum);
+            el.append(k.sozlukBilgi, k.oneriDurum);
         }
         const s = t.kaynak_sayim || {};
-        const eksik = t.kolon - t.aciklamali;
-        k.sayim.textContent = ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon) + " kolonun açıklaması var"
+        k.sayim.textContent = ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon) + " kolonun açıklaması var; " + ftBinlik(t.onayli || 0) + " tanesi onaylı"
             + (t.aciklamali ? " (sözlükten " + ftBinlik(s.sozluk || 0) + ", elle " + ftBinlik(s.elle || 0) + ", dil modeli " + ftBinlik(s["dil modeli"] || 0)
-                + (s.iyilestirme ? ", sözlük + dil modeli " + ftBinlik(s.iyilestirme) : "") + ")" : "") + ".";
+                + ", sözlük + dil modeli " + ftBinlik(s.iyilestirme || 0) + ")" : "") + ".";
         const oi = t.oneri_is || {};
-        k.oneriBtn.disabled = oi.durum === "calisiyor" || eksik <= 0;
-        const dmSay = s["dil modeli"] || 0;
-        k.yenidenBtn.disabled = oi.durum === "calisiyor" || dmSay <= 0;
-        k.yenidenBtn.title = dmSay <= 0 ? "Dil modelinin yazdığı açıklama yok"
-            : "Dil modelinin yazdığı " + ftBinlik(dmSay) + " açıklama silinir ve yeniden yazdırılır; elle yazdıklarınıza ve sözlükten gelenlere dokunulmaz";
-        k.oneriBtn.title = eksik <= 0 ? "Açıklaması olmayan kolon yok" : "Açıklaması olmayan " + ftBinlik(eksik) + " kolonu dil modeli yazar (kolon adına ve ilk satırların özetine bakar); yazdıkları ayrı işaretlenir, düzeltebilirsiniz";
+        k.oneriBtn.disabled = oi.durum === "calisiyor" || !(t.dm_hedef > 0);
+        k.oneriBtn.title = !(t.dm_hedef > 0) ? "Dil modelinin yazacağı kolon yok: bütün açıklamalar onaylı ya da elle yazılmış"
+            : ftBinlik(t.dm_hedef) + " kolonun açıklamasını dil modeli yazar: sözlükte tanımı olanda onu esas alıp düzenler, olmayanda kendi yorumunu yazar. Onayladıklarınıza ve elle yazdıklarınıza dokunmaz";
+        const bekleyen = (t.aciklamali || 0) - (t.onayli || 0);
+        k.hepsiOnayBtn.disabled = bekleyen <= 0;
+        k.hepsiOnayBtn.title = bekleyen <= 0 ? "Onay bekleyen açıklama yok" : "Açıklaması olan " + ftBinlik(bekleyen) + " kolon onaylanır";
+        const sb = t.sozluk_bilgi;
+        const sbImza = JSON.stringify(sb || 0);
+        if (k.sbImza !== sbImza) {
+            k.sbImza = sbImza;
+            k.sozlukBilgi.hidden = !sb;
+            if (sb) {
+                k.sozlukMetin.textContent = "Sözlükten okunan: kolon adları «" + sb.ad_sutunu + "», açıklamalar «" + sb.aciklama_sutunu + "» sütunundan ("
+                    + (sb.secen === "dil modeli" ? "sütunu dil modeli seçti" : sb.secen === "kullanıcı" ? "sütunu siz seçtiniz" : "sınamadan geçen sütun") + "). "
+                    + ftBinlik(t.sozluk_kolon || 0) + " kolonun sözlükte metni var."
+                    + ((sb.elenen || []).length ? " Açıklama sayılmayan sütunlar: " + sb.elenen.map(e => e.ad + " (" + e.neden + ")").join("; ") + "." : "")
+                    + " Açıklama sütununu değiştir: ";
+                k.sutunSec.textContent = "";
+                (sb.adaylar || []).concat((sb.elenen || []).map(e => e.ad)).forEach(a_ => { const op = document.createElement("option"); op.value = a_; op.textContent = a_; k.sutunSec.appendChild(op); });
+                k.sutunSec.value = sb.aciklama_sutunu;
+            }
+        }
         k.oneriDurum.className = "gl-not kts-oneri-durum" + (oi.durum === "hata" ? " hata" : "");
         k.oneriDurum.textContent = oi.durum === "calisiyor" ? "Dil modeli açıklamaları yazıyor. Geçen süre " + sureYaz(oi.sure) + "."
             : oi.durum === "hata" ? "Dil modeli açıklamaları yazamadı: " + (oi.hata || "")
             : oi.durum === "bitti" && oi.hata ? oi.hata
             : "";
         k.oneriDurum.hidden = !k.oneriDurum.textContent;
-        /* dil modeli işi bitti: yazdıkları HEMEN görünsün (tablo tazelenir; satırlar yerinde düzenlenir) */
+        /* dil modeli işi bitti: yazdıkları HEMEN görünsün */
         if (k.oneriOnceki === "calisiyor" && oi.durum !== "calisiyor")
             istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad));
         k.oneriOnceki = oi.durum || "";
-        /* sözlük önerileri işi */
-        const ii = t.iyilestir_is || {};
-        k.iyiBtn.disabled = ii.durum === "calisiyor" || !(s.sozluk > 0);
-        k.iyiBtn.title = !(s.sozluk > 0) ? "Sözlükten gelen açıklama yok" : "Sözlükten gelen " + ftBinlik(s.sozluk) + " açıklama için dil modeli kendi önerisini yazar; öneriler satırların altında görünür, kabul etmedikçe açıklama değişmez";
-        k.iyiDurum.className = "gl-not kts-iyi-durum" + (ii.durum === "hata" ? " hata" : "");
-        k.iyiDurum.textContent = ii.durum === "calisiyor" ? "Dil modeli sözlükteki açıklamalar için kendi önerisini yazıyor. Geçen süre " + sureYaz(ii.sure) + "."
-            : ii.durum === "hata" ? "Dil modeli sözlük için öneri yazamadı: " + (ii.hata || "")
-            : ii.durum === "bitti" && ii.hata ? ii.hata
-            : "";
-        k.iyiDurum.hidden = !k.iyiDurum.textContent;
-        if (k.iyiOnceki === "calisiyor" && ii.durum !== "calisiyor")
-            istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad));
-        k.iyiOnceki = ii.durum || "";
-        /* öneri sayısı değişince (kabul / kaldır / yeni öneri) araç satırı tazelensin */
-        if (k.oneriSayisi !== undefined && k.oneriSayisi !== (t.oneri_sayisi || 0) && kol[t.ad]) setTimeout(() => tabloCiz(t.ad), 0);
-        k.oneriSayisi = t.oneri_sayisi || 0;
     };
 
-    /* ---- açıklama tablosu (sayfalı; her satır yerinde kaydedilir) ---- */
+    /* ---- açıklama tablosu (sayfalı). Satır işlemleri (kaydet, yeniden yazdır, onayla ...) YALNIZ o satırı tazeler:
+       başka bir satırda yazmakta olduğunuz metin ve odak kaybolmaz. ---- */
     const tabloCiz = ad => {
         const k = kartlar[ad];
         if (!k) return;
-        /* Açıklama tablosu sekmede HEP AÇIKTIR (ayrı «göster» düğmesi yok): dil modelinin yazdıkları ve
-           sözlükten gelenler doğrudan görünür, satırında düzenlenir. */
         const el = k.acikGovde, g_ = gor(ad);
         el.textContent = "";
         el.hidden = false;
         const hepsi = kol[ad] || [];
+        const sozluklu = hepsi.some(r => r.sozluk);
         const arac = elYap("div", "kts-tablo-arac");
         const ara_ = document.createElement("input");
         ara_.type = "search"; ara_.className = "gl-ara"; ara_.placeholder = "Kolon adında ya da açıklamada ara"; ara_.value = g_.ara;
-        const eksikLbl = elYap("label", "kts-eksik-sec", "");
-        const eksikKutu = document.createElement("input"); eksikKutu.type = "checkbox"; eksikKutu.checked = g_.eksik;
-        eksikLbl.append(eksikKutu, document.createTextNode(" Yalnız açıklaması olmayanlar"));
+        const kutuYap = (sinif, metin, alan_) => {
+            const l = elYap("label", sinif, ""), c = document.createElement("input");
+            c.type = "checkbox"; c.checked = !!g_[alan_];
+            c.onchange = () => { g_[alan_] = c.checked; g_.sayfa = 0; govdeCiz(); };
+            l.append(c, document.createTextNode(" " + metin));
+            return l;
+        };
         const sayac = elYap("span", "gl-dg-gorunen", "");
         const once = elYap("button", "dg-toplu-btn", "Önceki"), sonra = elYap("button", "dg-toplu-btn", "Sonraki");
         once.type = "button"; sonra.type = "button";
-        /* DİL MODELİNİN SÖZLÜK ÖNERİLERİ: kaç satırda öneri var, yalnız onları göster, hepsini birden kullan */
-        const tBilgi = (veri.tablolar || []).find(x => x.ad === ad) || {};
-        const oneriSay = hepsi.filter(r => r.oneri).length;
-        const oneriLbl = elYap("label", "kts-oneri-sec", "");
-        const oneriKutu = document.createElement("input"); oneriKutu.type = "checkbox"; oneriKutu.checked = !!g_.oneri && oneriSay > 0;
-        oneriLbl.append(oneriKutu, document.createTextNode(" Yalnız önerisi olanlar (" + ftBinlik(oneriSay) + ")"));
-        const hepsiBtn = elYap("button", "dg-toplu-btn kts-oneri-hepsi", "Önerilerin Hepsini Kullan");
-        hepsiBtn.type = "button";
-        hepsiBtn.title = ftBinlik(oneriSay) + " kolonda sözlükteki açıklamanın yerine dil modelinin önerisi geçer";
-        hepsiBtn.onclick = () => { hepsiBtn.disabled = true; istek("oneri_kullan", { tablo: ad, kolonlar_tablo: ad }).then(() => { g_.oneri = false; tabloCiz(ad); }); };
-        oneriLbl.hidden = hepsiBtn.hidden = !oneriSay;
-        if (!oneriSay) g_.oneri = false;
-        arac.append(ara_, eksikLbl, oneriLbl, hepsiBtn, sayac, once, sonra);
+        arac.append(ara_, kutuYap("kts-eksik-sec", "Yalnız açıklaması olmayanlar", "eksik"), kutuYap("kts-bekleyen-sec", "Yalnız onay bekleyenler", "bekleyen"), sayac, once, sonra);
         const sar = elYap("div", "gl-dg-liste kts-tablo-sar");
         el.append(arac, sar);
+        const tazeSatir = r => Object.assign(r, (kol[ad] || []).find(x => x.ad === r.ad) || {});
+        const satirCiz = (tr_, r) => {
+            /* yeniden çizimde not kutusunda yazılan ve odak korunur */
+            const eskiNot = tr_.querySelector(".kts-not-giris");
+            const notDeger = eskiNot ? eskiNot.value : "", notOdak = !!eskiNot && document.activeElement === eskiNot;
+            tr_.textContent = "";
+            tr_.className = r.onay ? "kts-onayli" : "";
+            const yap = (islem_, ek) => istek(islem_, Object.assign({ tablo: ad, kolon: r.ad, kolonlar_tablo: ad }, ek || {})).then(j => { tazeSatir(r); satirCiz(tr_, r); return j; });
+            tr_.append(elYap("td", "gl-dg-kolon", r.ad), elYap("td", "", r.tur || "-"));
+            if (sozluklu) {
+                /* SÖZLÜKTEKİ METİN: değişmez; açıklama niteliğinde değilse (kod sınar) sarı notla söylenir */
+                const tdS = elYap("td", "kts-sozluk-hucre" + (r.sozluk ? "" : " kts-ozet-yok"));
+                tdS.appendChild(elYap("div", "kts-sozluk-metin", r.sozluk || "-"));
+                if (!r.sozluk) tdS.title = "Sözlükte bu kolon için metin yok";
+                if (r.sozluk_uyari) tdS.appendChild(elYap("div", "kts-sozluk-uyari", "Açıklama niteliğinde değil: " + r.sozluk_uyari));
+                if (r.sozluk && !r.sozluk_uyari && !r.onay && r.metin !== r.sozluk) {
+                    const sk = elYap("button", "dg-toplu-btn kts-sozluk-kullan", "Sözlüktekini Kullan");
+                    sk.type = "button"; sk.title = "Açıklama sözlükteki metne döner";
+                    sk.onclick = () => { sk.disabled = true; yap("sozluk_kullan"); };
+                    tdS.appendChild(sk);
+                }
+                tr_.appendChild(tdS);
+            }
+            const tdG = elYap("td", "kts-acik-hucre");
+            const giris = document.createElement("textarea");
+            giris.className = "kts-acik-giris"; giris.rows = 1; giris.value = r.metin; giris.placeholder = "Açıklama yazın ya da dil modeline yazdırın";
+            giris.setAttribute("aria-label", r.ad + " açıklaması");
+            giris.disabled = !!r.onay;
+            if (r.onay) giris.title = "Onaylı; değiştirmek için önce onayı kaldırın";
+            giris.addEventListener("blur", () => {
+                const yeni = giris.value.replace(/\s+/g, " ").trim();
+                if (yeni === (r.metin || "") || r.onay) return;
+                giris.disabled = true;
+                yap("aciklama_yaz", { metin: yeni });
+            });
+            giris.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); giris.blur(); } });
+            tdG.appendChild(giris);
+            if (!r.onay) {
+                /* NOT + YENİDEN YAZDIR: kullanıcının bu kolon için dil modeline söylediği; notlar birikir */
+                if ((r.notlar || []).length) {
+                    const nl = elYap("div", "kts-notlar");
+                    nl.appendChild(elYap("span", "", "Notlarınız: " + r.notlar.map((n_, i_) => (i_ + 1) + ") " + n_).join("  ")));
+                    const ns = elYap("button", "dg-toplu-btn kts-not-sil", "Notları Sil");
+                    ns.type = "button";
+                    ns.onclick = () => { ns.disabled = true; yap("not_sil"); };
+                    nl.appendChild(ns);
+                    tdG.appendChild(nl);
+                }
+                const ns_ = elYap("div", "kts-not-satir");
+                const ng = document.createElement("input");
+                ng.type = "text"; ng.className = "kts-not-giris"; ng.maxLength = 400; ng.value = notDeger;
+                ng.placeholder = "Dil modeline not (isteğe bağlı): ör. bu kod şube türünü gösterir";
+                ng.setAttribute("aria-label", r.ad + " için dil modeline not");
+                const yb = elYap("button", "dg-toplu-btn kts-kolon-yaz", r.metin ? "Yeniden Yazdır" : "Dil Modeli Yazsın");
+                yb.type = "button";
+                yb.title = "Yalnız bu kolonun açıklamasını dil modeli yeniden yazar: sözlükteki metni, şu anki açıklamayı ve notlarınızı görür";
+                const yazdir = () => {
+                    if (yb.disabled) return;
+                    yb.disabled = ng.disabled = true; yb.textContent = "Yazılıyor";
+                    const not_ = ng.value.trim();
+                    ng.value = "";
+                    istek("kolon_yaz", { tablo: ad, kolon: r.ad, not: not_, kolonlar_tablo: ad }).then(j => {
+                        tazeSatir(r); satirCiz(tr_, r);
+                        if (!(j && j.tamam)) { const g2 = tr_.querySelector(".kts-not-giris"); if (g2 && !(r.notlar || []).includes(not_)) g2.value = not_; }
+                    });
+                };
+                yb.onclick = yazdir;
+                ng.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); yazdir(); } });
+                ns_.append(ng, yb);
+                tdG.appendChild(ns_);
+                if (notOdak) setTimeout(() => { try { ng.focus(); } catch (e) {} }, 0);
+            }
+            tr_.appendChild(tdG);
+            /* DURUM: kaynak etiketi, onay durumu (yeşil = onaylı, sarı = onay bekliyor, gri = açıklama yok) ve onay düğmesi */
+            const tdK = elYap("td", "kts-durum-hucre");
+            tdK.appendChild(elYap("span", "kts-kaynak " + (KAYNAK_SINIF[r.kaynak] || "kts-k-yok"), r.kaynak ? (veri.kaynak_adi[r.kaynak] || r.kaynak) : "Açıklama yok"));
+            if (r.metin) tdK.appendChild(elYap("span", "kts-onay-durum " + (r.onay ? "onayli" : "bekliyor"), r.onay ? "Onaylı" : "Onay bekliyor"));
+            const ob = elYap("button", "dg-toplu-btn kts-onay-btn", r.onay ? "Onayı Kaldır" : "Onayla");
+            ob.type = "button";
+            ob.disabled = !r.metin;
+            ob.title = !r.metin ? "Önce açıklama yazın ya da dil modeline yazdırın" : r.onay ? "Onay kalkar; açıklama yeniden düzenlenebilir" : "Açıklama onaylanır; dil modeli ve sözlük artık değiştirmez";
+            ob.onclick = () => { ob.disabled = true; yap("onayla", { onay: !r.onay }); };
+            tdK.appendChild(ob);
+            tr_.appendChild(tdK);
+        };
         const govdeCiz = () => {
             const q = g_.ara.trim().toLocaleLowerCase("tr");
-            const suz = hepsi.filter(r => (!g_.eksik || !r.metin) && (!g_.oneri || r.oneri) && (!q || (r.ad + " " + r.metin + " " + (r.oneri || "")).toLocaleLowerCase("tr").includes(q)));
+            const suz = hepsi.filter(r => (!g_.eksik || !r.metin) && (!g_.bekleyen || (r.metin && !r.onay)) && (!q || (r.ad + " " + r.metin + " " + (r.sozluk || "")).toLocaleLowerCase("tr").includes(q)));
             const sayfaSay = Math.max(1, Math.ceil(suz.length / KAYNAK_SAYFA_BOYU));
             g_.sayfa = Math.min(Math.max(0, g_.sayfa), sayfaSay - 1);
             const dilim = suz.slice(g_.sayfa * KAYNAK_SAYFA_BOYU, (g_.sayfa + 1) * KAYNAK_SAYFA_BOYU);
@@ -23746,58 +23829,17 @@ function kaynakSayfasiAc(alan, kart) {
             once.disabled = g_.sayfa <= 0; sonra.disabled = g_.sayfa >= sayfaSay - 1;
             sar.textContent = "";
             if (!dilim.length) { sar.appendChild(elYap("div", "gl-not gl-dg-dilim-bos", hepsi.length ? "Süzgece uyan kolon yok." : "Kolonlar getiriliyor.")); return; }
-            const tb = elYap("table", "dg-tablo gl-dg-tablo kts-acik-tablo");
+            const tb = elYap("table", "dg-tablo gl-dg-tablo kts-acik-tablo" + (sozluklu ? " kts-sozluklu" : ""));
             const hr = elYap("tr");
-            ["Kolon", "Tip", "Açıklama", "Kaynak"].forEach(b => hr.appendChild(elYap("th", "", b)));
+            ["Kolon", "Tip"].concat(sozluklu ? ["Sözlükteki Açıklama"] : [], ["Açıklama", "Durum"]).forEach(b => hr.appendChild(elYap("th", "", b)));
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
-            dilim.forEach(r => {
-                const tr_ = elYap("tr");
-                const giris = document.createElement("textarea");
-                giris.className = "kts-acik-giris"; giris.rows = 1; giris.value = r.metin; giris.placeholder = "Açıklama yazın";
-                giris.setAttribute("aria-label", r.ad + " açıklaması");
-                const rozet = elYap("span", "kts-kaynak " + (KAYNAK_SINIF[r.kaynak] || "kts-k-yok"), r.kaynak ? (veri.kaynak_adi[r.kaynak] || r.kaynak) : "Açıklama yok");
-                const kaydet = () => {
-                    const yeni = giris.value.replace(/\s+/g, " ").trim();
-                    if (yeni === (r.metin || "")) return;
-                    giris.disabled = true;
-                    istek("aciklama_yaz", { tablo: ad, kolon: r.ad, metin: yeni, kolonlar_tablo: ad }).then(j => {
-                        giris.disabled = false;
-                        const taze = (kol[ad] || []).find(x => x.ad === r.ad);
-                        if (j && j.tamam && taze) {
-                            r.metin = taze.metin; r.kaynak = taze.kaynak;
-                            giris.value = taze.metin;
-                            rozet.className = "kts-kaynak " + (KAYNAK_SINIF[taze.kaynak] || "kts-k-yok");
-                            rozet.textContent = taze.kaynak ? (veri.kaynak_adi[taze.kaynak] || taze.kaynak) : "Açıklama yok";
-                        } else giris.value = r.metin;
-                    });
-                };
-                giris.addEventListener("blur", kaydet);
-                giris.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); giris.blur(); } });
-                const tdG = elYap("td", "kts-acik-hucre"); tdG.appendChild(giris);
-                if (r.oneri) {
-                    /* Dil modelinin önerisi (mavi): sözlükteki açıklamanın yerine GEÇMEZ; «Öneriyi Kullan» ile geçer. */
-                    const ok_ = elYap("div", "kts-oneri-kutu");
-                    const kullan = elYap("button", "dg-toplu-btn kts-oneri-kullan", "Öneriyi Kullan");
-                    const kaldir = elYap("button", "dg-toplu-btn kts-oneri-kaldir", "Kaldır");
-                    kullan.type = kaldir.type = "button";
-                    kaldir.title = "Öneriyi at; sözlükteki açıklama olduğu gibi kalır";
-                    const yap = islem_ => () => { kullan.disabled = kaldir.disabled = true; istek(islem_, { tablo: ad, kolon: r.ad, kolonlar_tablo: ad }).then(() => tabloCiz(ad)); };
-                    kullan.onclick = yap("oneri_kullan"); kaldir.onclick = yap("oneri_kaldir");
-                    ok_.append(elYap("b", "kts-oneri-etiket", "Dil modelinin önerisi"), elYap("span", "kts-oneri-metin", r.oneri), kullan, kaldir);
-                    tdG.appendChild(ok_);
-                }
-                const tdK = elYap("td", ""); tdK.appendChild(rozet);
-                tr_.append(elYap("td", "gl-dg-kolon", r.ad), elYap("td", "", r.tur || "-"), tdG, tdK);
-                gv.appendChild(tr_);
-            });
+            dilim.forEach(r => { const tr_ = elYap("tr"); satirCiz(tr_, r); gv.appendChild(tr_); });
             tb.appendChild(gv);
             sar.appendChild(tb);
         };
         let bekle = null;
         ara_.oninput = () => { clearTimeout(bekle); bekle = setTimeout(() => { g_.ara = ara_.value; g_.sayfa = 0; govdeCiz(); }, 200); };
-        eksikKutu.onchange = () => { g_.eksik = eksikKutu.checked; g_.sayfa = 0; govdeCiz(); };
-        oneriKutu.onchange = () => { g_.oneri = oneriKutu.checked; g_.sayfa = 0; govdeCiz(); };
         once.onclick = () => { g_.sayfa--; govdeCiz(); };
         sonra.onclick = () => { g_.sayfa++; govdeCiz(); };
         govdeCiz();

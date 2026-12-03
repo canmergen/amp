@@ -16,8 +16,9 @@ hedef, onizleme); BU SURUMDE olanlar:
   4. KOLON ACIKLAMALARI (tablo basina):
        - tablonun ayri bir sozlugu varsa secilir, aciklamalar oradan dolar. Sozluk bir Dataiku veri seti ya da
          projedeki bir KLASORDE duran .xlsx / .csv dosyasi olabilir (fe_agent/xlsx_oku.py),
-       - sozlukten gelen her aciklama icin DIL MODELI KENDI ONERISINI yazar (sozlukteki tanimi esas alip
-         duzeltir / tamamlar). Oneri ayri gorunur; kullanici kabul ederse aciklamanin yerine gecer,
+       - sozlukteki metin AYRI tutulur ve hep gorunur; yaninda ACIKLAMA: dil modelinin sozlugu esas alip
+         duzenledigi metin ya da (sozluk yoksa / gecersizse) kendi yorumu. Kullanici kolona NOT yazip o kolonu
+         tek basina yeniden yazdirir (notlar birikir), begenince ONAYLAR. Onayliya dil modeli ve sozluk dokunmaz,
        - her kolonun aciklamasi ELLE yazilabilir / duzeltilebilir,
        - aciklamasi olmayan kolonlari DIL MODELI yazar (istenirse).
      Oncelik: elle > sozluk > dil modeli. Kaynak her satirda gorunur.
@@ -69,10 +70,10 @@ OZET_DEGER_EN_UZUN = 40
 _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "smallint": "tam sayı", "tinyint": "tam sayı",
             "double": "ondalıklı", "float": "ondalıklı", "decimal": "ondalıklı", "boolean": "mantıksal",
             "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
-# "iyilestirme": sozlukteki tanim icin dil modelinin onerdigi ve KULLANICININ KABUL ETTIGI metin
+# "iyilestirme": dil modelinin SOZLUKTEKI tanimi esas alarak yazdigi metin; "dil modeli": sozluk yokken kendi yorumu
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli"}
-# Bir aciklamanin ustune hangi kaynak yazabilir (buyuk olan kalir)
-_ONCELIK = {"dil modeli": 1, "sozluk": 2, "elle": 3, "iyilestirme": 3}
+NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
+NOT_EN_UZUN = 400
 # SOZLUK DOSYASI: sozluk bir Dataiku veri seti olabilecegi gibi projedeki bir KLASORDE duran .xlsx / .csv de olabilir.
 # Taslakta adi "dosya:<KLASOR>/<yol>"; ekranda "<KLASOR>/<yol>".
 DOSYA_ON_EK = "dosya:"
@@ -172,13 +173,18 @@ def hafiza_esle(veri):
         if eski is None:
             eski = hafiza_oku(ad) or {}
         simdiki = set(t.get("kolonlar") or [])
-        aciklama = {k: v for k, v in (eski.get("aciklama") or {}).items() if k not in simdiki}
+        def kalan(alan):        # tabloda artik olmayan kolonlarin eski kaydi korunur
+            return {k: v for k, v in (eski.get(alan) or {}).items() if k not in simdiki}
+        aciklama = kalan("aciklama")
         for k, v in (t.get("aciklama") or {}).items():
             if v.get("metin"):
-                aciklama[k] = {"metin": v["metin"], "kaynak": v.get("kaynak") or "elle"}
+                aciklama[k] = {"metin": v["metin"], "kaynak": v.get("kaynak") or "elle", "onay": bool(v.get("onay"))}
+        sozluk_metin = dict(kalan("sozluk_metin"), **{k: v for k, v in (t.get("sozluk_metin") or {}).items() if v})
+        notlar = dict(kalan("notlar"), **{k: list(v) for k, v in (t.get("notlar") or {}).items() if v})
         kayit = {"ad": anahtar, "sozluk": t.get("sozluk") or "", "tablo_aciklama": t.get("tablo_aciklama") or "",
-                 "aciklama": aciklama}
-        if {k: eski.get(k) for k in ("sozluk", "tablo_aciklama", "aciklama")} == {k: kayit[k] for k in ("sozluk", "tablo_aciklama", "aciklama")}:
+                 "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None}
+        alanlar = ("sozluk", "tablo_aciklama", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi")
+        if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
         if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or aciklama):
             continue            # hic bir sey yazilmamis yeni tablo: bos kayit olusturulmaz
@@ -255,7 +261,13 @@ def tablo_ekle(durum, ad):
             for k in kolonlar:
                 v = hafiza["aciklama"].get(k)
                 if isinstance(v, dict) and v.get("metin"):
-                    t["aciklama"][k] = {"metin": _temiz_metin(v["metin"]), "kaynak": v.get("kaynak") if v.get("kaynak") in _ONCELIK else "elle"}
+                    t["aciklama"][k] = {"metin": _temiz_metin(v["metin"]), "kaynak": v.get("kaynak") if v.get("kaynak") in KAYNAK_ADI else "elle",
+                                        "onay": bool(v.get("onay"))}
+            t["sozluk_metin"] = {k: _temiz_metin(v) for k, v in (hafiza.get("sozluk_metin") or {}).items() if k in kolonlar and v}
+            t["notlar"] = {k: [_temiz_metin(n)[:NOT_EN_UZUN] for n in v][-NOT_EN_COK:] for k, v in (hafiza.get("notlar") or {}).items()
+                           if k in kolonlar and isinstance(v, list) and v}
+            if isinstance(hafiza.get("sozluk_bilgi"), dict):
+                t["sozluk_bilgi"] = hafiza["sozluk_bilgi"]
             if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"]:
                 t["hafizadan"] = {"kolon": len(t["aciklama"]), "zaman": hafiza.get("zaman") or 0}
     _guncelle(klasor, islev)
@@ -351,7 +363,6 @@ def tablo_cikar(durum, ad):
     with _KILIT:
         _ISLER.pop((klasor, ad, "oneri"), None)
         _ISLER.pop((klasor, ad, "ozet"), None)
-        _ISLER.pop((klasor, ad, "iyilestir"), None)
 
 
 # ===========================================================================
@@ -480,18 +491,6 @@ def _temiz_metin(metin):
     return re.sub(r"\s+", " ", str(metin or "")).strip()[:ACIKLAMA_EN_UZUN]
 
 
-def _aciklama_koy(t, kolon, metin, kaynak):
-    """Onceligi dusuk kaynak yuksegin ustune yazmaz. Doner: yazildi mi."""
-    metin = _temiz_metin(metin)
-    if not metin or kolon not in t["kolonlar"]:
-        return False
-    eski = (t.get("aciklama") or {}).get(kolon)
-    if eski and _ONCELIK.get(eski.get("kaynak"), 0) > _ONCELIK[kaynak]:
-        return False
-    t.setdefault("aciklama", {})[kolon] = {"metin": metin, "kaynak": kaynak}
-    return True
-
-
 def _proje_klasorleri():
     """Projedeki klasorler: [(ad, kimlik)]. Platformun kendi calisma klasoru haric."""
     import dataiku
@@ -570,42 +569,118 @@ def sozluk_gorunen(ad):
 
 
 _ACIKLAMA_ADI = re.compile(r"ACIKLAMA|AÇIKLAMA|TANIM|DESC|COMMENT|YORUM", re.I)
+_ACIKLAMA_TR = re.compile(r"ACIKLAMA|AÇIKLAMA|TANIM", re.I)
+_SAYI_METNI = re.compile(r"[-+]?\d+([.,]\d+)?")
+_YER_TUTUCU = {"-", "--", "...", "?", ".", "yok", "n/a", "na", "tbd", "bilinmiyor", "açıklama yok", "aciklama yok", "tanım yok",
+               "tanim yok", "none", "null", "nan", "boş", "bos"}
 
 
-def _sozluk_haritasi(df, kolonlar):
-    """Sozluk tablosundan {KOLON (buyuk harf): aciklama}. Doner: (harita, ad kolonu, aciklama kolonu).
-    AD KOLONU: degerleri tablonun kolon adlariyla EN COK eslesen kolon (adi ne olursa olsun).
-    ACIKLAMA KOLONU: adi aciklama / tanim / description olan kolon; yoksa ve sozluk iki kolonluysa digeri."""
-    from fe_agent import sozluk_calisma
-    if df is None or not len(df.columns) or not len(df):
-        return {}, None, None
-    hedef = {str(k).strip().upper() for k in kolonlar}
+def _duz(metin):
+    """Karsilastirma icin: buyuk harf, bosluk / alt cizgi / tire yok."""
+    return re.sub(r"[\s_\-]+", "", str(metin or "")).upper()
+
+
+def _sozluk_metin_sinama(kolon, metin):
+    """Sozlukteki metin GERCEKTEN kolon aciklamasi mi? Degilse nedeni (kisa metin); oyleyse "".
+    Kodla yapilan sinama: kolon adinin tekrari, yer tutucu, yalniz sayi, cok kisa."""
+    m = str(metin or "").strip()
+    if not m:
+        return ""
+    if m.lower() in _YER_TUTUCU:
+        return "yer tutucu"
+    if _SAYI_METNI.fullmatch(m):
+        return "yalnız sayı"
+    if _duz(m) == _duz(kolon):
+        return "kolon adının tekrarı"
+    if len(m) < 4:
+        return "çok kısa"
+    return ""
+
+
+def _ad_sutunu(df, hedef):
+    """Kolon adlarini tasiyan sutun: degerleri tablonun kolon adlariyla EN COK eslesen (basligi ne olursa olsun)."""
     en_iyi, ad_k = 0, None
     for c in df.columns:
         n = len({str(v).strip().upper() for v in df[c].dropna()} & hedef)
         if n > en_iyi:
             en_iyi, ad_k = n, c
-    if ad_k is None:
-        return {}, None, None
-    tanim_k = sozluk_calisma.tanim_kolonu_bul(df)
-    if tanim_k is None or tanim_k == ad_k:
-        adaylar = [c for c in df.columns if c != ad_k and _ACIKLAMA_ADI.search(str(c))]
-        digerleri = [c for c in df.columns if c != ad_k]
-        tanim_k = adaylar[0] if adaylar else (digerleri[0] if len(digerleri) == 1 else None)
-    if tanim_k is None:
-        return {}, ad_k, None
-    harita = {}
-    for ad, tanim in zip(df[ad_k], df[tanim_k]):
-        if ad is None or tanim is None or ad != ad or tanim != tanim:
+    return ad_k, en_iyi
+
+
+def _sutun_olculeri(df, ad_k, hedef):
+    """Ad sutunu disindaki HER sutun icin, tablonun kolonlariyla eslesen satirlarda KODLA yapilan sinama:
+    dolu orani, ortalama uzunluk ve kelime sayisi, tekillik, sayi orani, kolon adini tekrar etme orani.
+    Doner: [{"ad", "uygun", "neden": [..], "puan", "ornek": [..], ...}] (aciklama olmaya uygun olanlar isaretli)."""
+    adlar = df[ad_k].map(lambda v: "" if v is None or v != v else str(v).strip().upper())
+    es = df[adlar.isin(hedef)]
+    es_ad = adlar[es.index]
+    n = max(1, len(es))
+    cikti = []
+    for c in df.columns:
+        if c == ad_k:
             continue
-        ad, tanim = str(ad).strip().upper(), _temiz_metin(tanim)
-        if ad and tanim and tanim.lower() not in ("nan", "none", "null", "-"):
-            harita.setdefault(ad, tanim)
-    return harita, ad_k, tanim_k
+        metin = es[c].map(lambda v: "" if v is None or v != v else str(v).strip())
+        dolu = metin[metin != ""]
+        k = max(1, len(dolu))
+        o = {"ad": str(c), "dolu": len(dolu) / float(n),
+             "uzunluk": float(dolu.str.len().mean()) if len(dolu) else 0.0,
+             "kelime": float(dolu.map(lambda m: len(m.split())).mean()) if len(dolu) else 0.0,
+             "tekil": dolu.nunique() / float(k),
+             "sayisal": float(dolu.map(lambda m: bool(_SAYI_METNI.fullmatch(m))).sum()) / k,
+             "ad_tekrar": float((dolu.map(_duz) == es_ad[dolu.index].map(_duz)).sum()) / k,
+             "ornek": [m[:120] for m in dolu.head(3)]}
+        neden = []
+        if o["dolu"] < 0.3:
+            neden.append("eşleşen satırların çoğunda boş")
+        else:
+            if o["sayisal"] >= 0.5:
+                neden.append("değerleri sayı")
+            if o["ad_tekrar"] >= 0.5:
+                neden.append("kolon adının tekrarı")
+            if o["uzunluk"] < 8 or o["kelime"] < 1.5:
+                neden.append("değerleri çok kısa (kod ya da etiket)")
+            if (len(dolu) >= 3 and dolu.nunique() == 1) or (len(dolu) >= 5 and o["tekil"] < 0.2):
+                neden.append("aynı değer çoğu satırda tekrar ediyor")
+        o["neden"], o["uygun"] = neden, not neden
+        o["puan"] = o["dolu"] * min(o["uzunluk"], 120.0) * (0.5 + o["tekil"] / 2.0)
+        cikti.append(o)
+    return cikti
 
 
-def _sozluk_oku(sozluk, kolonlar):
-    """Sozlugu okur. Doner: (kayitli ad, {KOLON: aciklama}). Okunamazsa / kabul edilemezse AdimHatasi."""
+def _aciklama_sutunu_sec(ad_k, olculer, istenen=None):
+    """Aciklama sutunu. Doner: (sutun adi, secen). secen: "kullanıcı" / "kural" / "dil modeli".
+      - kullanici bir sutun sectiyse o (sinamadan gecmese de),
+      - sinamadan gecen tek sutun varsa o,
+      - birden cok varsa DIL MODELI basliklara ve ornek degerlere bakarak secer; secimi kodla dogrulanir
+        (yalniz sinamadan gecmis adaylardan biri olabilir). Dil modeli secemezse: basligi aciklama / tanim olan,
+        o da yoksa sinama puani en yuksek olan."""
+    adlar = [o["ad"] for o in olculer]
+    if istenen and istenen in adlar:
+        return istenen, "kullanıcı"
+    uygun = [o for o in olculer if o["uygun"]]
+    if not uygun:
+        return None, ""
+    if len(uygun) == 1:
+        return uygun[0]["ad"], "kural"
+    try:
+        from fe_agent import llm as llm_mod
+        secilen, _hata = llm_mod.sozluk_sutunu_sec(str(ad_k), [{"ad": o["ad"], "ornek": o["ornek"]} for o in uygun])
+    except Exception:           # pylint: disable=broad-except
+        secilen = None
+    if secilen in [o["ad"] for o in uygun]:
+        return secilen, "dil modeli"
+    # once basligi Turkce aciklama / tanim olan, sonra description / comment olan, sonra sinama puani en yuksek olan
+    for desen in (_ACIKLAMA_TR, _ACIKLAMA_ADI):
+        adli = [o for o in uygun if desen.search(o["ad"])]
+        if adli:
+            return max(adli, key=lambda o: o["puan"])["ad"], "kural"
+    return max(uygun, key=lambda o: o["puan"])["ad"], "kural"
+
+
+def _sozluk_oku(sozluk, kolonlar, aciklama_sutunu=None):
+    """Sozlugu okur ve sutunlarini cozer. Doner: (kayitli ad, {KOLON: aciklama}, bilgi).
+    bilgi: {"sayfa", "ad_sutunu", "aciklama_sutunu", "secen", "adaylar": [sinamadan gecen sutunlar],
+            "elenen": [{"ad", "neden"}]}. Okunamazsa / kabul edilemezse AdimHatasi."""
     from fe_agent import xlsx_oku
     if not str(sozluk).startswith(DOSYA_ON_EK) and _dataset_var_mi(sozluk):
         try:
@@ -625,116 +700,141 @@ def _sozluk_oku(sozluk, kolonlar):
         except Exception as e:  # pylint: disable=broad-except
             raise AdimHatasi("«%s» dosyası okunamadı: %s" % (dosya["gorunen"], str(e)[:160]))
         kayitli, gorunen = dosya["ad"], dosya["gorunen"]
+    hedef = {str(k).strip().upper() for k in kolonlar}
     # birden cok sayfa varsa tablonun kolonlariyla EN COK eslesen sayfa kullanilir
     secilen = None
-    for _sayfa, df in adaylar:
-        harita, ad_k, _tanim_k = _sozluk_haritasi(df, kolonlar)
-        puan = (len([k for k in kolonlar if str(k).upper() in harita]), 1 if ad_k is not None else 0)
-        if secilen is None or puan > secilen[0]:
-            secilen = (puan, harita, ad_k, df)
-    (eslesen, _ad_var), harita, ad_k, df = secilen or ((0, 0), {}, None, None)
-    if not eslesen:
-        basliklar = ", ".join(str(c) for c in (df.columns if df is not None else [])[:12]) or "yok"
-        if ad_k is None:
-            raise AdimHatasi("Sözlük kabul edilmedi: «%s» içinde bu tablonun kolon adlarını taşıyan bir kolon bulunamadı. "
-                             "Kolon adları tablodakilerle aynı yazılmalı. Sözlüğün kolonları: %s." % (gorunen, basliklar))
-        raise AdimHatasi("Sözlük kabul edilmedi: «%s» içinde açıklama kolonu bulunamadı ya da eşleşen kolonların açıklaması boş. "
-                         "Açıklamayı taşıyan kolonun adı ACIKLAMA, TANIM ya da DESCRIPTION olmalı. Sözlüğün kolonları: %s."
-                         % (gorunen, basliklar))
-    return kayitli, harita
+    for sayfa, df in adaylar:
+        if df is None or not len(df.columns) or not len(df):
+            continue
+        ad_k, eslesen = _ad_sutunu(df, hedef)
+        if ad_k is not None and (secilen is None or eslesen > secilen[0]):
+            secilen = (eslesen, sayfa, df, ad_k)
+    if secilen is None:
+        basliklar = ", ".join(str(c) for _s, df in adaylar for c in (df.columns if df is not None else []))[:300] or "yok"
+        raise AdimHatasi("Sözlük kabul edilmedi: «%s» içinde bu tablonun kolon adlarını taşıyan bir sütun bulunamadı. "
+                         "Kolon adları tablodakilerle aynı yazılmalı. Sözlüğün sütunları: %s." % (gorunen, basliklar))
+    _eslesen, sayfa, df, ad_k = secilen
+    olculer = _sutun_olculeri(df, ad_k, hedef)
+    tanim_k, secen = _aciklama_sutunu_sec(ad_k, olculer, aciklama_sutunu)
+    if tanim_k is None:
+        raise AdimHatasi("Sözlük kabul edilmedi: «%s» içinde kolon açıklaması taşıyan bir sütun bulunamadı. Sınanan sütunlar: %s."
+                         % (gorunen, "; ".join("%s (%s)" % (o["ad"], ", ".join(o["neden"])) for o in olculer[:12]) or "yok"))
+    gercek = {str(c): c for c in df.columns}[tanim_k]
+    harita = {}
+    for ad, tanim in zip(df[ad_k], df[gercek]):
+        if ad is None or tanim is None or ad != ad or tanim != tanim:
+            continue
+        ad, tanim = str(ad).strip().upper(), _temiz_metin(tanim)
+        if ad in hedef and tanim:
+            harita.setdefault(ad, tanim)
+    bilgi = {"sayfa": str(sayfa or ""), "ad_sutunu": str(ad_k), "aciklama_sutunu": tanim_k, "secen": secen,
+             "adaylar": [o["ad"] for o in olculer if o["uygun"]],
+             "elenen": [{"ad": o["ad"], "neden": ", ".join(o["neden"])} for o in olculer if not o["uygun"]][:30]}
+    return kayitli, harita, bilgi
 
 
-def sozluk_sec(durum, tablo, sozluk):
-    """Tablonun sozlugu (Dataiku veri seti ya da klasordeki .xlsx / .csv): aciklamalar oradan dolar (elle yazilanlar
-    ve kabul edilmis oneriler kalir). sozluk bos: secim kalkar, sozlukten gelen aciklamalar silinir."""
+def _elle_ya_da_onayli(a):
+    return bool(a) and (bool(a.get("onay")) or a.get("kaynak") == "elle")
+
+
+def sozluk_sec(durum, tablo, sozluk, aciklama_sutunu=None):
+    """Tablonun sozlugu (Dataiku veri seti ya da klasordeki .xlsx / .csv). Sozlukteki metinler AYRI tutulur
+    ("sozluk_metin": her zaman gorunur); onaylanmamis ve elle yazilmamis kolonlarin aciklamasi sozlukten dolar
+    (sinamadan gecmeyen sozluk metni aciklama yapilmaz). sozluk bos: secim kalkar.
+    Doner: sozlukte metni bulunan kolon sayisi."""
     klasor = _klasor(durum)
     sozluk = str(sozluk or "").strip()
-    harita = {}
+    harita, bilgi = {}, None
     if sozluk:
-        sozluk, harita = _sozluk_oku(sozluk, _tablo(_oku(klasor), tablo)["kolonlar"])
+        sozluk, harita, bilgi = _sozluk_oku(sozluk, _tablo(_oku(klasor), tablo)["kolonlar"], aciklama_sutunu)
 
     def islev(veri):
         t = _tablo(veri, tablo)
-        t["aciklama"] = {k: v for k, v in (t.get("aciklama") or {}).items() if v.get("kaynak") != "sozluk"}
-        t["sozluk"] = sozluk
-        dolan = 0
-        for kolon in t["kolonlar"]:
-            tanim = harita.get(kolon.upper())
-            if tanim and _aciklama_koy(t, kolon, tanim, "sozluk"):
-                dolan += 1
-        _oneri_ayikla(t)
-        return dolan
+        acik = t.setdefault("aciklama", {})
+        t["sozluk"], t["sozluk_bilgi"] = sozluk, bilgi
+        t["sozluk_metin"] = {k: harita[k.upper()] for k in t["kolonlar"] if k.upper() in harita}
+        for k in t["kolonlar"]:
+            a, sm = acik.get(k), t["sozluk_metin"].get(k)
+            gecerli = bool(sm) and not _sozluk_metin_sinama(k, sm)
+            if _elle_ya_da_onayli(a):
+                continue
+            if a and a.get("kaynak") == "sozluk":
+                if gecerli:
+                    a["metin"] = sm
+                else:
+                    acik.pop(k, None)
+            elif not a and gecerli:
+                acik[k] = {"metin": sm, "kaynak": "sozluk", "onay": False}
+        return len(t["sozluk_metin"])
     return _guncelle(klasor, islev)
 
 
 def aciklama_yaz(durum, tablo, kolon, metin):
-    """Elle yazilan aciklama. Bos metin: aciklama silinir (sozluk seciliyse oradaki tanim geri gelir)."""
-    klasor = _klasor(durum)
+    """Elle yazilan aciklama (onaysiz; «Onayla» ile onaylanir). Bos metin: aciklama silinir (sozlukte gecerli bir
+    tanim varsa o geri gelir). Onayli aciklama degistirilemez."""
     metin = _temiz_metin(metin)
-    t0 = (_oku(klasor).get("tablo") or {}).get(tablo, {})
-    sozluk = t0.get("sozluk") or ""
-    geri = None
-    if not metin and sozluk:
-        try:
-            geri = _sozluk_oku(sozluk, t0.get("kolonlar") or [])[1].get(str(kolon).upper())
-        except Exception:           # pylint: disable=broad-except
-            geri = None
 
     def islev(veri):
         t = _tablo(veri, tablo)
         if kolon not in t["kolonlar"]:
-            raise AdimHatasi("«%s» tablosunda «%s» kolonu yok." % (tablo, kolon))
+            raise AdimHatasi("«%s» tablosunda «%s» kolonu yok." % (gorunen_ad(tablo), kolon))
+        acik = t.setdefault("aciklama", {})
+        if (acik.get(kolon) or {}).get("onay"):
+            raise AdimHatasi("«%s» açıklaması onaylı; değiştirmek için önce onayı kaldırın." % kolon)
         if metin:
-            t.setdefault("aciklama", {})[kolon] = {"metin": metin, "kaynak": "elle"}
+            acik[kolon] = {"metin": metin, "kaynak": "elle", "onay": False}
         else:
-            (t.get("aciklama") or {}).pop(kolon, None)
-            if geri:
-                _aciklama_koy(t, kolon, geri, "sozluk")
-        (t.get("oneri") or {}).pop(kolon, None)             # kullanici kendi karar verdi: o kolonun onerisi dusur
-        _oneri_ayikla(t)
-    _guncelle(klasor, islev)
+            acik.pop(kolon, None)
+            sm = (t.get("sozluk_metin") or {}).get(kolon)
+            if sm and not _sozluk_metin_sinama(kolon, sm):
+                acik[kolon] = {"metin": sm, "kaynak": "sozluk", "onay": False}
+    _guncelle(_klasor(durum), islev)
 
 
-# ---- DIL MODELININ SOZLUK ONERILERI ----
-def _oneri_ayikla(t):
-    """Temeli degismis onerileri atar: oneri, yazildigi andaki sozluk tanimi hala duruyorsa gecerlidir."""
-    acik = t.get("aciklama") or {}
-    t["oneri"] = {k: v for k, v in (t.get("oneri") or {}).items()
-                  if (acik.get(k) or {}).get("kaynak") == "sozluk" and (acik.get(k) or {}).get("metin") == v.get("temel")
-                  and v.get("metin") and v.get("metin") != v.get("temel")}
-    return t["oneri"]
-
-
-def oneri_kullan(durum, tablo, kolon=None):
-    """Dil modelinin onerisini aciklama yapar (kaynak: «Sözlük + dil modeli»). kolon None: gecerli onerilerin hepsi.
-    Doner: kullanilan oneri sayisi."""
+def sozluk_kullan(durum, tablo, kolon):
+    """Kolonun aciklamasini sozlukteki metne dondurur (onaysiz)."""
     def islev(veri):
         t = _tablo(veri, tablo)
-        oneriler = _oneri_ayikla(t)
+        sm = (t.get("sozluk_metin") or {}).get(kolon)
+        if not sm:
+            raise AdimHatasi("«%s» için sözlükte metin yok." % kolon)
+        if ((t.get("aciklama") or {}).get(kolon) or {}).get("onay"):
+            raise AdimHatasi("«%s» açıklaması onaylı; değiştirmek için önce onayı kaldırın." % kolon)
+        t.setdefault("aciklama", {})[kolon] = {"metin": sm, "kaynak": "sozluk", "onay": False}
+    _guncelle(_klasor(durum), islev)
+
+
+def onayla(durum, tablo, kolon=None, onay=True):
+    """Aciklamayi onaylar / onayini kaldirir. kolon None: aciklamasi olan butun kolonlar. Onayli aciklamaya dil modeli
+    ve sozluk DOKUNMAZ. Doner: durumu degisen kolon sayisi."""
+    onay = bool(onay)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        acik = t.setdefault("aciklama", {})
+        if kolon and not (acik.get(kolon) or {}).get("metin"):
+            raise AdimHatasi("«%s» için açıklama yok; önce açıklamayı yazın ya da dil modeline yazdırın." % kolon)
         n = 0
-        for k in ([kolon] if kolon else list(oneriler)):
-            o = oneriler.pop(k, None)
-            if o:
-                t.setdefault("aciklama", {})[k] = {"metin": o["metin"], "kaynak": "iyilestirme"}
+        for k in ([kolon] if kolon else list(acik)):
+            a = acik.get(k)
+            if a and a.get("metin") and bool(a.get("onay")) != onay:
+                a["onay"] = onay
                 n += 1
         return n
     return _guncelle(_klasor(durum), islev)
 
 
-def oneri_kaldir(durum, tablo, kolon=None):
-    """Oneriyi (kolon None: hepsini) atar; sozlukteki aciklama oldugu gibi kalir."""
+def not_sil(durum, tablo, kolon):
+    """Kolonun dil modeline yazilmis notlarini siler."""
     def islev(veri):
-        t = _tablo(veri, tablo)
-        if kolon:
-            (t.get("oneri") or {}).pop(kolon, None)
-        else:
-            t["oneri"] = {}
+        (_tablo(veri, tablo).get("notlar") or {}).pop(kolon, None)
     _guncelle(_klasor(durum), islev)
 
 
 def kolonlar(durum, tablo):
-    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak", "ozet"}] (tur: veri setinin semasindan;
-    ozet: kolon ozeti hesaplandiysa o kolonun kaydi, yoksa None)."""
+    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak", "onay", "sozluk", "sozluk_uyari", "notlar", "ozet"}].
+    sozluk: sozlukteki metin (aciklama baska olsa da HER ZAMAN doner); sozluk_uyari: o metin kolon aciklamasi
+    niteliginde degilse nedeni. tur: veri setinin semasindan; ozet: kolon ozeti hesaplandiysa."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     turler = t.get("tur") or {}
@@ -765,10 +865,11 @@ def kolonlar(durum, tablo):
                 tur = o["tur"]
             elif o.get("tur") == "sayısal" and "tam" in o:
                 tur = "tam sayı" if o["tam"] else "ondalıklı"
-        on = (t.get("oneri") or {}).get(k) or {}
-        gecerli = bool(on.get("metin")) and a.get("kaynak") == "sozluk" and a.get("metin") == on.get("temel")
+        sm = (t.get("sozluk_metin") or {}).get(k) or ""
         cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
-                      "ozet": o, "oneri": on.get("metin") if gecerli else ""})
+                      "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
+                      "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
+                      "ozet": o})
     return cikti
 
 
@@ -863,30 +964,70 @@ def _baglam(klasor, tablo, tanimlar):
     return baglam
 
 
+def _profil_zenginlestir(t, profiller, simdiki=False):
+    """Profillere sozlukteki tanimi (MEVCUT TANIM; sinamadan gecmediyse ZAYIF isaretiyle), kullanicinin notlarini ve
+    (istenirse) su anki aciklamayi ekler."""
+    acik = t.get("aciklama") or {}
+    for p in profiller:
+        k = p["ad"]
+        sm = (t.get("sozluk_metin") or {}).get(k)
+        if sm:
+            p["mevcut"] = sm
+            uyari = _sozluk_metin_sinama(k, sm)
+            if uyari:
+                p["mevcut_uyari"] = uyari
+        notlar = (t.get("notlar") or {}).get(k) or []
+        if notlar:
+            p["notlar"] = list(notlar)
+        a = acik.get(k) or {}
+        if a.get("metin") and (simdiki or notlar) and a.get("metin") != sm:
+            p["simdiki"] = a["metin"]
+    return profiller
+
+
+def _dm_kaynagi(t, kolon):
+    """Dil modelinin yazdiginin etiketi: sozlukte GECERLI bir tanim varsa «Sözlük + dil modeli», yoksa «Dil modeli»."""
+    sm = (t.get("sozluk_metin") or {}).get(kolon)
+    return "iyilestirme" if sm and not _sozluk_metin_sinama(kolon, sm) else "dil modeli"
+
+
+def _dm_metni(aciklamalar, kolon):
+    kayit = (aciklamalar or {}).get(kolon)
+    return _temiz_metin((kayit or {}).get("aciklama") if isinstance(kayit, dict) else kayit)
+
+
+def _oneri_hedefleri(t):
+    """Toplu yazdirmada dil modelinin yazacagi kolonlar: ONAYLANMAMIS ve ELLE YAZILMAMIS olanlar."""
+    acik = t.get("aciklama") or {}
+    return [k for k in t["kolonlar"] if not _elle_ya_da_onayli(acik.get(k))]
+
+
 def _oneri_calistir(klasor, tablo):
+    """TOPLU: onaylanmamis ve elle yazilmamis her kolonun aciklamasini dil modeli yazar. Sozlukte tanimi olan kolonda
+    o tanimi esas alip duzeltir (sozluk metni AYRI durur, ekranda yan yana gorunur); olmayan kolonda kendi yorumunu
+    yazar. Kullanicinin notlari da gider. Onayli ve elle yazilmis aciklamalar ORNEK olarak gider, degismez."""
     _is_yaz(klasor, tablo, "oneri", durum="calisiyor", bas=time.time(), bit=None, hata="", yazilan=0)
     try:
         from fe_agent import llm as llm_mod
-        veri = _oku(klasor)
-        t = _tablo(veri, tablo)
-        var = t.get("aciklama") or {}
-        eksik = [k for k in t["kolonlar"] if k not in var]
-        if not eksik:
+        t = _tablo(_oku(klasor), tablo)
+        hedef = _oneri_hedefleri(t)
+        if not hedef:
             _is_yaz(klasor, tablo, "oneri", durum="bitti", bit=time.time())
             return
-        # mevcut aciklamalar (sozlukten gelenler dahil) ORNEK olarak gider: dil modeli onlara bakarak yazar
+        ornek = {k: v["metin"] for k, v in (t.get("aciklama") or {}).items() if k not in set(hedef) and v.get("metin")}
         aciklamalar, hata = llm_mod.sozluk_aciklama_uret(
-            _profiller(t, tablo, eksik), baglam=_baglam(klasor, tablo, {k: v["metin"] for k, v in var.items()}))
+            _profil_zenginlestir(t, _profiller(t, tablo, hedef)), baglam=_baglam(klasor, tablo, ornek))
 
         def islev(v2):
             t2 = (v2.get("tablo") or {}).get(tablo)
             if t2 is None:
                 return 0
             n = 0
-            for kolon, kayit in (aciklamalar or {}).items():
-                metin = (kayit or {}).get("aciklama") if isinstance(kayit, dict) else kayit
-                # is surerken elle ya da sozlukten dolan kolonun ustune yazilmaz
-                if kolon not in (t2.get("aciklama") or {}) and _aciklama_koy(t2, kolon, metin, "dil modeli"):
+            for kolon in hedef:
+                metin = _dm_metni(aciklamalar, kolon)
+                # is surerken onaylanan ya da elle yazilan kolonun ustune yazilmaz
+                if metin and kolon in t2["kolonlar"] and not _elle_ya_da_onayli((t2.get("aciklama") or {}).get(kolon)):
+                    t2.setdefault("aciklama", {})[kolon] = {"metin": metin, "kaynak": _dm_kaynagi(t2, kolon), "onay": False}
                     n += 1
             return n
         yazilan = _guncelle(klasor, islev)
@@ -901,82 +1042,12 @@ def _oneri_calistir(klasor, tablo):
         _is_yaz(klasor, tablo, "oneri", durum="hata", bit=time.time(), hata=str(e)[:400] or e.__class__.__name__)
 
 
-def _iyilestir_calistir(klasor, tablo):
-    """SOZLUKTEN GELEN her aciklama icin dil modelinin KENDI ONERISI. Dil modeli sozlukteki tanimi (MEVCUT TANIM), kolon
-    adini ve kolon ozetini gorur; tanimin anlamini koruyup daha iyi yazar. Oneri aciklamanin yerine GECMEZ: ayri
-    tutulur ("oneri"), kullanici kabul ederse gecer. Sozlukle ayni cikan oneri tutulmaz."""
-    _is_yaz(klasor, tablo, "iyilestir", durum="calisiyor", bas=time.time(), bit=None, hata="")
-    try:
-        from fe_agent import llm as llm_mod
-        t = _tablo(_oku(klasor), tablo)
-        var = t.get("aciklama") or {}
-        hedef = [k for k in t["kolonlar"] if (var.get(k) or {}).get("kaynak") == "sozluk"]
-        if not hedef:
-            _is_yaz(klasor, tablo, "iyilestir", durum="bitti", bit=time.time())
-            return
-        profiller = _profiller(t, tablo, hedef)
-        for p in profiller:
-            p["mevcut"] = var[p["ad"]]["metin"]
-        # ornek tanimlar: bu kolonlarin DISINDAKI aciklamalar (kolonun kendi tanimi MEVCUT TANIM olarak gidiyor)
-        aciklamalar, hata = llm_mod.sozluk_aciklama_uret(
-            profiller, baglam=_baglam(klasor, tablo, {k: v["metin"] for k, v in var.items() if k not in set(hedef)}))
-
-        def islev(v2):
-            t2 = (v2.get("tablo") or {}).get(tablo)
-            if t2 is None:
-                return 0
-            oneriler = t2.setdefault("oneri", {})
-            for kolon, kayit in (aciklamalar or {}).items():
-                yeni = _temiz_metin((kayit or {}).get("aciklama") if isinstance(kayit, dict) else kayit)
-                simdi = (t2.get("aciklama") or {}).get(kolon) or {}
-                if yeni and simdi.get("kaynak") == "sozluk" and simdi.get("metin") == var[kolon]["metin"]:
-                    oneriler[kolon] = {"metin": yeni, "temel": simdi["metin"]}
-            return len(_oneri_ayikla(t2))
-        _guncelle(klasor, islev)
-        if hata and not aciklamalar:
-            _is_yaz(klasor, tablo, "iyilestir", durum="hata", bit=time.time(), hata=str(hata)[:400])
-        else:
-            _is_yaz(klasor, tablo, "iyilestir", durum="bitti", bit=time.time(),
-                    hata=("Bazı kolonlar için öneri alınamadı: %s" % str(hata)[:300]) if hata else "")
-    except Exception as e:      # pylint: disable=broad-except
-        import traceback
-        print("01.1 sözlük önerileri yazılamadı (%s): %s" % (tablo, traceback.format_exc()[-1500:]), flush=True)
-        _is_yaz(klasor, tablo, "iyilestir", durum="hata", bit=time.time(), hata=str(e)[:400] or e.__class__.__name__)
-
-
-def iyilestir_baslat(durum, tablo, esli=False):
-    """Sozlukten gelen aciklamalar icin dil modelinin onerilerini arka planda yazdirir."""
+def oneri_baslat(durum, tablo, esli=False):
+    """Onaylanmamis ve elle yazilmamis kolonlarin aciklamasini dil modeline yazdirir (arka planda)."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
-    if not any(v.get("kaynak") == "sozluk" for v in (t.get("aciklama") or {}).values()):
-        raise AdimHatasi("Bu tabloda sözlükten gelen açıklama yok.")
-    with _KILIT:
-        if (_ISLER.get((klasor, tablo, "iyilestir")) or {}).get("durum") == "calisiyor":
-            return
-        _ISLER[(klasor, tablo, "iyilestir")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
-    if esli:
-        _iyilestir_calistir(klasor, tablo)
-    else:
-        threading.Thread(target=_iyilestir_calistir, args=(klasor, tablo), daemon=True).start()
-
-
-def oneri_baslat(durum, tablo, esli=False, yeniden=False):
-    """Aciklamasi olmayan kolonlari dil modeline yazdirir (arka planda). Yazilanlar «Dil modeli» kaynagiyla gelir.
-    yeniden=True: dil modelinin DAHA ONCE yazdiklari once silinir ve yeniden yazdirilir (elle yazilanlara ve
-    sozlukten gelenlere dokunulmaz)."""
-    klasor = _klasor(durum)
-    if yeniden:
-        with _KILIT:
-            if (_ISLER.get((klasor, tablo, "oneri")) or {}).get("durum") == "calisiyor":
-                return
-
-        def sil(veri):
-            t0 = _tablo(veri, tablo)
-            t0["aciklama"] = {k: v for k, v in (t0.get("aciklama") or {}).items() if v.get("kaynak") != "dil modeli"}
-        _guncelle(klasor, sil)
-    t = _tablo(_oku(klasor), tablo)
-    if all(k in (t.get("aciklama") or {}) for k in t["kolonlar"]):
-        raise AdimHatasi("Bu tabloda açıklaması olmayan kolon yok.")
+    if not _oneri_hedefleri(t):
+        raise AdimHatasi("Dil modelinin yazacağı kolon yok: bütün açıklamalar onaylı ya da elle yazılmış.")
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "oneri")) or {}).get("durum") == "calisiyor":
             return
@@ -985,6 +1056,45 @@ def oneri_baslat(durum, tablo, esli=False, yeniden=False):
         _oneri_calistir(klasor, tablo)
     else:
         threading.Thread(target=_oneri_calistir, args=(klasor, tablo), daemon=True).start()
+
+
+def kolon_yaz(durum, tablo, kolon, not_metni=""):
+    """TEK KOLON: dil modeli bu kolonun aciklamasini yeniden yazar (istek icinde; sonucu hemen doner).
+    not_metni: kullanicinin bu kolon icin dil modeline soyledigi (ek bilgi / duzeltme). Notlar birikir ve her yeniden
+    yazdirmada HEPSI gider; dil modeli icin kesin bilgidir. Su anki aciklama da gider (baslangic noktasi).
+    Onayli kolon yeniden yazdirilmaz (once onayi kaldirilir). Doner: yeni aciklama."""
+    from fe_agent import llm as llm_mod
+    klasor = _klasor(durum)
+    not_metni = _temiz_metin(not_metni)[:NOT_EN_UZUN]
+
+    def not_ekle(veri):
+        t = _tablo(veri, tablo)
+        if kolon not in t["kolonlar"]:
+            raise AdimHatasi("«%s» tablosunda «%s» kolonu yok." % (gorunen_ad(tablo), kolon))
+        if ((t.get("aciklama") or {}).get(kolon) or {}).get("onay"):
+            raise AdimHatasi("«%s» açıklaması onaylı; yeniden yazdırmak için önce onayı kaldırın." % kolon)
+        if not_metni:
+            notlar = t.setdefault("notlar", {}).setdefault(kolon, [])
+            if not notlar or notlar[-1] != not_metni:
+                notlar.append(not_metni)
+            del notlar[:-NOT_EN_COK]
+    _guncelle(klasor, not_ekle)
+    t = _tablo(_oku(klasor), tablo)
+    ornek = {k: v["metin"] for k, v in (t.get("aciklama") or {}).items() if k != kolon and v.get("metin")}
+    aciklamalar, hata = llm_mod.sozluk_aciklama_uret(
+        _profil_zenginlestir(t, _profiller(t, tablo, [kolon]), simdiki=True), baglam=_baglam(klasor, tablo, ornek))
+    metin = _dm_metni(aciklamalar, kolon)
+    if not metin:
+        raise AdimHatasi("Dil modeli «%s» için açıklama yazamadı%s. Notunuz kaydedildi; yeniden deneyebilirsiniz."
+                         % (kolon, (": %s" % str(hata)[:200]) if hata else ""))
+
+    def islev(veri):
+        t2 = _tablo(veri, tablo)
+        if ((t2.get("aciklama") or {}).get(kolon) or {}).get("onay"):
+            raise AdimHatasi("«%s» açıklaması bu sırada onaylandı; değiştirilmedi." % kolon)
+        t2.setdefault("aciklama", {})[kolon] = {"metin": metin, "kaynak": _dm_kaynagi(t2, kolon), "onay": False}
+    _guncelle(klasor, islev)
+    return metin
 
 
 # ===========================================================================
@@ -1007,13 +1117,13 @@ def alan(durum):
                 yer = "Sunucu tablosu, bağlantı: %s" % sunucu_tablo.gorunen(ad)[1]
             except AdimHatasi:
                 yer = "Sunucu tablosu"
-        gecerli_oneri = [k for k, v in (t.get("oneri") or {}).items()
-                         if (acik.get(k) or {}).get("kaynak") == "sozluk" and (acik.get(k) or {}).get("metin") == v.get("temel")]
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
-                          "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "oneri_sayisi": len(gecerli_oneri),
+                          "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "sozluk_bilgi": t.get("sozluk_bilgi"),
+                          "sozluk_kolon": len(t.get("sozluk_metin") or {}),
+                          "onayli": len([1 for v in acik.values() if v.get("onay") and v.get("metin")]),
+                          "dm_hedef": len(_oneri_hedefleri(t)) if t.get("kolonlar") else 0,
                           "tablo_aciklama": t.get("tablo_aciklama") or "", "hafizadan": t.get("hafizadan"),
-                          "iyilestir_is": _is_durumu(klasor, ad, "iyilestir"),
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
@@ -1026,7 +1136,7 @@ def alan(durum):
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
             "ozet_satir": OZET_SATIR, "iskelet": isk,
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor"
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "iyilestir_is")))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
 
 
 def islem(durum, ad, govde):
@@ -1060,27 +1170,30 @@ def islem(durum, ad, govde):
     elif ad == "tablo_cikar":
         tablo_cikar(durum, tablo)
     elif ad == "sozluk_sec":
-        cikti["dolan"] = sozluk_sec(durum, tablo, govde.get("sozluk"))
+        cikti["dolan"] = sozluk_sec(durum, tablo, govde.get("sozluk"), str(govde.get("aciklama_sutunu") or "") or None)
         if cikti["dolan"]:
-            # sozluk uygulandi: dil modeli sozlukteki her aciklama icin KENDI onerisini arka planda yazar
+            # sozluk uygulandi: dil modeli sozlukteki tanimlari esas alip DUZENLENMIS aciklamalari arka planda yazar
+            # (sozluk metni ayri durur; ekranda yan yana gorunur). Onayli ve elle yazilmis kolonlara dokunmaz.
             try:
-                iyilestir_baslat(durum, tablo)
+                oneri_baslat(durum, tablo)
             except AdimHatasi:
                 pass
     elif ad == "tablo_aciklama_yaz":
         tablo_aciklama_yaz(durum, tablo, govde.get("metin"))
-    elif ad == "iyilestir":
-        iyilestir_baslat(durum, tablo)
-    elif ad == "oneri_kullan":
-        cikti["kullanilan"] = oneri_kullan(durum, tablo, str(govde.get("kolon") or "") or None)
-    elif ad == "oneri_kaldir":
-        oneri_kaldir(durum, tablo, str(govde.get("kolon") or "") or None)
+    elif ad == "kolon_yaz":
+        cikti["yazilan"] = kolon_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("not"))
+    elif ad == "onayla":
+        cikti["degisen"] = onayla(durum, tablo, str(govde.get("kolon") or "") or None, govde.get("onay", True))
+    elif ad == "sozluk_kullan":
+        sozluk_kullan(durum, tablo, str(govde.get("kolon") or ""))
+    elif ad == "not_sil":
+        not_sil(durum, tablo, str(govde.get("kolon") or ""))
     elif ad == "sozluk_dosyalari":
         cikti["dosyalar"] = [{"ad": d["ad"], "gorunen": d["gorunen"]} for d in sozluk_dosyalari(tazele=bool(govde.get("tazele")))]
     elif ad == "aciklama_yaz":
         aciklama_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
     elif ad == "oneri":
-        oneri_baslat(durum, tablo, yeniden=bool(govde.get("yeniden")))
+        oneri_baslat(durum, tablo)
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
     if ad == "durum" and not govde.get("yoklama"):

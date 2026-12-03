@@ -557,7 +557,17 @@ TANIMI NASIL YAZARSIN
      ya da karaktersiz yazımı düzgün Türkçeye çevir, bu kurallara uydur.
      Mevcut tanımda olmayan bir iş anlamı ekleme; mevcut tanımla çelişen
      bir şey yazma. Mevcut tanım zaten kurallara uygun ve eksiksizse
-     aynen döndür.
+     aynen döndür. Mevcut tanımın yanında "ZAYIF" yazıyorsa o metin
+     gerçek bir kolon açıklaması değildir (kolon adının tekrarı, yer
+     tutucu ...): ona dayanma; kolonu adından, kısaltmalardan ve
+     dağılımın türünden kendin yorumla.
+  10. Kolonda KULLANICI NOTLARI verilmişse: notlar kullanıcının verdiği
+     KESİN bilgidir ve her şeyden (mevcut tanım, şu anki tanım, kendi
+     çıkarımın) önce gelir. Tanımı notlara göre yeniden yaz; notlarla
+     çelişen her şeyi bırak; notta söylenen değer anlamlarını tanıma
+     yazabilirsin. Notta olmayan ayrıntı uydurma. Birden çok not varsa
+     hepsi geçerlidir; çelişirlerse SON not geçerlidir. ŞU ANKİ TANIM
+     verilmişse başlangıç noktan odur: onu notlara göre düzelt.
 
 DOĞRU TANIM ÖRNEKLERİ (köşeli parantezler yer tutucudur; kalıbı göster,
 içeriği kopyalama):
@@ -668,7 +678,12 @@ def _profil_satiri(p):
     if p.get("rol"):
         s += "\n    ROL: %s" % p["rol"]
     if p.get("mevcut"):
-        s += "\n    MEVCUT TANIM (kurumun sözlüğünden): %s" % str(p["mevcut"])[:600]
+        s += "\n    MEVCUT TANIM (kurumun sözlüğünden%s): %s" % (
+            ("; ZAYIF: %s" % p["mevcut_uyari"]) if p.get("mevcut_uyari") else "", str(p["mevcut"])[:600])
+    if p.get("simdiki"):
+        s += "\n    ŞU ANKİ TANIM: %s" % str(p["simdiki"])[:600]
+    if p.get("notlar"):
+        s += "\n    KULLANICI NOTLARI: %s" % " ".join("%d) %s" % (i + 1, str(n)[:400]) for i, n in enumerate(p["notlar"]))
     return s
 
 
@@ -1002,6 +1017,47 @@ def sozluk_aciklama_uret(profiller, parca=40, kategoriler=None, baglam=None,
                                                   son_hata or "bilinmiyor"))
     return sonuc, hata
 
+
+
+# ===========================================================================
+# SOZLUK SUTUNU SECIMI («Kaynak Tablolar»: sozluk dosyasinda aciklama hangi sutunda)
+# ===========================================================================
+SISTEM_SOZLUK_SUTUN = """Sen bir veri sözlüğü uzmanısın. Elinde bir tablonun
+sözlük dosyası var; dosyada birçok sütun olabilir. Görevin: tablonun
+KOLONLARININ AÇIKLAMASINI (kolonun ne olduğunu anlatan cümleyi) taşıyan
+sütunu seçmek.
+
+GİRDİ: SÖZLÜK bloğunda kolon adlarını taşıyan sütunun adı ve ADAY
+sütunlar: her adayın başlığı ve birkaç örnek değeri. Adaylar, kodun
+yaptığı sınamalardan geçmiş sütunlardır (dolu, metin, kolon adının
+tekrarı değil).
+
+SEÇİM
+  1. Kolonun ne anlama geldiğini ANLATAN sütunu seç (tanım, açıklama).
+  2. Şunlar açıklama DEĞİLDİR: veri tipi, uzunluk, kaynak sistem, sahip,
+     tablo adı, şema, örnek değer, zorunluluk, tarih, kısa etiket / kod.
+  3. Hem Türkçe hem İngilizce açıklama sütunu varsa Türkçe olanı seç.
+  4. Kısa ad ile uzun açıklama varsa uzun açıklamayı seç.
+  5. Adaylardan hiçbiri kolon açıklaması değilse "" döndür.
+  6. Yalnızca ADAY başlıklarından birini, aynen yazıldığı gibi döndür.
+
+ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
+{"sutun": "..."}""" + SINIRLAYICI_KURALI
+
+
+def sozluk_sutunu_sec(ad_sutunu, adaylar, model=None, zaman_asimi=None, deneme=None):
+    """adaylar: [{"ad", "ornek": [..]}]. Doner: (secilen baslik ya da None, hata)."""
+    satirlar = ["KOLON ADLARINI TAŞIYAN SÜTUN: %s" % ad_sutunu, "ADAYLAR:"]
+    for a in adaylar or []:
+        satirlar.append("  - %s | örnekler: %s" % (a.get("ad"), " || ".join(str(o)[:120] for o in (a.get("ornek") or [])[:3])))
+    try:
+        ham = _cagir(SISTEM_SOZLUK_SUTUN, _veri_blogu("SÖZLÜK", "\n".join(satirlar)), model=model, sicaklik=0.0,
+                     zaman_asimi=zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    secilen = str((veri or {}).get("sutun") or "").strip() if isinstance(veri, dict) else ""
+    return (secilen or None), None
 
 
 # ===========================================================================

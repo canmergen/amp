@@ -4357,3 +4357,21 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
   - Anahtar: Dataiku veri setinde adı; sunucu tablosunda ŞEMA.TABLO (hangi bağlantıdan eklenirse eklensin aynı).
   - Önceki sürümde doldurulmuş taslaklar, sayfa açılınca hafızaya alınır.
 - **Sınır:** hafızadaki sözlük seçimi yalnız addır; sözlük dosyası sonradan değiştiyse açıklamalar kendiliğinden yenilenmez («Sözlüğü Uygula» ile yenilenir). Bekleyen dil modeli önerileri ve kolon özeti hafızaya alınmaz (özet yeniden hesaplanır).
+
+## Kaynak Tablolar: kolon açıklaması akışı (sözlük sütunu seçimi, yan yana metinler, kolon başına yeniden yazdırma, onay)
+
+Önceki «öneri kutusu» düzeni (Öneriyi Kullan / Kaldır, Sözlük İçin Dil Modeli Önersin, Eksikleri / Yeniden Yazsın düğmeleri) kaldırıldı; yerine bu akış geldi.
+
+- **Sözlük dosyasında sütunlar** (`kaynak_sayfa._sozluk_oku`):
+  - Kolon adlarını taşıyan sütun, değerleri tablonun kolon adlarıyla en çok eşleşen sütundur (başlığı ne olursa olsun).
+  - Diğer her sütun kodla sınanır (`_sutun_olculeri`): eşleşen satırlarda dolu oranı, ortalama uzunluk ve kelime sayısı, tekillik, sayı oranı, kolon adını tekrar etme oranı. Sayı, kod / etiket, tek değerli ve kolon adını tekrar eden sütunlar elenir.
+  - Sınamadan geçen tek sütun varsa o kullanılır. Birden çok varsa dil modeli başlıklara ve örnek değerlere bakarak seçer (`llm.sozluk_sutunu_sec`); seçimi kodla doğrulanır (yalnız sınamadan geçmiş bir sütun olabilir). Dil modeli seçemezse başlığı açıklama / tanım olan, yoksa sınama puanı en yüksek sütun.
+  - Ekranda hangi sütunların okunduğu, kimin seçtiği ve elenen sütunlar nedeniyle yazar; açıklama sütunu açılır listeden değiştirilebilir.
+- **Sözlükteki her metin de sınanır** (`_sozluk_metin_sinama`): kolon adının tekrarı, yer tutucu («-», «yok» ...), yalnız sayı, çok kısa. Geçemeyen metin açıklama yapılmaz; hücresinde sarı notla işaretlenir ve dil modeline «ZAYIF» diye gider (ona dayanmaz, kendi yorumunu yazar).
+- **Yan yana:** sözlük seçildiyse tabloda «Sözlükteki Açıklama» sütunu çıkar; sözlük metni orada değişmeden durur. «Açıklama» sütununda dil modelinin sözlüğü esas alıp düzenlediği metin (etiket «Sözlük + dil modeli») ya da sözlük yoksa / geçersizse kendi yorumu (etiket «Dil modeli») yazar. «Sözlüktekini Kullan» açıklamayı sözlük metnine döndürür.
+- **Kolon başına yeniden yazdırma** (`kolon_yaz`): her satırda not kutusu ve «Yeniden Yazdır». Not, kullanıcının o kolon için dil modeline söylediğidir; notlar birikir ve her yeniden yazdırmada hepsi gider (dil modeli için kesin bilgidir; çelişirlerse son not geçerli). Dil modeli sözlük metnini, şu anki açıklamayı ve notları görür. İstek içinde çalışır; yalnız o satır tazelenir.
+- **Onay:** «Onayla» ile açıklama onaylanır (yeşil «Onaylı»); onaylı açıklamaya dil modeli ve sözlük dokunmaz, kutusu kilitlenir. «Onayı Kaldır» ile yeniden düzenlenir. «Hepsini Onayla» ve «Yalnız onay bekleyenler» süzgeci var. Onaylanana kadar durum sarı «Onay bekliyor».
+- **Toplu yazdırma:** «Onaylanmamışları Dil Modeli Yazsın» onaylanmamış ve elle yazılmamış bütün kolonları yazar; sözlük uygulanınca kendiliğinden de başlar. Onaylı ve elle yazılmış açıklamalar örnek olarak gider.
+- **Kayıt:** tablo başına `aciklama` (metin, kaynak, onay), `sozluk_metin`, `notlar`, `sozluk_bilgi`. Hepsi kalıcı tablo hafızasına da yazılır; yeni çalışmada son haliyle gelir.
+- **İşlemler** (`/kaynak_islem`): `sozluk_sec` (+ `aciklama_sutunu`), `oneri` (toplu), `kolon_yaz` (+ `not`), `onayla` (+ `kolon`, `onay`), `sozluk_kullan`, `not_sil`, `aciklama_yaz`. `kolonlar` satırı: `metin`, `kaynak`, `onay`, `sozluk`, `sozluk_uyari`, `notlar`. `alan` tablo başına: `onayli`, `dm_hedef`, `sozluk_bilgi`, `sozluk_kolon`.
+- **Sınır:** onay henüz sonraki adımları kilitlemiyor (birleştirme bölümleri gelince bağlanacak). Sözlük sütununu dil modeli seçerken sözlüğün başlıkları ve sınamadan geçen sütunlardan üçer örnek değer dil modeline gider.
