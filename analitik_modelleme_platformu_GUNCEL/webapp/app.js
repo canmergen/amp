@@ -25271,7 +25271,12 @@ function kaynakSayfasiAc(alan, kart) {
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
-            k.bilgi.textContent = ftBinlik(t.kolon) + " kolon" + (t.yer ? " · " + t.yer : "");
+            /* BOYUT: «N satır × K kolon». Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir; özet henüz
+               yoksa (ya da yalnız ilk satırlardan hesaplanmış eski özetse) satır sayısı yazılmaz, durumu yazar. */
+            const tamOzet = t.ozet && t.ozet.tam;
+            k.bilgi.textContent = (tamOzet ? ftBinlik(t.ozet.satir) + " satır × " : "") + ftBinlik(t.kolon) + " kolon"
+                + (tamOzet ? "" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? " · satır sayısı hesaplanıyor" : " · satır sayısı henüz hesaplanmadı") + (t.yer ? " · " + t.yer : "");
+            k.bilgi.title = tamOzet ? "Satır sayısı tablonun tamamından hesaplandı" : "Satır sayısı kolon özeti hesaplanınca yazılır";
             tacikCiz(t, k);
             const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.ozet ? !!t.ozet.tam : 0, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0].join("|");
             if (k.cipImza !== cipImza) {

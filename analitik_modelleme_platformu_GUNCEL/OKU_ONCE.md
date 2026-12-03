@@ -4503,3 +4503,7 @@ Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** he
 **Düzeltilen hata:** `_mod_b_sozlugu` tanımsız bir değişken (`yedek`) kullanıyordu; kaynak tablolardan baz tablo kurulduğunda sözlük raporu yazılırken hata verirdi.
 
 **Sınır / canlıda denenmedi:** büyük sonucun veritabanından akıtılması (`query_to_iter`), hafıza klasörünün bağlantısının okunması ve Spark recipe'inin oluşturulması canlı ortamda denenmedi (sorgunun kendisi sqlite ve gerçek yerel Spark ile sınandı). Pencereler takvim ayıdır (gün hassasiyeti yok). İskeletin gözlem aralığı adımlara kendiliğinden uygulanmaz. Serbest metin kolonlarından dil işleme ile değişken üretimi yok.
+
+## Kaynak Tablolar: tablo başlığında boyut (satır × kolon)
+
+Tablo sekmesinin başlık kartında adın yanında artık «N satır × K kolon» yazar (önce yalnız kolon sayısı yazıyordu). Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir. Özet henüz yoksa ya da yalnız ilk satırlardan hesaplanmış eski özetse satır sayısı yazılmaz: «K kolon · satır sayısı hesaplanıyor» (iş sürerken) ya da «K kolon · satır sayısı henüz hesaplanmadı».
