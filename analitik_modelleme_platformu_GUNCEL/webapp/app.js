@@ -25340,7 +25340,7 @@ function kaynakSayfasiAc(alan, kart) {
             ((veri.birlestirme || {}).adimlar || []).forEach(a => adimGirdi(a).forEach(r => { if (r.tur === "tablo") (kullanan[r.ad] = kullanan[r.ad] || []).push(a.ad); }));
             const tb = elYap("table", "dg-tablo kts-bir-tablo");
             const hr = elYap("tr");
-            ["Tablo", "Kaynak", "Kolon", "Açıklaması Olan Kolon", "Kullanıldığı Adım", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            ["Tablo", "Kaynak", "Satır", "Kolon", "Açıklaması Olan Kolon", "Kullanıldığı Adım", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
             veri.tablolar.forEach(t => {
@@ -25353,7 +25353,11 @@ function kaynakSayfasiAc(alan, kart) {
                 cik.title = "Tabloyu ve açıklamalarını sayfadan çıkar";
                 cik.onclick = () => { cik.disabled = true; istek("tablo_cikar", { tablo: t.ad }); };
                 const tdG = elYap("td", "kts-bir-dugme"); tdG.append(git, cik);
-                tr_.append(elYap("td", "gl-dg-kolon", gorunenAd(t)), elYap("td", "", t.yer ? "Veritabanı sunucusu" : "Dataiku veri seti"), elYap("td", "", ftBinlik(t.kolon)), elYap("td", "", ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon)));
+                /* SATIR: tablonun TAMAMINDAN hesaplanan kolon özetinden; özet yokken «-» (nedeni ipucunda) */
+                const tamOz = t.ozet && t.ozet.tam;
+                const tdS = elYap("td", tamOz ? "kts-bir-satir" : "kts-bir-satir kts-ozet-yok", tamOz ? ftBinlik(t.ozet.satir) : "-");
+                tdS.title = tamOz ? "Tablonun tamamından hesaplandı" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? "Satır sayısı hesaplanıyor" : "Satır sayısı henüz hesaplanmadı (kolon özeti hesaplanınca yazılır)";
+                tr_.append(elYap("td", "gl-dg-kolon", gorunenAd(t)), elYap("td", "", t.yer ? "Veritabanı sunucusu" : "Dataiku veri seti"), tdS, elYap("td", "", ftBinlik(t.kolon)), elYap("td", "", ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon)));
                 const tdK_ = elYap("td", kullanan[t.ad] ? "kts-bir-kullanan" : "kts-bir-kullanan kts-ozet-yok", kullanan[t.ad] ? kullanan[t.ad].join(", ") : "-");
                 if (!kullanan[t.ad]) tdK_.title = "Henüz hiçbir adımda kullanılmıyor";
                 tr_.append(tdK_, tdG);

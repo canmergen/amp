@@ -4507,3 +4507,5 @@ Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** he
 ## Kaynak Tablolar: tablo başlığında boyut (satır × kolon)
 
 Tablo sekmesinin başlık kartında adın yanında artık «N satır × K kolon» yazar (önce yalnız kolon sayısı yazıyordu). Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir. Özet henüz yoksa ya da yalnız ilk satırlardan hesaplanmış eski özetse satır sayısı yazılmaz: «K kolon · satır sayısı hesaplanıyor» (iş sürerken) ya da «K kolon · satır sayısı henüz hesaplanmadı».
+
+Birleştirme sekmesindeki «Eklenen Tablolar» listesinde de **Satır** sütunu var (Kaynak ile Kolon arasında): aynı kaynaktan (tablonun tamamından hesaplanan kolon özeti); özet yokken «-» yazar, nedeni ipucunda.
