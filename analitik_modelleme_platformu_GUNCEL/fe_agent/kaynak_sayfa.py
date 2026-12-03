@@ -75,6 +75,10 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli"}
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
 NOT_EN_UZUN = 400
+TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)
+TABLO_NOT_EN_COK = 12           # tablo icin kullanicinin dil modeline yazdiklari
+TABLO_NOT_EN_UZUN = 600
+TABLO_SURUM = 2                 # 2: aciklamayi dil modeli yazar, kullanici onaylar (1: kullanici elle yaziyordu)
 # SOZLUK DOSYASI: sozluk bir Dataiku veri seti olabilecegi gibi projedeki bir KLASORDE duran .xlsx / .csv de olabilir.
 # Taslakta adi "dosya:<KLASOR>/<yol>"; ekranda "<KLASOR>/<yol>".
 DOSYA_ON_EK = "dosya:"
@@ -182,12 +186,17 @@ def hafiza_esle(veri):
                 aciklama[k] = {"metin": v["metin"], "kaynak": v.get("kaynak") or "elle", "onay": bool(v.get("onay"))}
         sozluk_metin = dict(kalan("sozluk_metin"), **{k: v for k, v in (t.get("sozluk_metin") or {}).items() if v})
         notlar = dict(kalan("notlar"), **{k: list(v) for k, v in (t.get("notlar") or {}).items() if v})
+        if t.get("tablo_surum") != TABLO_SURUM:
+            t = dict(t)
+            _tablo_gocur(t)     # onceki surumde elle yazilmis tablo aciklamasi: hafizaya not olarak gecer
         kayit = {"ad": anahtar, "sozluk": t.get("sozluk") or "", "tablo_aciklama": t.get("tablo_aciklama") or "",
+                 "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
+                 "tablo_notlar": list(t.get("tablo_notlar") or []), "tablo_surum": TABLO_SURUM,
                  "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None}
-        alanlar = ("sozluk", "tablo_aciklama", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi")
+        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi")
         if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
-        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or aciklama):
+        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama):
             continue            # hic bir sey yazilmamis yeni tablo: bos kayit olusturulmaz
         if _hafiza_dosya_yaz(_hafiza_yolu(anahtar), json.dumps(dict(kayit, zaman=time.time()), ensure_ascii=False)):
             with _KILIT:
@@ -255,10 +264,18 @@ def tablo_ekle(durum, ad):
 
     def islev(veri):
         veri.setdefault("tablolar", []).append(ad)
-        t = veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {}}
+        t = veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {},
+                                                "tablo_aciklama": "", "tablo_onay": False, "tablo_notlar": [],
+                                                "tablo_surum": TABLO_SURUM}
         if hafiza:
             t["sozluk"] = str(hafiza.get("sozluk") or "")
-            t["tablo_aciklama"] = _temiz_metin(hafiza.get("tablo_aciklama"))
+            if hafiza.get("tablo_surum") == TABLO_SURUM:
+                t["tablo_aciklama"] = re.sub(r"\s+", " ", str(hafiza.get("tablo_aciklama") or "")).strip()[:TABLO_ACIKLAMA_EN_UZUN]
+                t["tablo_onay"] = bool(hafiza.get("tablo_onay")) and bool(t["tablo_aciklama"])
+                t["tablo_notlar"] = [str(n)[:TABLO_NOT_EN_UZUN] for n in (hafiza.get("tablo_notlar") or []) if n][-TABLO_NOT_EN_COK:]
+            elif _temiz_metin(hafiza.get("tablo_aciklama")):
+                # onceki surumde ELLE yazilmis tablo aciklamasi: dil modeline yazilan ilk not sayilir
+                t["tablo_notlar"] = [_temiz_metin(hafiza.get("tablo_aciklama"))[:TABLO_NOT_EN_UZUN]]
             for k in kolonlar:
                 v = hafiza["aciklama"].get(k)
                 if isinstance(v, dict) and v.get("metin"):
@@ -269,18 +286,103 @@ def tablo_ekle(durum, ad):
                            if k in kolonlar and isinstance(v, list) and v}
             if isinstance(hafiza.get("sozluk_bilgi"), dict):
                 t["sozluk_bilgi"] = hafiza["sozluk_bilgi"]
-            if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"]:
+            if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"] or t["tablo_notlar"]:
                 t["hafizadan"] = {"kolon": len(t["aciklama"]), "zaman": hafiza.get("zaman") or 0}
     _guncelle(klasor, islev)
     return ad, _onizleme_kur(bas)
 
 
-def tablo_aciklama_yaz(durum, tablo, metin):
-    """Tablonun kendi aciklamasi (tablo ne tutar). Dil modeline baglam olarak gider; kalici hafizaya da yazilir."""
-    metin = _temiz_metin(metin)
+def _tablo_gocur(t):
+    """ONCEKI SURUM: tablo aciklamasini kullanici elle yaziyordu. O metin artik kullanicinin dil modeline YAZDIGI ilk
+    not sayilir (aciklamayi dil modeli yazar); aciklama bosalir. Doner: degisti mi."""
+    if t.get("tablo_surum") == TABLO_SURUM:
+        return False
+    eski = _temiz_metin(t.get("tablo_aciklama"))
+    if eski:
+        t["tablo_notlar"] = [eski[:TABLO_NOT_EN_UZUN]]
+    t["tablo_aciklama"], t["tablo_onay"], t["tablo_surum"] = "", False, TABLO_SURUM
+    return True
+
+
+_SAYI_PARCASI = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _dayanaksiz_sayilar(metin, kaynak):
+    """Metinde gecip kaynak metinde (kullanici notlari, tablo ve kolon adlari, aciklamalar) GECMEYEN sayilar."""
+    return [x for x in _SAYI_PARCASI.findall(metin or "") if x not in (kaynak or "")]
+
+
+def tablo_yaz(durum, tablo, not_metni=""):
+    """TABLO ACIKLAMASI: dil modeli yazar (istek icinde; sonucu hemen doner). not_metni: kullanicinin dil modeline
+    yazdigi (tablonun ne tuttugu, burada ne yapildigi ya da aciklamadan ne istedigi: «daha geniş yaz» gibi). Notlar
+    birikir ve her yazdirmada HEPSI gider; su anki aciklama da gider (baslangic noktasi). Onayli aciklama yeniden
+    yazdirilmaz (once onayi kaldirilir). Dil modelinin yazdigi sayi kullanicinin verdiklerinden degilse metin
+    kabul edilmez. Doner: yeni aciklama."""
+    from fe_agent import llm as llm_mod
+    klasor = _klasor(durum)
+    not_metni = re.sub(r"\s+", " ", str(not_metni or "")).strip()[:TABLO_NOT_EN_UZUN]
+
+    def not_ekle(veri):
+        t = _tablo(veri, tablo)
+        _tablo_gocur(t)
+        if t.get("tablo_onay"):
+            raise AdimHatasi("Tablo açıklaması onaylı; güncellemek için önce onayı kaldırın.")
+        if not_metni:
+            notlar = t.setdefault("tablo_notlar", [])
+            if not notlar or notlar[-1] != not_metni:
+                notlar.append(not_metni)
+            del notlar[:-TABLO_NOT_EN_COK]
+    _guncelle(klasor, not_ekle)
+    t = _tablo(_oku(klasor), tablo)
+    notlar, simdiki = list(t.get("tablo_notlar") or []), t.get("tablo_aciklama") or ""
+    kolonlar = []
+    for k in t.get("kolonlar") or []:
+        sm = (t.get("sozluk_metin") or {}).get(k) or ""
+        acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ("" if _sozluk_metin_sinama(k, sm) else sm)
+        kolonlar.append({"ad": k, "tip": (t.get("tur") or {}).get(k, ""), "aciklama": acik})
+    kaynak = " ".join([gorunen_ad(tablo), simdiki] + notlar + [k["ad"] + " " + k["aciklama"] for k in kolonlar])
+    metin, hata = "", None
+    for _deneme in range(2):
+        metin, hata = llm_mod.tablo_aciklama_yaz(gorunen_ad(tablo), notlar, simdiki, kolonlar)
+        metin = re.sub(r"\s+", " ", str(metin or "")).strip()[:TABLO_ACIKLAMA_EN_UZUN]
+        fazla = _dayanaksiz_sayilar(metin, kaynak) if metin else []
+        if not fazla:
+            break
+        metin, hata = "", "sizin vermediğiniz bir sayı yazdı (%s)" % ", ".join(fazla[:3])
+    if not metin:
+        if hata:
+            raise AdimHatasi("Dil modeli tablo açıklamasını yazamadı: %s. Yazdıklarınız kaydedildi; yeniden "
+                             "deneyebilirsiniz." % str(hata)[:200])
+        raise AdimHatasi("Dil modeli tablonun ne tuttuğunu kolonlardan çıkaramadı. Tablonun ne tuttuğunu ya da burada "
+                         "ne yapıldığını yazıp yeniden deneyin.")
 
     def islev(veri):
-        _tablo(veri, tablo)["tablo_aciklama"] = metin
+        t2 = _tablo(veri, tablo)
+        if t2.get("tablo_onay"):
+            raise AdimHatasi("Tablo açıklaması bu sırada onaylandı; değiştirilmedi.")
+        t2["tablo_aciklama"], t2["tablo_onay"] = metin, False
+    _guncelle(klasor, islev)
+    return metin
+
+
+def tablo_onayla(durum, tablo, onay=True):
+    """Tablo aciklamasini onaylar / onayini kaldirir. Onayli aciklama KESIN aciklamadir: dil modeli degistirmez;
+    guncellemek icin once onay kaldirilir."""
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        _tablo_gocur(t)
+        if onay and not t.get("tablo_aciklama"):
+            raise AdimHatasi("Önce dil modeline tablo açıklamasını yazdırın.")
+        t["tablo_onay"] = bool(onay)
+    _guncelle(_klasor(durum), islev)
+
+
+def tablo_not_sil(durum, tablo):
+    """Kullanicinin tablo icin dil modeline yazdiklarini siler (aciklamaya dokunmaz)."""
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        _tablo_gocur(t)
+        t["tablo_notlar"] = []
     _guncelle(_klasor(durum), islev)
 
 
@@ -1018,8 +1120,12 @@ def _profiller(t, tablo, kolonlar):
 
 def _baglam(klasor, tablo, tanimlar):
     from fe_agent import llm as llm_mod
+    t_ = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
+    if t_.get("tablo_surum") != TABLO_SURUM:
+        t_ = dict(t_)
+        _tablo_gocur(t_)
     baglam = {"veri_seti": gorunen_ad(tablo), "tanimlar": dict(tanimlar),
-              "tablo_aciklama": ((_oku(klasor).get("tablo") or {}).get(tablo) or {}).get("tablo_aciklama") or ""}
+              "tablo_aciklama": t_.get("tablo_aciklama") or "", "tablo_notlar": list(t_.get("tablo_notlar") or [])}
     try:
         from fe_agent import kisaltma_okuma, tanim_hafiza
         hafiza = tanim_hafiza.tanimlar(klasor)
@@ -1192,7 +1298,9 @@ def alan(durum):
                           "sozluk_kolon": len(t.get("sozluk_metin") or {}),
                           "onayli": len([1 for v in acik.values() if v.get("onay") and v.get("metin")]),
                           "dm_hedef": len(_oneri_hedefleri(t)) if t.get("kolonlar") else 0,
-                          "tablo_aciklama": t.get("tablo_aciklama") or "", "hafizadan": t.get("hafizadan"),
+                          "tablo_aciklama": t.get("tablo_aciklama") or "",
+                          "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
+                          "tablo_notlar": list(t.get("tablo_notlar") or []), "hafizadan": t.get("hafizadan"),
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
@@ -1265,8 +1373,12 @@ def islem(durum, ad, govde):
                 oneri_baslat(durum, tablo)
             except AdimHatasi:
                 pass
-    elif ad == "tablo_aciklama_yaz":
-        tablo_aciklama_yaz(durum, tablo, govde.get("metin"))
+    elif ad == "tablo_yaz":
+        cikti["yazilan"] = tablo_yaz(durum, tablo, govde.get("not"))
+    elif ad == "tablo_onayla":
+        tablo_onayla(durum, tablo, govde.get("onay", True))
+    elif ad == "tablo_not_sil":
+        tablo_not_sil(durum, tablo)
     elif ad == "kolon_yaz":
         cikti["yazilan"] = kolon_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("not"))
     elif ad == "onayla":
@@ -1284,6 +1396,12 @@ def islem(durum, ad, govde):
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
     if ad == "durum" and not govde.get("yoklama"):
+        try:
+            # onceki surumde ELLE yazilmis tablo aciklamalari: dil modeline yazilan not sayilir (bir kez)
+            if any((v or {}).get("tablo_surum") != TABLO_SURUM for v in (_oku(_klasor(durum)).get("tablo") or {}).values()):
+                _guncelle(_klasor(durum), lambda veri: [_tablo_gocur(v) for v in (veri.get("tablo") or {}).values()])
+        except Exception:       # pylint: disable=broad-except
+            pass
         try:
             hafiza_esle(_oku(_klasor(durum)))                 # onceki surumde yazilmis aciklamalar da hafizaya alinir
         except Exception:       # pylint: disable=broad-except

@@ -4410,3 +4410,17 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - Adım ya da kullandığı önceki adım değişince eski denetim «Yeniden denetlenmeli» olur. Çıktısı başka adımda kullanılan adım silinemez. Kullanılan tablo sayfadan çıkarılırsa adım silinmez; «Kurulamıyor» diye işaretlenir.
 - **Kayıt:** taslakta `adimlar` (sıralı) ve `adim_denetim`. **İşlemler** (`/kaynak_islem`): `adim_kaydet` (+ `adim`), `adim_sil`, `adim_denetle`, `adim_onizle`, `adim_sql` (+ `id`); `adim_kaynak: 1` ile kaynak seçenekleri ve kolonları (`kaynaklar`) döner. `alan.birlestirme`: `adimlar`, `sonuclar`, `kullanilmayan`, `turler`.
 - **Sınır:** bu bölüm veri oluşturmaz (baz tablonun yazılması sonraki iş). İskeletin gözlem aralığı adımlara henüz uygulanmıyor: adımlar tabloların tamamını birleştirir. Bir tablo kendisiyle birleştirilemez. Anahtar eşitlikle eşleşir (aralık / tarih koşullu eşleşme yok).
+
+## Kaynak Tablolar: tablo açıklamasını dil modeli yazar, kullanıcı onaylar
+
+Önceki düzende tablo açıklamasını kullanıcı elle yazıyordu ve yazdığı metin açıklama olarak kalıyordu. Artık:
+
+- Kullanıcı «Tablo Açıklaması» bölümündeki kutuya **dil modeline** yazar: tablonun ne tuttuğu, burada ne yapıldığı ya da açıklamadan ne istediği («daha geniş yaz», «şunu ekle», «şunu çıkar»). Yazdığı metin açıklama **olmaz**; not olarak birikir (en çok 12 not, 600 karakter).
+- Açıklamayı **dil modeli** yazar (`kaynak_sayfa.tablo_yaz` → `llm.tablo_aciklama_yaz`; istek içinde). Girdisi: tablo adı, bütün notlar (kesin bilgi; çelişirse son not), şu anki açıklama (başlangıç noktası), kolon adları, tipleri ve açıklamaları.
+- **Sayı denetimi (kodla):** dil modelinin yazdığı metindeki her sayı kullanıcının notlarında, tablo / kolon adlarında ya da kolon açıklamalarında geçmelidir; geçmiyorsa metin kabul edilmez (bir kez yeniden denenir, yine olmazsa nedeni söylenir, eski açıklama durur).
+- **Onay** (`tablo_onayla`): onaylanan metin kesin açıklamadır (yeşil); dil modeli değiştirmez, not kutusu kapanır. «Onayı Kaldır» ile yeniden güncellenir (ekleme, çıkarma, değiştirme yine notla istenir). Onaylanana kadar sarı «Onay bekliyor».
+- «Yazdıklarımı Sil» notları siler; açıklamaya dokunmaz.
+- **Kalıcı hafıza:** açıklama, onay durumu ve notlar tablo hafızasına yazılır; aynı tablo başka bir çalışmada eklenince son haliyle gelir.
+- **Önceki sürümden geçiş:** elle yazılmış eski tablo açıklaması (taslakta ya da hafızada) açıklama olarak gelmez; dil modeline yazılmış ilk not sayılır. Açıklama boş kalır; «Dil Modeli Yazsın» ile yazdırılır.
+- Kolon açıklamaları yazılırken ve iskelet önerisinde tablo açıklaması ile (açıklama henüz yoksa da) kullanıcının tablo hakkında yazdıkları bağlam olarak gider.
+- **İşlemler** (`/kaynak_islem`): `tablo_yaz` (+ `not`), `tablo_onayla` (+ `onay`), `tablo_not_sil`. `tablo_aciklama_yaz` kaldırıldı. `alan` tablo başına: `tablo_aciklama`, `tablo_onay`, `tablo_notlar`.

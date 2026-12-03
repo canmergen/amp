@@ -702,7 +702,9 @@ def _baglamli_govde(adlar, kolon_metni, baglam, kolon_basligi="KOLONLAR"):
     if baglam.get("veri_seti"):
         ek.append("VERİ SETİ: %s" % baglam["veri_seti"])
     if baglam.get("tablo_aciklama"):
-        ek.append("TABLO AÇIKLAMASI (kullanıcının yazdığı): %s" % str(baglam["tablo_aciklama"])[:600])
+        ek.append("TABLO AÇIKLAMASI: %s" % str(baglam["tablo_aciklama"])[:1500])
+    if baglam.get("tablo_notlar"):
+        ek.append("KULLANICININ TABLO HAKKINDA SÖYLEDİKLERİ (kesin bilgi): %s" % " | ".join(str(n)[:300] for n in baglam["tablo_notlar"]))
     tarz = baglam.get("tarz")
     if tarz:
         ek.append("YAZIM TARZI: %s" % tarz_metni(tarz))
@@ -1061,6 +1063,74 @@ def sozluk_sutunu_sec(ad_sutunu, adaylar, model=None, zaman_asimi=None, deneme=N
 
 
 # ===========================================================================
+# TABLO ACIKLAMASI («Kaynak Tablolar» sayfasi)
+# ===========================================================================
+SISTEM_TABLO_ACIKLAMA = """Sen bir bankacılık veri sözlüğü uzmanısın. Görevin: bir kaynak
+tablonun AÇIKLAMASINI yazmak. Açıklama şunları söyler: tablo neyi tutar,
+her satırı neyi temsil eder, hangi bilgi gruplarını içerir ve (biliniyorsa)
+ne için kullanılır.
+
+GİRDİ: TABLO bloğunda
+  - tablonun adı,
+  - KULLANICI NOTLARI: kullanıcının bu tablo hakkında söyledikleri ve
+    açıklamadan istedikleri (sırayla; en yenisi en sonda),
+  - ŞU ANKİ AÇIKLAMA (varsa): daha önce yazdığın metin,
+  - KOLONLAR: kolon adı, tipi ve (varsa) açıklaması.
+
+KURALLAR
+  1. KULLANICI NOTLARI kesin bilgidir; tablonun ne olduğunu ve burada ne
+     yapıldığını onlar söyler. Notlar çelişirse SON not geçerlidir.
+  2. Notta bir istek varsa (daha geniş yaz, kısalt, şunu ekle, şunu çıkar,
+     şöyle anlat) UYGULA. İsteğin kendisini açıklamaya yazma.
+  3. ŞU ANKİ AÇIKLAMA varsa onu başlangıç al: kullanıcının değiştirmek
+     istemediği kısımlara dokunma, istediği değişikliği yap.
+  4. Notlarda ve kolonlarda dayanağı olmayan bilgi UYDURMA: kaynak sistem,
+     güncellenme sıklığı, satır sayısı, tarih aralığı, sahip birim gibi
+     şeyleri verilmediyse yazma.
+  5. Sayı, oran, istatistik yazma. Yalnızca kullanıcının notunda açıkça
+     verdiği sayı yazılabilir.
+  6. Kolonları tek tek sayma; bilgi gruplarını özetle (ör. kimlik, tarih,
+     tutar, durum bilgileri). En önemli birkaç kolonun adı geçebilir.
+  7. Türkçe, düz ve kısa cümleler; süsleme yok. Varsayılan uzunluk 2 - 4
+     cümle. Kullanıcı daha geniş isterse en çok 10 cümle.
+  8. Kullanıcıya hitap etme, soru sorma, not düşme; yalnızca açıklamanın
+     kendisini yaz.
+  9. Kullanıcı notu yoksa ve kolonlardan tablonun ne tuttuğu anlaşılmıyorsa
+     "aciklama": "" döndür; tahminle doldurma.
+
+ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
+{"aciklama": "..."}""" + SINIRLAYICI_KURALI
+
+TABLO_ACIKLAMA_KOLON_EN_COK = 200
+
+
+def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=None, deneme=None):
+    """Tablonun aciklamasini yazar. notlar: kullanicinin dil modeline yazdiklari (sirayla). simdiki: su anki aciklama.
+    kolonlar: [{"ad", "tip", "aciklama"}]. Doner: (metin, hata); metin bos olabilir (dil modeli yazamadi)."""
+    satirlar = ["TABLO: %s" % ad]
+    if notlar:
+        satirlar.append("KULLANICI NOTLARI:")
+        satirlar += ["  %d) %s" % (i + 1, str(n)[:600]) for i, n in enumerate(notlar)]
+    else:
+        satirlar.append("KULLANICI NOTLARI: yok")
+    if simdiki:
+        satirlar.append("ŞU ANKİ AÇIKLAMA: %s" % str(simdiki)[:1500])
+    satirlar.append("KOLONLAR:")
+    for k in (kolonlar or [])[:TABLO_ACIKLAMA_KOLON_EN_COK]:
+        satirlar.append("  - " + " | ".join(x for x in (str(k.get("ad")), str(k.get("tip") or ""), str(k.get("aciklama") or "")[:160]) if x))
+    if len(kolonlar or []) > TABLO_ACIKLAMA_KOLON_EN_COK:
+        satirlar.append("  (ve %d kolon daha)" % (len(kolonlar) - TABLO_ACIKLAMA_KOLON_EN_COK))
+    try:
+        ham = _cagir(SISTEM_TABLO_ACIKLAMA, _veri_blogu("TABLO", "\n".join(satirlar)), model=model, sicaklik=0.2,
+                     zaman_asimi=zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return "", _hata_metni(e)
+    metin = str((veri or {}).get("aciklama") or "") if isinstance(veri, dict) else ""
+    return re.sub(r"\s+", " ", metin).strip(), None
+
+
+# ===========================================================================
 # ISKELET ONERISI («Kaynak Tablolar» sayfasi, Birlestirme 1. bolum)
 # ===========================================================================
 SISTEM_ISKELET = """Sen bir bankacılık modelleme veri uzmanısın. Görevin: verilen
@@ -1101,7 +1171,7 @@ def iskelet_oner(tablolar, model=None, zaman_asimi=None, deneme=None):
     Doner: (oneri, hata). oneri: {"tablo", "anahtar", "tarih", "hedef", "gerekce"} (adlari cagiran dogrular)."""
     satirlar = []
     for t in tablolar or []:
-        satirlar.append("TABLO: %s" % t.get("ad") + ((" | kullanıcının açıklaması: %s" % str(t["aciklama"])[:300]) if t.get("aciklama") else ""))
+        satirlar.append("TABLO: %s" % t.get("ad") + ((" | tablo açıklaması: %s" % str(t["aciklama"])[:400]) if t.get("aciklama") else ""))
         for k in t.get("kolonlar") or []:
             parca = [str(k.get("ad")), str(k.get("tip") or "")]
             if k.get("tekil") is not None and k.get("satir"):

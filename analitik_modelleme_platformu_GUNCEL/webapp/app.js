@@ -24506,6 +24506,39 @@ function kaynakSayfasiAc(alan, kart) {
     const gorunenAd = t => String((t && (t.gorunen || t.ad)) || "");
     const kisaAd = t => { const k_ = String(t.ad).split(".").pop(); return veri.tablolar.filter(x => String(x.ad).split(".").pop() === k_).length > 1 ? gorunenAd(t) : k_; };
     const kolIstenen = {};
+    /* TABLO AÇIKLAMASI kutusu: metin (yeşil = onaylı kesin açıklama, sarı = onay bekliyor, gri = yok), dil modeline
+       yazılanlar ve düğmeler. Not kutusuna yazılmakta olan metne dokunulmaz. */
+    const tacikCiz = (t, k) => {
+        const metin = t.tablo_aciklama || "", onay = !!t.tablo_onay, notlar = t.tablo_notlar || [], mesgul = !!k.tacikMesgul;
+        const imza = JSON.stringify([metin, onay, notlar, mesgul]);
+        if (k.tacikImza === imza) return;
+        k.tacikImza = imza;
+        k.tacikDurum.className = "kts-cip kts-tacik-durum " + (!metin ? "gri" : onay ? "yesil" : "sari");
+        k.tacikDurum.textContent = !metin ? "Açıklama yok" : onay ? "Onaylı" : "Onay bekliyor";
+        k.tacikMetin.className = "kts-tacik-metin" + (!metin ? " bos" : onay ? " onayli" : "");
+        k.tacikMetin.textContent = metin || "Henüz açıklama yok. Aşağıya tablonun ne tuttuğunu ya da burada ne yapıldığını yazıp «Dil Modeli Yazsın»a basın.";
+        k.tacikNotlar.textContent = "";
+        k.tacikNotlar.hidden = !notlar.length;
+        if (notlar.length) {
+            k.tacikNotlar.appendChild(elYap("span", "", "Dil modeline yazdıklarınız: " + notlar.map((n_, i_) => (i_ + 1) + ") " + n_).join("  ")));
+            if (!onay) {
+                const ns = elYap("button", "dg-toplu-btn kts-tacik-not-sil", "Yazdıklarımı Sil");
+                ns.type = "button";
+                ns.title = "Dil modeline yazdıklarınız silinir; açıklama olduğu gibi kalır";
+                ns.onclick = () => { ns.disabled = true; istek("tablo_not_sil", { tablo: t.ad }); };
+                k.tacikNotlar.appendChild(ns);
+            }
+        }
+        k.tacikGiris.hidden = onay;
+        k.tacikGiris.disabled = mesgul;
+        k.tacikYazBtn.hidden = onay;
+        k.tacikYazBtn.disabled = mesgul;
+        k.tacikYazBtn.textContent = mesgul ? "Dil Modeli Yazıyor" : metin ? "Yeniden Yazdır" : "Dil Modeli Yazsın";
+        k.tacikYazBtn.title = "Dil modeli, yazdıklarınıza ve kolonlara bakarak tablo açıklamasını yazar";
+        k.tacikOnayBtn.textContent = onay ? "Onayı Kaldır" : "Onayla";
+        k.tacikOnayBtn.disabled = !metin || mesgul;
+        k.tacikOnayBtn.title = !metin ? "Önce dil modeline açıklamayı yazdırın" : onay ? "Onay kalkar; açıklama yeniden güncellenebilir" : "Açıklama kesinleşir ve kalıcı saklanır; dil modeli artık değiştirmez";
+    };
     const ciz = () => {
         if (!veri) return;
         const adlar = veri.tablolar.map(t => t.ad);
@@ -24532,42 +24565,60 @@ function kaynakSayfasiAc(alan, kart) {
                    mavi = bilgi, gri = yok. */
                 k.cipler = elYap("div", "kts-tablo-cipler");
                 k.bas.append(elYap("span", "kts-tablo-ust", "TABLO"), k.ad, k.bilgi, cikar, k.cipler);
-                /* TABLO AÇIKLAMASI: tablonun ne tuttuğunu kullanıcı yazar; kutudan çıkınca kaydedilir. Dil modeline bağlam
-                   olarak gider. Tablo açıklaması, sözlük seçimi ve kolon açıklamaları KALICI saklanır: aynı tablo başka bir
-                   çalışmada eklenince en son haliyle kendiliğinden gelir (geldiyse altta mavi notla yazar). */
+                /* TABLO AÇIKLAMASI: açıklamayı DİL MODELİ yazar. Kullanıcı kutuya tablonun ne tuttuğunu, burada ne
+                   yapıldığını ya da açıklamadan ne istediğini («daha geniş yaz», «şunu çıkar») yazar; yazdıkları açıklama
+                   olmaz, dil modeline giden not olarak birikir. Beğenince ONAYLAR: onaylı metin kesin açıklamadır, kalıcı
+                   saklanır (aynı tablo başka bir çalışmada eklenince gelir). Güncellemek için onay kaldırılır. */
                 const tb_ = bolumBas("01", "Tablo Açıklaması", kisaAd(t));
-                tb_.append(elYap("span", "kts-ozet-bilgi", "Bu tablonun ne tuttuğunu yazın. Yazdıklarınız ve kolon açıklamaları kalıcı saklanır; tabloyu başka bir çalışmada eklediğinizde son haliyle gelir."));
+                tb_.append(elYap("span", "kts-ozet-bilgi", "Açıklamayı dil modeli yazar. Tablonun ne tuttuğunu ya da burada ne yapıldığını aşağıya yazın; beğenmezseniz ne değişsin yazıp yeniden yazdırın (ör. daha geniş yaz). "
+                    + "Onayladığınız açıklama kesin açıklama olur ve kalıcı saklanır; sonradan onayı kaldırıp güncelleyebilirsiniz."));
+                k.tacikDurum = elYap("span", "kts-cip kts-tacik-durum", "");
+                tb_.appendChild(k.tacikDurum);
+                k.tacikMetin = elYap("div", "kts-tacik-metin", "");
+                k.tacikNotlar = elYap("div", "kts-notlar kts-tacik-notlar");
                 k.tacikGiris = document.createElement("textarea");
-                k.tacikGiris.className = "kts-acik-giris kts-tacik-giris"; k.tacikGiris.rows = 2;
-                k.tacikGiris.placeholder = "Ör. her satır bir işlem; müşteri numarası ve işlem tarihi var";
-                k.tacikGiris.setAttribute("aria-label", gorunenAd(t) + " tablosunun açıklaması");
-                k.tacikGiris.value = t.tablo_aciklama || "";
-                k.tacikKayitli = t.tablo_aciklama || "";
-                k.tacikGiris.addEventListener("blur", () => {
-                    const yeni = k.tacikGiris.value.replace(/\s+/g, " ").trim();
-                    if (yeni === k.tacikKayitli) return;
-                    k.tacikGiris.disabled = true;
-                    istek("tablo_aciklama_yaz", { tablo: t.ad, metin: yeni }).then(j => {
-                        k.tacikGiris.disabled = false;
-                        const t_ = j && j.tamam && ((j.alan && j.alan.tablolar) || []).find(x => x.ad === t.ad);
-                        if (t_) { k.tacikKayitli = t_.tablo_aciklama || ""; k.tacikGiris.value = k.tacikKayitli; }
+                k.tacikGiris.className = "kts-acik-giris kts-tacik-giris"; k.tacikGiris.rows = 2; k.tacikGiris.maxLength = 600;
+                k.tacikGiris.placeholder = "Dil modeline yazın. Ör. her satır bir işlem; müşteri numarası ve işlem tarihi var. Ya da: daha geniş yaz, şunu ekle, şunu çıkar";
+                k.tacikGiris.setAttribute("aria-label", gorunenAd(t) + " tablosu için dil modeline yazılacak not");
+                k.tacikYazBtn = elYap("button", "secim-onay kts-tacik-yaz", "Dil Modeli Yazsın");
+                k.tacikYazBtn.type = "button";
+                const tacikGuncel = () => (veri.tablolar.find(x => x.ad === t.ad) || t);
+                const tacikYaz = () => {
+                    if (k.tacikMesgul) return;
+                    const not_ = k.tacikGiris.value.replace(/\s+/g, " ").trim();
+                    k.tacikMesgul = true; tacikCiz(tacikGuncel(), k);
+                    istek("tablo_yaz", { tablo: t.ad, not: not_ }).then(j => {
+                        k.tacikMesgul = false;
+                        const t_ = tacikGuncel();
+                        /* yazılan not sunucuda saklandıysa kutu boşalır (dil modeli yazamasa da not durur) */
+                        if (!not_ || (j && j.tamam) || ((t_.tablo_notlar || []).slice(-1)[0] === not_)) k.tacikGiris.value = "";
+                        tacikCiz(t_, k);
                     });
-                });
+                };
+                k.tacikYazBtn.onclick = tacikYaz;
+                k.tacikGiris.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); tacikYaz(); } });
+                k.tacikOnayBtn = elYap("button", "dg-toplu-btn kts-tacik-onay", "Onayla");
+                k.tacikOnayBtn.type = "button";
+                k.tacikOnayBtn.onclick = () => { k.tacikOnayBtn.disabled = true; istek("tablo_onayla", { tablo: t.ad, onay: !tacikGuncel().tablo_onay }).then(() => { k.tacikImza = ""; tacikCiz(tacikGuncel(), k); }); };
+                const td_ = elYap("div", "kts-isk-dugme kts-tacik-dugme");
+                td_.append(k.tacikYazBtn, k.tacikOnayBtn);
                 k.hafizaNot = elYap("div", "gl-olcum-uyari ornek kts-hafiza-not");
                 k.hafizaNot.hidden = true;
-                k.tacik.append(tb_, k.tacikGiris, k.hafizaNot);
+                k.tacik.append(tb_, k.tacikMetin, k.tacikNotlar, k.tacikGiris, td_, k.hafizaNot);
                 k.kok.append(k.bas, k.tacik, k.onz, k.ozet, k.acikBas);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
             k.bilgi.textContent = ftBinlik(t.kolon) + " kolon" + (t.yer ? " · " + t.yer : "");
-            const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1].join("|");
+            tacikCiz(t, k);
+            const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0].join("|");
             if (k.cipImza !== cipImza) {
                 k.cipImza = cipImza;
                 const cip = (metin, sinif) => elYap("span", "kts-cip" + (sinif ? " " + sinif : ""), metin);
                 const n_ = Number(t.kolon || 0), a_ = Number(t.aciklamali || 0), o_ = Number(t.onayli || 0);
                 k.cipler.textContent = "";
-                k.cipler.append(cip("Açıklaması olan kolon: " + ftBinlik(a_) + " / " + ftBinlik(n_), a_ >= n_ ? "yesil" : "sari"),
+                k.cipler.append(cip(!t.tablo_aciklama ? "Tablo açıklaması yok" : t.tablo_onay ? "Tablo açıklaması onaylı" : "Tablo açıklaması onay bekliyor", !t.tablo_aciklama ? "gri" : t.tablo_onay ? "yesil" : "sari"),
+                    cip("Açıklaması olan kolon: " + ftBinlik(a_) + " / " + ftBinlik(n_), a_ >= n_ ? "yesil" : "sari"),
                     cip("Onaylı açıklama: " + ftBinlik(o_) + " / " + ftBinlik(n_), o_ >= n_ ? "yesil" : o_ ? "sari" : "gri"),
                     cip(t.sozluk_gorunen ? "Sözlük: " + t.sozluk_gorunen : "Sözlük seçilmedi", t.sozluk_gorunen ? "mavi" : "gri"),
                     cip(t.ozet ? "Kolon özeti: ilk " + ftBinlik(t.ozet.satir) + " satır" : "Kolon özeti hesaplanmadı", t.ozet ? "mavi" : "gri"));
