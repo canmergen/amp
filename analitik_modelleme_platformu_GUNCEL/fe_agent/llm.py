@@ -550,6 +550,14 @@ TANIMI NASIL YAZARSIN
      (ROL verilen kolon hariç; onda rol kuralı geçer). Örnek ve onaylı
      tanımların kalıbına ve kısaltma anlamlarına uy; onları kopyalama.
   8. YAZIM TARZI verilmişse noktalama ve büyük / küçük harfte ona uy.
+  9. Kolonda MEVCUT TANIM verilmişse (kurumun sözlüğünden): o tanımın
+     ANLAMINI esas al ve koru; görevin onu daha iyi yazmak. Eksikse
+     kolon adı, kısaltmalar ve dağılımın TÜRÜYLE (bayrak, kod, tutar,
+     tarih ...) tamamla; kısaltmayı aç, yarım cümleyi tamamla, İngilizce
+     ya da karaktersiz yazımı düzgün Türkçeye çevir, bu kurallara uydur.
+     Mevcut tanımda olmayan bir iş anlamı ekleme; mevcut tanımla çelişen
+     bir şey yazma. Mevcut tanım zaten kurallara uygun ve eksiksizse
+     aynen döndür.
 
 DOĞRU TANIM ÖRNEKLERİ (köşeli parantezler yer tutucudur; kalıbı göster,
 içeriği kopyalama):
@@ -580,8 +588,10 @@ dil modelinin) onu doğru kullanabileceği kısa bir tanım yazmak.
 
 GİRDİ: KOLONLAR bloğunda her kolonun adı, tipi, boş oranı, tekil değer
 sayısı, dağılım özeti ve varsa ROL'ü. Varsa bağlam blokları: VERİ SETİ
-(tablonun adı; yalnızca konuyu anlamak için), YAZIM TARZI, KISALTMALAR
-(kesin / tahmini / dikkat), ONAYLI TANIMLAR, ÖRNEK TANIMLAR.
+(tablonun adı; yalnızca konuyu anlamak için), TABLO AÇIKLAMASI (tablonun
+ne tuttuğunu kullanıcı yazdı; kolonları bu bağlamda yorumla, metnini
+tanımlara kopyalama), YAZIM TARZI, KISALTMALAR (kesin / tahmini /
+dikkat), ONAYLI TANIMLAR, ÖRNEK TANIMLAR.
 """ + _ACIKLAMA_KURALLARI + """
 ÇIKTI: Yalnızca şu JSON; muhakeme ya da açıklama yazma. JSON
 anahtarlarını aynen yaz. "kategori" şunlardan biri, aynen bu yazımla:
@@ -657,6 +667,8 @@ def _profil_satiri(p):
         s += "\n    (örnek değer paylaşılmadı: %s)" % p["not"]
     if p.get("rol"):
         s += "\n    ROL: %s" % p["rol"]
+    if p.get("mevcut"):
+        s += "\n    MEVCUT TANIM (kurumun sözlüğünden): %s" % str(p["mevcut"])[:600]
     return s
 
 
@@ -674,6 +686,8 @@ def _baglamli_govde(adlar, kolon_metni, baglam, kolon_basligi="KOLONLAR"):
     ek = []
     if baglam.get("veri_seti"):
         ek.append("VERİ SETİ: %s" % baglam["veri_seti"])
+    if baglam.get("tablo_aciklama"):
+        ek.append("TABLO AÇIKLAMASI (kullanıcının yazdığı): %s" % str(baglam["tablo_aciklama"])[:600])
     tarz = baglam.get("tarz")
     if tarz:
         ek.append("YAZIM TARZI: %s" % tarz_metni(tarz))
@@ -1031,7 +1045,7 @@ def iskelet_oner(tablolar, model=None, zaman_asimi=None, deneme=None):
     Doner: (oneri, hata). oneri: {"tablo", "anahtar", "tarih", "hedef", "gerekce"} (adlari cagiran dogrular)."""
     satirlar = []
     for t in tablolar or []:
-        satirlar.append("TABLO: %s" % t.get("ad"))
+        satirlar.append("TABLO: %s" % t.get("ad") + ((" | kullanıcının açıklaması: %s" % str(t["aciklama"])[:300]) if t.get("aciklama") else ""))
         for k in t.get("kolonlar") or []:
             parca = [str(k.get("ad")), str(k.get("tip") or "")]
             if k.get("tekil") is not None and k.get("satir"):

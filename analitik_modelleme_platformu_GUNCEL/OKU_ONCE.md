@@ -4333,3 +4333,27 @@ Hepsi kodun hesabıdır; dil modeli hesap yapmaz. Canlı ortamda ve gerçek dil 
 - **Renkler:** gözlem aralığında satır yok, hedefte 0 / 1 dışı değer, hiç olay yok = kırmızı; tekrar eden satır, boş anahtar / tarih / hedef, tablonun tamamı okunmadı, seçim değişti = sarı; sorun yok = yeşil; dil modelinin önerisi = mavi.
 - **İşlemler** (`/kaynak_islem`): `iskelet_kaydet` (plan + denetim), `iskelet_denetle`, `iskelet_oner`. `alan.iskelet`: `plan`, `denetim` (+ `guncel`), `is`, `bicimler`, `denetim_satir`.
 - **Sınırlar:** bu bölüm baz tabloyu oluşturmaz; «Baz Tabloyu Oluştur» kapalı. İskelet şimdilik seçilen tablonun satırlarıdır (müşteri × ay sonu gibi çoğaltarak kurma yok). Hazır hedef yalnız iskelet tablosundaki kolon olabilir; başka tablodaki hedef ve olay tablosundan kurma sonraki bölümlerde. Metin olarak tutulan tarih kolonu desteklenmiyor.
+
+## Kaynak Tablolar: sözlük dosyası (klasördeki Excel / CSV) ve dil modelinin sözlük önerileri
+
+- **Sözlük artık dosya da olabilir:** «Bu Tablonun Sözlüğü» kutusu Dataiku veri setlerinin yanında, projedeki klasörlerde duran `.xlsx` ve `.csv` dosyalarını da listeler («klasördeki dosya» notuyla). Platformun kendi çalışma klasörü listelenmez. Taslakta adı `dosya:<KLASÖR>/<yol>`.
+- **Excel okuma:** `fe_agent/xlsx_oku.py`, yalnız standart kütüphaneyle (kod ortamında openpyxl olmayabilir). Hücre değerleri okunur; ilk dolu satır başlıktır. `.xls` (eski biçim) okunmaz. Dosya 20 MB ile sınırlı.
+- **Kolonların bulunması** (`kaynak_sayfa._sozluk_haritasi`): kolon adı kolonu, değerleri tablonun kolon adlarıyla en çok eşleşen kolondur (başlığı ne olursa olsun; büyük / küçük harf farksız). Açıklama kolonu, başlığı açıklama / tanım / description / comment geçen kolondur; yoksa ve dosya iki kolonluysa diğeri. Çok sayfalı dosyada kolonlarla en çok eşleşen sayfa kullanılır. Kabul edilmezse nedeni ve dosyanın başlıkları yazılır.
+- **Dil modelinin sözlük önerileri** (`_iyilestir_calistir`): sözlükten gelen her açıklama için dil modeli kendi önerisini yazar. Girdi: kolon adı, kolon özeti ve sözlükteki tanım («MEVCUT TANIM»). İstemde kural: mevcut tanımın anlamı korunur, yalnız daha iyi yazılır; olmayan iş anlamı eklenmez.
+  - Öneri açıklamanın yerine **geçmez**; satırın altında mavi kutuda görünür. «Öneriyi Kullan» ile geçer (kaynak: «Sözlük + dil modeli»), «Kaldır» ile atılır; «Önerilerin Hepsini Kullan» ve «Yalnız önerisi olanlar» süzgeci var.
+  - Sözlük uygulanınca kendiliğinden başlar; «Sözlük İçin Dil Modeli Önersin» ile yeniden çalıştırılır.
+  - Açıklama elle değiştirilirse o kolonun önerisi düşer. Kabul edilen öneri, sözlük yeniden uygulansa da kalır.
+- **«Eksikleri Dil Modeli Yazsın»** açıklaması olmayan kolonları yazarken sözlükten gelen açıklamaları örnek olarak görür.
+- **İşlemler** (`/kaynak_islem`): `sozluk_dosyalari`, `iyilestir`, `oneri_kullan`, `oneri_kaldir`. `kolonlar` satırında `oneri`; `alan` tablo başına `sozluk_gorunen`, `oneri_sayisi`, `iyilestir_is`.
+- **Düzeltme:** sunucu tablosunda veri seti sözlüğü uygulanamıyordu (tablo veri seti gibi okunmaya çalışılıyordu); sözlük artık tablonun kayıtlı kolon listesiyle eşleştirilir.
+
+## Kaynak Tablolar: tablo açıklaması ve kalıcı tablo hafızası
+
+- **Tablo Açıklaması:** her tablonun sekmesinde, en üstte. Tablonun ne tuttuğunu kullanıcı yazar; kutudan çıkınca kaydedilir (`/kaynak_islem` `tablo_aciklama_yaz`). Dil modeline bağlam olarak gider (kolon açıklamaları ve iskelet önerisi).
+- **Kalıcı tablo hafızası** (`kaynak_sayfa.hafiza_esle` / `hafiza_oku`): bir tablonun açıklaması, sözlük seçimi ve kolon açıklamaları (kaynak etiketleriyle, en son haliyle) çalışmadan bağımsız olarak da saklanır: çalışma klasöründe `/_kaynak_tablo_hafizasi/<anahtar>.json`.
+  - Aynı tablo başka bir çalışmada (yeni oturumda) eklenince bunlar kendiliğinden gelir; sekmede mavi notla «Önceki kaydınızdan getirildi» yazar.
+  - Her değişiklikte (elle yazma, silme, sözlük uygulama, dil modelinin yazdıkları, kabul edilen öneriler) güncellenir. Tablo sayfadan çıkarılınca silinmez.
+  - Tabloda artık olmayan kolonların açıklamaları hafızada kalır (kolon geri gelirse açıklaması da gelir).
+  - Anahtar: Dataiku veri setinde adı; sunucu tablosunda ŞEMA.TABLO (hangi bağlantıdan eklenirse eklensin aynı).
+  - Önceki sürümde doldurulmuş taslaklar, sayfa açılınca hafızaya alınır.
+- **Sınır:** hafızadaki sözlük seçimi yalnız addır; sözlük dosyası sonradan değiştiyse açıklamalar kendiliğinden yenilenmez («Sözlüğü Uygula» ile yenilenir). Bekleyen dil modeli önerileri ve kolon özeti hafızaya alınmaz (özet yeniden hesaplanır).

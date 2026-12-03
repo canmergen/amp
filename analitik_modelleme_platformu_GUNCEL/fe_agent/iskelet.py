@@ -425,7 +425,7 @@ def _tablo_ozeti(veri):
             kolonlar.append({"ad": k, "tip": o.get("tur") or (t.get("tur") or {}).get(k, ""),
                              "tekil": o.get("tekil"), "satir": satir, "bos": o.get("bos"),
                              "bicim": bicim_bul(o), "aciklama": ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ""})
-        tablolar.append({"ad": ks.gorunen_ad(ad), "kolonlar": kolonlar})
+        tablolar.append({"ad": ks.gorunen_ad(ad), "aciklama": t.get("tablo_aciklama") or "", "kolonlar": kolonlar})
     return tablolar
 
 

@@ -6839,13 +6839,23 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-onz-tablo td.kts-onz-bos { background: var(--yuzey-alt); }
 .kts-sozluk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .kts-sozluk .combo { flex: 1 1 280px; min-width: 0; max-width: 520px; }
-.kts-oneri-durum[hidden] { display: none; }
-.kts-oneri-durum.hata { color: var(--kirmizi); }
+.kts-oneri-durum[hidden], .kts-iyi-durum[hidden] { display: none; }
+/* TABLO AÇIKLAMASI: tablonun ne tuttuğu (kullanıcı yazar); önceki kayıttan geldiyse mavi not. */
+.kts-acik-giris.kts-tacik-giris { text-align: left; }
+.kts-hafiza-not { margin: 0; }
+.kts-hafiza-not[hidden] { display: none; }
+/* DİL MODELİNİN SÖZLÜK ÖNERİSİ: açıklama kutusunun altında, mavi (dil modelinin önerisi; kabul edilmedikçe geçerli değil). */
+.kts-oneri-kutu { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px var(--b-3); margin-top: 4px;
+  padding: 5px var(--b-3); border-left: 3px solid var(--mavi); border-radius: var(--r-kucuk); background: var(--mavi-acik); text-align: center; }
+.kts-oneri-etiket { font-size: var(--fs-kucuk); white-space: nowrap; }
+.kts-oneri-metin { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.kts-oneri-sec[hidden], .kts-oneri-hepsi[hidden] { display: none; }
+.kts-oneri-durum.hata, .kts-iyi-durum.hata { color: var(--kirmizi); }
 .kts-acik-govde { padding: 0 var(--b-4) var(--b-4); display: flex; flex-direction: column; gap: var(--b-2); }
 .kts-acik-govde[hidden] { display: none; }
 .kts-tablo-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .kts-tablo-arac .gl-ara { flex: 1 1 240px; }
-.kts-eksik-sec { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.kts-eksik-sec, .kts-oneri-sec { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
 .dg-tablo.kts-acik-tablo { table-layout: fixed; }
 .kts-acik-tablo th, .kts-acik-tablo td { text-align: center; vertical-align: middle; overflow-wrap: anywhere; }
 .kts-acik-tablo th:nth-child(1) { width: 26%; }
