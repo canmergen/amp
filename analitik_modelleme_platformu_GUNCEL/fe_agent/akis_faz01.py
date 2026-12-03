@@ -367,6 +367,8 @@ KAYNAK_SAYFA_METNI = (
     "Baz veri seti kaynak tablolardan bu adımda kurulur. Tabloları, kolon açıklamalarını ve "
     "tabloların özetini açılan Kaynak Tablolar sayfasında toplarsınız; sayfayı kapatırsanız "
     "eklediğiniz her şey saklanır.")
+# Sayfadaki «Baz Tabloyu Oluştur» dugmesinin gonderdigi mesaj.
+BAZ_OLUSTUR_KALIP = re.compile(r"^\s*baz\s+tablo(yu)?\s+olu[sş]tur", re.I)
 
 
 def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
@@ -375,12 +377,25 @@ def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
     # baz tablo sayfada kuruldugunda biter (sayfa durum["kaynak_sayfa_bitti"] yazar). Baz tabloyu kuran
     # bolumler sayfaya eklenene kadar adim TAMAMLANMAZ: eski birlestirme yoluna gecilmez.
     if durum.get("mod") != "D":
+        sayfa = {"tip": "kaynak_sayfa", "baslik": "Kaynak Tablolar", "etiket": "Kaynak Tablo Ara",
+                 "secili": list(durum.get("ham_tablolar") or [])}
+        if BAZ_OLUSTUR_KALIP.match(mesaj or ""):
+            # Sayfadaki «Baz Tabloyu Oluştur»: tarif kurulabiliyorsa adim onaylanir; baz tabloyu ham_veri_uygula
+            # kurar ve yazar. Kurulamiyorsa nedeni soylenir, sayfa acik kalir.
+            from fe_agent import baz_tarif
+            try:
+                tarif = baz_tarif.kur(kaynak_sayfa._oku(kaynak_sayfa._klasor(durum)))
+            except AdimHatasi as e:
+                durum["_secim_alani"] = sayfa
+                return False, "%s\n\n%s" % (e, KAYNAK_SAYFA_METNI)
+            durum["ham_tablolar"] = [t["ad"] for t in tarif["tablolar"]]
+            durum["kaynak_sayfa_bitti"] = True
+            durum["_secim_alani"] = None
+            return True, None
         if durum.get("kaynak_sayfa_bitti") and not yeniden_sor:
             durum["_secim_alani"] = None
             return True, None
-        durum["_secim_alani"] = {"tip": "kaynak_sayfa", "baslik": "Kaynak Tablolar",
-                                 "etiket": "Kaynak Tablo Ara",
-                                 "secili": list(durum.get("ham_tablolar") or [])}
+        durum["_secim_alani"] = sayfa
         return False, KAYNAK_SAYFA_METNI
     metin = (mesaj or "").strip()
     # "tablolar: ..." oneki varsa kullanici ACIKCA tablo listesi veriyor
@@ -455,7 +470,48 @@ def ham_veri_plan(durum):
 
 
 def ham_veri_uygula(durum):
-    return _tablo_ozeti(durum["ham_tablolar"])
+    if durum.get("mod") == "D" or not durum.get("kaynak_sayfa_bitti"):
+        return _tablo_ozeti(durum["ham_tablolar"])
+    return _baz_tarif_uygula(durum)
+
+
+def _baz_tarif_uygula(durum):
+    """«KAYNAK TABLOLAR MEVCUT» (B): sayfadaki adimlardan BAZ TABLOYU kurar, calismanin <EK>_BAZ_VERI veri setine
+    yazar, tarifini saklar; ardindan profil ve sozluk (kaynak tablolarin aciklamalarindan ve uretilen degiskenlerin
+    kodla yazilmis aciklamalarindan). Hata olursa adim yeniden sayfaya doner."""
+    from fe_agent import baz_tarif
+    ad = amp_mod.baz_veri_adi(durum)
+    try:
+        baz, tarif, oz = baz_tarif.olustur(durum, ad)
+    except Exception:
+        durum["kaynak_sayfa_bitti"] = False
+        raise
+    durum["veri_seti"] = ad
+    durum["birlestirme"] = {"plan": None, "dataset": ad, "dosya": None, "tarif": True,
+                            "ozet": {"satir": oz["satir"], "kolon": oz["kolon"]}}
+    onbellek_temizle()
+    if baz is not None:
+        # kucuk sonuc bellekte: kopya ve profil ayni tablodan (ayrica is calistirilmaz)
+        ham = _secim_kopyasi(durum, baz)
+        _temel_profil(durum, _bellekten_profil(durum, baz, ham.get("dosya") or ham.get("dataset")))
+        ornek = baz
+    else:
+        _secim_kopyasi(durum)
+        _temel_profil(durum, _profil(durum, taze=True))
+        ornek = _df_oku(ad, limit=1)
+    durum["kaynak_sozlukler"] = {}
+    sozluk_not = _mod_b_sozlugu(durum, ornek, None, hazir=baz_tarif.sozluk(durum, tarif, [str(c) for c in ornek.columns]))
+    satirlar = ["  Kaynak tablolar : %s" % _degerde(", ".join(t["gorunen"] for t in tarif["tablolar"]))]
+    if tarif["adim_metni"]:
+        satirlar.append("  Adımlar : %s" % _sayi(len(tarif["adim_metni"])))
+    if tarif["ozellikler"]:
+        satirlar.append("  Üretilen değişken : %s" % _sayi(len(tarif["ozellikler"])))
+    satirlar.append("  Baz veri seti : %s satır × %s kolon" % (_sayi(oz["satir"]), _sayi(oz["kolon"])))
+    satirlar.append("  Hesap : %s" % _degerde(baz_tarif.YOL_ADI.get(oz["yol"], oz["yol"])))
+    satirlar.append("  Kayıt : %s veri seti" % ad)
+    return ("Baz tablo oluşturuldu. Tarifi (hangi tablolardan, hangi adımlarla, hangi sorguyla) «%s» adıyla "
+            "saklandı; başka bir çalışmada Kaynak Tablolar sayfasından yükleyip aynı veriyi yeniden "
+            "üretebilirsiniz.\n%s" % (ad, "\n".join(satirlar))) + sozluk_not
 
 # ===========================================================================
 # ADIM 1.3A — BIRLESTIRME PLANI  (Mod B ve D)   <-- LLM
@@ -1286,9 +1342,10 @@ def kaynak_sozlugunden_kur(durum, baz, kutuk):
                       "turetilen": turetilen, "okunamayan": okunamayan}
 
 
-def _mod_b_sozlugu(durum, baz, kutuk):
-    """Birlestirmeden sonra Mod B'nin sozluk isi. Doner: rapor metni."""
-    tablo, oz = kaynak_sozlugunden_kur(durum, baz, kutuk)
+def _mod_b_sozlugu(durum, baz, kutuk, hazir=None):
+    """Birlestirmeden sonra Mod B'nin sozluk isi. Doner: rapor metni. hazir: (tablo, ozet) verilirse sozluk
+    kutukten kurulmaz, o kullanilir (baz tablo tariften kurulduysa; bkz. fe_agent/baz_tarif.sozluk)."""
+    tablo, oz = hazir if hazir is not None else kaynak_sozlugunden_kur(durum, baz, kutuk)
     # BAZ SOZLUK: kaynak sozluklerden kurulan sozluk <EK>_BAZ_SOZLUK veri
     # setine bir kez yazilir.
     hata = amp_mod.baz_sozluk_yaz(durum, tablo)
@@ -1305,12 +1362,16 @@ def _mod_b_sozlugu(durum, baz, kutuk):
     _kapsam_hesapla(durum, _profil(durum), tablo)
     kopya_not = _calisma_kopyasi_kur(durum, tablo)
     tanimsiz = oz["toplam"] - oz["tanimli"]
+    # (Sozluk yukarida veri setine yazildi; yazilamasaydi AdimHatasi atilirdi.)
     metin = ("\n\nDEĞİŞKEN SÖZLÜĞÜ\n"
-             "  %s kolonun %s tanesi kaynak sözlüklerden tanımlandı "
-             "(%s toplama kolonu türetildi).\n"
+             "  %s kolonun %s tanesi %s tanımlandı "
+             "(%s).\n"
              "  Tablo: %s"
              % (_sayi(oz["toplam"]), _sayi(oz["tanimli"]),
-                _sayi(oz["turetilen"]), _nerede(None, yedek)))
+                "kaynak tabloların açıklamalarından" if hazir is not None else "kaynak sözlüklerden",
+                ("%s tanesi adımlarda üretilen değişken" if hazir is not None else "%s toplama kolonu türetildi")
+                % _sayi(oz["turetilen"]),
+                _nerede(durum["sozluk"], None)))
     if tanimsiz:
         metin += ("\n  Kaynağında tanımı olmayan %s kolon %s adımında "
                   "listelenecek." % (_sayi(tanimsiz),

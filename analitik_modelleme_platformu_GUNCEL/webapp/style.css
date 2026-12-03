@@ -6924,6 +6924,34 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-adim-cift { display: flex; align-items: center; gap: var(--b-2); width: 100%; max-width: 760px; }
 .kts-adim-cift select { flex: 1 1 0; width: auto; min-width: 0; }
 .kts-adim-esit { flex: none; font-weight: var(--fw-kalin); }
+/* Tek kaynaklı adımların (düzeltme, özetleme) formu: her bölüm alt alta satırlardan oluşur; satırda seçimler ve
+   yazı kutuları yan yana. Baz tablo bölümü ve kayıtlı tarifler. */
+.kts-adim-cift input { flex: 1 1 0; width: auto; min-width: 0; font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box;
+    border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-don-satir { max-width: 980px; }
+.kts-don-liste { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
+.kts-don-liste > .dg-toplu-btn { height: var(--btn-h); }
+.kts-don-liste .kts-adim-kolon-liste { width: 100%; box-sizing: border-box; }
+.kts-don-not { margin: 0; }
+.kts-don-etiket { flex: 0 0 140px; white-space: nowrap; font-size: var(--fs-kucuk); color: var(--metin-soluk); }
+.kts-don-x { flex: none; }
+.kts-don-cipler { width: 100%; }
+.kts-isk-anahtar .kts-don-cip-ekle { flex: 0 1 240px; }
+.kts-oz-ozet { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--b-3); }
+.kts-oz-liste { max-height: 320px; overflow: auto; }
+.dg-tablo.kts-oz-tablo { width: 100%; margin: 0; }
+.kts-oz-tablo th, .kts-oz-tablo td { text-align: center; vertical-align: middle; }
+.kts-oz-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 1; }
+.kts-adim-ekle-satir .dg-toplu-btn { height: var(--btn-h); }
+.kts-baz { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--b-2); }
+.kts-baz .gl-olcum-uyari, .kts-baz .gl-not { margin: 0; }
+.kts-tarif-ad { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; flex: 0 1 320px; min-width: 180px;
+    border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-tarifler { display: flex; flex-direction: column; gap: var(--b-2); border: 1px solid var(--kenar); border-radius: var(--r-kucuk); padding: var(--b-3); }
+.kts-tarifler .kts-bolum-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.kts-ekle .kts-tarif-btn { height: var(--btn-h); white-space: nowrap; }
+.kts-tarifler .kts-tarif-kapat { margin-left: auto; }
+.kts-tarifler[hidden] { display: none; }
 .kts-adim-anahtar .dg-toplu-btn { height: var(--btn-h); }
 .kts-adim-kolon { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .kts-adim-hepsi, .kts-adim-kolon-sec { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }

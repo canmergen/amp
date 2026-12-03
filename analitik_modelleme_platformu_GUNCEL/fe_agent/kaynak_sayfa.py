@@ -1344,6 +1344,8 @@ def alan(durum):
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
+            # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
+            "tarif_kaynagi": veri.get("tarif_kaynagi") or None,
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
@@ -1389,6 +1391,21 @@ def islem(durum, ad, govde):
             cikti["adim_onizleme"] = adim_birlestirme.onizle(durum, id_)
         else:
             cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
+    elif ad in ("tarif_goster", "tarif_kaydet", "tarif_liste", "tarif_yukle", "tarif_sil"):
+        # BAZ TABLO TARIFI (fe_agent/baz_tarif.py): kaynak tablolardan baz tabloya giden yolun kodu; adiyla saklanir
+        # ve baska bir calismaya yuklenir
+        from fe_agent import baz_tarif
+        if ad == "tarif_goster":
+            cikti["tarif"] = baz_tarif.goster(durum)
+        elif ad == "tarif_kaydet":
+            cikti["tarif_id"] = baz_tarif.kaydet(durum, govde.get("ad"))
+        elif ad == "tarif_yukle":
+            cikti["yuklenen"] = baz_tarif.yukle(durum, str(govde.get("id") or ""))
+            for t in cikti["yuklenen"].pop("eklenen"):
+                ozet_baslat(durum, t)                           # yeni gelen tablolarin kolon ozeti arka planda
+        elif ad == "tarif_sil":
+            baz_tarif.sil(str(govde.get("id") or ""))
+        cikti["tarifler"] = baz_tarif.liste()
     elif ad == "sunucu_ara":
         # oneri: yazarken gelen istek (tablo listesi hazir degilken sunucu her harfte sorgulanmaz)
         cikti["sunucu"] = sunucu_tablo.ara(govde.get("metin"), haric=tablolar(durum), oneri=bool(govde.get("oneri")))

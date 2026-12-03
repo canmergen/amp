@@ -58,6 +58,7 @@ import re
 import threading
 import time
 
+from fe_agent import adim_donusum as donusum
 from fe_agent import kaynak_sayfa as ks
 from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi
@@ -67,6 +68,8 @@ ONIZLEME_OKUMA = 20000       # pandas yolunda onizleme icin tablo basina okunan 
 ANAHTAR_EN_COK = 6
 ADIM_EN_COK = 30
 IS_ON_EK = "#adim:"
+# ADIM TIPLERI. birlestir: iki kaynak (bu modul). duzelt / ozetle: tek kaynak (adim_donusum.py).
+TIPLER = {"birlestir": "Birleştirme", "duzelt": "Düzeltme", "ozetle": "Özetleme"}
 TURLER = {"sol": "Soldaki bütün satırlar kalsın", "ic": "Yalnız eşleşen satırlar kalsın"}
 EK = "_SAG"                  # sagdan gelen kolonun adi solda da varsa eklenen son ek
 _CIKTI_AD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
@@ -99,6 +102,15 @@ def _ref(ham):
     if ham.get("tur") == "adim":
         return {"tur": "adim", "id": str(ham.get("id") or "")}
     return {"tur": "tablo", "ad": str(ham.get("ad") or "")}
+
+
+def _tip(adim):
+    return adim.get("tip") or "birlestir"       # (tip alani olmayan eski kayit birlestirme adimidir)
+
+
+def _girdiler(adim):
+    """Adimin kaynak(lar)i: birlestirmede [sol, sag], tek kaynakli adimda [kaynak]."""
+    return [adim["sol"], adim["sag"]] if _tip(adim) == "birlestir" else [adim["kaynak"]]
 
 
 def ref_adi(veri, ref):
@@ -138,11 +150,21 @@ def _yeni_ad(kolon, dolu):
 
 
 def cikti_kolonlari(veri, adim, bellek=None):
-    """Adimin ciktisi: [(cikti adi, "L" | "R", kaynaktaki adi), ...] (solun kolonlari, sonra sagdan secilenler)."""
+    """Adimin ciktisi: [(cikti adi, taraf, kaynaktaki adi), ...]. taraf: birlestirmede "L" / "R" (sol / sag kaynak);
+    tek kaynakli adimda "K" (kaynaktan gelen kolon) ya da "F" (ozetleme adiminin URETTIGI degisken; kaynagi yok)."""
     bellek = {} if bellek is None else bellek
     if adim["id"] in bellek:
         return bellek[adim["id"]]
     sira = _sira(veri, adim["id"])
+    tip = _tip(adim)
+    if tip != "birlestir":
+        kaynak_k = ref_kolonlari(veri, adim["kaynak"], sira, bellek)
+        if tip == "duzelt":
+            cikti = [(c, "K", k) for c, k in donusum.duzelt_cikti(adim, kaynak_k)]
+        else:
+            cikti = [(c, "K" if k else "F", k) for c, k in donusum.ozetle_cikti(adim)]
+        bellek[adim["id"]] = cikti
+        return cikti
     sol_k = ref_kolonlari(veri, adim["sol"], sira, bellek)
     sag_k = ref_kolonlari(veri, adim["sag"], sira, bellek)
     sag_anahtar = set(p[1] for p in adim.get("anahtar") or [])
@@ -160,8 +182,29 @@ def cikti_kolonlari(veri, adim, bellek=None):
     return cikti
 
 
+def koken(veri, ref, kolon):
+    """Kolonun geldigi (tablo, kolon); uretilmis degiskense ya da izlenemiyorsa None."""
+    if ref["tur"] == "tablo":
+        return (ref["ad"], kolon)
+    try:
+        adim = _adim(veri, ref["id"])
+        for c, taraf, kaynak in cikti_kolonlari(veri, adim):
+            if c == kolon:
+                if taraf == "F":
+                    return None
+                return koken(veri, adim["sol"] if taraf == "L" else adim["sag"] if taraf == "R" else adim["kaynak"], kaynak)
+    except AdimHatasi:
+        pass
+    return None
+
+
 def _yapi(veri, adim, sira):
-    """Adimin yapisini sinar (kaynaklar duruyor mu, anahtar kolonlar yerinde mi). Hata: AdimHatasi."""
+    """Adimin yapisini sinar (kaynaklar duruyor mu, kullandigi kolonlar yerinde mi). Hata: AdimHatasi."""
+    tip = _tip(adim)
+    if tip != "birlestir":
+        kolonlar = ref_kolonlari(veri, adim["kaynak"], sira)
+        (donusum.duzelt_yapi if tip == "duzelt" else donusum.ozetle_yapi)(adim, kolonlar)
+        return
     if adim["sol"] == adim["sag"]:
         raise AdimHatasi("Sol ve sağ kaynak aynı olamaz.")
     sol_k = ref_kolonlari(veri, adim["sol"], sira)
@@ -185,7 +228,10 @@ def adim_dogrula(veri, govde):
     if id_ and not any(a["id"] == id_ for a in mevcut):
         raise AdimHatasi("Birleştirme adımı bulunamadı.")
     if not id_ and len(mevcut) >= ADIM_EN_COK:
-        raise AdimHatasi("En çok %d birleştirme adımı tanımlanabilir." % ADIM_EN_COK)
+        raise AdimHatasi("En çok %d adım tanımlanabilir." % ADIM_EN_COK)
+    tip = str(govde.get("tip") or "birlestir")
+    if tip not in TIPLER:
+        raise AdimHatasi("Adım türü geçersiz.")
     sira = _sira(veri, id_) if id_ else len(mevcut)
     ad = re.sub(r"\s+", "_", str(govde.get("ad") or "").strip())
     if not ad:
@@ -197,6 +243,15 @@ def adim_dogrula(veri, govde):
         raise AdimHatasi("«%s» adında başka bir adım var; başka bir ad verin." % ad)
     if any(ks.gorunen_ad(t).split(".")[-1].upper() == ad.upper() for t in veri.get("tablolar") or []):
         raise AdimHatasi("«%s» adında bir tablo var; çıktıya başka bir ad verin." % ad)
+    if tip != "birlestir":
+        kaynak = _ref(govde.get("kaynak"))
+        if not (kaynak.get("ad") or kaynak.get("id")):
+            raise AdimHatasi("Kaynağı seçin.")
+        kolonlar = ref_kolonlari(veri, kaynak, sira)
+        alanlar = (donusum.duzelt_dogrula if tip == "duzelt" else donusum.ozetle_dogrula)(govde, kolonlar)
+        adim = dict(alanlar, id=id_, ad=ad, tip=tip, kaynak=kaynak)
+        _yapi(veri, adim, sira)
+        return adim
     sol, sag = _ref(govde.get("sol")), _ref(govde.get("sag"))
     for ref, taraf in ((sol, "Sol"), (sag, "Sağ")):
         if not (ref.get("ad") or ref.get("id")):
@@ -224,7 +279,7 @@ def adim_dogrula(veri, govde):
             if k not in gorulen and k not in [p[1] for p in anahtar]:
                 gorulen.append(k)
         kolonlar = gorulen
-    adim = {"id": id_, "ad": ad, "sol": sol, "sag": sag, "tur": tur, "anahtar": anahtar, "kolonlar": kolonlar}
+    adim = {"id": id_, "ad": ad, "tip": "birlestir", "sol": sol, "sag": sag, "tur": tur, "anahtar": anahtar, "kolonlar": kolonlar}
     _yapi(veri, adim, sira)
     return adim
 
@@ -254,7 +309,7 @@ def sil(durum, id_):
     def islev(veri):
         _adim(veri, id_)
         ref = {"tur": "adim", "id": id_}
-        kullanan = [a["ad"] for a in _adimlar(veri) if a["sol"] == ref or a["sag"] == ref]
+        kullanan = [a["ad"] for a in _adimlar(veri) if ref in _girdiler(a)]
         if kullanan:
             raise AdimHatasi("Bu adımın çıktısını «%s» adımı kullanıyor; önce onu silin ya da kaynağını değiştirin."
                              % "», «".join(kullanan))
@@ -268,15 +323,17 @@ def sil(durum, id_):
 def imza(veri, adim):
     """Adimin ve kullandigi onceki adimlarin imzasi (biri degisirse denetim «guncel degil» olur)."""
     alt = []
-    for ref in (adim["sol"], adim["sag"]):
+    for ref in _girdiler(adim):
         if ref["tur"] == "adim":
             try:
                 alt.append(imza(veri, _adim(veri, ref["id"])))
             except AdimHatasi:
                 alt.append("yok")
-    govde = json.dumps([adim["sol"], adim["sag"], adim["tur"], adim["anahtar"], adim.get("kolonlar"), alt],
-                       sort_keys=True, ensure_ascii=False)
-    return hashlib.sha1(govde.encode("utf-8")).hexdigest()[:16]
+    if _tip(adim) == "birlestir":       # (onceki surumle ayni imza: kayitli denetimler guncel kalsin)
+        icerik = [adim["sol"], adim["sag"], adim["tur"], adim["anahtar"], adim.get("kolonlar"), alt]
+    else:
+        icerik = [dict((k, v) for k, v in adim.items() if k not in ("id", "ad")), alt]
+    return hashlib.sha1(json.dumps(icerik, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
 def _tabanlar(veri, ref, kume=None):
@@ -285,20 +342,27 @@ def _tabanlar(veri, ref, kume=None):
     if ref["tur"] == "tablo":
         kume.add(ref["ad"])
     else:
-        a = _adim(veri, ref["id"])
-        _tabanlar(veri, a["sol"], kume)
-        _tabanlar(veri, a["sag"], kume)
+        for g in _girdiler(_adim(veri, ref["id"])):
+            _tabanlar(veri, g, kume)
     return kume
 
 
 def motor(veri, adim):
     """("sql", baglanti): butun tablolar ayni baglantidaki sunucu tablolari; degilse ("pandas", None)."""
-    tabanlar = _tabanlar(veri, adim["sol"]) | _tabanlar(veri, adim["sag"])
+    tabanlar = set()
+    for g in _girdiler(adim):
+        _tabanlar(veri, g, tabanlar)
     if tabanlar and all(sunucu_tablo.sunucu_mu(t) for t in tabanlar):
         baglantilar = set(sunucu_tablo.ad_coz(t)[0] for t in tabanlar)
         if len(baglantilar) == 1:
             return "sql", baglantilar.pop()
     return "pandas", None
+
+
+def _vt(veri, adim):
+    """Adimin calisacagi veritabaninin tipi (SQL yolunda; degilse "")."""
+    yol, baglanti = motor(veri, adim)
+    return sunucu_tablo._tip(baglanti) if yol == "sql" else ""
 
 
 # ===========================================================================
@@ -311,37 +375,48 @@ def _guvenli(ad):
     return str(ad)
 
 
-def _sql_kaynak(veri, ref, girinti):
+def _sql_kaynak(veri, ref, girinti, vt=""):
     if ref["tur"] == "tablo":
+        # veri["_sql_adlar"]: tablo -> sorguda yazilacak ad (Spark SQL'de tablolar gorunum adlariyla okunur;
+        # bkz. fe_agent/baz_tarif.py)
+        if veri.get("_sql_adlar") is not None:
+            return veri["_sql_adlar"][ref["ad"]]
         _b, sema, tablo = sunucu_tablo.ad_coz(ref["ad"])
         return "%s.%s" % (sema, tablo)
     bos = "  " * (girinti + 1)
-    return "(\n%s\n%s)" % (adim_sql(veri, _adim(veri, ref["id"]), girinti + 1), bos[:-2])
+    return "(\n%s\n%s)" % (adim_sql(veri, _adim(veri, ref["id"]), girinti + 1, vt), bos[:-2])
 
 
 def _sql_on(adim):
     return " AND ".join("L.%s = R.%s" % (_guvenli(a), _guvenli(b)) for a, b in adim["anahtar"])
 
 
-def _sql_from(veri, adim, girinti=0):
+def _sql_from(veri, adim, girinti=0, vt=""):
     bos = "  " * girinti
     return "%sFROM %s L\n%s%s JOIN %s R\n%s  ON %s" % (
-        bos, _sql_kaynak(veri, adim["sol"], girinti), bos, "LEFT" if adim["tur"] == "sol" else "INNER",
-        _sql_kaynak(veri, adim["sag"], girinti), bos, _sql_on(adim))
+        bos, _sql_kaynak(veri, adim["sol"], girinti, vt), bos, "LEFT" if adim["tur"] == "sol" else "INNER",
+        _sql_kaynak(veri, adim["sag"], girinti, vt), bos, _sql_on(adim))
 
 
-def adim_sql(veri, adim, girinti=0):
+def adim_sql(veri, adim, girinti=0, vt=None):
     """Adimin ciktisini veren SELECT (ic ice alt sorgu; yalniz okur)."""
+    vt = _vt(veri, adim) if vt is None else vt
+    tip = _tip(adim)
+    if tip != "birlestir":
+        kaynak_sql = _sql_kaynak(veri, adim["kaynak"], girinti + 1, vt)
+        if tip == "ozetle":
+            return donusum.ozetle_sql(adim, kaynak_sql, vt, girinti)
+        return donusum.duzelt_sql(adim, kaynak_sql, ref_kolonlari(veri, adim["kaynak"], _sira(veri, adim["id"])), vt, girinti)
     bos = "  " * girinti
     secim = []
     for cikti, taraf, kaynak in cikti_kolonlari(veri, adim):
         secim.append("%s  %s.%s%s" % (bos, taraf, _guvenli(kaynak), "" if cikti == kaynak else " AS %s" % _guvenli(cikti)))
-    return "%sSELECT\n%s\n%s" % (bos, ",\n".join(secim), _sql_from(veri, adim, girinti))
+    return "%sSELECT\n%s\n%s" % (bos, ",\n".join(secim), _sql_from(veri, adim, girinti, vt))
 
 
-def denetim_sqlleri(veri, adim):
-    """Denetimin bes sorgusu (yalniz SELECT): {"sol", "sag", "sag_tekil", "eslesen", "cikti"}."""
-    sol, sag = _sql_kaynak(veri, adim["sol"], 0), _sql_kaynak(veri, adim["sag"], 0)
+def denetim_sqlleri(veri, adim, vt=""):
+    """Birlestirme adiminin denetim sorgulari (yalniz SELECT): {"sol", "sag", "sag_tekil", "eslesen", "cikti"}."""
+    sol, sag = _sql_kaynak(veri, adim["sol"], 0, vt), _sql_kaynak(veri, adim["sag"], 0, vt)
     sol_an = [_guvenli(p[0]) for p in adim["anahtar"]]
     sag_an = [_guvenli(p[1]) for p in adim["anahtar"]]
     bos = lambda takma, kolonlar: "SUM(CASE WHEN %s THEN 1 ELSE 0 END)" % " OR ".join("%s.%s IS NULL" % (takma, k) for k in kolonlar)
@@ -351,7 +426,7 @@ def denetim_sqlleri(veri, adim):
         "sag_tekil": "SELECT COUNT(*) FROM (SELECT DISTINCT %s FROM %s R WHERE %s) X" % (
             ", ".join("R.%s" % k for k in sag_an), sag, " AND ".join("R.%s IS NOT NULL" % k for k in sag_an)),
         "eslesen": "SELECT COUNT(*) FROM %s L WHERE EXISTS (SELECT 1 FROM %s R WHERE %s)" % (sol, sag, _sql_on(adim)),
-        "cikti": "SELECT COUNT(*)\n%s" % _sql_from(veri, adim),
+        "cikti": "SELECT COUNT(*)\n%s" % _sql_from(veri, adim, 0, vt),
     }
 
 
@@ -372,15 +447,29 @@ def _sonuc_kur(sol_satir, sol_bos, sag_satir, sag_bos, sag_tekil, eslesen, cikti
 
 
 def denetle_sql(veri, adim, baglanti):
-    """Denetim veritabaninda, TABLOLARIN TAMAMINDAN."""
-    sql = denetim_sqlleri(veri, adim)
+    """Denetim veritabaninda, TABLOLARIN TAMAMINDAN (adimin tipine gore)."""
+    vt = sunucu_tablo._tip(baglanti)
+    tip = _tip(adim)
 
-    def tek(anahtar):
-        df = sunucu_tablo._calistir(baglanti, sql[anahtar])
-        return list(df.itertuples(index=False, name=None))[0]
-    sol, sag = tek("sol"), tek("sag")
-    return _sonuc_kur(_tam(sol[0]), _tam(sol[1]), _tam(sag[0]), _tam(sag[1]), _tam(tek("sag_tekil")[0]),
-                      _tam(tek("eslesen")[0]), _tam(tek("cikti")[0]), len(cikti_kolonlari(veri, adim)))
+    def tek(sql):
+        return list(sunucu_tablo._calistir(baglanti, sql).itertuples(index=False, name=None))[0]
+    cikti_kolon = len(cikti_kolonlari(veri, adim))
+    if tip == "birlestir":
+        sql = denetim_sqlleri(veri, adim, vt)
+        sol, sag = tek(sql["sol"]), tek(sql["sag"])
+        return _sonuc_kur(_tam(sol[0]), _tam(sol[1]), _tam(sag[0]), _tam(sag[1]), _tam(tek(sql["sag_tekil"])[0]),
+                          _tam(tek(sql["eslesen"])[0]), _tam(tek(sql["cikti"])[0]), cikti_kolon)
+    kaynak_sql = _sql_kaynak(veri, adim["kaynak"], 0, vt)
+    if tip == "duzelt":
+        sql = donusum.duzelt_denetim_sqlleri(adim, kaynak_sql, ref_kolonlari(veri, adim["kaynak"], _sira(veri, adim["id"])), vt)
+        girdi, suzulmus, cikti = _tam(tek(sql["girdi"])[0]), _tam(tek(sql["suzulmus"])[0]), _tam(tek(sql["cikti"])[0])
+        return {"girdi_satir": girdi, "suzulen": girdi - suzulmus, "tekrar": suzulmus - cikti, "cikti_satir": cikti, "cikti_kolon": cikti_kolon}
+    sql = donusum.ozetle_denetim_sqlleri(adim, kaynak_sql, vt)
+    g = tek(sql["girdi"])
+    sonuc = {"girdi_satir": _tam(g[0]), "bos_anahtar": _tam(g[1]), "cikti_satir": _tam(tek(sql["cikti"])[0]), "cikti_kolon": cikti_kolon}
+    if adim.get("zaman"):
+        sonuc.update({"tarih_bos": _tam(g[2]), "pencere_ici": _tam(g[3])})
+    return sonuc
 
 
 def _ilk_satir_sqlleri(tip, ic, n):
@@ -490,17 +579,39 @@ def _sirali(liste):
     return cikti
 
 
+def _duzelt_gereken(adim, kaynak_k, gereken):
+    """Duzeltme adiminda kaynaktan okunacak kolonlar: istenen cikti kolonlari + islemlerin kullandiklari. Birebir
+    ayni satirlar teke iniyorsa (anahtarsiz tekillestirme) BUTUN cikti kolonlari gerekir."""
+    cikti = donusum.duzelt_cikti(adim, kaynak_k)
+    t = adim.get("tekil")
+    istenen = set(gereken)
+    al = set(k for c, k in cikti if (t and not t.get("anahtar")) or c in istenen)
+    al.update(k["kolon"] for k in adim.get("suz") or [])
+    if t:
+        al.update(t.get("anahtar") or [])
+        if t.get("sirala"):
+            al.add(t["sirala"])
+    return [k for k in kaynak_k if k in al]
+
+
 def _df(veri, ref, gereken, limit, okunan):
     """Kaynagin ciktisi, yalniz `gereken` kolonlarla (pandas). okunan: [{"ad", "satir", "tam"}] (her okunan tablo)."""
     if ref["tur"] == "tablo":
         df = _taban_oku(ref["ad"], list(gereken), limit)
-        okunan.append({"ad": ks.gorunen_ad(ref["ad"]), "satir": int(len(df)), "tam": len(df) < limit})
+        okunan.append({"ad": ks.gorunen_ad(ref["ad"]), "satir": int(len(df)), "tam": limit is None or len(df) < limit})
         return df
     adim = _adim(veri, ref["id"])
-    istenen = set(gereken)
-    kolonlar = [c for c in cikti_kolonlari(veri, adim) if c[0] in istenen]
-    sol, sag = _adim_girdileri(veri, adim, kolonlar, limit, okunan)
-    return birlestir_pandas(sol, sag, adim, kolonlar)[list(gereken)]
+    tip = _tip(adim)
+    if tip == "birlestir":
+        istenen = set(gereken)
+        kolonlar = [c for c in cikti_kolonlari(veri, adim) if c[0] in istenen]
+        sol, sag = _adim_girdileri(veri, adim, kolonlar, limit, okunan)
+        return birlestir_pandas(sol, sag, adim, kolonlar)[list(gereken)]
+    kaynak_k = ref_kolonlari(veri, adim["kaynak"], _sira(veri, adim["id"]))
+    if tip == "duzelt":
+        al = _duzelt_gereken(adim, kaynak_k, gereken)
+        return donusum.duzelt_pandas(_df(veri, adim["kaynak"], al, limit, okunan), adim, al)[list(gereken)]
+    return donusum.ozetle_pandas(_df(veri, adim["kaynak"], donusum.ozetle_kullanilan(adim), limit, okunan), adim)[list(gereken)]
 
 
 def _adim_girdileri(veri, adim, kolonlar, limit, okunan):
@@ -514,18 +625,32 @@ def _adim_girdileri(veri, adim, kolonlar, limit, okunan):
 # DENETIM VE ONIZLEME
 # ===========================================================================
 def denetle(veri, adim):
-    """Adimin denetimi. Doner: olculer + "kapsam" ({"tam", "motor", "okunan"})."""
+    """Adimin denetimi. Doner: olculer (adimin tipine gore) + "tip" + "kapsam" ({"tam", "motor", "okunan"})."""
     _yapi(veri, adim, _sira(veri, adim["id"]))
     yol, baglanti = motor(veri, adim)
+    tip = _tip(adim)
     if yol == "sql":
         sonuc = denetle_sql(veri, adim, baglanti)
-        sonuc["kapsam"] = {"tam": True, "motor": "veritabanı", "okunan": []}
+        sonuc.update({"tip": tip, "kapsam": {"tam": True, "motor": "veritabanı", "okunan": []}})
         return sonuc
     okunan = []
-    sol, sag = _adim_girdileri(veri, adim, [], DENETIM_SATIR, okunan)
-    sonuc = olc_pandas(sol, sag, adim, len(cikti_kolonlari(veri, adim)))
-    sonuc["kapsam"] = {"tam": all(o["tam"] for o in okunan), "motor": "ilk satırlar", "okunan": okunan,
-                       "sinir": DENETIM_SATIR}
+    cikti_kolon = len(cikti_kolonlari(veri, adim))
+    if tip == "birlestir":
+        sol, sag = _adim_girdileri(veri, adim, [], DENETIM_SATIR, okunan)
+        sonuc = olc_pandas(sol, sag, adim, cikti_kolon)
+    elif tip == "duzelt":
+        kaynak_k = ref_kolonlari(veri, adim["kaynak"], _sira(veri, adim["id"]))
+        al = _duzelt_gereken(adim, kaynak_k, [])
+        if not al:                      # hicbir kolon gerekmiyorsa (yalniz kolon secimi): satir saymak icin bir kolon okunur
+            al = kaynak_k[:1]
+        sonuc = {}
+        donusum.duzelt_pandas(_df(veri, adim["kaynak"], al, DENETIM_SATIR, okunan), adim, al, sonuc)
+        sonuc["cikti_kolon"] = cikti_kolon
+    else:
+        sonuc = donusum.ozetle_olc_pandas(_df(veri, adim["kaynak"], donusum.ozetle_kullanilan(adim), DENETIM_SATIR, okunan), adim)
+        sonuc["cikti_kolon"] = cikti_kolon
+    sonuc.update({"tip": tip, "kapsam": {"tam": all(o["tam"] for o in okunan), "motor": "ilk satırlar", "okunan": okunan,
+                                         "sinir": DENETIM_SATIR}})
     return sonuc
 
 
@@ -586,9 +711,7 @@ def onizle(durum, id_):
             kapsam = {"tam": True, "motor": "veritabanı", "okunan": []}
         else:
             okunan = []
-            kolonlar = cikti_kolonlari(veri, adim)
-            sol, sag = _adim_girdileri(veri, adim, kolonlar, ONIZLEME_OKUMA, okunan)
-            df = birlestir_pandas(sol, sag, adim, kolonlar)
+            df = _df(veri, {"tur": "adim", "id": id_}, [c[0] for c in cikti_kolonlari(veri, adim)], ONIZLEME_OKUMA, okunan)
             kapsam = {"tam": all(o["tam"] for o in okunan), "motor": "ilk satırlar", "okunan": okunan,
                       "sinir": ONIZLEME_OKUMA}
     except AdimHatasi:
@@ -611,48 +734,97 @@ def sql_metni(durum, id_):
 # ===========================================================================
 # SAYFANIN VERISI
 # ===========================================================================
+def _kolon_bilgisi(veri, ref, kolonlar):
+    """{kolon: {"koken": [tablo, kolon], "tur", "bicim", "kategorik"}}: kolonun geldigi tablo kolonu ve onun kolon
+    ozetinden turu (sayısal / metin / tarih), tarih bicimi ve kategorik olup olmadigi. Uretilmis degiskende yok."""
+    from fe_agent import iskelet
+    bilgi = {}
+    for k in kolonlar:
+        kk = koken(veri, ref, k)
+        if not kk:
+            continue
+        o = ((((veri.get("tablo") or {}).get(kk[0]) or {}).get("ozet") or {}).get("kolon") or {}).get(kk[1]) or {}
+        bilgi[k] = {"koken": [kk[0], kk[1]], "tur": o.get("kaynak_tur") or o.get("tur") or "",
+                    "bicim": iskelet.bicim_bul(o) if o else "", "kategorik": o.get("tur") == "kategorik"}
+    return bilgi
+
+
 def kaynaklar(veri):
-    """Kaynak olarak secilebilecekler ve kolonlari: [{"ref", "ad", "kolonlar"}] (tablolar, sonra adimlar)."""
+    """Kaynak olarak secilebilecekler ve kolonlari: [{"ref", "ad", "kolonlar", "bilgi"}] (tablolar, sonra adimlar)."""
     cikti = []
     for ad in veri.get("tablolar") or []:
-        cikti.append({"ref": {"tur": "tablo", "ad": ad}, "ad": ks.gorunen_ad(ad),
-                      "kolonlar": list(((veri.get("tablo") or {}).get(ad) or {}).get("kolonlar") or [])})
+        kolonlar = list(((veri.get("tablo") or {}).get(ad) or {}).get("kolonlar") or [])
+        ref = {"tur": "tablo", "ad": ad}
+        cikti.append({"ref": ref, "ad": ks.gorunen_ad(ad), "kolonlar": kolonlar, "bilgi": _kolon_bilgisi(veri, ref, kolonlar)})
     bellek = {}
     for a in _adimlar(veri):
         try:
             kolonlar = [c[0] for c in cikti_kolonlari(veri, a, bellek)]
         except AdimHatasi:
             kolonlar = []
-        cikti.append({"ref": {"tur": "adim", "id": a["id"]}, "ad": a["ad"], "kolonlar": kolonlar})
+        ref = {"tur": "adim", "id": a["id"]}
+        cikti.append({"ref": ref, "ad": a["ad"], "kolonlar": kolonlar, "bilgi": _kolon_bilgisi(veri, ref, kolonlar)})
     return cikti
 
 
+def sonuc_ref(veri):
+    """Baz tablonun kaynagi: (ref, neden). Adim varsa ciktisi baska adimda kullanilmayan TEK adim; adim yoksa
+    sayfadaki TEK tablo. Belirlenemiyorsa ref None ve nedeni."""
+    adimlar = _adimlar(veri)
+    if not adimlar:
+        tablolar_ = veri.get("tablolar") or []
+        if len(tablolar_) == 1:
+            return {"tur": "tablo", "ad": tablolar_[0]}, ""
+        return None, ("Önce tablo ekleyin." if not tablolar_ else
+                      "Birden çok tablo var; bunları adımlarla tek veriye indirin (birleştirme, düzeltme ya da özetleme adımı).")
+    kullanilan = set(g["id"] for a in adimlar for g in _girdiler(a) if g["tur"] == "adim")
+    sonuclar = [a for a in adimlar if a["id"] not in kullanilan]
+    if len(sonuclar) != 1:
+        return None, "Çıktısı başka adımda kullanılmayan %d adım var (%s); tek veri için bunları bir adımda daha birleştirin." % (
+            len(sonuclar), ", ".join(a["ad"] for a in sonuclar))
+    try:
+        _yapi(veri, sonuclar[0], _sira(veri, sonuclar[0]["id"]))
+        cikti_kolonlari(veri, sonuclar[0])
+    except AdimHatasi as e:
+        return None, "«%s» adımı bu haliyle kurulamıyor: %s" % (sonuclar[0]["ad"], e)
+    return {"tur": "adim", "id": sonuclar[0]["id"]}, ""
+
+
 def alan(klasor, veri):
-    """Birlestirme sekmesinin 2. bolumu icin: {"adimlar", "sonuclar", "kullanilmayan", "turler", "calisan"}."""
+    """Birlestirme sekmesinin adimlar bolumu icin: {"adimlar", "sonuclar", "kullanilmayan", "turler", "tipler", ...}."""
     adimlar, kullanilan_adim, kullanilan_tablo = [], set(), set()
     denetimler = veri.get("adim_denetim") or {}
     bellek = {}
     for i, a in enumerate(_adimlar(veri)):
-        sorun, cikti_kolon, yol = "", 0, ""
+        sorun, cikti_kolon, yol, tip = "", 0, "", _tip(a)
         try:
             _yapi(veri, a, i)
             cikti_kolon = len(cikti_kolonlari(veri, a, bellek))
             yol = "veritabanı" if motor(veri, a)[0] == "sql" else "ilk satırlar"
         except AdimHatasi as e:
             sorun = str(e)
-        for ref in (a["sol"], a["sag"]):
+        girdiler = _girdiler(a)
+        for ref in girdiler:
             (kullanilan_adim if ref["tur"] == "adim" else kullanilan_tablo).add(ref.get("id") or ref.get("ad"))
         denetim = denetimler.get(a["id"])
         if denetim:
             denetim = dict(denetim, guncel=not sorun and denetim.get("imza") == imza(veri, a))
-        adimlar.append({"id": a["id"], "ad": a["ad"], "sol": a["sol"], "sag": a["sag"],
-                        "sol_ad": ref_adi(veri, a["sol"]), "sag_ad": ref_adi(veri, a["sag"]),
-                        "tur": a["tur"], "anahtar": a["anahtar"], "kolonlar": a.get("kolonlar"),
-                        "sorun": sorun, "cikti_kolon": cikti_kolon, "motor": yol, "denetim": denetim,
-                        "is": ks._is_durumu(klasor, IS_ON_EK + a["id"], "denetim")})
+        kayit = dict(a, tip=tip, girdi_adlari=[ref_adi(veri, g) for g in girdiler], sorun=sorun, cikti_kolon=cikti_kolon,
+                     motor=yol, denetim=denetim, **{"is": ks._is_durumu(klasor, IS_ON_EK + a["id"], "denetim")})
+        if tip == "birlestir":
+            kayit.update({"sol_ad": ref_adi(veri, a["sol"]), "sag_ad": ref_adi(veri, a["sag"]), "kolonlar": a.get("kolonlar")})
+        elif tip == "ozetle":
+            # uretilen degiskenler: adi ve (kodla yazilmis) aciklamasi
+            kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"]} for o in donusum.ozellikler(a)]
+        adimlar.append(kayit)
+    ref, neden = sonuc_ref(veri)
     return {"adimlar": adimlar,
             # SONUC: ciktisini baska adimin kullanmadigi adim(lar). Tek veri icin bir tane olmali.
             "sonuclar": [a["id"] for a in adimlar if a["id"] not in kullanilan_adim],
             "kullanilmayan": [ks.gorunen_ad(t) for t in veri.get("tablolar") or [] if t not in kullanilan_tablo],
-            "turler": TURLER, "ek": EK,
+            "turler": TURLER, "tipler": TIPLER, "ek": EK, "islemler": donusum.ISLEMLER, "islevler": donusum.ISLEV_ADI,
+            "bicimler": donusum.BICIMLER, "deger_tipleri": list(donusum.DEGER_TIPLERI),
+            "ozellik_en_cok": donusum.OZELLIK_EN_COK, "deger_en_cok": donusum.DEGER_EN_COK,
+            # BAZ TABLO: hangi kaynaktan kurulacagi (ref) ya da neden kurulamadigi
+            "baz": {"ref": ref, "ad": ref_adi(veri, ref) if ref else "", "neden": neden},
             "calisan": any((a["is"] or {}).get("durum") == "calisiyor" for a in adimlar)}

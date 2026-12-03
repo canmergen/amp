@@ -4470,3 +4470,36 @@ Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** he
 - **Eski özet etiketi (düzeltme):** önceki sürümün özeti (tablonun yalnız ilk 100.000 satırı), yenisi hesaplanırken ekranda «tablonun tamamından hesaplandı» diye görünüyordu. Artık «Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk N satırı» yazar; başlık çipi sarıdır. Özet kaydında `tam` alanı var.
 - **Zaman Aralığı:** tarih tablosunda «Aradaki Gün» yerine; aynı süre gün, ay ve yıl olarak yazar (1 ay 30,4375 gün, 1 yıl 365,25 gün).
 - **Sınır:** Spark işi sürerken «Durdur» işi kesmez; iş bitince sonucu atılır. Spark işi aynı anda tek çalışır (kilit).
+
+## Kaynak Tablolar: düzeltme ve özetleme adımları, baz tablonun oluşturulması, tarifin saklanması
+
+**Üç tür adım** (Birleştirme sekmesi, 03 Adımlar; `fe_agent/adim_birlestirme.py`, `fe_agent/adim_donusum.py`). Her adım adı olan bir ara veri üretir; sonraki adım onu kaynak olarak kullanabilir. Sıra serbest: önce düzeltip sonra birleştirmek de, önce birleştirip sonra düzeltmek de olur. Tek tabloyla da çalışılır. Kaynak tablolara dokunulmaz.
+
+- **Düzeltme** (`tip: duzelt`, tek kaynak). İşlemler sabit sırayla: satır süzgeci (kolon, işlem, değer; koşulların hepsi; boş değer hiçbir karşılaştırmayı sağlamaz) → boş değer doldurma → tekilleştirme (anahtar başına sıralama kolonunun en büyüğü / en küçüğü; anahtar yoksa birebir aynı satırlar) → kolon seçimi ve yeniden adlandırma. Tip dönüşümü yok.
+- **Özetleme** (`tip: ozetle`, tek kaynak): anahtar başına tek satır ve yeni değişkenler. Değişken sayısı = ölçü × (1 + seçilen değer) × pencere.
+  - Ölçüler: satır sayısı, dolu değer sayısı, toplam, ortalama, en küçük, en büyük, farklı değer sayısı.
+  - **Değer bazında:** ölçüler bir kolonun seçilen değerleri için ayrı ayrı da hesaplanır. Değerler ve oranları kaynak tablonun kolon özetinden gelir (kolonun kökeni adımların içinden izlenir); değer listesi yoksa elle yazılır.
+  - **Zaman pencereleri:** «son N ay» = referans ayından ÖNCEKİ N takvim ayı (referans ayı girmez). Referans sabit bir tarih ya da aynı satırdaki bir kolondur (ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem ayına göre özetlenir). Tarih biçimi: tarih, YYYYAA ya da YYYYAAGG sayısı. Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir.
+  - Değişken adları (en çok 30 karakter, tekil) ve açıklamaları KODLA yazılır (ör. «Son 3 ayda (referans ayı hariç) KANAL = MOBIL olan satırlarda TUTAR toplamı; MBB başına.»). Bir adımda en çok 400 değişken.
+- **Birleştirme** (`tip: birlestir`): önceki bölümdeki gibi.
+- Her adımın denetimi (sayılar sunucudan) ve ilk satırları vardır. Bütün kaynaklar aynı bağlantıdaki sunucu tablolarıysa veritabanında tek sorguyla, değilse tabloların ilk 1.000.000 satırında pandas ile. Aynı adımın pandas ve sorgu sonucu testte satır satır karşılaştırılır.
+
+**Baz tablonun oluşturulması** (04 Baz Tablo; `fe_agent/baz_tarif.py`). Baz tablo, çıktısı başka adımda kullanılmayan TEK adımın çıktısıdır; adım yoksa sayfadaki tek tablonun kendisi. «Baz Tabloyu Oluştur» sayfayı kapatır ve akışa «Baz tabloyu oluştur» mesajını gönderir; `ham_veri_girdi` tarifi kurabiliyorsa adımı onaylar, `ham_veri_uygula` baz tabloyu kurup `<EK>_BAZ_VERI` veri setine yazar; ardından kopya, profil ve sözlük. Hata olursa adım yeniden sayfaya döner.
+
+- **Veritabanı** (hepsi aynı bağlantıdaki sunucu tabloları): tek sorgu veritabanında çalışır. Sonuç satır × kolon ≤ 30.000.000 ise tek seferde alınıp yazılır; büyükse satır satır veri setine akıtılır. Çıktı veri seti ilk Dataiku kaynağının bağlantısında, yoksa uygulamanın hafıza klasörünün bağlantısında kurulur.
+- **Spark** (büyük Dataiku veri setleri; `motor.sec`): `fe_agent/tarif_spark.py` recipe'i (`compute_<EK>_BAZ_VERI`) kaynakları T0, T1, ... görünümleri olarak kaydeder, tarifin Spark SQL sorgusunu çalıştırır ve sonucu yazar. Recipe Flow'da kalır; tarifini sonuç klasörüne yazdığı için Dataiku'dan yeniden çalıştırılabilir.
+- **Pandas** (küçük Dataiku veri setleri): tabloların tamamı okunur, aynı adımlar webapp'te çalışır.
+- Sunucu tablosu ile Dataiku veri seti aynı tarifte olamaz; farklı bağlantılardaki sunucu tabloları da (nedeni kullanıcıya yazılır).
+- **Sözlük:** kaynak kolonun tanımı sayfadaki açıklamasından; üretilen değişkenin tanımı kodla yazılmış açıklamasından (ölçülen kolonun açıklaması eklenir). Açıklaması olmayan kolon yazılmaz; eksik tanımlar adımında listelenir.
+
+**Tarif** = kaynak tablolardan baz tabloya giden yolun kaydı: tablolar, adımlar (seçimleriyle), iskelet, her çıktı kolonunun izi, üretilen değişkenler ve sonucu veren TEK SORGU (veritabanının lehçesinde ya da Spark SQL).
+
+- «Tarifi Göster»: kod (başında tabloları ve adımları anlatan yorum satırları, altında sorgu); kopyalanabilir.
+- «Tarifi Sakla»: adıyla kalıcı hafızaya (`/_baz_tarifleri/<kimlik>.json`, dizin `/_baz_tarifleri/dizin.json`). Baz tablo her oluşturulduğunda tarifi kendiliğinden veri setinin adıyla saklanır; çalışmanın klasörüne de yazılır (`baz_tarif.json`).
+- «Kayıtlı Tariften Kur» (sayfanın üstünde): saklı tarifi başka bir çalışmaya yükler. Tablolar eklenir (açıklamaları tablo hafızasından gelir), iskelet ve adımlar aynı seçimlerle yazılır; «Baz Tabloyu Oluştur» aynı veriyi yeniden üretir. Sayfada adım varsa önce onay ister.
+
+**İşlemler** (`/kaynak_islem`): `adim_kaydet` (`adim.tip`: `birlestir` / `duzelt` / `ozetle`), `tarif_goster`, `tarif_kaydet` (+ `ad`), `tarif_liste`, `tarif_yukle` (+ `id`), `tarif_sil` (+ `id`). `alan.birlestirme`: adım başına `tip`, `girdi_adlari`, `ozellikler`; `baz` (`ref`, `ad`, `neden`); `islemler`, `islevler`, `bicimler`, `deger_tipleri`, `ozellik_en_cok`, `deger_en_cok`. `alan.tarif_kaynagi`.
+
+**Düzeltilen hata:** `_mod_b_sozlugu` tanımsız bir değişken (`yedek`) kullanıyordu; kaynak tablolardan baz tablo kurulduğunda sözlük raporu yazılırken hata verirdi.
+
+**Sınır / canlıda denenmedi:** büyük sonucun veritabanından akıtılması (`query_to_iter`), hafıza klasörünün bağlantısının okunması ve Spark recipe'inin oluşturulması canlı ortamda denenmedi (sorgunun kendisi sqlite ve gerçek yerel Spark ile sınandı). Pencereler takvim ayıdır (gün hassasiyeti yok). İskeletin gözlem aralığı adımlara kendiliğinden uygulanmaz. Serbest metin kolonlarından dil işleme ile değişken üretimi yok.

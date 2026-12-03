@@ -1,0 +1,606 @@
+# -*- coding: utf-8 -*-
+"""fe_agent/adim_donusum.py - «Kaynak Tablolar» sayfasi: TEK KAYNAKLI ADIMLAR.
+
+Birlestirme adimi iki kaynagi birlestirir (adim_birlestirme.py). Bu modul TEK
+kaynagi (bir tablo ya da baska bir adimin ciktisi) donusturen iki adim turunu
+tanimlar. Ikisi de birlestirmeden once de sonra da, tek tabloda da kullanilir:
+
+DUZELTME ADIMI (tip "duzelt")  - satirlari ve kolonlari duzeltir. Islemler HEP
+  bu sirayla uygulanir (baska sira gerekiyorsa iki duzeltme adimi zincirlenir):
+    1. suz      : satir suzgeci. Kosullar VE ile baglanir. Kosul: kolon, islem
+                  (=, !=, >, >=, <, <=, bos, dolu, icinde) ve deger (tipiyle:
+                  sayı / metin / tarih). Bos deger karsilastirmayi saglamaz.
+    2. doldur   : bos degerlerin yerine sabit ({kolon: {deger, tip}}).
+    3. tekil    : tekillestirme. anahtar verilirse anahtar basina TEK satir
+                  kalir: «sirala» kolonuna gore en SON (en buyuk) ya da en ILK
+                  (en kucuk) satir; siralama kolonu bos olan satir en sona
+                  duser. anahtar bossa birebir ayni satirlar teke iner.
+    4. kolonlar : cikista kalacak kolonlar (None = hepsi) ve yeni adlari (adlar).
+
+OZETLEME ADIMI (tip "ozetle")  - satirlari anahtara gore TOPLAYIP yeni
+  degiskenler uretir (or. musteri basina islem sayisi, tutar toplami):
+    anahtar  : gruplama kolonlari (cikista satir basina bir anahtar).
+    olculer  : [{kolon, islev}]. islev: adet (satir sayisi), dolu, toplam,
+               ortalama, enk, enb, tekil.
+    kirilim  : DEGER BAZINDA degiskenler. Bir kolonun secilen her degeri icin
+               olculer ayrica hesaplanir (or. KANAL = MOBIL olan islemlerin
+               tutar toplami). {kolon, tip, degerler}.
+    zaman    : ZAMAN PENCERELI degiskenler. {kolon, bicim, referans,
+               pencereler}. Pencere AY cinsindendir: «son N ay», referans
+               ayindan ONCEKI N takvim ayidir; REFERANS AYININ KENDISI GIRMEZ
+               (gozlem aninda bilinmeyen veri degiskene sizmasin). referans:
+               sabit bir tarih ya da AYNI satirdaki bir kolon (or. gozlem tarihi;
+               once gozlem tablosuyla birlestirilmis islem satirlarinda).
+  Her olcu x (kirilimsiz + her deger) x (her pencere) bir degiskendir. Adi ve
+  ACIKLAMASI kodla uretilir (ozellikler); dil modeli kullanilmaz.
+
+Her adimin SQL'i ve pandas karsiligi AYNI sonucu verir (testte sqlite ile
+karsilastirilir). Sayilar kodla hesaplanir.
+"""
+
+import re
+
+from fe_agent import sunucu_tablo
+from fe_agent.akis_durum import AdimHatasi
+
+ISLEMLER = {"=": "eşittir", "!=": "eşit değildir", ">": "büyüktür", ">=": "büyük ya da eşittir", "<": "küçüktür",
+            "<=": "küçük ya da eşittir", "bos": "boştur", "dolu": "doludur", "icinde": "şunlardan biridir"}
+DEGER_TIPLERI = ("sayı", "metin", "tarih")
+ISLEVLER = {"adet": ("AD", "satır sayısı"), "dolu": ("DOLU", "dolu değer sayısı"), "toplam": ("TOP", "toplamı"),
+            "ortalama": ("ORT", "ortalaması"), "enk": ("MIN", "en küçüğü"), "enb": ("MAX", "en büyüğü"),
+            "tekil": ("TEKIL", "farklı değer sayısı")}
+ISLEV_ADI = {"adet": "Satır sayısı", "dolu": "Dolu değer sayısı", "toplam": "Toplam", "ortalama": "Ortalama",
+             "enk": "En küçük", "enb": "En büyük", "tekil": "Farklı değer sayısı"}
+BICIMLER = {"tarih": "Tarih", "yyyymm": "YYYYAA sayısı", "yyyymmdd": "YYYYAAGG sayısı"}
+KOSUL_EN_COK = 12
+ICINDE_EN_COK = 50
+OLCU_EN_COK = 30
+DEGER_EN_COK = 50
+PENCERE_EN_COK = 8
+PENCERE_AY_EN_COK = 120
+OZELLIK_EN_COK = 400
+ANAHTAR_EN_COK = 6
+AD_EN_UZUN = 30
+SIRA_KOLONU = "SN__"
+_UST = ("SQLServer", "Synapse")
+_KOLON_ADI = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
+_SAYI = re.compile(r"^-?\d+(\.\d+)?$")
+_TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+
+# ===========================================================================
+# DEGERLER
+# ===========================================================================
+def _sayi_metni(deger):
+    m = str(deger if deger is not None else "").strip().replace(",", ".")
+    if not _SAYI.match(m):
+        raise AdimHatasi("«%s» bir sayı değil." % deger)
+    return m
+
+
+def _tarih(deger):
+    from fe_agent import iskelet
+    d = iskelet._tarih_coz(deger, "Tarih değeri")
+    if d is None:
+        raise AdimHatasi("Tarih değeri boş olamaz (YYYY-AA-GG).")
+    return d
+
+
+def _deger_dogrula(deger, tip):
+    """Degeri tipine gore sinar ve sade metnini doner."""
+    if tip not in DEGER_TIPLERI:
+        raise AdimHatasi("Değer tipi geçersiz.")
+    if tip == "sayı":
+        return _sayi_metni(deger)
+    if tip == "tarih":
+        return _tarih(deger).isoformat()
+    m = str(deger if deger is not None else "")
+    if not m or len(m) > 200 or "\\" in m or any(ord(c) < 32 for c in m):
+        raise AdimHatasi("Metin değeri boş, çok uzun ya da sorguya güvenle yazılamayan bir karakter içeriyor.")
+    return m
+
+
+def _sql_deger(deger, tip, vt):
+    if tip == "sayı":
+        return _sayi_metni(deger)
+    if tip == "tarih":
+        return ("'%s'" if vt in _UST else "DATE '%s'") % _tarih(deger).isoformat()
+    return "'%s'" % _deger_dogrula(deger, "metin").replace("'", "''")
+
+
+def _py_deger(deger, tip):
+    import pandas as pd
+    if tip == "sayı":
+        return float(_sayi_metni(deger))
+    if tip == "tarih":
+        return pd.Timestamp(_tarih(deger))
+    return str(deger)
+
+
+def _guvenli(ad):
+    if not sunucu_tablo._AD.match(str(ad)):
+        raise AdimHatasi("«%s» kolon adı sunucu sorgusuna güvenle yazılamıyor (harf, rakam ve _ dışında karakter "
+                         "içeriyor)." % ad)
+    return str(ad)
+
+
+def _kolon_iste(kolon, kolonlar, ne):
+    kolon = str(kolon or "")
+    if kolon not in kolonlar:
+        raise AdimHatasi("%s «%s» kaynakta yok." % (ne, kolon) if kolon else "%s seçilmeli." % ne)
+    return kolon
+
+
+# ===========================================================================
+# DUZELTME ADIMI
+# ===========================================================================
+def duzelt_dogrula(govde, kolonlar):
+    """Sayfadan gelen duzeltme adiminin alanlarini dogrular ve sadelestirir (kaynak ve ad cagiranda)."""
+    suz = []
+    for k in govde.get("suz") or []:
+        if not isinstance(k, dict) or not (k.get("kolon") or k.get("islem")):
+            continue
+        kolon = _kolon_iste(k.get("kolon"), kolonlar, "Süzgeç kolonu")
+        islem = str(k.get("islem") or "")
+        if islem not in ISLEMLER:
+            raise AdimHatasi("Süzgeç işlemi geçersiz.")
+        kayit = {"kolon": kolon, "islem": islem}
+        if islem not in ("bos", "dolu"):
+            tip = str(k.get("tip") or "metin")
+            if islem == "icinde":
+                ham = k.get("deger")
+                parcalar = ham if isinstance(ham, (list, tuple)) else [p.strip() for p in str(ham or "").split(",")]
+                degerler = [_deger_dogrula(p, tip) for p in parcalar if str(p).strip()]
+                if not degerler:
+                    raise AdimHatasi("«%s» için en az bir değer yazın (virgülle ayırarak)." % kolon)
+                if len(degerler) > ICINDE_EN_COK:
+                    raise AdimHatasi("Bir koşulda en çok %d değer yazılabilir." % ICINDE_EN_COK)
+                kayit.update({"tip": tip, "deger": degerler})
+            else:
+                if tip == "metin" and islem not in ("=", "!="):
+                    raise AdimHatasi("Metin değeri yalnız «eşittir», «eşit değildir» ve «şunlardan biridir» ile karşılaştırılır.")
+                kayit.update({"tip": tip, "deger": _deger_dogrula(k.get("deger"), tip)})
+        suz.append(kayit)
+    if len(suz) > KOSUL_EN_COK:
+        raise AdimHatasi("En çok %d süzgeç koşulu yazılabilir." % KOSUL_EN_COK)
+    doldur = {}
+    for kolon, d in (govde.get("doldur") or {}).items():
+        if not isinstance(d, dict) or str(d.get("deger") if d.get("deger") is not None else "") == "":
+            continue
+        kolon = _kolon_iste(kolon, kolonlar, "Boşu doldurulacak kolon")
+        tip = str(d.get("tip") or "metin")
+        doldur[kolon] = {"tip": tip, "deger": _deger_dogrula(d.get("deger"), tip)}
+    tekil = None
+    t = govde.get("tekil")
+    if isinstance(t, dict) and (t.get("acik") or t.get("anahtar") is not None):
+        anahtar = []
+        for k in t.get("anahtar") or []:
+            k = _kolon_iste(k, kolonlar, "Tekilleştirme anahtarı")
+            if k not in anahtar:
+                anahtar.append(k)
+        if len(anahtar) > ANAHTAR_EN_COK:
+            raise AdimHatasi("En çok %d anahtar kolon seçilebilir." % ANAHTAR_EN_COK)
+        tekil = {"anahtar": anahtar, "sirala": "", "yon": "son"}
+        if anahtar:
+            tekil["sirala"] = _kolon_iste(t.get("sirala"), kolonlar, "Hangi satırın kalacağını belirleyen sıralama kolonu")
+            if tekil["sirala"] in anahtar:
+                raise AdimHatasi("Sıralama kolonu anahtar kolonlardan biri olamaz.")
+            tekil["yon"] = "ilk" if t.get("yon") == "ilk" else "son"
+    secili = govde.get("kolonlar")
+    if secili is not None:
+        secili = [k for k in kolonlar if k in set(str(x) for x in (secili if isinstance(secili, (list, tuple)) else []))]
+        if not secili:
+            raise AdimHatasi("Çıkışta en az bir kolon kalmalı.")
+    adlar = {}
+    for eski, yeni in (govde.get("adlar") or {}).items():
+        eski, yeni = str(eski), re.sub(r"\s+", "_", str(yeni or "").strip())
+        if not yeni or yeni == eski or eski not in kolonlar or (secili is not None and eski not in secili):
+            continue
+        if not _KOLON_ADI.match(yeni):
+            raise AdimHatasi("«%s» için yeni ad geçersiz: harfle başlamalı; yalnız harf (Türkçe karakter olmadan), rakam "
+                             "ve _; en çok 30 karakter." % eski)
+        adlar[eski] = yeni
+    adim = {"suz": suz, "doldur": doldur, "tekil": tekil, "kolonlar": secili, "adlar": adlar}
+    gorulen = set()
+    for cikti, _k in duzelt_cikti(adim, kolonlar):
+        if cikti.upper() in gorulen:
+            raise AdimHatasi("Çıkışta «%s» adı iki kez geçiyor; yeni adları gözden geçirin." % cikti)
+        gorulen.add(cikti.upper())
+    if not (suz or doldur or tekil or secili is not None or adlar):
+        raise AdimHatasi("Düzeltme adımında en az bir işlem seçin (süzgeç, boş doldurma, tekilleştirme ya da kolon seçimi).")
+    return adim
+
+
+def duzelt_yapi(adim, kolonlar):
+    """Kayitli adim hala gecerli mi (kullandigi kolonlar kaynakta duruyor mu)."""
+    kullanilan = [k["kolon"] for k in adim.get("suz") or []] + list(adim.get("doldur") or {})
+    t = adim.get("tekil")
+    if t:
+        kullanilan += list(t.get("anahtar") or []) + ([t["sirala"]] if t.get("sirala") else [])
+    kullanilan += list(adim.get("kolonlar") or [])
+    for k in kullanilan:
+        if k not in kolonlar:
+            raise AdimHatasi("«%s» kolonu kaynakta yok." % k)
+
+
+def duzelt_cikti(adim, kolonlar):
+    """[(cikti adi, kaynaktaki adi)]."""
+    secili, adlar = adim.get("kolonlar"), adim.get("adlar") or {}
+    return [(adlar.get(k, k), k) for k in kolonlar if secili is None or k in secili]
+
+
+def _kosul_sql(k, vt, takma="K"):
+    c = "%s.%s" % (takma, _guvenli(k["kolon"]))
+    if k["islem"] == "bos":
+        return "%s IS NULL" % c
+    if k["islem"] == "dolu":
+        return "%s IS NOT NULL" % c
+    if k["islem"] == "icinde":
+        return "%s IN (%s)" % (c, ", ".join(_sql_deger(d, k["tip"], vt) for d in k["deger"]))
+    return "%s %s %s" % (c, "<>" if k["islem"] == "!=" else k["islem"], _sql_deger(k["deger"], k["tip"], vt))
+
+
+def duzelt_sql(adim, kaynak_sql, kolonlar, vt, girinti=0):
+    """Duzeltme adiminin SELECT'i. kaynak_sql: FROM'a yazilacak ifade (tablo adi ya da parantezli alt sorgu)."""
+    bos = "  " * girinti
+    doldur = adim.get("doldur") or {}
+    ic_kolon = []
+    for k in kolonlar:
+        c = "K.%s" % _guvenli(k)
+        ic_kolon.append(("COALESCE(%s, %s) AS %s" % (c, _sql_deger(doldur[k]["deger"], doldur[k]["tip"], vt), k)) if k in doldur else c)
+    kosul = " AND ".join(_kosul_sql(k, vt) for k in adim.get("suz") or [])
+    ic = "%s    SELECT %s\n%s    FROM %s K%s" % (bos, ", ".join(ic_kolon), bos, kaynak_sql, ("\n%s    WHERE %s" % (bos, kosul)) if kosul else "")
+    cikti = ",\n".join("%s  T.%s%s" % (bos, _guvenli(k), "" if c == k else " AS %s" % _guvenli(c)) for c, k in duzelt_cikti(adim, kolonlar))
+    t = adim.get("tekil")
+    if t and t.get("anahtar"):
+        s = "T.%s" % _guvenli(t["sirala"])
+        orta = "%s  SELECT %s, ROW_NUMBER() OVER (PARTITION BY %s ORDER BY CASE WHEN %s IS NULL THEN 1 ELSE 0 END, %s %s) AS %s\n%s  FROM (\n%s\n%s  ) T" % (
+            bos, ", ".join("T.%s" % _guvenli(k) for k in kolonlar), ", ".join("T.%s" % _guvenli(k) for k in t["anahtar"]), s, s,
+            "ASC" if t.get("yon") == "ilk" else "DESC", SIRA_KOLONU, bos, ic, bos)
+        return "%sSELECT\n%s\n%sFROM (\n%s\n%s) T\n%sWHERE T.%s = 1" % (bos, cikti, bos, orta, bos, bos, SIRA_KOLONU)
+    return "%sSELECT%s\n%s\n%sFROM (\n%s\n%s) T" % (bos, " DISTINCT" if t else "", cikti, bos, ic, bos)
+
+
+def _kosul_maske(df, k):
+    import pandas as pd
+    s = df[k["kolon"]]
+    if k["islem"] == "bos":
+        return s.isna()
+    if k["islem"] == "dolu":
+        return s.notna()
+    if k["tip"] == "sayı":
+        s = pd.to_numeric(s, errors="coerce")
+    elif k["tip"] == "tarih":
+        s = pd.to_datetime(s, errors="coerce")
+    else:
+        s = s.where(s.isna(), s.astype(str))
+    if k["islem"] == "icinde":
+        return s.isin([_py_deger(d, k["tip"]) for d in k["deger"]]) & s.notna()
+    d = _py_deger(k["deger"], k["tip"])
+    m = {"=": s == d, "!=": s != d, ">": s > d, ">=": s >= d, "<": s < d, "<=": s <= d}[k["islem"]]
+    return m & s.notna()            # bos deger hicbir karsilastirmayi saglamaz (SQL gibi)
+
+
+def duzelt_pandas(df, adim, kolonlar, olcu=None):
+    """Duzeltme adiminin ciktisi (pandas). olcu verilirse {"girdi", "suzulen", "tekrar"} sayilari yazilir."""
+    girdi = len(df)
+    for k in adim.get("suz") or []:
+        df = df[_kosul_maske(df, k)]
+    suzulmus = len(df)
+    df = df.copy()
+    for k, d in (adim.get("doldur") or {}).items():
+        df[k] = df[k].where(df[k].notna(), _py_deger(d["deger"], d["tip"]))
+    t = adim.get("tekil")
+    cikti = duzelt_cikti(adim, kolonlar)
+    if t and t.get("anahtar"):
+        df = df.sort_values(t["sirala"], ascending=t.get("yon") == "ilk", kind="stable", na_position="last")
+        df = df.drop_duplicates(t["anahtar"], keep="first").sort_index()
+    df = df[[k for _c, k in cikti]]
+    df.columns = [c for c, _k in cikti]
+    if t and not t.get("anahtar"):
+        df = df.drop_duplicates()
+    if olcu is not None:
+        olcu.update({"girdi_satir": int(girdi), "suzulen": int(girdi - suzulmus), "tekrar": int(suzulmus - len(df)), "cikti_satir": int(len(df))})
+    return df.reset_index(drop=True)
+
+
+def duzelt_denetim_sqlleri(adim, kaynak_sql, kolonlar, vt):
+    kosul = " AND ".join(_kosul_sql(k, vt) for k in adim.get("suz") or [])
+    return {"girdi": "SELECT COUNT(*) AS A0 FROM %s K" % kaynak_sql,
+            "suzulmus": "SELECT COUNT(*) AS A0 FROM %s K%s" % (kaynak_sql, (" WHERE " + kosul) if kosul else ""),
+            "cikti": "SELECT COUNT(*) AS A0 FROM (\n%s\n) X" % duzelt_sql(adim, kaynak_sql, kolonlar, vt)}
+
+
+# ===========================================================================
+# OZETLEME ADIMI
+# ===========================================================================
+def _temiz(metin, en_uzun):
+    m = re.sub(r"[^A-Za-z0-9]+", "_", str(metin).translate(_TR)).strip("_").upper()
+    return m[:en_uzun].strip("_")
+
+
+def ozellikler(adim):
+    """Adimin urettigi degiskenler: [{"ad", "kolon", "islev", "deger", "pencere", "aciklama"}] (adlari tekil,
+    en cok 30 karakter; aciklamalari kodla yazilir)."""
+    kirilim, zaman = adim.get("kirilim"), adim.get("zaman")
+    degerler = [None] + list((kirilim or {}).get("degerler") or [])
+    pencereler = list((zaman or {}).get("pencereler") or []) or [None]
+    dolu = set(k.upper() for k in adim.get("anahtar") or [])
+    cikti = []
+    for o in adim.get("olculer") or []:
+        for d in degerler:
+            for p in pencereler:
+                ek = [ISLEVLER[o["islev"]][0]] + ([_temiz(d, 10) or "D"] if d is not None else []) + (["%dA" % p] if p else [])
+                kalan = AD_EN_UZUN - len("_".join(ek)) - 1
+                govde = _temiz(o.get("kolon") or "SATIR", max(3, kalan)) or "K"
+                ad = ("%s_%s" % (govde, "_".join(ek)))[:AD_EN_UZUN]
+                n = 2
+                while ad.upper() in dolu:
+                    son = "_%d" % n
+                    ad, n = ("%s_%s" % (govde, "_".join(ek)))[:AD_EN_UZUN - len(son)] + son, n + 1
+                dolu.add(ad.upper())
+                parca = []
+                if p:
+                    parca.append("Son %d ayda (referans ayı hariç)" % p)
+                if d is not None:
+                    parca.append("%s = %s olan satırlarda" % (kirilim["kolon"], d))
+                parca.append("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], ISLEVLER[o["islev"]][1]))
+                metin = " ".join(parca)
+                cikti.append({"ad": ad, "kolon": o.get("kolon") or "", "islev": o["islev"], "deger": d, "pencere": p,
+                              "aciklama": "%s%s; %s başına." % (metin[0].upper(), metin[1:], ", ".join(adim["anahtar"]))})
+    return cikti
+
+
+def ozetle_dogrula(govde, kolonlar):
+    anahtar = []
+    for k in govde.get("anahtar") or []:
+        k = _kolon_iste(k, kolonlar, "Anahtar kolon")
+        if k not in anahtar:
+            anahtar.append(k)
+    if not anahtar:
+        raise AdimHatasi("En az bir anahtar kolon seçin (ör. müşteri numarası): çıkışta anahtar başına tek satır olur.")
+    if len(anahtar) > ANAHTAR_EN_COK:
+        raise AdimHatasi("En çok %d anahtar kolon seçilebilir." % ANAHTAR_EN_COK)
+    olculer = []
+    for o in govde.get("olculer") or []:
+        if not isinstance(o, dict) or not o.get("islev"):
+            continue
+        islev = str(o.get("islev"))
+        if islev not in ISLEVLER:
+            raise AdimHatasi("Ölçü işlevi geçersiz.")
+        kolon = "" if islev == "adet" else _kolon_iste(o.get("kolon"), kolonlar, "Ölçü kolonu")
+        if {"kolon": kolon, "islev": islev} not in olculer:
+            olculer.append({"kolon": kolon, "islev": islev})
+    if not olculer:
+        raise AdimHatasi("En az bir ölçü seçin (ör. satır sayısı ya da bir kolonun toplamı).")
+    if len(olculer) > OLCU_EN_COK:
+        raise AdimHatasi("En çok %d ölçü seçilebilir." % OLCU_EN_COK)
+    kirilim = None
+    kr = govde.get("kirilim")
+    if isinstance(kr, dict) and kr.get("kolon"):
+        kolon = _kolon_iste(kr.get("kolon"), kolonlar, "Kırılım kolonu")
+        tip = "sayı" if kr.get("tip") == "sayı" else "metin"
+        ham = kr.get("degerler")
+        parcalar = ham if isinstance(ham, (list, tuple)) else [p.strip() for p in str(ham or "").split(",")]
+        degerler = []
+        for p in parcalar:
+            if str(p).strip() == "":
+                continue
+            d = _deger_dogrula(p, tip)
+            if d not in degerler:
+                degerler.append(d)
+        if not degerler:
+            raise AdimHatasi("Kırılım için en az bir değer seçin.")
+        if len(degerler) > DEGER_EN_COK:
+            raise AdimHatasi("Kırılımda en çok %d değer seçilebilir." % DEGER_EN_COK)
+        kirilim = {"kolon": kolon, "tip": tip, "degerler": degerler}
+    zaman = None
+    z = govde.get("zaman")
+    if isinstance(z, dict) and z.get("kolon"):
+        kolon = _kolon_iste(z.get("kolon"), kolonlar, "Olay tarihi kolonu")
+        bicim = str(z.get("bicim") or "")
+        if bicim not in BICIMLER:
+            raise AdimHatasi("«%s» kolonunun tarih biçimini seçin." % kolon)
+        r = z.get("referans") if isinstance(z.get("referans"), dict) else {}
+        if r.get("tur") == "kolon":
+            rk = _kolon_iste(r.get("kolon"), kolonlar, "Referans tarihi kolonu")
+            rb = str(r.get("bicim") or "")
+            if rb not in BICIMLER:
+                raise AdimHatasi("«%s» kolonunun tarih biçimini seçin." % rk)
+            if rk == kolon:
+                raise AdimHatasi("Referans tarihi kolonu olay tarihi kolonuyla aynı olamaz.")
+            referans = {"tur": "kolon", "kolon": rk, "bicim": rb}
+        else:
+            referans = {"tur": "sabit", "tarih": _tarih(r.get("tarih")).isoformat()}
+        pencereler = []
+        ham = z.get("pencereler")
+        for p in (ham if isinstance(ham, (list, tuple)) else re.split(r"[,\s]+", str(ham or ""))):
+            if str(p).strip() == "":
+                continue
+            try:
+                p = int(str(p).strip())
+            except ValueError:
+                raise AdimHatasi("Pencereler ay sayısı olmalı (ör. 3, 6, 12).")
+            if not 1 <= p <= PENCERE_AY_EN_COK:
+                raise AdimHatasi("Pencere 1 ile %d ay arasında olmalı." % PENCERE_AY_EN_COK)
+            if p not in pencereler:
+                pencereler.append(p)
+        if not pencereler:
+            raise AdimHatasi("En az bir pencere yazın (ay sayısı; ör. 3, 6, 12).")
+        if len(pencereler) > PENCERE_EN_COK:
+            raise AdimHatasi("En çok %d pencere yazılabilir." % PENCERE_EN_COK)
+        zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": sorted(pencereler)}
+    adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
+    adet = len(ozellikler(adim))
+    if adet > OZELLIK_EN_COK:
+        raise AdimHatasi("Bu seçim %d değişken üretiyor; bir adımda en çok %d değişken üretilebilir. Ölçüleri, değerleri "
+                         "ya da pencereleri azaltın (ya da iki adıma bölün)." % (adet, OZELLIK_EN_COK))
+    return adim
+
+
+def ozetle_yapi(adim, kolonlar):
+    kullanilan = list(adim.get("anahtar") or []) + [o["kolon"] for o in adim.get("olculer") or [] if o.get("kolon")]
+    if adim.get("kirilim"):
+        kullanilan.append(adim["kirilim"]["kolon"])
+    z = adim.get("zaman")
+    if z:
+        kullanilan.append(z["kolon"])
+        if z["referans"].get("tur") == "kolon":
+            kullanilan.append(z["referans"]["kolon"])
+    for k in kullanilan:
+        if k not in kolonlar:
+            raise AdimHatasi("«%s» kolonu kaynakta yok." % k)
+
+
+def ozetle_kullanilan(adim):
+    """Kaynaktan okunmasi gereken kolonlar (sirali, tekil)."""
+    kolonlar = list(adim["anahtar"]) + [o["kolon"] for o in adim["olculer"] if o.get("kolon")]
+    if adim.get("kirilim"):
+        kolonlar.append(adim["kirilim"]["kolon"])
+    z = adim.get("zaman")
+    if z:
+        kolonlar.append(z["kolon"])
+        if z["referans"].get("tur") == "kolon":
+            kolonlar.append(z["referans"]["kolon"])
+    cikti = []
+    for k in kolonlar:
+        if k not in cikti:
+            cikti.append(k)
+    return cikti
+
+
+def ozetle_cikti(adim):
+    """[(cikti adi, kaynaktaki adi | None (uretilen degisken))]."""
+    return [(k, k) for k in adim["anahtar"]] + [(o["ad"], None) for o in ozellikler(adim)]
+
+
+def _ay_sql(kolon, bicim, vt):
+    """Kolonun AY SIRASI (yil * 12 + ay) ifadesi."""
+    if bicim == "tarih":
+        return ("(YEAR(%s) * 12 + MONTH(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 12 + EXTRACT(MONTH FROM %s))") % (kolon, kolon)
+    ya = "FLOOR(%s / 100)" % kolon if bicim == "yyyymmdd" else kolon
+    return "(FLOOR(%s / 100) * 12 + (%s - FLOOR(%s / 100) * 100))" % (ya, ya, ya)
+
+
+def _ay_fark_sql(adim, vt):
+    z = adim["zaman"]
+    olay = _ay_sql("K.%s" % _guvenli(z["kolon"]), z["bicim"], vt)
+    if z["referans"]["tur"] == "kolon":
+        ref = _ay_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt)
+    else:
+        d = _tarih(z["referans"]["tarih"])
+        ref = str(d.year * 12 + d.month)
+    return "(%s - %s)" % (ref, olay)
+
+
+def ozetle_sql(adim, kaynak_sql, vt, girinti=0):
+    bos = "  " * girinti
+    fark = _ay_fark_sql(adim, vt) if adim.get("zaman") else ""
+    kr = adim.get("kirilim")
+    secim = ["%s  K.%s" % (bos, _guvenli(k)) for k in adim["anahtar"]]
+    for o in ozellikler(adim):
+        kosul = []
+        if o["deger"] is not None:
+            kosul.append("K.%s = %s" % (_guvenli(kr["kolon"]), _sql_deger(o["deger"], kr["tip"], vt)))
+        if o["pencere"]:
+            kosul.append("%s BETWEEN 1 AND %d" % (fark, o["pencere"]))
+        kosul = " AND ".join(kosul)
+        c = ("K.%s" % _guvenli(o["kolon"])) if o["kolon"] else ""
+        ici = lambda deger: ("CASE WHEN %s THEN %s END" % (kosul, deger)) if kosul else deger
+        if o["islev"] == "adet":
+            ifade = ("SUM(CASE WHEN %s THEN 1 ELSE 0 END)" % kosul) if kosul else "COUNT(*)"
+        elif o["islev"] == "dolu":
+            ifade = ("SUM(CASE WHEN %s AND %s IS NOT NULL THEN 1 ELSE 0 END)" % (kosul, c)) if kosul else "COUNT(%s)" % c
+        elif o["islev"] == "toplam":
+            ifade = "COALESCE(SUM(%s), 0)" % ici(c)
+        elif o["islev"] == "ortalama":
+            ifade = "AVG(%s)" % ici("%s * 1.0" % c)
+        elif o["islev"] == "tekil":
+            ifade = "COUNT(DISTINCT %s)" % ici(c)
+        else:
+            ifade = "%s(%s)" % ("MIN" if o["islev"] == "enk" else "MAX", ici(c))
+        secim.append("%s  %s AS %s" % (bos, ifade, _guvenli(o["ad"])))
+    return "%sSELECT\n%s\n%sFROM %s K\n%sGROUP BY %s" % (bos, ",\n".join(secim), bos, kaynak_sql, bos,
+                                                        ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))
+
+
+def _ay_pandas(s, bicim):
+    import numpy as np
+    import pandas as pd
+    if bicim == "tarih":
+        t = pd.to_datetime(s, errors="coerce")
+        return t.dt.year * 12 + t.dt.month
+    v = pd.to_numeric(s, errors="coerce")
+    ya = np.floor(v / 100) if bicim == "yyyymmdd" else v
+    return np.floor(ya / 100) * 12 + (ya - np.floor(ya / 100) * 100)
+
+
+def ozetle_pandas(df, adim):
+    """Ozetleme adiminin ciktisi (pandas): anahtar basina tek satir; bos anahtar da bir gruptur (SQL gibi)."""
+    import pandas as pd
+    z, kr = adim.get("zaman"), adim.get("kirilim")
+    fark = None
+    if z:
+        olay = _ay_pandas(df[z["kolon"]], z["bicim"])
+        if z["referans"]["tur"] == "kolon":
+            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"])
+        else:
+            d = _tarih(z["referans"]["tarih"])
+            ref = d.year * 12 + d.month
+        fark = ref - olay
+    kir = None
+    if kr:
+        kir = pd.to_numeric(df[kr["kolon"]], errors="coerce") if kr["tip"] == "sayı" else df[kr["kolon"]].where(df[kr["kolon"]].isna(), df[kr["kolon"]].astype(str))
+    gecici = df[adim["anahtar"]].copy()
+    islevler, sayisal = {}, {}
+    for o in ozellikler(adim):
+        m = pd.Series(True, index=df.index)
+        if o["deger"] is not None:
+            m &= (kir == _py_deger(o["deger"], kr["tip"])) & kir.notna()
+        if o["pencere"]:
+            m &= (fark >= 1) & (fark <= o["pencere"])
+        if o["islev"] == "adet":
+            gecici[o["ad"]], islevler[o["ad"]] = m.astype("int64"), "sum"
+            continue
+        c = df[o["kolon"]]
+        if o["islev"] in ("toplam", "ortalama"):
+            if o["kolon"] not in sayisal:
+                sayisal[o["kolon"]] = pd.to_numeric(c, errors="coerce")
+            c = sayisal[o["kolon"]]
+        if o["islev"] == "dolu":
+            gecici[o["ad"]], islevler[o["ad"]] = (m & c.notna()).astype("int64"), "sum"
+        else:
+            gecici[o["ad"]] = c.where(m)
+            islevler[o["ad"]] = {"toplam": "sum", "ortalama": "mean", "enk": "min", "enb": "max", "tekil": "nunique"}[o["islev"]]
+    return gecici.groupby(adim["anahtar"], dropna=False, sort=False).agg(islevler).reset_index()
+
+
+def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
+    bos = " OR ".join("K.%s IS NULL" % _guvenli(k) for k in adim["anahtar"])
+    z = adim.get("zaman")
+    ifade = ["COUNT(*) AS A0", "SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS A1" % bos]
+    if z:
+        tarih_bos = "K.%s IS NULL" % _guvenli(z["kolon"]) + ((" OR K.%s IS NULL" % _guvenli(z["referans"]["kolon"])) if z["referans"]["tur"] == "kolon" else "")
+        ifade.append("SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS A2" % tarih_bos)
+        ifade.append("SUM(CASE WHEN %s BETWEEN 1 AND %d THEN 1 ELSE 0 END) AS A3" % (_ay_fark_sql(adim, vt), max(z["pencereler"])))
+    return {"girdi": "SELECT %s FROM %s K" % (", ".join(ifade), kaynak_sql),
+            "cikti": "SELECT COUNT(*) AS A0 FROM (SELECT %s FROM %s K GROUP BY %s) X" % (
+                ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), kaynak_sql, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))}
+
+
+def ozetle_olc_pandas(df, adim):
+    """Ozetleme adiminin denetim olculeri (pandas; SQL ile ayni yapi)."""
+    z = adim.get("zaman")
+    olcu = {"girdi_satir": int(len(df)), "bos_anahtar": int(df[adim["anahtar"]].isna().any(axis=1).sum()),
+            "cikti_satir": int(len(df[adim["anahtar"]].drop_duplicates()))}
+    if z:
+        olay = _ay_pandas(df[z["kolon"]], z["bicim"])
+        if z["referans"]["tur"] == "kolon":
+            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"])
+            bos = df[z["kolon"]].isna() | df[z["referans"]["kolon"]].isna()
+        else:
+            d = _tarih(z["referans"]["tarih"])
+            ref, bos = d.year * 12 + d.month, df[z["kolon"]].isna()
+        fark = ref - olay
+        olcu.update({"tarih_bos": int(bos.sum()), "pencere_ici": int(((fark >= 1) & (fark <= max(z["pencereler"]))).sum())})
+    return olcu

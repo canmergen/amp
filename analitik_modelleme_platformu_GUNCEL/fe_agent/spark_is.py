@@ -52,6 +52,14 @@ ISLER = {
         "kod": "from fe_agent import ozet_spark\nozet_spark.recete_calistir()\n",
         "ciktilar": [("AMP_OZET", "KLASOR")],
     },
+    "tarif": {
+        # Kaynak Tablolar sayfasindaki adimlarin (birlestirme, duzeltme, ozetleme) TEK SORGUSU Spark SQL ile
+        # calisir; cikti calismanin baz veri setidir (cikti_adi ile; bkz. fe_agent/baz_tarif.py).
+        "etiket": "Baz tablo işi",
+        "recete": "compute_AMP_TARIF",
+        "kod": "from fe_agent import tarif_spark\ntarif_spark.recete_calistir()\n",
+        "ciktilar": [("AMP_TARIF", "VERI"), ("AMP_TARIF_SONUC", "KLASOR")],
+    },
     "baz": {
         "etiket": "Alt alta ekleme işi",
         "recete": "compute_AMP_BAZ",
