@@ -46,6 +46,12 @@ ISLER = {
         "kod": "from fe_agent import profil_spark\nprofil_spark.recete_calistir()\n",
         "ciktilar": [("AMP_PROFIL", "KLASOR")],
     },
+    "ozet": {
+        "etiket": "Kolon özeti işi",
+        "recete": "compute_AMP_OZET",
+        "kod": "from fe_agent import ozet_spark\nozet_spark.recete_calistir()\n",
+        "ciktilar": [("AMP_OZET", "KLASOR")],
+    },
     "baz": {
         "etiket": "Alt alta ekleme işi",
         "recete": "compute_AMP_BAZ",

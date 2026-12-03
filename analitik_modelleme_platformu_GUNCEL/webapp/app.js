@@ -23564,7 +23564,14 @@ function kaynakSayfasiAc(alan, kart) {
         return (x < 0 ? "-" : "") + ftBinlik(Number(p[0])) + (p[1] ? "," + p[1] : "");
     };
     const ozetOran = x => (x === null || x === undefined ? "" : ftOran(x));
-    const ozetTekil = o => ftBinlik(o.tekil) + (o.tekil_alt ? " ve üzeri" : "");
+    const ozetTekil = o => (o.tekil_yaklasik
+        ? { duz: "≈ " + ftBinlik(o.tekil), ipucu: "Yaklaşık (Spark ile hızlı sayım; hata payı yaklaşık yüzde bir). Kategorik kolonlarda sayı kesindir" }
+        : ftBinlik(o.tekil) + (o.tekil_alt ? " ve üzeri" : ""));
+    /* ZAMAN ARALIĞI: en erken ile en geç tarih arası; AYNI süre gün, ay ve yıl olarak (1 ay = 30,4375 gün, 1 yıl = 365,25 gün). */
+    const ozetOndalik = x => { const y = Math.round(x * 10) / 10, t_ = Math.trunc(y); return ftBinlik(t_) + (y === t_ ? "" : "," + Math.round(Math.abs(y - t_) * 10)); };
+    const ozetAralik = o => (o.gun === null || o.gun === undefined || o.gun === "" ? ""
+        : { duz: ftBinlik(o.gun) + " gün · " + ozetOndalik(o.gun / 30.4375) + " ay · " + ozetOndalik(o.gun / 365.25) + " yıl",
+            ipucu: "En erken ile en geç tarih arasındaki süre; aynı süre gün, ay ve yıl olarak (1 ay 30,44 gün, 1 yıl 365,25 gün sayılır)" });
     const ozetEnSik = o => ((o.en_sik || []).length ? o.en_sik.map(e => e[0] + " (" + ftOran(e[1]) + ")").join(" · ") : "");
     const OZET_ORTAK = [["Boş Oranı", o => ozetOran(o.bos)], ["Tekil Değer", ozetTekil]];
     const OZET_GRUP = [
@@ -23578,7 +23585,7 @@ function kaynakSayfasiAc(alan, kart) {
             ["Metin Türü", o => (o.metin_turu === "serbest" ? { mavi: ((veri.metin_turu || {}).serbest || "Serbest metin") + " · dil işleme adayı", ipucu: "Ortalama kelime sayısı yüksek: içinde serbest yazı var. Bu kolondan dil işleme ile ayrıca değişken üretilebilir" }
                 : o.metin_turu === "kisisel" ? { gri: ((veri.metin_turu || {}).kisisel || "Kişisel veri"), ipucu: "Değerleri saklanmaz ve dil modeline gitmez: " + (o.saklanmaz || "") }
                 : o.metin_turu ? ((veri.metin_turu || {})[o.metin_turu] || o.metin_turu) : "")]]) },
-        { tur: "tarih", sinif: "tarih", baslik: "Tarih Kolonları", kolonlar: OZET_ORTAK.concat([["En Erken", o => o.min || ""], ["En Geç", o => o.max || ""], ["Aradaki Gün", o => ozetSayi(o.gun)]]) }
+        { tur: "tarih", sinif: "tarih", baslik: "Tarih Kolonları", kolonlar: OZET_ORTAK.concat([["En Erken", o => o.min || ""], ["En Geç", o => o.max || ""], ["Zaman Aralığı", ozetAralik]]) }
     ];
     const ozetDolu = r => !!r.ozet && r.ozet.bos !== 1 && r.ozet.bos !== null && r.ozet.bos !== undefined;
     /* KATEGORİK KOLONUN DEĞERLERİ: değer, satır sayısı, oran ve oran çubuğu (çoktan aza); boş satırlar en sonda. */
@@ -23629,9 +23636,15 @@ function kaynakSayfasiAc(alan, kart) {
         el.textContent = "";
         k.ozetIsNot = null;
         const bas = bolumBas("03", "Kolon Özeti", kisaAd(t));
-        bas.appendChild(elYap("span", "kts-ozet-bilgi", t.ozet ? "Tablonun tamamından hesaplandı: " + ftBinlik(t.ozet.satir) + " satır (" + (t.ozet.motor === "veritabanı" ? "veritabanında" : "tablo baştan sona okunarak") + ")."
-                + (t.ozet.yaklasik ? " Medyan ve yüzdelikler, değerlerin tamamı belleğe sığmadığı için rastgele bir örnekten yaklaşık hesaplandı; diğer ölçüler tam." : "")
-            : is_.durum === "calisiyor" ? "" : "Henüz hesaplanmadı."));
+        /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
+           olduğu AÇIKÇA yazar. */
+        const oz_ = t.ozet;
+        bas.appendChild(elYap("span", "kts-ozet-bilgi", !oz_ ? (is_.durum === "calisiyor" ? "" : "Henüz hesaplanmadı.")
+            : !oz_.tam ? "Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk " + ftBinlik(oz_.satir) + " satırı. Tablonun tamamı hesaplanınca yenilenecek."
+            : "Tablonun tamamından hesaplandı: " + ftBinlik(oz_.satir) + " satır (" + (oz_.motor === "veritabanı" ? "veritabanında" : oz_.motor === "spark" ? "Spark ile" : "tablo baştan sona okunarak") + ")."
+                + (!oz_.yaklasik ? "" : oz_.motor === "spark" ? " Medyan, yüzdelikler ve kategorik olmayan kolonlarda farklı değer sayısı yaklaşık; diğer ölçüler tam."
+                    : " Medyan ve yüzdelikler, değerlerin tamamı belleğe sığmadığı için rastgele bir örnekten yaklaşık hesaplandı; diğer ölçüler tam.")
+                + (oz_.uyari ? " " + oz_.uyari : "")));
         const govde_ = elYap("div", "kts-ozet-govde");
         if (var_ && !g_.ozetKapali && satirlar.length > 12) {
             const ara_ = document.createElement("input");
@@ -23733,7 +23746,7 @@ function kaynakSayfasiAc(alan, kart) {
                             };
                             td.appendChild(b_); tr_.appendChild(td);
                         }
-                        else if (v && typeof v === "object") { const td = elYap("td", v.mavi ? "kts-ozet-mavi" : "kts-ozet-yok", v.mavi || v.gri); td.title = v.ipucu || ""; tr_.appendChild(td); }
+                        else if (v && typeof v === "object") { const td = elYap("td", v.duz ? "" : v.mavi ? "kts-ozet-mavi" : "kts-ozet-yok", v.duz || v.mavi || v.gri); td.title = v.ipucu || ""; tr_.appendChild(td); }
                         else if (v === "" || v === null || v === undefined) { const td = elYap("td", "kts-ozet-yok", "-"); td.title = r.ozet.hata ? "Hesaplanamadı: " + r.ozet.hata : "Bu ölçü bu kolonda hesaplanamadı"; tr_.appendChild(td); }
                         else tr_.appendChild(elYap("td", "", v));
                     });
@@ -24701,7 +24714,7 @@ function kaynakSayfasiAc(alan, kart) {
             }
             k.bilgi.textContent = ftBinlik(t.kolon) + " kolon" + (t.yer ? " · " + t.yer : "");
             tacikCiz(t, k);
-            const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0].join("|");
+            const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.ozet ? !!t.ozet.tam : 0, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0].join("|");
             if (k.cipImza !== cipImza) {
                 k.cipImza = cipImza;
                 const cip = (metin, sinif) => elYap("span", "kts-cip" + (sinif ? " " + sinif : ""), metin);
@@ -24711,7 +24724,7 @@ function kaynakSayfasiAc(alan, kart) {
                     cip("Açıklaması olan kolon: " + ftBinlik(a_) + " / " + ftBinlik(n_), a_ >= n_ ? "yesil" : "sari"),
                     cip("Onaylı açıklama: " + ftBinlik(o_) + " / " + ftBinlik(n_), o_ >= n_ ? "yesil" : o_ ? "sari" : "gri"),
                     cip(t.sozluk_gorunen ? "Sözlük: " + t.sozluk_gorunen : "Sözlük seçilmedi", t.sozluk_gorunen ? "mavi" : "gri"),
-                    cip(t.ozet ? "Kolon özeti: tablonun tamamı, " + ftBinlik(t.ozet.satir) + " satır" : "Kolon özeti hesaplanmadı", t.ozet ? "mavi" : "gri"));
+                    cip(!t.ozet ? "Kolon özeti hesaplanmadı" : t.ozet.tam ? "Kolon özeti: tablonun tamamı, " + ftBinlik(t.ozet.satir) + " satır" : "Kolon özeti: yalnız ilk " + ftBinlik(t.ozet.satir) + " satır (yenileniyor)", !t.ozet ? "gri" : t.ozet.tam ? "mavi" : "sari"));
             }
             if (t.hafizadan && k.hafizaNot.hidden) {
                 k.hafizaNot.hidden = false;

@@ -163,12 +163,15 @@ def kayit_kur(ham, satir):
     k = {"bos": round(1.0 - float(n) / satir, 6) if satir else None, "tekil": int(ham.get("tekil") or 0) if n else 0}
     if ham.get("tekil_alt"):
         k["tekil_alt"] = True
+    if ham.get("tekil_yaklasik") and n:
+        k["tekil_yaklasik"] = True      # Spark yolunda kategorik olmayan kolon: farkli deger sayisi yaklasik
     tur = ham.get("tur")
     if not n or tur is None:
         k["tur"] = tur or "metin"
         return k, None
     if kategorik_aday(ham) and ham.get("sayim") is not None and len(ham["sayim"]) <= KATEGORI_TEKIL:
         dag = sorted(([_deger_metni(d), int(a)] for d, a in ham["sayim"].items()), key=lambda x: (-x[1], x[0]))
+        k.pop("tekil_yaklasik", None)       # kategorik kolonun degerleri tek tek sayildi: kesin
         k.update({"tur": "kategorik", "kaynak_tur": tur, "tekil": len(dag),
                   "en_sik": [[d, round(float(a) / satir, 6)] for d, a in dag[:EN_SIK]]})
         if tur == "sayısal":
@@ -662,13 +665,40 @@ def sql_konumu(ad):
         return None
 
 
+def spark_ozet(ad, ornek, sahip, ilerleme=None):
+    """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
+    yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
+    satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Doner: (ozet, dagilim)."""
+    from fe_agent import ozet_spark, spark_is
+    pii = {str(c): _pii(str(c), ornek[c]) for c in ornek.columns}
+    if ilerleme:
+        ilerleme("Spark işi çalışıyor (Dataiku'da Jobs ekranından izlenebilir)")
+    kosu = spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL,
+                                           "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip)
+    sonuc = spark_is.sonuc_oku("ozet", ozet_spark.sonuc_yolu(ad), kosu)
+    hamlar, sira = {}, [str(k) for k in sonuc.get("sira") or []]
+    for k in sira:
+        h = dict((sonuc.get("hamlar") or {}).get(k) or {})
+        h["pii_ad"], h["pii_deger"] = pii[k] if k in pii else (_pii(k)[0], None)
+        if isinstance(h.get("sayim"), list):
+            sayisal = h.get("tur") == "sayısal"
+            h["sayim"] = {(float(d) if sayisal else str(d)): int(a) for d, a in h["sayim"]}
+        else:
+            h["sayim"] = None
+        hamlar[k] = h
+    return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+
+
 def _satirlar(baglanti, sql):
     return list(sunucu_tablo._calistir(baglanti, sql).itertuples(index=False, name=None))
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None):
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip=""):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
-    tipler: {kolon: tip adi} (veri setinin semasindan). Doner: (ozet, dagilim)."""
+    tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
+    YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
+    kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
+    Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari"). Doner: (ozet, dagilim)."""
     if sunucu_tablo.sunucu_mu(ad):
         baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
         return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
@@ -682,7 +712,28 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None):
             raise
         except Exception:       # pylint: disable=broad-except
             pass
-    return okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
+    uyari = ""
+    try:
+        from fe_agent import motor
+        spark_mi = motor.sec([ad])[0] == motor.SPARK
+    except Exception:           # pylint: disable=broad-except
+        spark_mi = False
+    if spark_mi:
+        try:
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme)
+            if dur and dur():
+                raise Durduruldu()
+            return sonuc
+        except Durduruldu:
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            uyari = "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % re.sub(r"\s+", " ", str(e))[:240]
+            if ilerleme:
+                ilerleme("Spark işi çalıştırılamadı; tablo okunuyor")
+    ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
+    if uyari:
+        ozet["uyari"] = uyari
+    return ozet, dagilim
 
 
 def pandas_ozet(df):

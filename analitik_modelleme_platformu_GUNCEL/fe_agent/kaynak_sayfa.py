@@ -637,7 +637,7 @@ def _ozet_calistir(klasor, tablo):
             t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
             ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
             ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
-                                         ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur)
+                                         ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor)
         _ozet_yaz(klasor, tablo, ozet, dag)
         _is_yaz(klasor, tablo, "ozet", durum="bitti", bit=time.time(), asama="")
     except tam_ozet.Durduruldu:
@@ -1336,6 +1336,8 @@ def alan(durum):
                           "ozet_dur": bool(t.get("ozet_dur")),
                           "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0,
                                     "eski": t["ozet"].get("surum") != OZET_SURUM,
+                                    # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
+                                    "tam": bool(t["ozet"].get("tam")), "uyari": t["ozet"].get("uyari") or "",
                                     "motor": t["ozet"].get("motor") or "", "yaklasik": bool(t["ozet"].get("yaklasik"))}
                                    if t.get("ozet") else None)})
     from fe_agent import adim_birlestirme, iskelet, tam_ozet

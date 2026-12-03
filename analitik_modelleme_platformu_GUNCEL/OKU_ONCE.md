@@ -4457,3 +4457,16 @@ Kolon özeti artık tablonun ilk 100.000 satırından değil, **tamamından** he
 **İşlemler** (`/kaynak_islem`): `ozet`, `ozet_durdur`, `dagilim` (+ `kolon`). `alan` tablo başına `ozet` (`satir`, `motor`, `yaklasik`, `eski`), `ozet_is` (`durum`, `asama`, `sure`), `ozet_dur`; üstte `kategori_tekil`, `metin_turu`.
 
 **Sınır:** büyük tabloda özet uzun sürer (kategorik kolon başına bir tarama; yüzdelikler sıralama ister). Okuma yolunda büyük veri seti webapp üzerinden baştan sona okunur; çok büyük dosya tabanlı veri setinde saatler sürebilir. Canlı veritabanında denenmedi; sorgu biçimleri testte sqlite üzerinde sınandı.
+
+## Kaynak Tablolar: kolon özeti büyük veri setlerinde Spark ile; eski özet etiketi; zaman aralığı
+
+- **Spark yolu** (`fe_agent/ozet_spark.py`, iş tanımı `spark_is.ISLER["ozet"]`: recipe `compute_AMP_OZET`, çıktı klasörü `AMP_OZET`). Veritabanında olmayan Dataiku veri setlerinde yol, platformun motor kuralıyla seçilir (`motor.sec`): dosya boyutu sınırın üstündeyse ya da bilinmiyorsa **Spark**; küçükse webapp okur (saniyeler). Webapp tabloyu okumaz; işin yazdığı ham ölçüleri okur ve kayıtları aynı kuralla kurar (`tam_ozet.spark_ozet` → `kayit_kur`).
+  - 1. geçiş (kolonlar 60'lık gruplarla, grup başına tek toplama işi): satır, dolu, farklı değer (`approx_count_distinct`), en küçük / en büyük, ortalama, standart sapma, sıfır / negatif / tam sayı olmayan satır, yüzdelikler (`percentile_approx`, doğruluk 10.000), metin uzunlukları ve kelime sayısı, tarih en erken / en geç.
+  - 2. geçiş: kategorik adayı kolonların bütün değerleri ve satır sayıları (20'lik gruplarla tek işte); bu kolonların farklı değer sayısı kesindir.
+  - **Yaklaşık olanlar** (ekranda yazar): medyan ve yüzdelikler; kategorik olmayan kolonlarda farklı değer sayısı («≈»). Diğer ölçüler ve kategorik kolonların değerleri tamdır.
+  - Kişisel veri kolonlarının değerleri kümede de sayılmaz (webapp, tablonun ilk satırlarından belirlediği kolon listesini işe verir).
+  - Spark işi çalıştırılamazsa okuma yoluna geçilir ve nedeni özetin başlığında yazar.
+  - Test: gerçek (yerel) Spark ile hesaplanıp webapp'in kendi hesabıyla karşılaştırılır.
+- **Eski özet etiketi (düzeltme):** önceki sürümün özeti (tablonun yalnız ilk 100.000 satırı), yenisi hesaplanırken ekranda «tablonun tamamından hesaplandı» diye görünüyordu. Artık «Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk N satırı» yazar; başlık çipi sarıdır. Özet kaydında `tam` alanı var.
+- **Zaman Aralığı:** tarih tablosunda «Aradaki Gün» yerine; aynı süre gün, ay ve yıl olarak yazar (1 ay 30,4375 gün, 1 yıl 365,25 gün).
+- **Sınır:** Spark işi sürerken «Durdur» işi kesmez; iş bitince sonucu atılır. Spark işi aynı anda tek çalışır (kilit).
