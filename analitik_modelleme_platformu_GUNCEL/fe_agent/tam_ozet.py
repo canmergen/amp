@@ -243,17 +243,124 @@ def kayit_kur(ham, satir):
     return k, None
 
 
+# ---------------------------------------------------------------------------
+# TAKVIM: tarih niteligindeki kolonun gun (ya da donem) basina satir sayisindan gun / ay / yil ozeti. Butun sayilar
+# burada, kodla hesaplanir (dil modeli hesaplamaz). Zaman pencerelerini (son N gun / ay) kurmak icin gereken bilgi:
+# veri hangi tarihten hangisine uzaniyor, gunluk mu aylik mi, arada eksik gun / ay var mi.
+# ---------------------------------------------------------------------------
+TAKVIM_YIL = (1900, 2100)        # bunun disindaki tarihler (or. 9999-12-31 «acik uclu» isareti) araliga KATILMAZ, ayri sayilir
+TAKVIM_EKSIK_LISTE = 24          # ozetteki eksik ay listesinin en cok uzunlugu
+TAKVIM_GECERSIZ_PAY = 0.01       # tam sayi kolonu, degerlerinin en cok bu kadari gecersizse tarih sayilir
+
+
+def _takvim_gunu(anahtar, bicim):
+    """Sayimin anahtari -> datetime.date; tarih degilse None. bicim: "tarih" / "metin" ("YYYY-AA-GG..."), "yyyymmdd", "yyyymm"."""
+    try:
+        a = str(anahtar).strip()
+        if bicim in ("yyyymmdd", "yyyymm"):
+            v = int(float(a))
+            return datetime.date(v // 10000, v // 100 % 100, v % 100) if bicim == "yyyymmdd" else datetime.date(v // 100, v % 100, 1)
+        return datetime.date(int(a[0:4]), int(a[5:7]), int(a[8:10]))
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def takvim_ozeti(bicim, satirlar):
+    """[[anahtar, satir sayisi, (saat bilgisi olan satir)]] -> (ozet, gunler). gunler: [["YYYY-AA-GG", satir sayisi]] (tarih
+    sirali; "yyyymm" biciminde ayin ilk gunu). ozet: {"duzey": "gün" | "ay", "ilk", "son", "gun": farkli gun, "eksik_gun",
+    "ay": farkli ay, "eksik_ay", "eksik_ay_liste", "yil", "saatli", "gecersiz": tarih olmayan ya da TAKVIM_YIL disindaki
+    satir, "satir": takvime giren satir, "ay_en_az", "ay_en_cok": bir aydaki en az / en cok satir}. Gecerli gun yoksa (None, [])."""
+    gun, gecersiz, saatli = {}, 0, 0
+    for x in satirlar or []:
+        g, adet = _takvim_gunu(x[0], bicim), int(x[1])
+        if g is None or not TAKVIM_YIL[0] <= g.year <= TAKVIM_YIL[1]:
+            gecersiz += adet
+            continue
+        gun[g] = gun.get(g, 0) + adet
+        saatli += int(x[2]) if len(x) > 2 and x[2] else 0
+    if not gun:
+        return None, []
+    sirali = sorted(gun)
+    ilk, son = sirali[0], sirali[-1]
+    aylar = {}
+    for g in sirali:
+        aylar[(g.year, g.month)] = aylar.get((g.year, g.month), 0) + gun[g]
+    # AYLIK veri: donem bicimi (YYYYAA) ya da her ayda TEK gun (ay sonu / ay basi fotografi)
+    aylik = bicim == "yyyymm" or (len(gun) > 1 and len(gun) == len(aylar))
+    eksik_aylar, y, m = [], ilk.year, ilk.month
+    while (y, m) <= (son.year, son.month):
+        if (y, m) not in aylar:
+            eksik_aylar.append("%04d-%02d" % (y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    ozet = {"duzey": "ay" if aylik else "gün", "ilk": ilk.isoformat(), "son": son.isoformat(), "gun": len(gun),
+            "eksik_gun": None if aylik else (son - ilk).days + 1 - len(gun), "ay": len(aylar), "eksik_ay": len(eksik_aylar),
+            "eksik_ay_liste": eksik_aylar[:TAKVIM_EKSIK_LISTE], "yil": len(set(a[0] for a in aylar)), "saatli": saatli > 0,
+            "gecersiz": int(gecersiz), "satir": int(sum(gun.values())), "ay_en_az": int(min(aylar.values())), "ay_en_cok": int(max(aylar.values()))}
+    return ozet, [[g.isoformat(), int(gun[g])] for g in sirali]
+
+
+def takvim_dokumu(gunler, satir):
+    """Gun basina sayimdan YIL ve AY dokumu: {"yil": [[yil, satir, oran]], "ay": [["YYYY-AA", satir, oran]]} (oran
+    tablonun satir sayisina gore)."""
+    yil, ay = {}, {}
+    for g, adet in gunler or []:
+        yil[g[:4]] = yil.get(g[:4], 0) + int(adet)
+        ay[g[:7]] = ay.get(g[:7], 0) + int(adet)
+    oran = lambda a: round(float(a) / satir, 6) if satir else None    # noqa: E731
+    return {"yil": [[k, yil[k], oran(yil[k])] for k in sorted(yil)], "ay": [[k, ay[k], oran(ay[k])] for k in sorted(ay)]}
+
+
+def _takvim_uygula(kayit, ham, sayimdan=True):
+    """Kolonun kaydina takvim ozetini ekler: (kayit, gunler | None).
+      - Spark isinin saydigi takvim (ham["takvim"]: tarih tipi, tarih yazili metin, YYYYAAGG / YYYYAA tam sayi);
+      - kategorik cikan DONEM kolonu (butun degerleri YYYYAA / YYYYAAGG): degerlerinin sayimindan (sayimdan=True;
+        orneklemden gelen sayimda UYGULANMAZ: orneklem donem kacirmis olabilir).
+    Tam sayi yazilmis tarih kolonu (kategorik degilse) sayi degil TARIH kaydi olur (ortalama / yuzdelik anlamsizdir)."""
+    t = ham.get("takvim") if isinstance(ham.get("takvim"), dict) else None
+    if t and t.get("gunler") is not None:
+        ozet, gunler = takvim_ozeti(t.get("bicim"), t["gunler"])
+        if not ozet:
+            return kayit, None
+        sayi_tarih = t.get("bicim") in ("yyyymmdd", "yyyymm")
+        if sayi_tarih and ozet["gecersiz"] > TAKVIM_GECERSIZ_PAY * max(1, ozet["satir"]):
+            return kayit, None              # degerlerinin onemli bir bolumu tarih degil: sayi kolonu olarak kalir
+        if sayi_tarih and kayit.get("tur") == "sayısal":
+            kayit = {"bos": kayit.get("bos"), "tekil": ozet["gun"], "tur": "tarih", "sayi_tarih": t["bicim"], "min": ozet["ilk"], "max": ozet["son"],
+                     "gun": (datetime.date.fromisoformat(ozet["son"]) - datetime.date.fromisoformat(ozet["ilk"])).days}
+        if kayit.get("tur") in ("tarih", "kategorik"):
+            return dict(kayit, takvim=ozet), gunler
+        return kayit, None
+    sayim = ham.get("sayim")
+    if sayimdan and kayit.get("tur") == "kategorik" and kayit.get("kaynak_tur") == "sayısal" and isinstance(sayim, dict) and sayim:
+        from fe_agent import ozet_spark
+        try:
+            bicim = ozet_spark._sayi_tarih_bicimi(min(sayim), max(sayim))
+        except Exception:       # pylint: disable=broad-except
+            bicim = ""
+        if bicim and all(_takvim_gunu(d, bicim) is not None for d in sayim):
+            ozet, gunler = takvim_ozeti(bicim, [[d, a] for d, a in sayim.items()])
+            if ozet and not ozet["gecersiz"]:
+                return dict(kayit, takvim=ozet, sayi_tarih=bicim), gunler
+    return kayit, None
+
+
 def _sonuc(hamlar, sira, satir, motor, yaklasik=False):
-    kolon, dagilim = {}, {}
+    kolon, dagilim, takvim = {}, {}, {}
     for ad in sira:
         hamlar[ad].setdefault("ad", ad)             # (kimlik benzeri kararinda kolon adi da kullanilir)
         kayit, dag = kayit_kur(hamlar[ad], satir)
+        kayit, gunler = _takvim_uygula(kayit, hamlar[ad])
         if hamlar[ad].get("hata"):
             kayit["hata"] = hamlar[ad]["hata"]
         kolon[ad] = kayit
         if dag is not None:
             dagilim[ad] = dag
-    return {"satir": int(satir), "kolon": kolon, "motor": motor, "yaklasik": bool(yaklasik), "tam": True}, dagilim
+        if gunler:
+            takvim[ad] = gunler
+    ozet = {"satir": int(satir), "kolon": kolon, "motor": motor, "yaklasik": bool(yaklasik), "tam": True}
+    if takvim:
+        ozet["takvim_gun"] = takvim             # gun basina satir sayilari (kaynak_sayfa ayri dosyaya yazar)
+    return ozet, dagilim
 
 
 # ===========================================================================
@@ -713,6 +820,9 @@ def _spark_hamlar(sonuc, pii, kismi=False):
             h["sayim"] = None
         if kismi:
             h["kismi"] = True
+        tk = (sonuc.get("takvim") or {}).get(k)
+        if isinstance(tk, dict):
+            h["takvim"] = tk            # tarih kolonunun takvimi (tablonun TAMAMINDAN; orneklemden degil)
         hamlar[k] = h
     return hamlar, sira
 
@@ -760,7 +870,7 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
     o_hamlar, _s = _spark_hamlar({"sira": sira, "hamlar": orn.get("hamlar") or {}}, pii, kismi=kismi and not orn.get("tamam"))
     dosya = k.get("dosya") if isinstance(k.get("dosya"), dict) else {}
     tam_dagilim_bitti = any(a.get("kod") == "dagilim" and a.get("durum") == "bitti" for a in k.get("adimlar") or [])
-    kolon, dagilim, payda, ornekten = {}, {}, {}, 0
+    kolon, dagilim, payda, ornekten, takvim = {}, {}, {}, 0, {}
     for ad in sira:
         t_h, o_h = hamlar[ad], o_hamlar.get(ad) or {}
         kullan = "n" in o_h and ("n" not in t_h or (o_h.get("sayim") is not None and t_h.get("sayim") is None and not tam_dagilim_bitti))
@@ -780,6 +890,11 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
                 h, yuzde_ornek = dict(t_h, yuzdelik=o_h["yuzdelik"], yaklasik=True), True
         h.setdefault("ad", ad)
         kayit, dag = kayit_kur(h, p)
+        # TAKVIM her zaman tablonun TAMAMINDAN: orneklemden gelen kolonda da (Spark'in saydigi); orneklemin kendi
+        # deger sayimindan takvim CIKARILMAZ (orneklem donem kacirmis olabilir)
+        kayit, gunler = _takvim_uygula(kayit, dict(h, takvim=t_h.get("takvim")), sayimdan=not kullan)
+        if gunler:
+            takvim[ad] = gunler
         if kullan:
             kayit["ornekten"] = True
             ornekten += 1
@@ -793,7 +908,7 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
         kolon[ad] = kayit
         if dag is not None:
             dagilim[ad], payda[ad] = dag, p
-    return ({"satir": satir, "kolon": kolon, "motor": "spark", "yaklasik": True, "tam": True, "dagilim_payda": payda,
+    return ({"satir": satir, "kolon": kolon, "motor": "spark", "yaklasik": True, "tam": True, "dagilim_payda": payda, "takvim_gun": takvim,
              "ornek": {"satir": ornek_satir, "hedef": int(orn.get("hedef") or 0), "yontem": orn.get("yontem") or "",
                        "dosya": int(orn.get("dosya") or 0), "toplam_dosya": int(orn.get("toplam_dosya") or 0),
                        "tamam": bool(orn.get("tamam")), "kolon": ornekten, "yalniz": bool(durduruldu)}}, dagilim)

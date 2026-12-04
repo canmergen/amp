@@ -641,7 +641,9 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
     # payda: kolonun degerleri ORNEKLEMDEN sayildiysa satir sayilari orneklemdeki sayilardir; oran orneklemin buyuklugune
     # gore hesaplanir (kolon basina; tablonun tamamindan sayilan kolonda tablonun satir sayisi)
     payda = {str(k): int(v) for k, v in (ozet.pop("dagilim_payda", None) or {}).items() if v}
-    icerik = {"satir": int(ozet.get("satir") or 0), "zaman": zaman, "kolon": dagilim or {}, "payda": payda}
+    # takvim: tarih niteligindeki kolonlarin gun basina satir sayilari (gun / ay / yil dokumu istenince bundan cikar)
+    takvim_gun = ozet.pop("takvim_gun", None) or {}
+    icerik = {"satir": int(ozet.get("satir") or 0), "zaman": zaman, "kolon": dagilim or {}, "payda": payda, "takvim": takvim_gun}
     yol = _dagilim_yolu(klasor, tablo)
     with _KILIT:
         _DAGILIM[yol] = icerik
@@ -659,7 +661,8 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
     if not hafizadan and ozet.get("tam") and kolonlar:
         _hafiza_dosya_yaz(_ozet_hafiza_yolu(tablo), json.dumps(
             {"ad": hafiza_anahtari(tablo), "kolonlar": kolonlar, "zaman": zaman, "dagilim": dagilim or {},
-             "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman, dagilim_payda=payda)}, ensure_ascii=False, default=str))
+             "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman, dagilim_payda=payda, takvim_gun=takvim_gun)},
+            ensure_ascii=False, default=str))
 
 
 def _ozet_hafizadan(klasor, tablo, en_erken=0.0):
@@ -691,6 +694,50 @@ def dagilim(durum, tablo, kolon):
     satir = int((veri.get("payda") or {}).get(kolon) or veri.get("satir") or 0)     # (kolon orneklemdense orneklemin satiri)
     return {"kolon": kolon, "satir": satir, "bos": max(0, satir - sum(int(a) for _d, a in degerler)),
             "degerler": [[d, int(a), round(float(a) / satir, 6) if satir else None] for d, a in degerler]}
+
+
+TAKVIM_GUN_EN_COK = 1100         # takvim isteginde gun dokumunde donen en cok gun (en yeniler; tamami ay / yil dokumunde)
+
+
+def takvim(durum, tablo, kolon):
+    """Tarih niteligindeki kolonun TAKVIMI: {"kolon", "satir", "ozet", "yil": [[yil, satir, oran]], "ay": [["YYYY-AA",
+    satir, oran]], "gun": [["YYYY-AA-GG", satir]] (en yeni TAKVIM_GUN_EN_COK gun), "gun_toplam", "eksik_ay": [..]}.
+    Sayilar kolon ozeti hesaplanirken (tablonun tamamindan) cikar; burada yalniz dokulur."""
+    from fe_agent import tam_ozet
+    klasor = _klasor(durum)
+    t = _tablo(_oku(klasor), tablo)
+    kismi = _kismi(klasor, tablo)
+    ozet = (kismi["ozet"] if kismi else t.get("ozet")) or {}
+    o = (ozet.get("kolon") or {}).get(kolon) or {}
+    if not o.get("takvim"):
+        raise AdimHatasi("«%s» kolonunun takvimi yok (tarih niteliğinde değil ya da kolon özeti takvimsiz hesaplanmış; "
+                         "kolon özetini yeniden hesaplayın)." % kolon)
+    gunler = ((kismi["ozet"].get("takvim_gun") if kismi else _dagilim_oku(klasor, tablo).get("takvim")) or {}).get(kolon)
+    if gunler is None:
+        raise AdimHatasi("«%s» kolonunun takvim sayıları bulunamadı; kolon özetini yeniden hesaplayın." % kolon)
+    satir = int(ozet.get("satir") or 0)
+    dokum = tam_ozet.takvim_dokumu(gunler, satir)
+    ay_duzey = o["takvim"].get("duzey") == "ay"
+    return {"kolon": kolon, "satir": satir, "ozet": o["takvim"], "yil": dokum["yil"], "ay": dokum["ay"],
+            "gun": [] if ay_duzey else [[g, int(a)] for g, a in gunler[-TAKVIM_GUN_EN_COK:]], "gun_toplam": 0 if ay_duzey else len(gunler)}
+
+
+def takvim_metni(o):
+    """Tarih kolonunun dil modeline giden takvim satiri (sayilari kod hesapladi; dil modeli yalniz okur). Takvim yoksa ""."""
+    tk = (o or {}).get("takvim")
+    if not tk:
+        return ""
+    parca = ["en erken %s" % tk["ilk"], "en geç %s" % tk["son"], "aylık veri (her ayda tek dönem)" if tk.get("duzey") == "ay" else "günlük veri",
+             "%s farklı ay" % tk["ay"]]
+    if tk.get("duzey") != "ay":
+        parca += ["%s farklı gün" % tk["gun"], "aralıkta eksik gün %s" % (tk.get("eksik_gun") or 0)]
+    parca.append(("aralıkta eksik ay %s (%s)" % (tk["eksik_ay"], ", ".join(tk.get("eksik_ay_liste") or []))) if tk.get("eksik_ay") else "aralıkta eksik ay yok")
+    parca.append("bir aydaki satır en az %s, en çok %s" % (tk["ay_en_az"], tk["ay_en_cok"]))
+    if tk.get("saatli"):
+        parca.append("saat bilgisi var")
+    if tk.get("gecersiz"):
+        parca.append("tarih olmayan ya da 1900 - 2100 dışı satır %s" % tk["gecersiz"])
+    return " · ".join(parca)
 
 
 def _ozet_calistir(klasor, tablo):
@@ -1269,6 +1316,8 @@ def _profiller(t, tablo, kolonlar):
                 p.pop("dagilim", None)      # kimlik benzeri kolon: dagilim olculeri dil modeline gitmez (bir sey soylemez)
             elif p.get("dagilim") and o.get("tur") == "sayısal" and _dagilim_metni(o):
                 p["dagilim"] = _dagilim_metni(o)
+            if takvim_metni(o):         # tarih niteligindeki kolon: takvim (tablonun tamamindan) dagilimin yerine gider
+                p["dagilim"] = "TAKVİM (tablonun tamamından): " + takvim_metni(o)
     except Exception:           # pylint: disable=broad-except
         profiller = []
     if not profiller:
@@ -1603,6 +1652,8 @@ def islem(durum, ad, govde):
         aciklama_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
     elif ad == "oneri":
         oneri_baslat(durum, tablo)
+    elif ad == "takvim":
+        cikti["takvim"] = takvim(durum, tablo, str(govde.get("kolon") or ""))
     elif ad in ("koken_kaydet", "koken_oku", "koken_cikar", "koken_duzelt", "koken_sil"):
         from fe_agent import koken as koken_mod
         if ad == "koken_kaydet":

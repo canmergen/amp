@@ -4642,3 +4642,15 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Spark webapp içinde: canlıdaki sonuç.** Ortamda webapp'in arka ucu Kubernetes üzerinde bir konteynerde çalışıyor (`DKU_CONTAINER_EXEC`, `KUBERNETES_*`). Dataiku'nun Spark dizini ortam değişkenlerinde tanımlı (`DKU_SPARK_HOME`, `DKU_PYSPARK_PYTHONPATH`) ama o dizin konteynerin içinde yok; bu yüzden Spark webapp içinden çalıştırılamıyor. `spark_surec._pyspark` bu durumu tanır (`konteynerde`) ve nedenini açık yazar. Bu ortamda Spark hesabı yalnız «Dataiku İşiyle Hesapla» ile çalışır.
 
 **Spark yolu seçimi (ek).** Spark webapp sürecinde açılamıyorsa (`spark_surec.kullanilabilir` yanlış: pyspark sürecin yolunda yok ve Spark dizini bu makinede / konteynerde yok) o yol hiç denenmez; kolon özeti doğrudan Dataiku işi olarak çalışır ve hata kutusu çıkmaz. Canlıdaki ortam böyle. Spark süreçte açılabilir görünüp de çalışmazsa önceki davranış sürer (hata kutusu ve «Dataiku İşiyle Hesapla»).
+
+## Kaynak Tablolar: tarih kolonlarının takvimi (arka uç; ekran tarafı sonra)
+
+**Ne için.** Zaman pencerelerini (son N gün / ay) kurmak için verinin hangi tarihten hangisine uzandığı, günlük mü aylık mı olduğu ve arada eksik gün / ay olup olmadığı bilinmelidir. Kolon özeti tarih kolonunda yalnız en erken ve en geç tarihi veriyordu; tam sayı yazılmış tarih (YYYYAAGG) sayı sanılıyordu.
+
+**Spark adımı** (`ozet_spark.spark_ozet`, adım `takvim`): tarih niteliğindeki her kolon için tablonun tamamından gün başına satır sayısı (kolon başına tek sayım; en çok 40.000 farklı gün). Tarih niteliği (`takvim_bicimi`): tarih tipi, tarih yazılı metin, en küçük ve en büyük değeri geçerli bir tarih olan YYYYAAGG / YYYYAA tam sayı. Kategorik çıkan dönem kolonu ayrıca taranmaz (değerlerinin sayımı zaten var). Çok büyük tabloda adım kategoriklerin sayımından hemen sonra, öteki tam tarama adımlarından önce çalışır; küçük tabloda ölçülerden sonra.
+
+**Özet** (`tam_ozet.takvim_ozeti`, `_takvim_uygula`; bütün sayılar kodla): düzey (günlük / aylık: dönem biçimi ya da her ayda tek gün), ilk ve son gün, farklı gün ve ay sayısı, aralıktaki eksik gün ve eksik aylar, bir aydaki en az / en çok satır, saat bilgisi olup olmadığı, tarih olmayan ya da 1900 - 2100 dışı satır sayısı (9999-12-31 gibi açık uçlu işaret tarihleri aralığa katılmaz). Tam sayı yazılmış tarih kolonu, değerlerinin en çok %1'i geçersizse sayı değil tarih kaydı olur (ortalama ve yüzdelik yazılmaz). Örneklemin değer sayımından takvim çıkarılmaz (örneklem dönem kaçırmış olabilir).
+
+**Saklama ve istek.** Gün sayıları özetle birlikte ayrı dosyada (`takvim`) ve özet hafızasında durur; `takvim` isteği yıl, ay ve (günlük kolonda en yeni 1.100) gün dökümünü verir (`kaynak_sayfa.takvim`, `tam_ozet.takvim_dokumu`). Kolon açıklaması yazılırken tarih kolonunun takvim satırı dil modeline gider (`takvim_metni`).
+
+**Sınır.** Takvim yalnız Spark yolunda sayılır; veritabanı ve okuma yollarında yalnız kategorik dönem kolonunun takvimi çıkar. Ekranda takvim tablosu henüz yok.

@@ -77,6 +77,12 @@ DOSYA_NAN_TIPLERI = ("FloatType", "DoubleType")     # dosya bilgisi NaN'i bos sa
 # (orneklem bir degeri kacirabilir: 12 donemden 2'sini gormek gibi; degerler ve oranlari bu adimla kesinlesir).
 ERKEN_ADIM = ("t_dagilim", "Kategorik kolonların bütün değerleri (tablonun tamamı)")
 KALAN_DAGILIM_ADI = "Kategorik kolonların değerleri: kalan kolonlar"
+# TARIH KOLONLARININ TAKVIMI: tarih niteligindeki her kolon icin tablonun TAMAMINDAN gun (ya da donem) basina satir
+# sayisi (kolon basina tek sayim). Gun / ay / yil dokumu, eksik gunler ve aylar bundan KODLA turetilir (tam_ozet).
+# Tarih niteligi: tarih tipi, tarih yazili metin, YYYYAAGG / YYYYAA yazilmis tam sayi (en kucuk ve en buyuk degeri gecerli
+# bir tarihse). Kategorik cikan donem kolonu AYRICA TARANMAZ (degerlerinin sayimi zaten var).
+TAKVIM_ADIM = ("takvim", "Tarih kolonlarının takvimi (gün başına satır; tablonun tamamı)")
+TAKVIM_EN_COK = 40000        # bundan fazla farkli gun / deger cikan kolonun takvimi tasinmaz (tarih degildir ya da cok genis)
 
 
 def kimlik_adi(ad):
@@ -373,6 +379,43 @@ def _sayimdan_ham(tur, satirlar):
     return h
 
 
+def _sayi_tarih_bicimi(en_kucuk, en_buyuk):
+    """Tam sayi kolonunun en kucuk ve en buyuk degeri gecerli birer YYYYAAGG / YYYYAA ise "yyyymmdd" / "yyyymm"; degilse ""."""
+    def gecerli(v, gunlu):
+        try:
+            v = int(v)
+            if v != float(v):
+                return False
+            yil, ay, gun = (v // 10000, v // 100 % 100, v % 100) if gunlu else (v // 100, v % 100, 1)
+            if not 1900 <= yil <= 2100:
+                return False
+            datetime.date(yil, ay, gun)
+            return True
+        except Exception:       # pylint: disable=broad-except
+            return False
+    if en_kucuk is None or en_buyuk is None:
+        return ""
+    if gecerli(en_kucuk, True) and gecerli(en_buyuk, True):
+        return "yyyymmdd"
+    if gecerli(en_kucuk, False) and gecerli(en_buyuk, False):
+        return "yyyymm"
+    return ""
+
+
+def takvim_bicimi(h):
+    """Kolonun ham olculerinden takvim bicimi: "tarih" (tarih tipi), "metin" (tarih yazili metin), "yyyymmdd" / "yyyymm"
+    (tam sayi); tarih niteliginde degilse ""."""
+    if not h.get("n"):
+        return ""
+    if h.get("tur") == "tarih":
+        return "tarih"
+    if h.get("tur") == "metin":
+        return "metin" if h.get("metin_tarih") else ""
+    if h.get("tur") == "sayısal" and h.get("tam"):
+        return _sayi_tarih_bicimi(h.get("min"), h.get("max"))
+    return ""
+
+
 def _kaynak(df):
     """Isin Spark KAYNAGI (ekranda yazar: is az cekirdekle calisiyorsa yavasligin nedeni budur). Okunamayan alan yazilmaz."""
     k = {}
@@ -546,6 +589,46 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         _es_zamanli([yuzdelik(olcu[b:b + GRUP_KOLON]) for b in range(0, len(olcu), GRUP_KOLON)], es_zamanli)
         bitir(on + "yuzdelik")
 
+    def takvim_say(ad, bicim):
+        """Kolonun gun (ya da donem) basina satir sayisi: [[anahtar metni, adet, saat bilgisi olan satir]]; farkli deger
+        sayisi TAKVIM_EN_COK'u asiyorsa None. Anahtar: tarih / metin -> "YYYY-AA-GG"; tam sayi -> sayinin kendisi (ayristirma
+        webapp tarafinda, kodla; gecersiz degerler orada ayrilir)."""
+        c = _kolon(ad)
+        if bicim == "tarih":
+            anahtar, saatli = F.to_date(c).cast("string"), F.when(F.date_format(c.cast("timestamp"), "HH:mm:ss") != "00:00:00", 1).otherwise(0)
+        elif bicim == "metin":
+            m = c.cast("string")
+            anahtar, saatli = F.substring(m, 1, 10), F.when((F.length(m) > 10) & (F.substring(m, 12, 8) != "00:00:00"), 1).otherwise(0)
+        else:
+            anahtar, saatli = c.cast("long").cast("string"), F.lit(0)
+        sayim = df.where(c.isNotNull()).groupBy(anahtar.alias("g_")).agg(F.count(F.lit(1)).alias("n_"), F.sum(saatli).alias("s_")).limit(TAKVIM_EN_COK + 1)
+        satirlar = sayim.collect()
+        if len(satirlar) > TAKVIM_EN_COK:
+            return None
+        return [[x["g_"], int(x["n_"]), int(x["s_"] or 0)] for x in satirlar if x["g_"] is not None]
+
+    def takvim_adimi(kaynak_hamlar, atla_kolonlar=()):
+        """Tarih niteligindeki kolonlarin takvimi, tablonun TAMAMINDAN. kaynak_hamlar: hangi kolonun tarih niteliginde
+        oldugunun okundugu olculer (orneklem ya da tamami). Degerleri zaten sayilmis (kategorik) kolonlar taranmaz."""
+        adaylar = [(ad, takvim_bicimi(kaynak_hamlar.get(ad) or {})) for ad, _t in alanlar
+                   if ad not in atla_kolonlar and "sayim" not in (kaynak_hamlar.get(ad) or {})]
+        adaylar = [(ad, b) for ad, b in adaylar if b]
+        baslat(TAKVIM_ADIM[0], len(adaylar))
+
+        def is_(ad, bicim):
+            def calis():
+                try:
+                    gunler = takvim_say(ad, bicim)
+                    with kilit:
+                        durum.setdefault("takvim", {})[ad] = {"bicim": bicim, "gunler": gunler} if gunler is not None else {"bicim": bicim, "cok": True}
+                except Exception as e:      # pylint: disable=broad-except   (bir kolonun takvimi cikmadi diye ozet durmaz)
+                    with kilit:
+                        durum.setdefault("takvim", {})[ad] = {"bicim": bicim, "hata": str(e).split("\n")[0][:200]}
+                ilerle(TAKVIM_ADIM[0], 1)
+            return calis
+        _es_zamanli([is_(ad, b) for ad, b in adaylar], es_zamanli)
+        bitir(TAKVIM_ADIM[0])
+
     # COK BUYUK TABLO: (1) dosya bilgilerinden kesin olculer, (2) orneklemden ozet, (3) kategoriklerin butun degerleri
     # tablonun tamamindan, (4) kalan olculer tablonun tamamindan. (1)-(3) herhangi bir nedenle basarisiz olursa is
     # DURMAZ: o adim atlanir, tablonun tamami hesaplanir.
@@ -605,7 +688,18 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                 return calis
             _es_zamanli([erken_say(ad, tur) for ad, tur in erken], es_zamanli)
             bitir(ERKEN_ADIM[0])
+        if orn:
+            # TAKVIM de oteki tam tarama adimlarindan ONCE (pencereleri kurmak icin gereken bilgi): hangi kolonun tarih
+            # niteliginde oldugu orneklemden okunur
+            adim_ekle(None, (TAKVIM_ADIM,))
+            takvim_adimi(orn["hamlar"], hazir)
     gecis(df, durum["hamlar"], "", None, hazir)
+    if TAKVIM_ADIM[0] not in adim:          # (kucuk tablo ya da orneklem alinamadi: takvim olculerden sonra)
+        with kilit:
+            yeni = {"kod": TAKVIM_ADIM[0], "ad": TAKVIM_ADIM[1], "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}
+            durum["adimlar"].append(yeni)
+            adim[TAKVIM_ADIM[0]] = yeni
+        takvim_adimi(durum["hamlar"])
     with kilit:
         return json.loads(json.dumps(durum, default=str))
 
