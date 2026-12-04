@@ -72,6 +72,11 @@ def _spark_ayari():
     return ayar
 
 
+def konteynerde():
+    """Webapp sureci bir konteynerde (Kubernetes) mi calisiyor."""
+    return bool(os.environ.get("DKU_CONTAINER_EXEC") or os.environ.get("KUBERNETES_SERVICE_HOST") or os.environ.get("KUBERNETES_PORT"))
+
+
 def _spark_evi():
     """Spark'in kurulu oldugu dizin: ortam degiskenleri, sonra Dataiku'nun Spark ayar dosyasi; bulunamazsa ""."""
     ayar = _spark_ayari()
@@ -115,6 +120,10 @@ def _pyspark():
         yollar += [os.path.join(ev, "python")] + sorted(glob.glob(os.path.join(ev, "python", "lib", "py4j-*.zip")))
     yollar = [y for y in yollar if os.path.exists(y)]
     if not yollar:
+        if konteynerde():
+            # Dataiku'nun Spark dizini ortam degiskeninde yazar ama konteynerin icinde o dizin YOKTUR
+            raise ImportError("webapp bir konteynerde (Kubernetes) çalışıyor ve bu konteynerde Spark kurulu değil; Spark webapp "
+                              "içinden çalıştırılamaz")
         raise ImportError("pyspark bulunamadı: webapp sürecinin Python ortamında pyspark kurulu değil ve Spark'ın kurulu olduğu "
                           "dizin bulunamadı (SPARK_HOME, DKU_SPARK_HOME ve Dataiku'nun Spark ayar dosyası arandı)")
     for y in reversed(yollar):

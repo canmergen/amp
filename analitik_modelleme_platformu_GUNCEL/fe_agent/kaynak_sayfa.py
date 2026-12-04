@@ -1610,7 +1610,7 @@ def islem(durum, ad, govde):
         elif ad == "koken_cikar":
             koken_mod.baslat(durum, tablo)
         elif ad == "koken_duzelt":
-            koken_mod.duzelt(durum, tablo, str(govde.get("kolon") or ""), govde.get("kaynak"), govde.get("islem"))
+            koken_mod.duzelt(durum, tablo, str(govde.get("kolon") or ""), govde.get("kaynak"), govde.get("islem_metni"))
         elif ad == "koken_sil":
             koken_mod.sil(durum, tablo)
         if ad != "koken_sil":

@@ -4618,4 +4618,25 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 
 **pyspark'ın bulunması (ek).** Canlıda ilk denemede webapp sürecinin Python ortamında pyspark yoktu ve `SPARK_HOME` tanımlı değildi. `spark_surec._pyspark` artık sırayla şunlara bakar: sürecin yolu, `DKU_PYSPARK_PYTHONPATH`, `SPARK_HOME` / `DKU_SPARK_HOME`, Dataiku'nun Spark ayar dosyası (`<veri dizini>/bin/env-spark.sh`). Hata ayrıntısındaki ortam satırı Spark ve konteynerle ilgili ortam değişkenlerinin adlarını (değerleri değil) ve ayar dosyasının bulunup bulunmadığını da yazar.
 
-**Köken, arka uç (ekrana bağlı değil).** `fe_agent/koken.py`: tabloyu üreten kodların ve en baştaki tablonun sözlüğünün kaydı, dil modelinin koddan çıkardığı kolon kökeninin denetimi (kodda geçmeyen kaynak adı ve kodda olmayan sayı içeren işlem metni atılır), elle düzeltme, hafıza. Kolon açıklaması yazılırken köken dil modeline gider (`kaynak_sayfa._profil_zenginlestir`); kökenden yazılan açıklamanın kaynağı «Köken + dil modeli». Sayfa istekleri: `koken_kaydet`, `koken_oku`, `koken_cikar`, `koken_duzelt`, `koken_sil`. Ekran tarafı henüz yazılmadı.
+## Kaynak Tablolar: tablonun kökeni (üreten kodlar ve en baştaki tablonun sözlüğü)
+
+**Sorun.** Sayfadaki tablo çoğu zaman başka tablolardan üretilmiştir (X → Y → Z → A) ve sözlüğü yalnız en baştaki tablonun (X) vardır. Tablo notu 600 karakterdi (kod sığmaz) ve sözlük yalnız tablonun kendi kolon adlarıyla eşleşiyordu (adı değişmiş ya da türetilmiş kolonu bulamıyordu).
+
+**Ne yapılır** (`fe_agent/koken.py`; ekran: Tablo Açıklaması bölümünde «Köken» kutusu):
+
+1. Kullanıcı tabloyu üreten kodları (SQL, Spark SQL, PySpark) üretim sırasıyla yapıştırır ve en baştaki tablonun sözlüğünü seçer (`kaydet`). En çok 8 kod; bir kod 30.000, toplam 60.000 karakter. Sözlükten yalnız kodlarda ya da tablonun kolonlarında adı geçen kolonların tanımı alınır.
+2. «Kökeni Çıkar»: dil modeli koddan her kolonun hangi kaynak kolon(lar)dan, hangi işlemle üretildiğini çıkarır (`llm.koken_cikar`; 30'ar kolonluk gruplarla, arka planda).
+3. Kaynak kolonun tanımını KOD bulur (kaynak sözlükte ad eşleşmesi); dil modeli sözlük metni üretmez.
+4. Kolon açıklaması yazılırken köken ve kaynak tanım dil modeline gider (`kaynak_sayfa._profil_zenginlestir`, `llm._profil_satiri`, açıklama kurallarında KÖKEN maddesi). Kökenden yazılan açıklamanın kaynağı «Köken + dil modeli». Tablo açıklaması yazılırken de kodlar gider.
+
+**Denetim (dil modelinin yazdığı olduğu gibi kabul edilmez).** Kaynak kolon adı kodlarda geçmiyorsa atılır. İşlem metnindeki sayı kodlarda geçmiyorsa işlem metni atılır. Koddan izlenemeyen kolon «Kökeni izlenemedi» olarak kalır, uydurulmaz.
+
+**Elle düzeltme.** Her kolon satırında «Düzelt» / «Köken Yaz»: kullanıcının yazdığı köken kesindir, dil modeli değiştirmez ve yeniden çıkarmada sorulmaz.
+
+**Güncellik.** Kodlar ya da kaynak sözlük değişirse eski eşleme ekranda kalır ama «güncel değil» görünür ve açıklamalara gitmez (elle yazılanlar hariç); «Kökeni Yeniden Çıkar» günceller.
+
+**Kayıt.** Taslakta tablo kaydının `koken` alanı; tablo hafızasında da saklanır (aynı tablo başka bir çalışmaya eklenince kodları ve eşlemesiyle geri gelir). Kodların tamamı sayfanın genel cevabında taşınmaz; düzenleme kutusu açılınca ayrı okunur (`koken_oku`). Sayfa istekleri: `koken_kaydet`, `koken_oku`, `koken_cikar`, `koken_duzelt` (işlem metni `islem_metni` alanında), `koken_sil`.
+
+**Canlıda denenmedi.** Dil modelinin uzun kodu girdi sınırına sığdırıp sığdıramayacağı ve köken çıkarımının gerçek kodlardaki doğruluğu ortamda görülecek. Testlerde dil modeli taklit edildi.
+
+**Spark webapp içinde: canlıdaki sonuç.** Ortamda webapp'in arka ucu Kubernetes üzerinde bir konteynerde çalışıyor (`DKU_CONTAINER_EXEC`, `KUBERNETES_*`). Dataiku'nun Spark dizini ortam değişkenlerinde tanımlı (`DKU_SPARK_HOME`, `DKU_PYSPARK_PYTHONPATH`) ama o dizin konteynerin içinde yok; bu yüzden Spark webapp içinden çalıştırılamıyor. `spark_surec._pyspark` bu durumu tanır (`konteynerde`) ve nedenini açık yazar. Bu ortamda Spark hesabı yalnız «Dataiku İşiyle Hesapla» ile çalışır.
