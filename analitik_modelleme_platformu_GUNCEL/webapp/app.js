@@ -23840,10 +23840,9 @@ function kaynakSayfasiAc(alan, kart) {
         el.appendChild(bas);
         if (is_.durum === "calisiyor") { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
         /* HESAP ADIMLARI: her adımın durumu, ilerlemesi ve süresi (yavaşlığın nerede olduğu buradan görünür). İş sürerken
-           canlı; bittikten sonra da kalır. En uzun süren adım işaretlenir. */
+           canlı; bittikten sonra da kalır. */
         const adimlar_ = (oz_ && oz_.adimlar) || [];
         if (adimlar_.length) {
-            const enUzun = Math.max.apply(null, adimlar_.map(a => Number(a.sure || 0)));
             const sureMetni = sn => (sn === null || sn === undefined ? "" : Number(sn) < 60 ? String(Math.round(Number(sn) * 10) / 10).replace(".", ",") + " sn" : sureYaz(Math.round(Number(sn))));
             const ab = elYap("div", "kts-alt-bas kts-ozet-adim-bas");
             const biten_ = adimlar_.filter(a => a.sure !== null && a.sure !== undefined).reduce((x, a) => x + Number(a.sure), 0);
@@ -23874,9 +23873,7 @@ function kaynakSayfasiAc(alan, kart) {
                 const tr_ = elYap("tr"), td2 = elYap("td", "");
                 const ad_ = ADIM_DURUM[a.durum] || ["gri", "Bekliyor"];
                 td2.appendChild(elYap("span", "kts-cip " + ad_[0], ad_[1]));
-                const uzun = a.durum === "bitti" && enUzun > 0 && Number(a.sure || 0) === enUzun;
-                const td4 = elYap("td", uzun ? "kts-ozet-adim-uzun" : "", sureMetni(a.sure));
-                if (uzun) td4.title = "En uzun süren adım";
+                const td4 = elYap("td", "", sureMetni(a.sure));
                 const td1 = elYap("td", "gl-dg-kolon", a.ad);
                 if (a.not) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
                 tr_.append(td1, td2, elYap("td", "", a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : ""), td4);
