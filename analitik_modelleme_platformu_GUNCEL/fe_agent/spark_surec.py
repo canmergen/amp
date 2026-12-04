@@ -9,7 +9,8 @@ NEDEN
 
 NASIL
   oturum()  : surecte TEK Spark oturumu (yeniden kullanilir). pyspark surecin
-              yolunda yoksa SPARK_HOME altindan eklenir.
+              yolunda yoksa Spark'in kurulu oldugu dizinden eklenir (SPARK_HOME,
+              DKU_SPARK_HOME, Dataiku'nun Spark ayar dosyasi: bin/env-spark.sh).
   tablo()   : veri seti Spark tablosu olarak. Once Dataiku'nun kendi
               okuyucusu (dataiku.spark.get_dataframe); olmazsa veri setinin
               parquet dosya yolu dogrudan okunur.
@@ -30,6 +31,7 @@ GUVENLIK
 
 import glob
 import os
+import re
 import sys
 import threading
 import traceback
@@ -51,35 +53,77 @@ class SurecHatasi(RuntimeError):
         RuntimeError.__init__(self, self.kisa)
 
 
+def _spark_ayari():
+    """Dataiku'nun Spark ayar dosyasindan (<veri dizini>/bin/env-spark.sh) {ad: deger}; dosya yoksa / okunamazsa {}."""
+    ayar = {}
+    for kok in (os.environ.get("DIP_HOME"), os.environ.get("DKU_DIP_HOME")):
+        yol = os.path.join(kok, "bin", "env-spark.sh") if kok else ""
+        if not yol or not os.path.isfile(yol):
+            continue
+        try:
+            with open(yol, "r") as f:
+                for satir in f:
+                    m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$", satir.strip())
+                    if m:
+                        ayar[m.group(1)] = m.group(2).strip().strip("'\"")
+        except Exception:       # pylint: disable=broad-except
+            pass
+        break
+    return ayar
+
+
+def _spark_evi():
+    """Spark'in kurulu oldugu dizin: ortam degiskenleri, sonra Dataiku'nun Spark ayar dosyasi; bulunamazsa ""."""
+    ayar = _spark_ayari()
+    for ev in (os.environ.get("SPARK_HOME"), os.environ.get("DKU_SPARK_HOME"), ayar.get("SPARK_HOME"), ayar.get("DKU_SPARK_HOME")):
+        if ev and os.path.isdir(os.path.join(ev, "python")):
+            return ev
+    return ""
+
+
 def ortam():
-    """Tani icin ortam bilgisi (tek satir). Gizli deger yazilmaz."""
+    """Tani icin ortam bilgisi (tek satir). Gizli deger yazilmaz: ortam degiskenlerinin yalniz ADLARI ve dizin yollari."""
     parca = ["Python %s" % sys.version.split()[0]]
     try:
         import pyspark
         parca.append("pyspark %s" % getattr(pyspark, "__version__", "?"))
     except Exception:           # pylint: disable=broad-except
         parca.append("pyspark sürecin yolunda yok")
-    for ad in ("SPARK_HOME", "HADOOP_CONF_DIR", "MASTER"):
+    for ad in ("SPARK_HOME", "DKU_SPARK_HOME", "HADOOP_CONF_DIR", "DIP_HOME", "DKUINSTALLDIR"):
         parca.append("%s: %s" % (ad, os.environ.get(ad) or "tanımlı değil"))
-    parca.append("PYSPARK_SUBMIT_ARGS: %s" % ("tanımlı" if os.environ.get("PYSPARK_SUBMIT_ARGS") else "tanımlı değil"))
+    for ad in ("PYSPARK_SUBMIT_ARGS", "DKU_PYSPARK_PYTHONPATH"):
+        parca.append("%s: %s" % (ad, "tanımlı" if os.environ.get(ad) else "tanımlı değil"))
+    ayar = _spark_ayari()
+    parca.append("Dataiku Spark ayar dosyası: %s" % (("var (%s)" % ", ".join(sorted(ayar)[:12])) if ayar else "bulunamadı"))
+    adlar = sorted(a for a in os.environ if "SPARK" in a.upper() or "CONTAINER" in a.upper() or "KUBERNETES" in a.upper())
+    parca.append("Spark / konteyner ile ilgili ortam değişkenleri (yalnız adları): %s" % (", ".join(adlar[:25]) or "yok"))
     return "; ".join(parca)
 
 
 def _pyspark():
-    """pyspark'i yukler; surecin yolunda yoksa SPARK_HOME altindan ekler."""
+    """pyspark'i yukler. Surecin yolunda yoksa sirayla: Dataiku'nun pyspark yolu (DKU_PYSPARK_PYTHONPATH: ortamdan ya
+    da Spark ayar dosyasindan), Spark'in kurulu oldugu dizin (SPARK_HOME / DKU_SPARK_HOME). Spark'in baslatilabilmesi
+    icin SPARK_HOME tanimli degilse bulunan dizine ayarlanir."""
     try:
         import pyspark
         return pyspark
     except ImportError:
-        ev = os.environ.get("SPARK_HOME") or ""
-        yol = os.path.join(ev, "python")
-        if not ev or not os.path.isdir(yol):
-            raise ImportError("pyspark bulunamadı: webapp sürecinin Python ortamında pyspark kurulu değil ve SPARK_HOME tanımlı değil")
-        sys.path.insert(0, yol)
-        for z in sorted(glob.glob(os.path.join(yol, "lib", "py4j-*.zip"))):
-            sys.path.insert(0, z)
-        import pyspark
-        return pyspark
+        pass
+    ev = _spark_evi()
+    yollar = [y for y in str(os.environ.get("DKU_PYSPARK_PYTHONPATH") or _spark_ayari().get("DKU_PYSPARK_PYTHONPATH") or "").split(os.pathsep) if y]
+    if ev:
+        yollar += [os.path.join(ev, "python")] + sorted(glob.glob(os.path.join(ev, "python", "lib", "py4j-*.zip")))
+    yollar = [y for y in yollar if os.path.exists(y)]
+    if not yollar:
+        raise ImportError("pyspark bulunamadı: webapp sürecinin Python ortamında pyspark kurulu değil ve Spark'ın kurulu olduğu "
+                          "dizin bulunamadı (SPARK_HOME, DKU_SPARK_HOME ve Dataiku'nun Spark ayar dosyası arandı)")
+    for y in reversed(yollar):
+        if y not in sys.path:
+            sys.path.insert(0, y)
+    if ev and not os.environ.get("SPARK_HOME"):
+        os.environ["SPARK_HOME"] = ev
+    import pyspark
+    return pyspark
 
 
 def oturum():

@@ -23915,7 +23915,7 @@ function kaynakSayfasiAc(alan, kart) {
                 /* Spark WEBAPP İÇİNDE çalıştırılamadı: Dataiku işi kendiliğinden AÇILMADI. Hatanın tamamı açık durur;
                    kullanıcı isterse aynı hesabı Dataiku işi olarak başlatır. */
                 const sn_ = elYap("div", "gl-olcum-uyari bilgi kts-bulgu kts-surec-not");
-                sn_.append(elYap("b", "", "Dataiku işi açılmadı"), elYap("span", "", "Spark webapp'in içinde çalıştırılmak istendi (ekibe bildirim gitmesin diye) ve çalıştırılamadı. Hatanın tamamı aşağıda. İsterseniz aynı hesap Dataiku işi olarak çalıştırılır; bu, projede bir iş açar."));
+                sn_.append(elYap("b", "", "Dataiku işi açılmadı"), elYap("span", "", "Hatanın tamamı aşağıda. «Dataiku İşiyle Hesapla» aynı hesabı Dataiku işi olarak çalıştırır."));
                 const ib_ = elYap("button", "dg-toplu-btn kts-surec-is-btn", "Dataiku İşiyle Hesapla");
                 ib_.type = "button";
                 ib_.onclick = () => { ib_.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1, yol: "is" }); };
