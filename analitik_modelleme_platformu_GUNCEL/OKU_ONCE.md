@@ -4715,3 +4715,28 @@ Arka uçtaki kod / eşleme işlevleri (`koken.baslat`, `koken.duzelt`, `llm.koke
   tamamlanmışsa sonuç olarak o kalır. Devralınan çalışma kilidi bırakamaz (`_kilit_birak` yalnız sahibinde çalışır).
 - **Diğer işler** (baz tablo, sorgu vb.) eski davranışta: kilit başka çalışmadaysa reddedilir.
 - `spark_is.kilit_bilgisi(is_adi)`: kilidi kimin tuttuğu.
+
+## Kaynak Tablolar: Dil Modelinin Baz Tablo Önerisi (Birleştirme, bölüm 02)
+
+- **Ne:** Birleştirme sekmesinde yeni bölüm. Dil modeli eklenen tabloların bilgisine ve kullanıcının yazdıklarına bakarak
+  baz tabloya giden **adımları** önerir (düzeltme: süzgeç / tekilleştirme; özetleme: anahtar, ölçüler, değer kırılımı,
+  gün ve ay pencereleri; birleştirme). Kullanıcı yazar, öneri yeniden yazılır; beğenilen adım «Adım Olarak Ekle» ile
+  «Adımlar» bölümüne eklenir (orada denetlenir, düzenlenir, baz tabloya girer). Bölüm numaraları kaydı: İskelet 03,
+  Adımlar 04, Baz Tablo 05.
+- **Dil modeline giden** (`baz_oneri.bilgi_metni`, `mevcut_metni`): tablo açıklaması, kaynak bilgisi, satır sayısı; her
+  kolonun türü, farklı değer sayısı, boş oranı, tarih biçimi, **takvimi**, kategorik değerleri (en sık), açıklaması;
+  sayfadaki iskelet ve adımlar; kullanıcının yazdıkları (birikir); bir önceki öneri. Kimlik benzeri / kişisel veri
+  kolonlarının değerleri gitmez. Sayıların hepsi kolon özetinden (kod hesapladı).
+- **Dil modeli yalnız seçer, kod doğrular** (`baz_oneri.isle`): her adım sayfadaki adımlarla aynı doğrulamadan geçer
+  (`adim_birlestirme.adim_dogrula`); geçmeyen «Alınamaz» görünür (nedeniyle), eklenemez.
+  - süzgeç / kırılım değeri: kolonun tabloda görülen değerlerinden ya da kullanıcının yazdıklarından olmalı
+  - pencere: hazır seçeneklerden (gün 3, 7, 10, 14, 30, 60, 90; ay 1, 2, 3, 6, 12) ya da kullanıcının yazdıklarından
+  - tarih biçimi kolon özetinden; referans kolonu yoksa referans tarihi kodla: verideki en son günün ertesi (aylık
+    veride son ayın ertesi ayının ilk günü; takvimden)
+  - «Ne Yapar» metni ve üretilecek değişken sayısı kodla
+  - yorum / gerekçe / sorularda dil modeline verilmeyen bir sayı varsa o cümle atılır
+- **İstekler:** `baz_oneri_yaz` (`not`), `baz_oneri_ekle` (`no`; yoksa alınabilenlerin hepsi), `baz_oneri_sil`,
+  `baz_oneri_not_sil`. Kayıt: taslakta `baz_oneri` (`notlar`, `oneri`). Dil modeli çağrısı: `llm.baz_tablo_oner`.
+- **Sınırlar:** öneri yalnız sistemin uygulayabildiği üç adım türünü içerir; oran (bölme) türü değişkenler bu aşamada
+  değil, kural tabanlı değişken üretiminde. Kolon özeti olmayan tabloda öneri değersiz ve takvimsiz yazılır (ekranda
+  uyarı). **Canlıda gerçek dil modeliyle denenmedi** (testte dil modeli taklit edildi).

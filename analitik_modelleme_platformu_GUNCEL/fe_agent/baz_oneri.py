@@ -1,0 +1,486 @@
+# -*- coding: utf-8 -*-
+"""fe_agent/baz_oneri.py - «Kaynak Tablolar» sayfasi, BIRLESTIRME: DIL MODELININ BAZ TABLO ONERISI.
+
+NE
+  Dil modeli, sayfaya eklenen tablolarin BILGISINE (tablo aciklamasi, kaynak bilgisi, kolon ozeti, tarih
+  kolonlarinin takvimi, kategorik kolonlarin degerleri, kolon aciklamalari, mevcut iskelet ve adimlar) ve
+  KULLANICININ YAZDIKLARINA bakarak baz tabloya giden ADIMLARI onerir: hangi tablo hangi anahtarda tekillesir,
+  hangi satirlar suzulur, hangi anahtarda ozetlenir, hangi olculer, hangi deger kirilimlari, hangi gun / ay
+  pencereleri. Kullanici yazar, dil modeli oneriyi YENIDEN yazar (karsilikli konusma); begenilen adim tek tusla
+  sayfanin ADIMLARINA eklenir (adim_birlestirme.kaydet) ve oradan denetlenir, baz tabloya girer.
+
+DIL MODELI NE YAZAR, KOD NE YAPAR
+  Dil modeli yalniz SECIM yapar (tablo, kolon, islev, deger, pencere) ve GEREKCE yazar. Onerdigi her adim
+  sayfadaki adimlarla AYNI dogrulamadan gecer (adim_birlestirme.adim_dogrula); gecmeyen adim NEDENIYLE
+  «alınamaz» gorunur, eklenemez.
+    - tablo / kolon adlari  : sayfadakilerden biri olmali (uydurulan ad adimi gecersiz kilar)
+    - suzgec / kirilim degeri: kolonun tabloda GORULEN degerlerinden ya da kullanicinin yazdiklarindan olmali
+    - pencere uzunlugu      : hazir seceneklerden (GUN_SECENEK, AY_SECENEK) ya da kullanicinin yazdiklarindan
+    - tarih bicimi          : kolon ozetinden KODLA bulunur
+    - referans tarihi       : referans kolonu secilmediyse KODLA: verideki en son gunun ERTESI gunu (aylik
+                              veride son ayin ertesi ayinin ilk gunu); takvimden okunur
+    - «ne yapar» metni, uretilecek degisken sayisi: KODLA
+    - gerekce / yorum / soru metinlerinde, dil modeline verilenlerde GECMEYEN bir sayi varsa o cumle atilir
+  SAYI HESAPLAMAZ: butun sayilar (satir, tekil, bos, takvim) kolon ozetinden gelir; dil modeli yalniz okur.
+
+KAYIT: taslakta (kaynak_sayfa.json) "baz_oneri": {"notlar": [...], "oneri": {...}}.
+"""
+
+import copy
+import datetime
+import re
+import time
+
+from fe_agent import adim_birlestirme as B
+from fe_agent import adim_donusum as donusum
+from fe_agent import kaynak_sayfa as ks
+from fe_agent.akis_durum import AdimHatasi
+
+GUN_SECENEK = (3, 7, 10, 14, 30, 60, 90)     # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
+AY_SECENEK = (1, 2, 3, 6, 12)                # ay pencereleri
+NOT_EN_COK = 12
+NOT_EN_UZUN = 4000
+ADIM_EN_COK = 8                              # bir oneride en cok adim
+KOLON_EN_COK = 300                           # dil modeline giden en cok kolon (tablo basina)
+YORUM_EN_UZUN = 1500
+GEREKCE_EN_UZUN = 600
+SORU_EN_COK = 6
+SORU_EN_UZUN = 300
+ACIKLAMA_EN_UZUN = 220
+_CUMLE = re.compile(r"(?<=[.!?])\s+")
+_TAM = re.compile(r"^\d+$")
+
+
+# ===========================================================================
+# DIL MODELINE GIDEN BILGI
+# ===========================================================================
+def _yuzde(oran):
+    return ("%.2f" % (float(oran) * 100.0)).rstrip("0").rstrip(".")
+
+
+def _degerler(klasor, veri):
+    """{(tablo, kolon): tabloda GORULEN degerler (metin)}: kategorik kolonlarin butun degerleri (dagilim dosyasindan;
+    yoksa ozetteki en sik degerler). Suzgec ve kirilim degerleri bunlarla dogrulanir."""
+    cikti = {}
+    for ad in veri.get("tablolar") or []:
+        t = (veri.get("tablo") or {}).get(ad) or {}
+        try:
+            dag = ks._dagilim_oku(klasor, ad).get("kolon") or {}
+        except Exception:       # pylint: disable=broad-except
+            dag = {}
+        for k, o in ((t.get("ozet") or {}).get("kolon") or {}).items():
+            if (o or {}).get("tur") != "kategorik":
+                continue
+            liste = dag.get(k) if dag.get(k) is not None else (o.get("en_sik") or [])
+            cikti[(ad, k)] = set(str(x[0]) for x in liste)
+    return cikti
+
+
+def _gizli(o):
+    """Degerleri dil modeline GITMEYEN kolon: kimlik benzeri ya da kisisel veri."""
+    return bool((o or {}).get("kimlik")) or (o or {}).get("metin_turu") in ("kimlik", "kisisel")
+
+
+def bilgi_metni(klasor, veri):
+    """Dil modeline giden TABLOLAR blogu. Butun sayilar kolon ozetinden (kod hesapladi)."""
+    from fe_agent import iskelet
+    from fe_agent import koken as koken_mod
+    satirlar = []
+    for ad in veri.get("tablolar") or []:
+        t = (veri.get("tablo") or {}).get(ad) or {}
+        ozet = t.get("ozet") or {}
+        bas = ["TABLO: %s" % ks.gorunen_ad(ad)]
+        if ozet.get("satir"):
+            bas.append("satır sayısı: %d" % int(ozet["satir"]))
+        else:
+            bas.append("kolon özeti henüz hesaplanmadı (satır sayısı, değerler ve takvim yok)")
+        satirlar.append(" | ".join(bas))
+        if t.get("tablo_aciklama"):
+            satirlar.append("  tablo açıklaması: %s" % str(t["tablo_aciklama"])[:1500])
+        genel = koken_mod.genel(t)
+        if genel:
+            satirlar.append("  kaynak bilgisi (kullanıcı yazdı): %s" % str(genel)[:3000])
+        for n_ in (t.get("tablo_notlar") or [])[-3:]:
+            satirlar.append("  tablo notu (kullanıcı yazdı): %s" % str(n_)[:1000])
+        for k in (t.get("kolonlar") or [])[:KOLON_EN_COK]:
+            o = (ozet.get("kolon") or {}).get(k) or {}
+            parca = [k, str(o.get("tur") or (t.get("tur") or {}).get(k, "") or "tip bilinmiyor")]
+            if o.get("tekil") is not None:
+                parca.append("farklı değer %s%s" % (o["tekil"], " (yaklaşık)" if o.get("tekil_yaklasik") else ""))
+            if o.get("bos") is not None:
+                parca.append("boş %%%s" % _yuzde(o["bos"]))
+            if _gizli(o):
+                parca.append("kimlik benzeri / kişisel veri (değerleri verilmez)")
+            bicim = iskelet.bicim_bul(o)
+            if bicim:
+                parca.append("tarih biçimi: %s" % donusum.BICIMLER[bicim])
+            tk = ks.takvim_metni(o)
+            if tk:
+                parca.append("TAKVİM: " + tk)
+            if o.get("tur") == "kategorik" and o.get("en_sik") and not _gizli(o):
+                parca.append("değerler (en sık): " + ", ".join("%s (%%%s)" % (d, _yuzde(oran)) for d, oran in o["en_sik"]))
+            acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ""
+            if acik:
+                parca.append("açıklama: %s" % str(acik)[:ACIKLAMA_EN_UZUN])
+            satirlar.append("  - " + " | ".join(parca))
+        if len(t.get("kolonlar") or []) > KOLON_EN_COK:
+            satirlar.append("  (yalnız ilk %d kolon verildi)" % KOLON_EN_COK)
+    return "\n".join(satirlar)
+
+
+def mevcut_metni(veri):
+    """Sayfada SIMDI tanimli iskelet ve adimlar (dil modeli bunlari bilerek onerir)."""
+    from fe_agent import baz_tarif
+    satirlar = []
+    plan = (veri.get("iskelet") or {}) if isinstance(veri.get("iskelet"), dict) else {}
+    if plan.get("tablo"):
+        satirlar.append("İSKELET: tablo %s; anahtar %s; gözlem tarihi %s" % (ks.gorunen_ad(plan["tablo"]), ", ".join(plan.get("anahtar") or []) or "yok",
+                                                                             plan.get("tarih") or "yok"))
+    for i, a in enumerate(B._adimlar(veri)):
+        try:
+            satirlar.append("ADIM " + baz_tarif._adim_metni(veri, a, i + 1))
+        except Exception:       # pylint: disable=broad-except
+            satirlar.append("ADIM %d. %s" % (i + 1, a.get("ad") or ""))
+    return "\n".join(satirlar) or "Henüz iskelet ya da adım tanımlanmadı."
+
+
+# ===========================================================================
+# ONERININ DOGRULANMASI
+# ===========================================================================
+def _temiz(metin, kaynak, en_uzun):
+    """Dil modelinin yazdigi metin: bosluklar sadelesir; dil modeline verilenlerde GECMEYEN bir sayi iceren cumle atilir."""
+    metin = re.sub(r"\s+", " ", str(metin or "")).strip()
+    kalan = [c for c in _CUMLE.split(metin) if c and not ks._dayanaksiz_sayilar(c, kaynak)]
+    return " ".join(kalan)[:en_uzun]
+
+
+def _liste(v):
+    return list(v) if isinstance(v, (list, tuple)) else ([] if v in (None, "") else [v])
+
+
+def _kaynak_bul(veri, ad, onerilen, ne="Kaynak"):
+    """Dil modelinin yazdigi kaynak adi -> ref. Sira: bu onerinin onceki adimi, sayfadaki tablo, sayfadaki adim."""
+    ad_ = str(ad or "").strip()
+    if not ad_:
+        raise AdimHatasi("%s yazılmamış." % ne)
+    if ad_.upper() in onerilen:
+        return {"tur": "adim", "id": onerilen[ad_.upper()]}
+    for t in veri.get("tablolar") or []:
+        if ad_.upper() in (str(t).upper(), ks.gorunen_ad(t).upper(), ks.gorunen_ad(t).split(".")[-1].upper()):
+            return {"tur": "tablo", "ad": t}
+    for a in B._adimlar(veri):
+        if str(a.get("ad") or "").upper() == ad_.upper():
+            return {"tur": "adim", "id": a["id"]}
+    raise AdimHatasi("%s «%s» sayfada yok (tablo ya da önceki bir adım olmalı)." % (ne, ad_[:60]))
+
+
+def _kolon_ozeti(veri, ref, kolon):
+    """Kolonun GELDIGI tablo kolonu ve onun ozeti: ((tablo, kolon) | None, ozet kaydi)."""
+    kk = B.koken(veri, ref, kolon)
+    if not kk:
+        return None, {}
+    return kk, ((((veri.get("tablo") or {}).get(kk[0]) or {}).get("ozet") or {}).get("kolon") or {}).get(kk[1]) or {}
+
+
+def _deger_tipi(o):
+    tur = (o or {}).get("kaynak_tur") or (o or {}).get("tur")
+    return "sayı" if tur == "sayısal" else "tarih" if tur == "tarih" and not (o or {}).get("sayi_tarih") else "metin"
+
+
+def _notta_var(deger, notlar_metni):
+    d = str(deger).strip()
+    return bool(d) and re.search(r"(?<![\w])%s(?![\w])" % re.escape(d), notlar_metni, re.I) is not None
+
+
+def _deger_denetle(veri, ref, kolon, degerler, gorulen, notlar_metni):
+    """Dil modelinin yazdigi DEGERLER kolonun tabloda gorulen degerlerinden ya da kullanicinin yazdiklarindan mi."""
+    kk, _o = _kolon_ozeti(veri, ref, kolon)
+    bilinen = gorulen.get(kk) if kk else None
+    for d in degerler:
+        if (bilinen is not None and str(d) in bilinen) or _notta_var(d, notlar_metni):
+            continue
+        raise AdimHatasi("Dil modeli «%s» kolonu için tabloda görülmeyen ve sizin yazmadığınız bir değer yazdı (%s)." % (kolon, str(d)[:40]))
+
+
+def _pencereler(ham, secenek, notlar_metni, birim):
+    cikti = []
+    for p in _liste(ham):
+        p = str(p).strip()
+        if not _TAM.match(p):
+            raise AdimHatasi("Pencere uzunluğu tam sayı olmalı (%s)." % p[:20])
+        if int(p) not in secenek and not _notta_var(p, notlar_metni):
+            raise AdimHatasi("Dil modeli hazır seçeneklerde olmayan ve sizin yazmadığınız bir %s penceresi yazdı (%s)." % (birim, p))
+        if int(p) not in cikti:
+            cikti.append(int(p))
+    return cikti
+
+
+def referans_tarihi(o):
+    """Referans kolonu yokken kullanilan SABIT referans tarihi: verideki en son gunun ERTESI gunu (aylik veride son
+    ayin ertesi ayinin ilk gunu). Kolon ozetindeki takvimden; takvim yoksa None."""
+    tk = (o or {}).get("takvim") or {}
+    try:
+        son = datetime.date(*[int(x) for x in str(tk.get("son") or "")[:10].split("-")])
+    except Exception:           # pylint: disable=broad-except
+        return None
+    if tk.get("duzey") == "ay":
+        return datetime.date(son.year + (1 if son.month == 12 else 0), 1 if son.month == 12 else son.month + 1, 1)
+    return son + datetime.timedelta(days=1)
+
+
+def _govde(veri, x, onerilen, gorulen, notlar_metni):
+    """Dil modelinin yazdigi adim -> sayfadaki adim formunun govdesi (adim_dogrula'ya gider) ve ek bilgi."""
+    tip = str(x.get("tip") or "")
+    if tip not in B.TIPLER:
+        raise AdimHatasi("Adım türü geçersiz (%s)." % tip[:30])
+    govde, ek = {"tip": tip, "ad": str(x.get("ad") or "")}, {}
+    if tip == "birlestir":
+        govde.update({"sol": _kaynak_bul(veri, x.get("sol"), onerilen, "Sol kaynak"), "sag": _kaynak_bul(veri, x.get("sag"), onerilen, "Sağ kaynak"),
+                      "tur": "ic" if x.get("tur") == "ic" else "sol",
+                      "anahtar": [list(p) for p in _liste(x.get("anahtar")) if isinstance(p, (list, tuple)) and len(p) == 2], "kolonlar": None})
+        return govde, ek
+    ref = _kaynak_bul(veri, x.get("kaynak"), onerilen)
+    govde["kaynak"] = ref
+    if tip == "duzelt":
+        suz = []
+        for k in _liste(x.get("suz")):
+            if not isinstance(k, dict):
+                continue
+            kolon, islem = str(k.get("kolon") or ""), str(k.get("islem") or "")
+            kayit = {"kolon": kolon, "islem": islem}
+            if islem not in ("bos", "dolu"):
+                _kk, o = _kolon_ozeti(veri, ref, kolon)
+                degerler = [str(d) for d in _liste(k.get("deger")) if str(d).strip() != ""]
+                if not degerler:
+                    raise AdimHatasi("«%s» süzgecinde değer yazılmamış." % kolon)
+                _deger_denetle(veri, ref, kolon, degerler, gorulen, notlar_metni)
+                kayit.update({"tip": _deger_tipi(o), "deger": degerler if islem == "icinde" else degerler[0]})
+            suz.append(kayit)
+        govde["suz"] = suz
+        t = x.get("tekil")
+        if isinstance(t, dict) and (t.get("anahtar") or t.get("birebir")):
+            govde["tekil"] = {"acik": True, "anahtar": [str(k) for k in _liste(t.get("anahtar"))], "sirala": str(t.get("sirala") or ""),
+                              "yon": "ilk" if t.get("yon") == "ilk" else "son"}
+        if x.get("kolonlar"):
+            govde["kolonlar"] = [str(k) for k in _liste(x.get("kolonlar"))]
+        return govde, ek
+    govde["anahtar"] = [str(k) for k in _liste(x.get("anahtar"))]
+    govde["olculer"] = [{"kolon": str(o.get("kolon") or ""), "islev": str(o.get("islev") or "")} for o in _liste(x.get("olculer")) if isinstance(o, dict)]
+    kr = x.get("kirilim")
+    if isinstance(kr, dict) and kr.get("kolon"):
+        kolon = str(kr["kolon"])
+        _kk, o = _kolon_ozeti(veri, ref, kolon)
+        degerler = [str(d) for d in _liste(kr.get("degerler")) if str(d).strip() != ""]
+        if not degerler:
+            raise AdimHatasi("«%s» kırılımı için değer seçilmemiş." % kolon)
+        _deger_denetle(veri, ref, kolon, degerler, gorulen, notlar_metni)
+        govde["kirilim"] = {"kolon": kolon, "tip": "sayı" if _deger_tipi(o) == "sayı" else "metin", "degerler": degerler}
+    z = x.get("zaman")
+    if isinstance(z, dict) and z.get("kolon"):
+        from fe_agent import iskelet
+        kolon = str(z["kolon"])
+        _kk, o = _kolon_ozeti(veri, ref, kolon)
+        bicim = iskelet.bicim_bul(o)
+        if not bicim:
+            raise AdimHatasi("«%s» kolonunun tarih biçimi kolon özetinden anlaşılamadı (tarih, YYYYAA ya da YYYYAAGG olmalı; kolon özeti "
+                             "hesaplanmamış olabilir)." % kolon)
+        rk = str(z.get("referans_kolon") or "").strip()
+        if rk:
+            _rkk, ro = _kolon_ozeti(veri, ref, rk)
+            referans = {"tur": "kolon", "kolon": rk, "bicim": iskelet.bicim_bul(ro)}
+        else:
+            tarih = referans_tarihi(o)
+            if tarih is None:
+                raise AdimHatasi("Referans tarihi belirlenemedi: «%s» kolonunun takvimi yok. Kolon özeti tablonun tamamından hesaplanınca "
+                                 "yeniden önerin ya da referans tarihi kolonunu yazın." % kolon)
+            referans = {"tur": "sabit", "tarih": tarih.isoformat()}
+            ek["referans_son"] = str((o.get("takvim") or {}).get("son") or "")[:10]
+        govde["zaman"] = {"kolon": kolon, "bicim": bicim, "referans": referans,
+                          "pencereler": _pencereler(z.get("ay"), AY_SECENEK, notlar_metni, "ay"),
+                          "gun_pencereler": _pencereler(z.get("gun"), GUN_SECENEK, notlar_metni, "gün")}
+    return govde, ek
+
+
+def ne_yapar(veri, adim, ek=None):
+    """Adimin ne yaptigi, duz Turkce, KODLA (adimin dogrulanmis seciminden)."""
+    ek = ek or {}
+    tip = B._tip(adim)
+    if tip == "birlestir":
+        return "%s ile %s birleşir; anahtar: %s; %s." % (B.ref_adi(veri, adim["sol"]), B.ref_adi(veri, adim["sag"]),
+                                                       ", ".join("%s = %s" % (p[0], p[1]) for p in adim["anahtar"]),
+                                                       "soldaki bütün satırlar kalır" if adim["tur"] == "sol" else "yalnız eşleşen satırlar kalır")
+    parca = []
+    if tip == "duzelt":
+        for k in adim.get("suz") or []:
+            deger = "" if k["islem"] in ("bos", "dolu") else " " + (", ".join(str(d) for d in k["deger"]) if isinstance(k["deger"], list) else str(k["deger"]))
+            parca.append("Süzgeç: %s %s%s." % (k["kolon"], donusum.ISLEMLER[k["islem"]], deger))
+        t = adim.get("tekil")
+        if t and t.get("anahtar"):
+            parca.append("Tekilleştirme: %s başına tek satır kalır (%s kolonuna göre en %s satır)." % (", ".join(t["anahtar"]), t["sirala"],
+                                                                                                     "eski" if t["yon"] == "ilk" else "yeni"))
+        elif t:
+            parca.append("Tekilleştirme: birebir aynı satırlar teke iner.")
+        if adim.get("kolonlar") is not None:
+            parca.append("Çıkışta kalan kolonlar: %s." % ", ".join(adim["kolonlar"]))
+        return " ".join(parca)
+    parca.append("%s başına tek satır." % ", ".join(adim["anahtar"]))
+    parca.append("Ölçüler: %s." % "; ".join("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], donusum.ISLEVLER[o["islev"]][1])
+                                            for o in adim["olculer"]))
+    kr, z = adim.get("kirilim"), adim.get("zaman")
+    if kr:
+        parca.append("Değer kırılımı: %s (%s)." % (kr["kolon"], ", ".join(str(d) for d in kr["degerler"])))
+    if z:
+        pen = (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else []) \
+            + (["son %s ay" % ", ".join(str(p) for p in z["pencereler"])] if z.get("pencereler") else [])
+        r = z["referans"]
+        ref_metni = ("referans: %s kolonu" % r["kolon"]) if r["tur"] == "kolon" else \
+            "referans: %s (verideki en son tarihin, %s, ertesi)" % (r["tarih"], ek.get("referans_son") or "?")
+        parca.append("Pencereler: %s; olay tarihi %s; %s." % ("; ".join(pen), z["kolon"], ref_metni))
+    return " ".join(parca)
+
+
+def isle(klasor, veri, ham, notlar, kaynak):
+    """Dil modelinin ham onerisi -> dogrulanmis oneri kaydi. kaynak: dil modeline verilen metnin tamami (sayi denetimi)."""
+    notlar_metni = "\n".join(notlar or [])
+    gorulen = _degerler(klasor, veri)
+    kopya = copy.deepcopy({k: v for k, v in veri.items() if k != "baz_oneri"})
+    onerilen, adimlar = {}, []
+    for i, x in enumerate([a for a in _liste(ham.get("adimlar")) if isinstance(a, dict)][:ADIM_EN_COK]):
+        kayit = {"no": i + 1, "tip": str(x.get("tip") or ""), "ad": re.sub(r"\s+", "_", str(x.get("ad") or "").strip())[:40],
+                 "gerekce": _temiz(x.get("gerekce"), kaynak, GEREKCE_EN_UZUN), "gecerli": False, "hata": "", "metin": "", "degisken": 0,
+                 "govde": None, "eklenen": ""}
+        try:
+            govde, ek = _govde(kopya, x, onerilen, gorulen, notlar_metni)
+            adim = B.adim_dogrula(kopya, govde)
+            adim["id"] = "o%d" % (i + 1)
+            B.cikti_kolonlari(kopya, adim)                       # ciktisi kurulabiliyor mu (ad carpismasi vb.)
+            kopya["adimlar"] = list(B._adimlar(kopya)) + [adim]
+            onerilen[adim["ad"].upper()] = adim["id"]
+            kayit.update({"gecerli": True, "ad": adim["ad"], "tip": B._tip(adim), "metin": ne_yapar(kopya, adim, ek), "govde": govde,
+                          "kaynak": " + ".join(B.ref_adi(kopya, g) for g in B._girdiler(adim)),
+                          "degisken": len(donusum.ozellikler(adim)) if B._tip(adim) == "ozetle" else 0})
+        except AdimHatasi as e:
+            kayit["hata"] = str(e)[:400]
+        except Exception as e:      # pylint: disable=broad-except
+            kayit["hata"] = "Adım okunamadı: %s" % str(e)[:200]
+        if kayit["tip"] not in B.TIPLER:
+            kayit["tip"] = ""
+        adimlar.append(kayit)
+    sorular = [s for s in (_temiz(s, kaynak, SORU_EN_UZUN) for s in _liste(ham.get("sorular"))[:SORU_EN_COK]) if s]
+    return {"yorum": _temiz(ham.get("yorum"), kaynak, YORUM_EN_UZUN), "adimlar": adimlar, "sorular": sorular, "zaman": time.time()}
+
+
+# ===========================================================================
+# ISLEMLER
+# ===========================================================================
+def _onceki_metni(oneri):
+    """Bir onceki oneri, dil modeline (kullanicinin son yazdigina gore DUZELTSIN diye)."""
+    if not oneri:
+        return ""
+    satirlar = ["YORUM: %s" % (oneri.get("yorum") or "")]
+    for a in oneri.get("adimlar") or []:
+        satirlar.append("%d. %s %s: %s%s" % (a["no"], B.TIPLER.get(a.get("tip"), a.get("tip") or "?"), a.get("ad") or "",
+                                            a.get("metin") or "", (" [ALINAMADI: %s]" % a["hata"]) if a.get("hata") else ""))
+    return "\n".join(satirlar)
+
+
+def yaz(durum, not_metni=""):
+    """Dil modeli oneriyi yazar (istek icinde). not_metni: kullanicinin yazdigi (birikir; her yazdirmada HEPSI gider)."""
+    from fe_agent import llm as llm_mod
+    klasor = ks._klasor(durum)
+    not_metni = re.sub(r"[ \t]+", " ", str(not_metni or "")).strip()[:NOT_EN_UZUN]
+
+    def not_ekle(veri):
+        if not veri.get("tablolar"):
+            raise AdimHatasi("Önce en az bir tablo ekleyin.")
+        kayit = veri.setdefault("baz_oneri", {})
+        if not_metni:
+            notlar = kayit.setdefault("notlar", [])
+            if not notlar or notlar[-1] != not_metni:
+                notlar.append(not_metni)
+            del notlar[:-NOT_EN_COK]
+    ks._guncelle(klasor, not_ekle)
+    veri = ks._oku(klasor)
+    kayit = veri.get("baz_oneri") or {}
+    notlar = list(kayit.get("notlar") or [])
+    bilgi, mevcut, onceki = bilgi_metni(klasor, veri), mevcut_metni(veri), _onceki_metni(kayit.get("oneri"))
+    ham, hata = llm_mod.baz_tablo_oner(bilgi, mevcut, notlar, onceki, GUN_SECENEK, AY_SECENEK)
+    if not isinstance(ham, dict):
+        raise AdimHatasi("Dil modeli öneri yazamadı: %s. Yazdıklarınız kaydedildi; yeniden deneyebilirsiniz." % str(hata or "cevap okunamadı")[:200])
+    secenekler = " ".join(str(x) for x in GUN_SECENEK + AY_SECENEK)
+    oneri = isle(klasor, veri, ham, notlar, "\n".join([bilgi, mevcut, onceki, secenekler] + notlar))
+    if not (oneri["yorum"] or oneri["adimlar"] or oneri["sorular"]):
+        raise AdimHatasi("Dil modeli bu bilgilerle bir öneri çıkaramadı. Tablonun ne tuttuğunu ve baz tabloda ne istediğinizi yazıp yeniden deneyin.")
+
+    def islev(v):
+        v.setdefault("baz_oneri", {})["oneri"] = oneri
+    ks._guncelle(klasor, islev)
+    return oneri
+
+
+def _gercek_ref(veri, ref, oneri):
+    """Onerideki «o1» gibi ONERI ICI kaynagi sayfaya EKLENMIS adimin kimligine cevirir."""
+    if ref.get("tur") != "adim" or not re.match(r"^o\d+$", str(ref.get("id") or "")):
+        return ref
+    onceki = next((a for a in oneri["adimlar"] if "o%d" % a["no"] == ref["id"]), None)
+    if not onceki or not onceki.get("eklenen") or not any(a["id"] == onceki["eklenen"] for a in B._adimlar(veri)):
+        raise AdimHatasi("Bu adım «%s» adımının çıktısını kullanıyor; önce onu ekleyin." % ((onceki or {}).get("ad") or "önceki"))
+    return {"tur": "adim", "id": onceki["eklenen"]}
+
+
+def ekle(durum, no=None):
+    """Onerilen adimi (no) ya da ALINABILEN HEPSINI (no None) sayfanin adimlarina ekler. Doner: eklenen adim kimlikleri."""
+    klasor = ks._klasor(durum)
+    eklenen = []
+    while True:
+        veri = ks._oku(klasor)
+        oneri = (veri.get("baz_oneri") or {}).get("oneri") or {}
+        mevcut = set(a["id"] for a in B._adimlar(veri))
+        adaylar = [a for a in oneri.get("adimlar") or [] if a.get("gecerli") and a.get("eklenen") not in mevcut
+                   and (no is None or a["no"] == int(no))]
+        if not adaylar:
+            if no is not None and not eklenen:
+                raise AdimHatasi("Bu adım eklenemiyor (alınamaz durumda ya da zaten eklendi).")
+            break
+        a = adaylar[0]
+        govde = copy.deepcopy(a["govde"])
+        for alan_ in ("kaynak", "sol", "sag"):
+            if alan_ in govde:
+                govde[alan_] = _gercek_ref(veri, govde[alan_], oneri)
+        id_ = B.kaydet(durum, govde)
+        eklenen.append(id_)
+
+        def islev(v, _no=a["no"], _id=id_):
+            for x in ((v.get("baz_oneri") or {}).get("oneri") or {}).get("adimlar") or []:
+                if x["no"] == _no:
+                    x["eklenen"] = _id
+        ks._guncelle(klasor, islev)
+        if no is not None:
+            break
+    return eklenen
+
+
+def sil(durum):
+    """Oneriyi ve yazilanlari siler (sayfaya eklenmis adimlar DURUR)."""
+    ks._guncelle(ks._klasor(durum), lambda v: v.pop("baz_oneri", None))
+
+
+def not_sil(durum):
+    ks._guncelle(ks._klasor(durum), lambda v: (v.get("baz_oneri") or {}).pop("notlar", None))
+
+
+def alan(veri):
+    """Sayfaya giden: {"notlar", "oneri": {"yorum", "sorular", "zaman", "adimlar": [{"no", "tip", "tip_adi", "ad", "kaynak",
+    "metin", "degisken", "gerekce", "gecerli", "hata", "eklendi"}]}, "ozetsiz": kolon ozeti olmayan tablolar}."""
+    kayit = veri.get("baz_oneri") or {}
+    oneri = kayit.get("oneri")
+    mevcut = set(a["id"] for a in B._adimlar(veri))
+    cikti = {"notlar": list(kayit.get("notlar") or []), "oneri": None, "not_en_uzun": NOT_EN_UZUN,
+             "ozetsiz": [ks.gorunen_ad(t) for t in veri.get("tablolar") or [] if not (((veri.get("tablo") or {}).get(t) or {}).get("ozet") or {}).get("satir")]}
+    if oneri:
+        cikti["oneri"] = {"yorum": oneri.get("yorum") or "", "sorular": list(oneri.get("sorular") or []), "zaman": oneri.get("zaman") or 0,
+                          "adimlar": [{"no": a["no"], "tip": a.get("tip") or "", "tip_adi": B.TIPLER.get(a.get("tip"), "Bilinmiyor"), "ad": a.get("ad") or "",
+                                       "kaynak": a.get("kaynak") or "", "metin": a.get("metin") or "", "degisken": a.get("degisken") or 0,
+                                       "gerekce": a.get("gerekce") or "", "gecerli": bool(a.get("gecerli")), "hata": a.get("hata") or "",
+                                       "eklendi": bool(a.get("eklenen") and a["eklenen"] in mevcut)} for a in oneri.get("adimlar") or []]}
+    return cikti

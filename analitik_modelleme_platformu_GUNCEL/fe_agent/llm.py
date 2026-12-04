@@ -1310,6 +1310,124 @@ def iskelet_oner(tablolar, model=None, zaman_asimi=None, deneme=None):
     return veri, None
 
 
+SISTEM_BAZ_ONERI = """Sen bankacılık modelleme verisi hazırlayan deneyimli bir veri uzmanısın. Görevin:
+verilen kaynak tablolardan, modelin kurulacağı BAZ TABLOYA giden ADIMLARI önermek.
+
+BAZ TABLO: her satırı TEK bir gözlem olan tablodur (ör. müşteri başına tek satır ya da müşteri ve
+dönem başına tek satır). İşlem / hareket tablolarında aynı anahtar için çok satır vardır; bunlar önce
+gerekiyorsa tekilleştirilir ya da süzülür, sonra anahtara göre ÖZETLENEREK değişkenlere dönüşür.
+
+GİRDİ
+  TABLOLAR: her tablonun adı, satır sayısı, açıklaması, kullanıcının yazdığı kaynak bilgisi ve
+    kolonları. Her kolon için: tür, farklı değer sayısı, boş oranı, tarih biçimi, TAKVİM (tarih
+    kolonunun tablonun tamamındaki aralığı, günlük mü aylık mı olduğu, eksik gün / ay), kategorik
+    kolonun değerleri ve açıklaması. Bu sayıları sistem hesapladı.
+  MEVCUT DURUM: sayfada şu an tanımlı iskelet ve adımlar. Bunları yeniden önerme; üzerine kur.
+  KULLANICININ YAZDIKLARI: kesin bilgidir ve en önceliklidir. Sonuncusu en günceldir.
+  ÖNCEKİ ÖNERİN: varsa, onu kullanıcının son yazdığına göre DÜZELT (istenmeyeni çıkar, isteneni ekle).
+  PENCERE SEÇENEKLERİ: kullanabileceğin gün ve ay pencereleri.
+
+ÖNEREBİLECEĞİN ADIM TÜRLERİ (sistem yalnız bunları uygular; başkasını önerme)
+  "duzelt"   : tek kaynağı düzeltir.
+      suz    : satır süzgeci. [{"kolon", "islem", "deger"}]. islem: "=", "!=", ">", ">=", "<", "<=",
+               "bos", "dolu", "icinde" (deger liste). Koşullar VE ile bağlanır.
+      tekil  : {"anahtar": [kolonlar], "sirala": kolon, "yon": "son" | "ilk"}: anahtar başına TEK satır
+               kalır; "sirala" kolonuna göre en yeni ("son") ya da en eski ("ilk") satır. Birebir aynı
+               satırları teke indirmek için {"birebir": true}.
+      kolonlar: çıkışta kalacak kolonlar (hepsi kalacaksa yazma).
+  "ozetle"   : satırları anahtara göre toplayıp değişken üretir (çıkışta anahtar başına tek satır).
+      anahtar: gruplama kolonları (en çok %(anahtar)d).
+      olculer: [{"kolon", "islev"}]. islev: %(islevler)s. "adet" için kolon "" yazılır.
+               toplam / ortalama yalnız sayısal kolonda anlamlıdır.
+      kirilim: {"kolon", "degerler": [...]}: seçilen her değer için ölçüler ayrıca hesaplanır
+               (ör. kanal bazında). İsteğe bağlı; en çok bir kolon.
+      zaman  : {"kolon": olay tarihi kolonu, "referans_kolon": "", "gun": [...], "ay": [...]}:
+               «son N gün» / «son N ay» pencereleri. Referans gününün / ayının kendisi pencereye
+               GİRMEZ. Gün penceresi yalnız gün içeren tarih kolonuyla (Tarih ya da YYYYAAGG) kurulur;
+               YYYYAA (dönem) kolonuyla yalnız ay penceresi. Kaynakta her satırın kendi gözlem /
+               referans tarihi kolonu varsa "referans_kolon"a onu yaz; yoksa "" bırak: sistem verideki
+               en son tarihin ertesini referans alır. Bir adımda toplam en çok %(pencere)d pencere.
+      Her ölçü x (kırılımsız + her değer) x (her pencere) bir değişkendir; bir adımda en çok
+      %(ozellik)d değişken üretilebilir. Çok fazlaysa iki özetleme adımına böl.
+  "birlestir": iki kaynağı anahtarla birleştirir.
+      sol, sag: kaynak adları; tur: "sol" (soldaki bütün satırlar kalır) ya da "ic" (yalnız eşleşen);
+      anahtar: [[sol kolon, sağ kolon], ...].
+  Her adımda: "ad" (çıktının adı: harfle başlar; yalnız İngilizce harf, rakam ve _; en çok 30
+  karakter; tablo ve diğer adım adlarından farklı), "kaynak" (duzelt / ozetle için: bir TABLO adı ya da
+  bu önerideki ÖNCEKİ bir adımın adı) ve "gerekce".
+  Adımlar SIRAYLA çalışır; sonraki adım öncekinin çıktısını kaynak alabilir. Özetleme adımının
+  çıkışında yalnız anahtar kolonlar ve üretilen değişkenler vardır.
+
+KURALLAR
+  1. Yalnızca TABLOLAR ve MEVCUT DURUM bloklarındaki tablo, adım ve kolon adlarını, AYNEN yazıldığı
+     gibi kullan. Ad uydurma.
+  2. SAYI HESAPLAMA, TAHMİN ETME. "yorum", "gerekce" ve "sorular" içinde yalnız sana verilen
+     bloklarda yazan sayıları, aynen aktarabilirsin; yeni sayı, oran, istatistik yazma.
+  3. Süzgeç ve kırılım DEĞERLERİ yalnız o kolonun TABLOLAR bloğunda yazan değerlerinden ya da
+     kullanıcının yazdıklarından olabilir. Değerini bilmediğin kolonda süzgeç / kırılım önerme.
+  4. Pencere uzunlukları yalnız PENCERE SEÇENEKLERİ'nden ya da kullanıcının yazdıklarından olabilir.
+     Kullanıcı pencere yazdıysa ONLARI kullan. Günlük veride gün ve ay pencereleri birlikte olabilir.
+  5. Kimlik benzeri / kişisel veri kolonlarını anahtar olarak kullanabilirsin; ölçü, kırılım ya da
+     süzgeç değeri olarak kullanma.
+  6. Aynı anahtar için birden çok satır olup olmadığını farklı değer sayısı ile satır sayısından
+     oku. Tekilleştirmeyi ancak hangi satırın kalacağını söyleyen bir sıralama kolonu varsa öner;
+     yoksa sor.
+  7. Emin olamadığın, kullanıcının bilmesi gereken şeyi önerme; "sorular"a kısa ve tek tek yaz
+     (ör. gözlem biriminin ne olduğu, hedefin nereden geleceği, hangi tarihin referans alınacağı).
+  8. "yorum": en çok beş kısa cümle, düz Türkçe: tablonun her satırının neyi tuttuğu, baz tabloda
+     her satırın ne olacağı ve önerdiğin yolun özeti.
+  9. "gerekce": her adım için en çok iki kısa cümle; o adımın neden gerektiği.
+ 10. En çok %(adim)d adım öner. Verilen bilgi bir adım önermeye yetmiyorsa "adimlar"ı boş bırak ve sor.
+
+ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
+{"yorum": "...",
+ "adimlar": [
+   {"tip": "duzelt", "ad": "...", "kaynak": "...", "suz": [{"kolon": "...", "islem": "=", "deger": "..."}],
+    "tekil": {"anahtar": ["..."], "sirala": "...", "yon": "son"}, "gerekce": "..."},
+   {"tip": "ozetle", "ad": "...", "kaynak": "...", "anahtar": ["..."],
+    "olculer": [{"kolon": "", "islev": "adet"}, {"kolon": "...", "islev": "toplam"}],
+    "kirilim": {"kolon": "...", "degerler": ["..."]},
+    "zaman": {"kolon": "...", "referans_kolon": "", "gun": [], "ay": []}, "gerekce": "..."}],
+ "sorular": ["..."]}"""
+BAZ_ONERI_ZAMAN_ASIMI = 180.0
+BAZ_ONERI_NOT_BUTCE = 16000
+BAZ_ONERI_BILGI_BUTCE = 60000
+
+
+def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model=None, zaman_asimi=None, deneme=None):
+    """Baz tabloya giden adimlarin onerisi. bilgi: TABLOLAR blogu (baz_oneri.bilgi_metni); mevcut: sayfadaki iskelet
+    ve adimlar; notlar: kullanicinin yazdiklari (eskiden yeniye); onceki: bir onceki onerinin metni ("" olabilir).
+    Doner: (ham oneri {"yorum", "adimlar", "sorular"}, hata). Onerinin HER alani cagiranda kodla dogrulanir
+    (baz_oneri.isle)."""
+    from fe_agent import adim_donusum as donusum
+    from fe_agent import baz_oneri
+    sistem = SISTEM_BAZ_ONERI % {"anahtar": donusum.ANAHTAR_EN_COK, "pencere": donusum.PENCERE_EN_COK, "ozellik": donusum.OZELLIK_EN_COK,
+                                 "adim": baz_oneri.ADIM_EN_COK,
+                                 "islevler": ", ".join('"%s" (%s)' % (k, v[1]) for k, v in donusum.ISLEVLER.items())} + SINIRLAYICI_KURALI
+    not_satirlari, kalan = [], BAZ_ONERI_NOT_BUTCE
+    for n_ in reversed(list(notlar or [])):          # butce: en yeniler oncelikli; sira korunur
+        n_ = str(n_)[:kalan]
+        if not n_:
+            break
+        not_satirlari.insert(0, n_)
+        kalan -= len(n_)
+    parca = [_veri_blogu("TABLOLAR", str(bilgi)[:BAZ_ONERI_BILGI_BUTCE]), _veri_blogu("MEVCUT DURUM", str(mevcut)[:6000]),
+             _veri_blogu("KULLANICININ YAZDIKLARI (eskiden yeniye)",
+                         "\n".join("%d) %s" % (i + 1, n_) for i, n_ in enumerate(not_satirlari)) or "Kullanıcı henüz bir şey yazmadı.")]
+    if onceki:
+        parca.append(_veri_blogu("ÖNCEKİ ÖNERİN", str(onceki)[:8000]))
+    parca.append("PENCERE SEÇENEKLERİ: gün: %s; ay: %s" % (", ".join(str(x) for x in gun_secenek), ", ".join(str(x) for x in ay_secenek)))
+    try:
+        ham = _cagir(sistem, "\n\n".join(parca), model=model, sicaklik=0.1,
+                     zaman_asimi=BAZ_ONERI_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if not isinstance(veri, dict) or not (veri.get("yorum") or veri.get("adimlar") or veri.get("sorular")):
+        return None, "dil modeli okunabilir bir öneri döndürmedi"
+    return veri, None
+
+
 # ===========================================================================
 # ORKESTRA — sozluk aciklamasini ve tanim kontrolunu BIRDEN FAZLA MODELLE
 # ===========================================================================

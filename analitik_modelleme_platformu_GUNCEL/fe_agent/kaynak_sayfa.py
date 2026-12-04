@@ -1549,13 +1549,14 @@ def alan(durum):
                                     "kaynak": oz.get("kaynak") or None,
                                     "toplam_sure": oz.get("toplam_sure")}
                                    if oz else None)})
-    from fe_agent import adim_birlestirme, iskelet, tam_ozet
+    from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
             "tarif_kaynagi": veri.get("tarif_kaynagi") or None,
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
+            "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "koken_is")))}
 
@@ -1601,6 +1602,19 @@ def islem(durum, ad, govde):
             cikti["adim_onizleme"] = adim_birlestirme.onizle(durum, id_)
         else:
             cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
+    elif ad in ("baz_oneri_yaz", "baz_oneri_ekle", "baz_oneri_sil", "baz_oneri_not_sil"):
+        # DIL MODELININ BAZ TABLO ONERISI (fe_agent/baz_oneri.py): dil modeli adimlari onerir, kullanici yazar ve
+        # yeniden yazdirir; begenilen adim sayfanin adimlarina eklenir
+        from fe_agent import adim_birlestirme, baz_oneri
+        if ad == "baz_oneri_yaz":
+            baz_oneri.yaz(durum, govde.get("not"))
+        elif ad == "baz_oneri_ekle":
+            for id_ in baz_oneri.ekle(durum, govde.get("no")):
+                adim_birlestirme.denetim_baslat(durum, id_)        # eklenen adim hemen denetlenir (arka planda)
+        elif ad == "baz_oneri_sil":
+            baz_oneri.sil(durum)
+        else:
+            baz_oneri.not_sil(durum)
     elif ad in ("tarif_goster", "tarif_kaydet", "tarif_liste", "tarif_yukle", "tarif_sil"):
         # BAZ TABLO TARIFI (fe_agent/baz_tarif.py): kaynak tablolardan baz tabloya giden yolun kodu; adiyla saklanir
         # ve baska bir calismaya yuklenir

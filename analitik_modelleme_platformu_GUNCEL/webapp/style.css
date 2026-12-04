@@ -7087,6 +7087,19 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-isk-dugme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .kts-isk-dugme .dg-toplu-btn { height: var(--btn-h); }
 .kts-isk-gerekce[hidden] { display: none; }
+/* DİL MODELİNİN BAZ TABLO ÖNERİSİ: yorum (mavi), önerilen adımlar tablosu (her şey ortalı; alınamayan adımın nedeni
+   kırmızı), sorular (sarı: karar kullanıcıda), yazılanlar ve yazma alanı. Tablo sayfa genişliğinde. */
+.kts-oneri-govde { display: flex; flex-direction: column; gap: var(--b-3); }
+.kts-oneri-govde:empty, .kts-oneri-notlar[hidden], .kts-oneri-dugme .dg-toplu-btn[hidden] { display: none; }
+.kts-oneri .gl-olcum-uyari { margin: 0; }
+.dg-tablo.kts-oneri-tablo { margin: 0; width: 100%; table-layout: auto; }
+.dg-tablo.kts-oneri-tablo th, .dg-tablo.kts-oneri-tablo td { text-align: center; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+.dg-tablo.kts-oneri-tablo th:nth-child(n) { width: auto; white-space: nowrap; }
+.dg-tablo.kts-oneri-tablo td:nth-child(-n+4), .dg-tablo.kts-oneri-tablo td.kts-oneri-durum { white-space: nowrap; overflow-wrap: normal; }
+.dg-tablo.kts-oneri-tablo td.kts-oneri-hata, .dg-tablo.kts-oneri-tablo td.kts-oneri-metin { white-space: normal; overflow-wrap: anywhere; }
+.dg-tablo.kts-oneri-tablo td.kts-oneri-hata { color: var(--kirmizi); }
+.kts-oneri-soru-liste { margin: 4px 0 0; padding-left: 22px; }
+.kts-notlar.kts-oneri-notlar { justify-content: flex-start; margin-top: 0; }
 .kts-isk-gerekce, .kts-isk .kts-bulgu { margin: 0; }
 .kts-isk-sonuc { display: flex; flex-direction: column; gap: var(--b-2); }
 .gl-olcum-uyari.tamam { border-left-color: var(--yesil); background: var(--yesil-acik); }

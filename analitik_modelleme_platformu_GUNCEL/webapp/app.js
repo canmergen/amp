@@ -23446,7 +23446,8 @@ function kaynakSayfasiAc(alan, kart) {
     birAltIc.append(bazKutu, altSag);
     const iskEl = elYap("div", "kts-bolum kts-isk");
     const adimEl = elYap("div", "kts-bolum kts-adimlar");
-    birPanel.append(birBas, birOzet, iskEl, adimEl, birAlt);
+    const oneriEl = elYap("div", "kts-bolum kts-oneri");
+    birPanel.append(birBas, birOzet, oneriEl, iskEl, adimEl, birAlt);
 
     /* ---- BAZ TABLO TARİFİ. Tarif = kaynak tablolardan baz tabloya giden yolun kodu (tablolar, adımlar, tek sorgu).
        «Tarifi Göster» kodu getirir; «Tarifi Sakla» adıyla kalıcı hafızaya yazar. Baz tablo oluşturulunca tarifi
@@ -23612,7 +23613,7 @@ function kaynakSayfasiAc(alan, kart) {
         bas.appendChild(elYap("span", "kts-bolum-yay", ""));
         return bas;
     };
-    { const b4 = bolumBas("04", "Baz Tablo");
+    { const b4 = bolumBas("05", "Baz Tablo");
       b4.appendChild(elYap("span", "kts-ozet-bilgi", "Adımların sonucu, modelin kurulacağı baz tablo olur. Nasıl kurulduğu (tarif) kod olarak saklanır; başka bir çalışmada yeniden kullanılabilir."));
       birAlt.append(b4, birAltIc); }
     const tabloEtiketi = ad => { const t_ = veri && veri.tablolar.find(x => x.ad === ad); return t_ ? kisaAd(t_) : ""; };
@@ -24490,11 +24491,114 @@ function kaynakSayfasiAc(alan, kart) {
             at.appendChild(ag); as_.appendChild(at); el.appendChild(as_);
         }
     };
+    /* ---- DİL MODELİNİN BAZ TABLO ÖNERİSİ (fe_agent/baz_oneri.py). Dil modeli eklenen tabloların bilgisine (açıklama, kolon
+       özeti, takvim, değerler) ve kullanıcının yazdıklarına bakarak baz tabloya giden ADIMLARI önerir. Her adım sunucuda
+       sayfadaki adımlarla aynı doğrulamadan geçer: geçmeyen «Alınamaz» görünür (nedeniyle). Kullanıcı yazar, öneri yeniden
+       yazılır; alınabilen adım tek tuşla «Adımlar» bölümüne eklenir. «Ne Yapar» metni ve sayılar sunucudan (kodla). ---- */
+    let oneriMesgul = "", oneriImza = "";
+    const oneriK = {};
+    const oneriIste = (islem, ek) => {
+        if (oneriMesgul) return Promise.resolve(null);
+        oneriMesgul = islem; oneriCiz();
+        return istek(islem, Object.assign({ adim_kaynak: 1 }, ek || {})).then(j => { oneriMesgul = ""; oneriCiz(); return j; });
+    };
+    const oneriYaz = () => {
+        const not_ = oneriK.giris.value.trim();
+        oneriIste("baz_oneri_yaz", { not: not_ }).then(j => {
+            if (!j) return;
+            /* yazılan sunucuda saklandıysa kutu boşalır (dil modeli yazamasa da yazılan durur) */
+            const notlar = (veri && veri.baz_oneri && veri.baz_oneri.notlar) || [];
+            if (!not_ || j.tamam || notlar.slice(-1)[0] === not_) oneriK.giris.value = "";
+        });
+    };
+    const oneriCiz = () => {
+        if (!veri) return;
+        const bo = veri.baz_oneri || { notlar: [], oneri: null, ozetsiz: [] };
+        if (!oneriK.govde) {
+            const bas = bolumBas("02", "Dil Modelinin Baz Tablo Önerisi");
+            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Dil modeli tabloların bilgisine ve yazdıklarınıza bakarak baz tabloya giden adımları önerir. Beğendiğiniz adımı ekleyin; değişmesini istediğinizi yazıp yeniden yazdırın."));
+            oneriK.govde = elYap("div", "kts-oneri-govde");
+            oneriK.notlar = elYap("div", "kts-notlar kts-oneri-notlar");
+            oneriK.giris = document.createElement("textarea");
+            oneriK.giris.className = "kts-acik-giris kts-tacik-giris kts-oneri-not"; oneriK.giris.rows = 5;
+            oneriK.giris.placeholder = "Dil modeline yazın. Ör. baz tabloda müşteri başına tek satır olsun; son 3, 7, 14 gün ve son 1, 2, 3 ay pencereleri; kanal bazında kırılım. Ya da: şu adımı çıkar, şunu ekle";
+            oneriK.giris.setAttribute("aria-label", "Baz tablo önerisi için dil modeline yazılacak not");
+            oneriK.yazBtn = elYap("button", "secim-onay kts-oneri-yaz", "Öneri Al");
+            oneriK.yazBtn.type = "button";
+            oneriK.yazBtn.onclick = oneriYaz;
+            oneriK.hepsiBtn = kucukDugme("Alınabilen Adımların Hepsini Ekle", "kts-oneri-hepsi", () => oneriIste("baz_oneri_ekle", {}));
+            oneriK.silBtn = kucukDugme("Öneriyi Sil", "kts-oneri-sil", () => oneriIste("baz_oneri_sil", {}), "Öneriyi ve yazdıklarınızı siler; «Adımlar» bölümüne eklenen adımlar durur");
+            const dg = elYap("div", "kts-isk-dugme kts-oneri-dugme");
+            dg.append(oneriK.yazBtn, oneriK.hepsiBtn, oneriK.silBtn);
+            oneriEl.append(bas, oneriK.govde, oneriK.notlar, oneriK.giris, dg);
+        }
+        const o = bo.oneri, tabloVar = (veri.tablolar || []).length > 0;
+        const eklenebilir = o ? o.adimlar.filter(a => a.gecerli && !a.eklendi).length : 0;
+        oneriK.giris.maxLength = bo.not_en_uzun || 4000;
+        oneriK.yazBtn.textContent = oneriMesgul === "baz_oneri_yaz" ? "Dil Modeli Yazıyor" : o ? "Yeniden Yazdır" : "Öneri Al";
+        oneriK.yazBtn.disabled = !!oneriMesgul || !tabloVar;
+        oneriK.hepsiBtn.hidden = eklenebilir < 2; oneriK.hepsiBtn.disabled = !!oneriMesgul;
+        oneriK.silBtn.hidden = !(o || (bo.notlar || []).length); oneriK.silBtn.disabled = !!oneriMesgul;
+        const imza_ = JSON.stringify([bo, oneriMesgul]);
+        if (imza_ === oneriImza) return;
+        oneriImza = imza_;
+        oneriK.notlar.textContent = "";
+        oneriK.notlar.hidden = !(bo.notlar || []).length;
+        if ((bo.notlar || []).length) {
+            oneriK.notlar.appendChild(elYap("span", "", "Dil modeline yazdıklarınız: " + bo.notlar.map((n_, i_) => (i_ + 1) + ") " + n_).join("  ")));
+            oneriK.notlar.appendChild(kucukDugme("Yazdıklarımı Sil", "kts-oneri-not-sil", () => oneriIste("baz_oneri_not_sil", {})));
+        }
+        const g = oneriK.govde;
+        g.textContent = "";
+        if ((bo.ozetsiz || []).length) g.appendChild(iskBulgu("bilgi", "Kolon özeti eksik", bo.ozetsiz.join(", ") + ": kolon özeti henüz hesaplanmadı. Öneri bu tablonun satır sayısı, değerleri ve takvimi olmadan yazılır."));
+        if (oneriMesgul === "baz_oneri_yaz") g.appendChild(elYap("div", "gl-not kts-is kts-oneri-calisiyor", "Dil modeli öneriyi yazıyor."));
+        if (!o) return;
+        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
+        if (o.adimlar.length) {
+            /* «Değişken» kolonu yalnız değişken üreten (özetleme) adım varsa; üretmeyen satırda «Ne Yapar» o hücreyi de kaplar */
+            const degiskenli = o.adimlar.some(a => a.gecerli && a.degisken);
+            const sar = elYap("div", "kts-isk-sar kts-oneri-sar");
+            const tb = elYap("table", "dg-tablo kts-oneri-tablo");
+            const hr = elYap("tr");
+            ["No", "Tür", "Çıktı", "Kaynak", "Ne Yapar"].concat(degiskenli ? ["Değişken"] : [], ["Gerekçe", "Durum"]).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+            const gv = elYap("tbody");
+            o.adimlar.forEach(a => {
+                const tr_ = elYap("tr", a.gecerli ? "" : "kts-oneri-alinmaz");
+                tr_.append(elYap("td", "", String(a.no)), elYap("td", "", a.tip_adi), elYap("td", "gl-dg-kolon", a.ad || "Adsız"));
+                if (a.gecerli) {
+                    const tdM = elYap("td", "kts-oneri-metin", a.metin);
+                    tr_.append(elYap("td", "", a.kaynak), tdM);
+                    if (degiskenli && a.degisken) tr_.appendChild(elYap("td", "", ftBinlik(a.degisken)));
+                    else if (degiskenli) tdM.colSpan = 2;
+                } else {
+                    const tdH = elYap("td", "kts-oneri-hata", a.hata || "Adım doğrulanamadı.");
+                    tdH.colSpan = degiskenli ? 3 : 2;
+                    tr_.appendChild(tdH);
+                }
+                tr_.appendChild(elYap("td", a.gerekce ? "kts-oneri-gerekce" : "kts-oneri-gerekce kts-ozet-yok", a.gerekce || "Gerekçe yazılmadı"));
+                const tdD = elYap("td", "kts-oneri-durum");
+                if (!a.gecerli) { const c_ = elYap("span", "kts-cip kirmizi", "Alınamaz"); c_.title = "Sistem bu adımı bu haliyle alamaz; nedenini yazıp öneriyi yeniden yazdırabilirsiniz"; tdD.appendChild(c_); }
+                else if (a.eklendi) tdD.appendChild(elYap("span", "kts-cip yesil", "Eklendi"));
+                else { const b_ = kucukDugme("Adım Olarak Ekle", "kts-oneri-ekle", () => oneriIste("baz_oneri_ekle", { no: a.no }), "Adımı «Adımlar» bölümüne ekler; orada denetlenir ve düzenlenebilir"); b_.disabled = !!oneriMesgul; tdD.appendChild(b_); }
+                tr_.appendChild(tdD);
+                gv.appendChild(tr_);
+            });
+            tb.appendChild(gv); sar.appendChild(tb); g.appendChild(sar);
+        }
+        if (o.sorular.length) {
+            const s_ = elYap("div", "gl-olcum-uyari bilgi kts-oneri-sorular");
+            s_.appendChild(elYap("b", "", "Dil Modelinin Soruları"));
+            const ol = elYap("ol", "kts-oneri-soru-liste");
+            o.sorular.forEach(x => ol.appendChild(elYap("li", "", x)));
+            s_.appendChild(ol); g.appendChild(s_);
+        }
+    };
     const iskeletCiz = () => {
         if (!veri) return;
         const isk = veri.iskelet || {};
         if (!iskK.form) {
-            const bas = bolumBas("02", "İskelet, Gözlem Aralığı ve Hedef");
+            const bas = bolumBas("03", "İskelet, Gözlem Aralığı ve Hedef");
             bas.append(elYap("span", "kts-ozet-bilgi", "İskelet, baz tablonun satırlarını belirleyen tablodur: her satırı bir gözlem (ör. müşteri ve referans tarihi). Diğer tablolar sonraki bölümlerde bu satırlara bağlanacak."));
             iskK.form = elYap("div", "kts-isk-form");
             iskK.gerekce = elYap("div", "gl-olcum-uyari ornek kts-isk-gerekce");
@@ -25345,7 +25449,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (!veri) return;
         const bir = veri.birlestirme || { adimlar: [] }, adimlar = bir.adimlar || [];
         if (!adimKok.liste) {
-            const bas = bolumBas("03", "Adımlar");
+            const bas = bolumBas("04", "Adımlar");
             bas.appendChild(elYap("span", "kts-ozet-bilgi", "Tabloları adım adım baz tabloya dönüştürün. Üç tür adım var: DÜZELTME (satır süz, boş doldur, tekilleştir, kolon seç), ÖZETLEME (işlem tablosundan anahtar başına "
                 + "değişken üret: değer bazında ve zaman pencereli) ve BİRLEŞTİRME (iki kaynağı anahtarla birleştir). Her adım adı olan bir ara veri üretir; sonraki adım onu kaynak olarak kullanabilir. Sıra serbesttir: "
                 + "önce düzeltip sonra birleştirebilir ya da önce birleştirip sonra düzeltebilirsiniz. Kaynak tablolara dokunulmaz."));
@@ -25682,6 +25786,7 @@ function kaynakSayfasiAc(alan, kart) {
             });
             tb.appendChild(gv);
             birOzet.appendChild(tb);
+            oneriCiz();
             iskeletCiz();
             adimlarCiz();
             bazCiz();
