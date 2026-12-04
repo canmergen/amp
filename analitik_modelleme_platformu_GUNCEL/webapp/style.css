@@ -6966,6 +6966,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   font-size: var(--fs-ustbar); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); background: var(--yuzey-alt); color: var(--metin); }
 .kts-adim-sql-kopyala { align-self: flex-start; }
 .kts-spark-hata { margin: 0; }
+.dg-tablo.kts-ozet-adim-tablo { width: 100%; margin: 0; }
+.kts-ozet-adim-tablo th, .kts-ozet-adim-tablo td { text-align: center; vertical-align: middle; }
+.kts-ozet-adim-uzun { font-weight: var(--fw-kalin); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); }
 .kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
 .kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kts-sayim, .kts-onz-bilgi, .kts-ozet-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }

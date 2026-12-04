@@ -590,6 +590,24 @@ def _dagilim_oku(klasor, tablo):
 # kalici hafizaya da yazilir; ayni tablo baska bir calismaya eklenince (ya da ayni tablonun ozeti o sirada baska bir
 # calismada hesaplaniyorsa, bitince) YENIDEN HESAPLANMAZ, hafizadaki kullanilir. Ne zaman hesaplandigi ekranda yazar;
 # «Yeniden Hesapla» her zaman bastan hesaplar.
+# KISMI OZET: hesap ADIM ADIM ilerlerken (Spark yolu) o ana kadar gelen degerler. Yalniz bellekte durur (taslaga
+# yazilmaz): is surerken ekranda gosterilir, is bitince (ya da durunca) kalkar ve yerini son ozet alir.
+_OZET_KISMI = {}            # (klasor, tablo) -> {"ozet", "dagilim"}
+
+
+def _kismi(klasor, tablo):
+    """Is suruyorsa ve kismi sonuc geldiyse o; degilse None."""
+    with _KILIT:
+        k = _OZET_KISMI.get((klasor, tablo))
+        return k if k and (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor" else None
+
+
+def _gosterilen_ozet(klasor, tablo, t):
+    """Ekranda gosterilecek ozet: hesap suruyorsa o ana kadar gelen degerler, degilse kayitli ozet."""
+    k = _kismi(klasor, tablo)
+    return k["ozet"] if k else t.get("ozet")
+
+
 _OZET_CALISAN = {}          # sirayi tutan is: {"klasor", "tablo", "kayit", "bas"} (bekleyen is neyi bekledigini buradan yazar)
 
 
@@ -651,10 +669,11 @@ def dagilim(durum, tablo, kolon):
     (coktan aza; oran toplam satira gore). Sayilar kolon ozeti hesaplanirken cikar."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
-    o = ((t.get("ozet") or {}).get("kolon") or {}).get(kolon) or {}
+    kismi = _kismi(klasor, tablo)
+    o = (((kismi["ozet"] if kismi else t.get("ozet")) or {}).get("kolon") or {}).get(kolon) or {}
     if o.get("tur") != "kategorik":
         raise AdimHatasi("«%s» kategorik bir kolon değil; değer dağılımı yok." % kolon)
-    veri = _dagilim_oku(klasor, tablo)
+    veri = {"satir": kismi["ozet"].get("satir"), "kolon": kismi["dagilim"]} if kismi else _dagilim_oku(klasor, tablo)
     degerler = (veri.get("kolon") or {}).get(kolon)
     if degerler is None:
         raise AdimHatasi("«%s» kolonunun değerleri bulunamadı; kolon özetini yeniden hesaplayın." % kolon)
@@ -670,6 +689,16 @@ def _ozet_calistir(klasor, tablo):
 
     def dur():
         return bool(kayit.get("dur"))
+
+    def kismi_yaz(ozet, dagilim):
+        """Hesap surerken gelen degerler (ozet None: kismi sonuc kalkar). Is bittikten sonra gelen cagri yok sayilir."""
+        with _KILIT:
+            if ozet is None or kayit.get("durum") != "calisiyor":
+                _OZET_KISMI.pop((klasor, tablo), None)
+            else:
+                _OZET_KISMI[(klasor, tablo)] = {"ozet": dict(ozet, zaman=time.time(), surum=OZET_SURUM), "dagilim": dagilim or {}}
+    with _KILIT:
+        _OZET_KISMI.pop((klasor, tablo), None)
     _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="sırada bekliyor", ayrinti="", neden="")
     try:
         # SIRA: ozet isleri tek tek calisir. Beklerken «Durdur» hemen etki eder (sira gelmesi beklenmez).
@@ -690,7 +719,8 @@ def _ozet_calistir(klasor, tablo):
                 ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
                 ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
-                                             ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n))
+                                             ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
+                                             kismi=kismi_yaz)
         finally:
             with _KILIT:
                 _OZET_CALISAN.clear()
@@ -713,6 +743,9 @@ def _ozet_calistir(klasor, tablo):
         print("01.1 kolon özeti hesaplanamadı (%s): %s" % (tablo, traceback.format_exc()[-1500:]), flush=True)
         _is_yaz(klasor, tablo, "ozet", durum="hata", bit=time.time(), asama="",
                 hata=re.sub(r"\s+", " ", str(e))[:300] or e.__class__.__name__)
+    finally:
+        with _KILIT:
+            _OZET_KISMI.pop((klasor, tablo), None)
 
 
 def ozet_baslat(durum, tablo, esli=False, zorla=False):
@@ -1115,7 +1148,7 @@ def kolonlar(durum, tablo):
             except AdimHatasi:
                 pass
     cikti = []
-    ozet = (t.get("ozet") or {}).get("kolon") or {}
+    ozet = (_gosterilen_ozet(klasor, tablo, t) or {}).get("kolon") or {}
     # SUNUCU TABLOSUNDA tip ilk 20 satirdan tahmin edilir (sema yok): ilk satirlari bos olan metin kolonu
     # «ondalıklı» gorunurdu. Kolon ozeti varsa tip ORADAN (cok daha fazla satir) duzeltilir.
     sunucu = sunucu_tablo.sunucu_mu(tablo)
@@ -1215,7 +1248,9 @@ def _profiller(t, tablo, kolonlar):
         for p in profiller:
             p["satir"] = int(len(bas))
             o = (ozet.get("kolon") or {}).get(p["ad"]) or {}
-            if p.get("dagilim") and o.get("tur") == "sayısal" and _dagilim_metni(o):
+            if o.get("kimlik"):
+                p.pop("dagilim", None)      # kimlik benzeri kolon: dagilim olculeri dil modeline gitmez (bir sey soylemez)
+            elif p.get("dagilim") and o.get("tur") == "sayısal" and _dagilim_metni(o):
                 p["dagilim"] = _dagilim_metni(o)
     except Exception:           # pylint: disable=broad-except
         profiller = []
@@ -1399,6 +1434,7 @@ def alan(durum):
                 yer = "Sunucu tablosu, bağlantı: %s" % sunucu_tablo.gorunen(ad)[1]
             except AdimHatasi:
                 yer = "Sunucu tablosu"
+        oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
                           "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "sozluk_bilgi": t.get("sozluk_bilgi"),
@@ -1414,17 +1450,21 @@ def alan(durum):
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
                           "ozet_dur": bool(t.get("ozet_dur")),
-                          "ozet": ({"satir": int(t["ozet"].get("satir") or 0), "zaman": t["ozet"].get("zaman") or 0,
-                                    "eski": t["ozet"].get("surum") != OZET_SURUM,
+                          "ozet": ({"satir": int(oz.get("satir") or 0), "zaman": oz.get("zaman") or 0,
+                                    "eski": oz.get("surum") != OZET_SURUM,
                                     # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
-                                    "tam": bool(t["ozet"].get("tam")), "uyari": t["ozet"].get("uyari") or "",
-                                    "uyari_ayrinti": t["ozet"].get("uyari_ayrinti") or "",
-                                    "uyari_neden": t["ozet"].get("uyari_neden") or "",
-                                    "motor": t["ozet"].get("motor") or "", "yaklasik": bool(t["ozet"].get("yaklasik")),
+                                    "tam": bool(oz.get("tam")) and oz.get("satir_belli", True), "uyari": oz.get("uyari") or "",
+                                    "uyari_ayrinti": oz.get("uyari_ayrinti") or "",
+                                    "uyari_neden": oz.get("uyari_neden") or "",
+                                    "motor": oz.get("motor") or "", "yaklasik": bool(oz.get("yaklasik")),
                                     # hafizadan: ozet bu calismada hesaplanmadi, tablonun kalici hafizasindan alindi
-                                    "hafizadan": bool(t["ozet"].get("hafizadan")),
-                                    "hesap_zaman": t["ozet"].get("hesap_zaman") or t["ozet"].get("zaman") or 0}
-                                   if t.get("ozet") else None)})
+                                    "hafizadan": bool(oz.get("hafizadan")),
+                                    "hesap_zaman": oz.get("hesap_zaman") or oz.get("zaman") or 0,
+                                    # kismi: hesap suruyor, degerler geldikce guncellenir. adimlar: hesabin adimlari ve
+                                    # sureleri ([{"kod", "ad", "durum", "sure", "biten", "toplam"}]); is bitince de kalir
+                                    "kismi": bool(oz.get("kismi")), "adimlar": oz.get("adimlar") or [],
+                                    "toplam_sure": oz.get("toplam_sure")}
+                                   if oz else None)})
     from fe_agent import adim_birlestirme, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)

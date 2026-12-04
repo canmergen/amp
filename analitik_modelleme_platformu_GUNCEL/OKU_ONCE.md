@@ -4541,3 +4541,26 @@ Kolon özetinin Spark işi başarısız olunca ekranda nedenin yalnız ilk 160 k
 **Uygulamada.** Bu hata tanınır (`spark_is.bilinen_neden`): ekranda «Spark işi çalıştırılamadı» uyarısında ne olduğu ve çözümü düz Türkçe yazar (`ozet.uyari_neden`, iş sürerken `ozet_is.neden`); aşamada kısaca «tablo bu projeyle paylaşılmamış». İş başarısız olunca atılan hata mesajına da aynı açıklama eklenir (baz tablo ve profil işlerinde sohbette görünür). Tanınmayan hatalarda davranış aynıdır (kısa neden + ayrıntı düğmesi).
 
 **Çözüm (kullanıcı).** Kaynak projede veri setini bu projeyle paylaşmak; sonra «Yeniden Hesapla». Paylaşılana kadar özet yalnız webapp'in satır satır okumasıyla (yavaş yol) hesaplanabilir.
+
+## Kaynak Tablolar: kolon özeti Spark'ta adım adım (değerler geldikçe), adım süreleri, kimlik benzeri kolonlar
+
+**Sorun.** Spark işi her kolona aynı ağır hesabı tek seferde yapıyordu; bitene kadar ekranda hiçbir değer yoktu ve yavaşlığın nerede olduğu görünmüyordu. Ölçüm (29 kolonlu, 3 milyon satırlık uydurma veri, 4 çekirdek): 60 saniyenin 46'sı yaklaşık farklı değer sayımının %1 hata payıyla istenmesindendi.
+
+**Yeni hesap** (`fe_agent/ozet_spark.py`), ucuzdan pahalıya dört adım; kolonlar 8'li gruplarla, 4 iş aynı anda:
+
+1. Satır sayısı.
+2. Temel ölçüler ve farklı değer sayısı (bütün kolonlar): doluluk, farklı değer (yaklaşık, %2 pay), en küçük / en büyük, ortalama, sapma, sıfır / negatif oranı, metin uzunlukları, tarih aralığı. Bu adımdan sonra her kolonun ne olduğu bellidir.
+3. Kategorik adaylarının bütün değerleri (kolon başına tek sayım; kesin). Sınırın üstünde değeri çıkan kolon kategorik sayılmaz; farklı değer sayısı yaklaşık kalır.
+4. Yüzdelikler: yalnız kategorik olmayan ve kimlik benzeri olmayan sayı kolonlarında (doğruluk 1/1000).
+
+Aynı veride eski hesap yaklaşık 60 sn, yenisi 27-40 sn.
+
+**Kimlik benzeri sayı kolonu** (`tam_ozet.kimlik_mi`, `ozet_spark._kimlik_mi`): hepsi tam sayı, çok değerli (sınırın iki katından fazla) ve ya neredeyse her satırda farklı (farklı değer / dolu > 0,85) ya da adı kimlik / numara diyor (`ID`, `NO`, `NUMARA`, `KEY`, `ANAHTAR`, `MBB`, `TCKN`, `VKN`, `GUID`, `UUID` ad parçası). Bu kolonda yalnız doluluk, farklı değer sayısı ve aralık tutulur; ortalama, sapma, yüzdelik hesaplanmaz (Spark'ta), kayda yazılmaz (bütün yollarda) ve dil modeline gitmez. Ekranda ayrı tabloda («Kimlik Benzeri Kolonlar») nedeniyle görünür.
+
+**Değerler geldikçe.** Recipe her adımda ve her kolon grubunda o ana kadarki sonucu `/<veri seti>/ozet_adim.json` dosyasına yazar. Webapp iş sürerken dosyayı 3 saniyede bir yoklar (`tam_ozet.spark_ozet`), kısmi özeti bellekte tutar (`kaynak_sayfa._OZET_KISMI`; taslağa yazılmaz) ve sayfaya verir (`ozet.kismi`). Ekranda tablolar dolar; ölçüleri gelmemiş kolonlar «Ölçüleri Bekleyen Kolonlar» kutusunda, yüzdelikleri bekleyen hücreler «…».
+
+**Hesap Adımları tablosu** (`ozet.adimlar`: `kod`, `ad`, `durum`, `sure`, `biten`, `toplam`): Dataiku'nun işi başlatması (kuyruk, kaynak ayrılması), Spark oturumunun açılması, veri setinin açılması ve dört hesap adımı; her birinin durumu, ilerlemesi ve süresi. En uzun adım işaretlidir. İş bitince de kalır (`ozet.toplam_sure`).
+
+**Son hesap zamanı.** Her özetin başlığında son hesabın tarihi saat, dakika ve saniyesiyle yazar. Tablo daha önce hesaplandıysa (bu çalışmada ya da başka bir çalışmada) özet kendiliğinden gelir; «Yeniden Hesapla» baştan hesaplar.
+
+**Sınır.** Adım adım gösterim yalnız Spark yolunda; veritabanı ve okuma yollarında aşama yazısı var, kısmi değer yok. Kimlik benzeri kuralı ad listesine dayandığı için tekrar eden, adı listede olmayan bir numara kolonu ölçü sayılır. Eş zamanlı işlerin kümede ne kadar kazandırdığı canlıda ölçülmedi.

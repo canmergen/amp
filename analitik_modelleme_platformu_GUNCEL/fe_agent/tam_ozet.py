@@ -47,6 +47,7 @@ Kisisel veri kolonunun degerleri SAKLANMAZ (dagilimi cikarilmaz).
 
 import datetime
 import re
+import time
 
 from fe_agent import kaynak_sayfa as ks
 from fe_agent import sunucu_tablo
@@ -155,10 +156,32 @@ def kategorik_aday(ham):
     return False
 
 
+def kimlik_mi(ham):
+    """Sayi kolonu KIMLIK BENZERI mi: hepsi tam sayi, cok degerli ve (neredeyse her satirda farkli deger ya da adi
+    kimlik / numara diyor). Boyle bir kolonda ortalama, sapma ve yuzdelikler bir sey soylemez: kayda yazilmaz,
+    dil modeline gitmez. Doner: "" | "oran" (neredeyse her satirda farkli) | "ad" (kolon adindan).
+    (Spark yolunda karar kumede verilir ve ham["kimlik"] ile gelir; ayni kural: ozet_spark._kimlik_mi.)"""
+    from fe_agent import ozet_spark, sozluk
+    if "kimlik" in ham:
+        return ham.get("kimlik") or ""
+    n, tekil = ham.get("n") or 0, ham.get("tekil") or 0
+    if ham.get("tur") != "sayısal" or not n or not ham.get("tam") or ham.get("tekil_alt") or tekil <= KATEGORI_TEKIL * ozet_spark.ADAY_PAY:
+        return ""
+    if float(tekil) / n > sozluk.KIMLIK_ESIK:
+        return "oran"
+    return "ad" if ham.get("ad") and ozet_spark.kimlik_adi(ham["ad"]) else ""
+
+
+KIMLIK_NEDENI = {"oran": "neredeyse her satırda farklı değer", "ad": "kolon adı kimlik / numara olduğunu söylüyor ve çok farklı değer var"}
+
+
 def kayit_kur(ham, satir):
     """Ham olculerden kolonun ozet kaydi ve (kategorikse) dagilimi: (kayit, dagilim | None).
-    dagilim: [[deger metni, satir sayisi], ...] (coktan aza)."""
+    dagilim: [[deger metni, satir sayisi], ...] (coktan aza). HESAP SURERKEN (kismi sonuc) olculeri henuz gelmemis
+    kolonun kaydi {"tur", "bekliyor": True}; yuzdelikleri bekleyen sayi kolonunda "bekleyen": ["yuzdelik"]."""
     from fe_agent import sozluk
+    if "n" not in ham:
+        return {"tur": ham.get("tur") or "metin", "bekliyor": True}, None
     n = int(ham.get("n") or 0)
     k = {"bos": round(1.0 - float(n) / satir, 6) if satir else None, "tekil": int(ham.get("tekil") or 0) if n else 0}
     if ham.get("tekil_alt"):
@@ -177,7 +200,14 @@ def kayit_kur(ham, satir):
         if tur == "sayısal":
             k.update({"min": ks._sayi(ham.get("min")), "max": ks._sayi(ham.get("max")), "tam": True})
         return k, dag
+    if tur == "sayısal" and kimlik_mi(ham):
+        # KIMLIK BENZERI: yalniz doluluk, farkli deger sayisi ve aralik. Dagilim olculeri yazilmaz.
+        k.update({"tur": "sayısal", "min": ks._sayi(ham.get("min")), "max": ks._sayi(ham.get("max")), "tam": True,
+                  "kimlik": KIMLIK_NEDENI[kimlik_mi(ham)]})
+        return k, None
     if tur == "sayısal":
+        if ham.get("kismi") and "yuzdelik" not in ham and not ham.get("yuzdelik_yok"):
+            k["bekleyen"] = ["yuzdelik"]
         k.update({"tur": "sayısal", "min": ks._sayi(ham.get("min")), "max": ks._sayi(ham.get("max")),
                   "ort": ks._sayi(ham.get("ort")), "std": ks._sayi(ham.get("std")) if n > 1 else None,
                   "sifir": round(float(ham.get("sifir") or 0) / satir, 6),
@@ -216,6 +246,7 @@ def kayit_kur(ham, satir):
 def _sonuc(hamlar, sira, satir, motor, yaklasik=False):
     kolon, dagilim = {}, {}
     for ad in sira:
+        hamlar[ad].setdefault("ad", ad)             # (kimlik benzeri kararinda kolon adi da kullanilir)
         kayit, dag = kayit_kur(hamlar[ad], satir)
         if hamlar[ad].get("hata"):
             kayit["hata"] = hamlar[ad]["hata"]
@@ -665,20 +696,86 @@ def sql_konumu(ad):
         return None
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None):
+YOKLAMA_SN = 3.0             # Spark isi surerken ilerleme dosyasinin yoklanma araligi
+
+
+def _spark_hamlar(sonuc, pii, kismi=False):
+    """Isin yazdigi (kismi ya da son) kayittan ham olculer: kisisel veri isaretleri eklenir, sayimlar sozluge cevrilir."""
+    hamlar, sira = {}, [str(k) for k in sonuc.get("sira") or []]
+    for k in sira:
+        h = dict((sonuc.get("hamlar") or {}).get(k) or {})
+        h["pii_ad"], h["pii_deger"] = pii[k] if k in pii else (_pii(k)[0], None)
+        if isinstance(h.get("sayim"), list):
+            sayisal = h.get("tur") == "sayısal"
+            h["sayim"] = {(float(d) if sayisal else str(d)): int(a) for d, a in h["sayim"]}
+        else:
+            h["sayim"] = None
+        if kismi:
+            h["kismi"] = True
+        hamlar[k] = h
+    return hamlar, sira
+
+
+def _adimlar(sonuc, baslama_sn=None):
+    """Isin adimlari ve sureleri; basina Dataiku'nun isi baslatmasi (kuyruk, kaynak ayrilmasi) eklenir."""
+    adimlar = [{"kod": a.get("kod"), "ad": a.get("ad"), "durum": a.get("durum"), "sure": a.get("sure"),
+                "biten": int(a.get("biten") or 0), "toplam": int(a.get("toplam") or 0)} for a in sonuc.get("adimlar") or []]
+    if baslama_sn is not None:
+        adimlar.insert(0, {"kod": "baslama", "ad": "Dataiku'nun işi başlatması (kuyruk, kaynak ayrılması)", "durum": "bitti",
+                           "sure": round(max(0.0, baslama_sn), 1), "biten": 0, "toplam": 0})
+    return adimlar
+
+
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
-    satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Doner: (ozet, dagilim)."""
+    satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
+    o ana kadarki sonucu yazar: is surerken dosya yoklanir, kismi(ozet, dagilim) ile DEGERLER GELDIKCE bildirilir
+    (ozet["kismi"] = True, ozet["adimlar"] = adimlar ve sureleri). Doner: (ozet, dagilim)."""
+    import threading
+    import uuid
     from fe_agent import ozet_spark, spark_is
+    from fe_agent import sozluk as sozluk_mod
     pii = {str(c): _pii(str(c), ornek[c]) for c in ornek.columns}
     if ilerleme:
-        ilerleme("Spark işi çalışıyor (Dataiku'da Jobs ekranından izlenebilir)")
-    import uuid
+        ilerleme("Spark işi başlatılıyor (Dataiku'da Jobs ekranından izlenebilir)")
     kosu = uuid.uuid4().hex
+    t0 = time.time()
+    bitti, baslama = threading.Event(), [None]
+
+    def yokla():
+        son = -1
+        while not bitti.wait(YOKLAMA_SN):
+            try:
+                k = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.adim_yolu(ad))
+            except Exception:       # pylint: disable=broad-except
+                k = None
+            if not isinstance(k, dict) or k.get("kosu_id") != kosu or k.get("sayac") == son:
+                continue
+            son = k.get("sayac")
+            if baslama[0] is None:  # isin kodu calismaya basladi: o ana kadar gecen sure Dataiku'nun baslatma suresi
+                baslama[0] = (time.time() - t0) - float(k.get("gecen") or 0)
+            adimlar = _adimlar(k, baslama[0])
+            try:
+                if ilerleme:
+                    c = [a for a in adimlar if a["durum"] == "calisiyor"]
+                    ilerleme("Spark: %s%s" % (c[0]["ad"] if c else "adımlar arası", (" (%d / %d kolon)" % (c[0]["biten"], c[0]["toplam"])) if c and c[0]["toplam"] > 1 else ""))
+                if kismi:
+                    hamlar, sira = _spark_hamlar(k, pii, kismi=True)
+                    ozet, dag = _sonuc(hamlar, sira, int(k.get("satir") or 0), "spark", True)
+                    ozet.update(kismi=True, adimlar=adimlar, satir_belli=k.get("satir") is not None)
+                    kismi(ozet, dag)
+            except Exception:       # pylint: disable=broad-except
+                pass                # kismi sonuc gosterilemedi diye is etkilenmez
+
+    izleyici = threading.Thread(target=yokla, name="amp-ozet-yoklama")
+    izleyici.daemon = True
+    izleyici.start()
     try:
-        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL,
+        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK,
                                          "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu)
     except Exception as e:      # pylint: disable=broad-except
+        bitti.set()
         # Is basarisiz: recipe'in kendi yazdigi hata kaydi (hangi asamada, hangi Python hatasi) varsa hataya eklenir.
         ek = ""
         try:
@@ -694,18 +791,17 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None):
         hata = RuntimeError(str(e) + ek)
         hata.kisa = str(e)            # ekranda tek satirda yazan kisa neden (ayrinti ayri gosterilir)
         raise hata
+    finally:
+        bitti.set()
     sonuc = spark_is.sonuc_oku("ozet", ozet_spark.sonuc_yolu(ad), kosu)
-    hamlar, sira = {}, [str(k) for k in sonuc.get("sira") or []]
-    for k in sira:
-        h = dict((sonuc.get("hamlar") or {}).get(k) or {})
-        h["pii_ad"], h["pii_deger"] = pii[k] if k in pii else (_pii(k)[0], None)
-        if isinstance(h.get("sayim"), list):
-            sayisal = h.get("tur") == "sayısal"
-            h["sayim"] = {(float(d) if sayisal else str(d)): int(a) for d, a in h["sayim"]}
-        else:
-            h["sayim"] = None
-        hamlar[k] = h
-    return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+    hamlar, sira = _spark_hamlar(sonuc, pii)
+    ozet, dagilim = _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+    # adimlar ve sureleri ozette kalir (yavasligin nerede oldugu sonradan da gorunur)
+    toplam = time.time() - t0
+    bas = baslama[0] if baslama[0] is not None else (toplam - float(sonuc.get("gecen") or 0) if sonuc.get("gecen") is not None else None)
+    ozet["adimlar"] = _adimlar(sonuc, bas)
+    ozet["toplam_sure"] = round(toplam, 1)
+    return ozet, dagilim
 
 
 def _satirlar(baglanti, sql):
@@ -739,7 +835,7 @@ def depo_bilgisi(ad):
     return "; ".join(parca)
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None):
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
@@ -768,7 +864,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         spark_mi = False
     if spark_mi:
         try:
-            sonuc = spark_ozet(ad, ornek, sahip, ilerleme)
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi)
             if dur and dur():
                 raise Durduruldu()
             return sonuc
@@ -784,6 +880,8 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
             neden = bilinen or re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:240]
             uyari = ("Spark işi çalıştırılamadı: %s Tablo webapp tarafından okunarak hesaplandı." % bilinen) if bilinen else \
                 "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
+            if kismi:
+                kismi(None, None)       # Spark'tan gelen kismi sonuc kalkar (okuma yolu bastan hesaplar)
             depo = depo_bilgisi(ad)
             uzun = (str(e).strip() + (("\n\nVeri seti: " + depo) if depo else ""))[:AYRINTI_EN_UZUN]
             if ayrinti:
