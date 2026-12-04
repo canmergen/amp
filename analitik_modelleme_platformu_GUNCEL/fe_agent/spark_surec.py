@@ -16,6 +16,11 @@ NASIL
               parquet dosya yolu dogrudan okunur.
   durdur()  : oturumda calisan Spark hesaplarini iptal eder («Durdur»).
 
+NE ZAMAN
+  Yalniz Spark bu surecte acilabilir gorunuyorsa denenir (kullanilabilir).
+  Webapp Spark kurulu olmayan bir konteynerde calisiyorsa (canlidaki durum:
+  Kubernetes) bu yol hic denenmez; hesap dogrudan Dataiku isi olarak calisir.
+
 HATA
   Her asamanin hatasi SurecHatasi olarak, ASAMASIYLA ve ortam bilgisiyle
   (ortam) firlatilir; ekranda tamami gorunur. Bu yol basarisiz olursa Dataiku
@@ -105,6 +110,26 @@ def ortam():
     return "; ".join(parca)
 
 
+def _pyspark_yollari():
+    """(Spark'in kurulu oldugu dizin, pyspark'in VAR OLAN yollari): surecin yolunda pyspark yoksa bunlardan yuklenir."""
+    ev = _spark_evi()
+    yollar = [y for y in str(os.environ.get("DKU_PYSPARK_PYTHONPATH") or _spark_ayari().get("DKU_PYSPARK_PYTHONPATH") or "").split(os.pathsep) if y]
+    if ev:
+        yollar += [os.path.join(ev, "python")] + sorted(glob.glob(os.path.join(ev, "python", "lib", "py4j-*.zip")))
+    return ev, [y for y in yollar if os.path.exists(y)]
+
+
+def kullanilabilir():
+    """Spark webapp surecinde ACILABILIR GIBI mi (hizli denetim; oturum acmaz): pyspark surecin yolunda ya da Spark
+    bu makinede / konteynerde kurulu. Degilse (ornegin webapp Spark kurulu olmayan bir konteynerde calisiyorsa) bu yol
+    hic denenmez, hesap dogrudan Dataiku isi olarak calisir."""
+    try:
+        import pyspark      # noqa: F401  pylint: disable=unused-import
+        return True
+    except Exception:       # pylint: disable=broad-except
+        return bool(_pyspark_yollari()[1])
+
+
 def _pyspark():
     """pyspark'i yukler. Surecin yolunda yoksa sirayla: Dataiku'nun pyspark yolu (DKU_PYSPARK_PYTHONPATH: ortamdan ya
     da Spark ayar dosyasindan), Spark'in kurulu oldugu dizin (SPARK_HOME / DKU_SPARK_HOME). Spark'in baslatilabilmesi
@@ -114,11 +139,7 @@ def _pyspark():
         return pyspark
     except ImportError:
         pass
-    ev = _spark_evi()
-    yollar = [y for y in str(os.environ.get("DKU_PYSPARK_PYTHONPATH") or _spark_ayari().get("DKU_PYSPARK_PYTHONPATH") or "").split(os.pathsep) if y]
-    if ev:
-        yollar += [os.path.join(ev, "python")] + sorted(glob.glob(os.path.join(ev, "python", "lib", "py4j-*.zip")))
-    yollar = [y for y in yollar if os.path.exists(y)]
+    ev, yollar = _pyspark_yollari()
     if not yollar:
         if konteynerde():
             # Dataiku'nun Spark dizini ortam degiskeninde yazar ama konteynerin icinde o dizin YOKTUR

@@ -4640,3 +4640,5 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Canlıda denenmedi.** Dil modelinin uzun kodu girdi sınırına sığdırıp sığdıramayacağı ve köken çıkarımının gerçek kodlardaki doğruluğu ortamda görülecek. Testlerde dil modeli taklit edildi.
 
 **Spark webapp içinde: canlıdaki sonuç.** Ortamda webapp'in arka ucu Kubernetes üzerinde bir konteynerde çalışıyor (`DKU_CONTAINER_EXEC`, `KUBERNETES_*`). Dataiku'nun Spark dizini ortam değişkenlerinde tanımlı (`DKU_SPARK_HOME`, `DKU_PYSPARK_PYTHONPATH`) ama o dizin konteynerin içinde yok; bu yüzden Spark webapp içinden çalıştırılamıyor. `spark_surec._pyspark` bu durumu tanır (`konteynerde`) ve nedenini açık yazar. Bu ortamda Spark hesabı yalnız «Dataiku İşiyle Hesapla» ile çalışır.
+
+**Spark yolu seçimi (ek).** Spark webapp sürecinde açılamıyorsa (`spark_surec.kullanilabilir` yanlış: pyspark sürecin yolunda yok ve Spark dizini bu makinede / konteynerde yok) o yol hiç denenmez; kolon özeti doğrudan Dataiku işi olarak çalışır ve hata kutusu çıkmaz. Canlıdaki ortam böyle. Spark süreçte açılabilir görünüp de çalışmazsa önceki davranış sürer (hata kutusu ve «Dataiku İşiyle Hesapla»).

@@ -1026,9 +1026,10 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
     kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
-    SPARK once WEBAPP SURECININ ICINDEN calistirilir (Dataiku isi acilmaz; spark_surec_ozet). O yol basarisiz olursa
-    hata oldugu gibi firlatilir (spark_surec.SurecHatasi): Dataiku isi KENDILIGINDEN acilmaz, okuma yoluna da gecilmez.
-    spark_yolu "is": kullanici istedi, Spark DATAIKU ISI olarak calisir (spark_ozet).
+    SPARK, bu surecte acilabiliyorsa (spark_surec.kullanilabilir) WEBAPP SURECININ ICINDEN calistirilir (Dataiku isi
+    acilmaz; spark_surec_ozet); o yol denenip basarisiz olursa hata oldugu gibi firlatilir (spark_surec.SurecHatasi):
+    Dataiku isi kendiliginden acilmaz, okuma yoluna da gecilmez. Spark bu surecte ACILAMIYORSA (webapp Spark kurulu
+    olmayan bir konteynerde) ya da spark_yolu "is" ise Spark DATAIKU ISI olarak calisir (spark_ozet).
     Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari": kisa; "uyari_ayrinti": hatanin
     TAMAMI ve veri setinin depo bilgisi; "uyari_neden": hata TANINAN bir nedense duz Turkce aciklamasi ve cozumu).
     ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
@@ -1051,7 +1052,14 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         spark_mi = motor.sec([ad])[0] == motor.SPARK
     except Exception:           # pylint: disable=broad-except
         spark_mi = False
+    surecte = False
     if spark_mi and spark_yolu != "is":
+        try:
+            from fe_agent import spark_surec
+            surecte = spark_surec.kullanilabilir()
+        except Exception:       # pylint: disable=broad-except
+            surecte = False
+    if surecte:
         sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur)
         if dur and dur() and not sonuc[0].get("ornek"):
             raise Durduruldu()
