@@ -14,6 +14,19 @@ NE ICIN
     3) kolon aciklamasi yazilirken koken ve kaynak tanim dil modeline gider
        (kaynak_sayfa._profil_zenginlestir -> llm._profil_satiri, KOKEN kurali).
 
+KAYNAK DEGISKENLERIN ACIKLAMALARI iki yoldan verilir (ikisi birlikte de olur):
+  - SOZLUK: bir veri seti ya da klasordeki dosya (kaydet: sozluk);
+  - YAPISTIRILAN METIN: her satirda bir degisken, «AD: aciklama» (ayrac olarak
+    sekme, iki nokta, esittir, noktali virgul, dikey cizgi ya da tire; Excel'den
+    kopyalanan satirlar da okunur). tanim_ayristir KODLA ayristirir; okunamayan
+    satir sayisi ekranda yazar. Ayni degisken ikisinde de varsa yapistirilan
+    metin gecerlidir.
+  GENEL ACIKLAMA: kaynak veriler ve tablonun nasil uretildigi hakkinda serbest
+  metin; dil modeline kesin bilgi olarak gider (koken cikarimi, tablo ve kolon
+  aciklamalari).
+  Kod verilmemisse de calisir: tablonun bir kolonuyla AYNI ADLI kaynak
+  degiskenin aciklamasi o kolonun aciklamasi yazilirken dil modeline gider.
+
 DENETIM (dil modelinin yazdigi oldugu gibi kabul edilmez)
   - kaynak kolon adi KODLARDA geciyorsa (ya da kolonun kendi adiysa) kalir;
     gecmeyen ad atilir (uydurma ad eslemeye girmez);
@@ -23,9 +36,11 @@ DENETIM (dil modelinin yazdigi oldugu gibi kabul edilmez)
 
 KAYIT: taslakta tablo kaydinin "koken" alani:
   {"kodlar": [{"ad", "kod"}], "sozluk", "sozluk_bilgi", "sozluk_metin":
-   {KAYNAK KOLON (buyuk harf): tanim}, "imza", "esleme": {kolon: {"kaynak":
+   {KAYNAK KOLON (buyuk harf): tanim}, "tanim_metni" (yapistirilan), "tanimlar":
+   {AD: tanim} (ayristirilmis), "tanim_okunamayan", "genel", "imza", "esleme":
+   {kolon: {"kaynak":
    [..], "tablo", "islem", "izlendi", "elle"}}, "esleme_imza"}
-  Kodlar ya da kaynak sozluk degisirse (imza) eski esleme «guncel degil»
+  Kodlar degisirse (imza) eski esleme «guncel degil»
   sayilir ve aciklamalara GITMEZ (elle yazilanlar haric). Tablo hafizasinda
   da saklanir (kaynak_sayfa.hafiza_esle): ayni tablo baska bir calismaya
   eklenince geri gelir.
@@ -48,6 +63,11 @@ PARCA = 30                   # bir dil modeli cagrisinda kokeni sorulan kolon
 ISLEM_EN_UZUN = 300
 KAYNAK_EN_COK = 12
 SOZLUK_METIN_EN_COK = 5000
+TANIM_METNI_EN_UZUN = 80000  # yapistirilan degisken aciklamalarinin en cok karakteri
+TANIM_EN_UZUN = 600          # bir degiskenin aciklamasinin en cok karakteri
+GENEL_EN_UZUN = 8000         # genel aciklamanin en cok karakteri
+GENEL_ISTEM_EN_UZUN = 3000   # genel aciklamanin kolon aciklamasi istemine giden bolumu
+_AYRACLAR = ("\t", "|", ";", ":", "=", " - ", " – ", " — ")
 _AD = re.compile(r"[A-Za-z_ÇĞİÖŞÜçğıöşü][A-Za-z0-9_ÇĞİÖŞÜçğıöşü]*")
 
 
@@ -63,9 +83,49 @@ def kod_adlari(kodlar):
     return adlar
 
 
-def imza(kodlar, sozluk):
-    ham = json.dumps([[k.get("ad"), k.get("kod")] for k in kodlar or []] + [str(sozluk or "")], ensure_ascii=False)
+def imza(kodlar, sozluk=""):
+    """Kodlarin imzasi (esleme KODDAN cikar: yalniz kodlar degisince «guncel degil» olur; sozluk / aciklama degisince olmaz)."""
+    ham = json.dumps([[k.get("ad"), k.get("kod")] for k in kodlar or []], ensure_ascii=False)
     return hashlib.sha1(ham.encode("utf-8")).hexdigest()[:16]
+
+
+def tanim_ayristir(metin):
+    """Yapistirilan degisken aciklamalari -> ({AD (buyuk harf): aciklama}, okunamayan satir sayisi). Her satirda bir
+    degisken: «AD <ayrac> aciklama». Ayrac: sekme, dikey cizgi, noktali virgul, iki nokta, esittir ya da tire. Excel'den
+    kopyalanan cok hucreli satirda (AD, tip, aciklama ...) aciklama EN UZUN hucredir. AD bir kolon adi gibi olmali
+    (harf / rakam / alt cizgi); baslik satiri ve duz yazi «okunamayan» sayilir."""
+    tanimlar, okunamayan = {}, 0
+    for satir in str(metin or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        satir = satir.strip()
+        if not satir:
+            continue
+        ad, tanim = None, ""
+        for ayrac in _AYRACLAR:
+            if ayrac in satir:
+                parca = [x.strip().strip("`\"'") for x in satir.split(ayrac)]
+                if _AD.fullmatch(parca[0] or ""):
+                    kalan = [x for x in parca[1:] if x]
+                    # iki parcali ayracta (iki nokta gibi) aciklamanin icindeki ayrac da metne aittir
+                    tanim = max(kalan, key=len) if ayrac in ("\t", "|", ";") and len(kalan) > 1 else satir.split(ayrac, 1)[1].strip()
+                    ad = parca[0]
+                    break
+        if ad is None:
+            m = re.match(r"^[`\"']?(%s)[`\"']?\s{2,}(\S.*)$" % _AD.pattern, satir)
+            if m:
+                ad, tanim = m.group(1), m.group(2)
+        tanim = re.sub(r"\s+", " ", tanim or "").strip()[:TANIM_EN_UZUN]
+        if ad is None or not tanim:
+            okunamayan += 1
+            continue
+        tanimlar.setdefault(_buyuk(ad), tanim)
+        if len(tanimlar) >= SOZLUK_METIN_EN_COK:
+            break
+    return tanimlar, okunamayan
+
+
+def _tanimlar(kk):
+    """Kaynak degisken aciklamalari: sozlukten gelenler + yapistirilanlar (yapistirilan gecerlidir)."""
+    return dict(kk.get("sozluk_metin") or {}, **(kk.get("tanimlar") or {}))
 
 
 def _kodlar_dogrula(ham):
@@ -90,16 +150,26 @@ def _kodlar_dogrula(ham):
     return kodlar
 
 
-def kaydet(durum, tablo, kodlar, sozluk="", aciklama_sutunu=None):
-    """Tabloyu ureten kodlari (uretim sirasiyla) ve en bastaki tablonun sozlugunu kaydeder. Sozlukten yalniz kodlarda
-    ya da tablonun kolonlarinda ADI GECEN kolonlarin tanimi alinir. Kodlar / sozluk degistiyse eski esleme «guncel
-    degil» olur. Doner: kaynak sozlukte tanimi bulunan ad sayisi."""
+def kaydet(durum, tablo, kodlar, sozluk="", aciklama_sutunu=None, tanim_metni="", genel=""):
+    """Tabloyu ureten kodlari (uretim sirasiyla), kaynak degiskenlerin aciklamalarini (sozluk ve / ya da yapistirilan
+    metin) ve genel aciklamayi kaydeder. Sozlukten yalniz kodlarda ya da tablonun kolonlarinda ADI GECEN kolonlarin
+    tanimi alinir. Kodlar degistiyse eski esleme «guncel degil» olur. Doner: aciklamasi bulunan kaynak degisken sayisi."""
     klasor = ks._klasor(durum)
     kodlar = _kodlar_dogrula(kodlar)
     sozluk = str(sozluk or "").strip()
+    tanim_metni = str(tanim_metni or "").replace("\r\n", "\n").strip()
+    genel = str(genel or "").replace("\r\n", "\n").strip()
+    if len(tanim_metni) > TANIM_METNI_EN_UZUN:
+        raise AdimHatasi("Değişken açıklamaları %d karakter; en çok %d karakter olabilir." % (len(tanim_metni), TANIM_METNI_EN_UZUN))
+    if len(genel) > GENEL_EN_UZUN:
+        raise AdimHatasi("Genel açıklama %d karakter; en çok %d karakter olabilir." % (len(genel), GENEL_EN_UZUN))
+    tanimlar, okunamayan = tanim_ayristir(tanim_metni)
+    if tanim_metni and not tanimlar:
+        raise AdimHatasi("Değişken açıklamalarından hiçbir satır okunamadı. Her satıra bir değişken yazın: «AD: açıklama» "
+                         "(ayraç olarak sekme, iki nokta, eşittir, noktalı virgül ya da tire).")
     t = ks._tablo(ks._oku(klasor), tablo)
-    if not kodlar and not sozluk:
-        raise AdimHatasi("En az bir oluşturma kodu yazın ya da kaynak sözlüğü seçin.")
+    if not kodlar and not sozluk and not tanimlar and not genel:
+        raise AdimHatasi("En az bir oluşturma kodu, değişken açıklaması ya da genel açıklama yazın ya da kaynak sözlüğü seçin.")
     harita, bilgi = {}, None
     if sozluk:
         hedef = sorted(kod_adlari(kodlar) | set(_buyuk(k) for k in t["kolonlar"]))
@@ -113,17 +183,18 @@ def kaydet(durum, tablo, kodlar, sozluk="", aciklama_sutunu=None):
         t2 = ks._tablo(veri, tablo)
         eski = t2.get("koken") or {}
         t2["koken"] = {"kodlar": kodlar, "sozluk": sozluk, "sozluk_bilgi": bilgi, "sozluk_metin": harita,
-                       "imza": imza(kodlar, sozluk), "esleme": dict(eski.get("esleme") or {}),
+                       "tanim_metni": tanim_metni, "tanimlar": tanimlar, "tanim_okunamayan": okunamayan, "genel": genel,
+                       "imza": imza(kodlar), "esleme": dict(eski.get("esleme") or {}),
                        "esleme_imza": eski.get("esleme_imza") or ""}
     ks._guncelle(klasor, islev)
-    return len(harita)
+    return len(dict(harita, **tanimlar))
 
 
 def oku(durum, tablo):
     """Kodlarin TAMAMI (duzenleme kutusu icin; sayfanin genel cevabinda tasinmaz)."""
     kk = ks._tablo(ks._oku(ks._klasor(durum)), tablo).get("koken") or {}
     return {"kodlar": [dict(k) for k in kk.get("kodlar") or []], "sozluk": kk.get("sozluk") or "",
-            "sozluk_gorunen": ks.sozluk_gorunen(kk.get("sozluk"))}
+            "sozluk_gorunen": ks.sozluk_gorunen(kk.get("sozluk")), "tanim_metni": kk.get("tanim_metni") or "", "genel": kk.get("genel") or ""}
 
 
 def sil(durum, tablo):
@@ -183,14 +254,14 @@ def _calistir(klasor, tablo):
         kodlar = kk.get("kodlar") or []
         if not kodlar:
             raise AdimHatasi("Önce tabloyu üreten kodu yazıp kaydedin.")
-        simdiki_imza = kk.get("imza") or imza(kodlar, kk.get("sozluk"))
+        simdiki_imza = kk.get("imza") or imza(kodlar)
         hedef = [k for k in t["kolonlar"] if not ((kk.get("esleme") or {}).get(k) or {}).get("elle")]
         adlar, kod_metni = kod_adlari(kodlar), "\n".join(k["kod"] for k in kodlar)
         hatalar, yazilan = [], 0
         for b in range(0, len(hedef), PARCA):
             parca = hedef[b:b + PARCA]
             ks._is_yaz(klasor, tablo, "koken", asama="%d / %d kolon" % (b, len(hedef)))
-            sonuc, hata = llm_mod.koken_cikar(kodlar, parca)
+            sonuc, hata = llm_mod.koken_cikar(kodlar, parca, genel=kk.get("genel") or "")
             if sonuc is None:
                 hatalar.append(str(hata))
                 continue
@@ -262,38 +333,59 @@ def alan(t):
     return {"kod": len(kodlar), "kod_adlari": [k["ad"] for k in kodlar], "karakter": sum(len(k["kod"]) for k in kodlar),
             "sozluk": kk.get("sozluk") or "", "sozluk_gorunen": ks.sozluk_gorunen(kk.get("sozluk")),
             "sozluk_kolon": len(kk.get("sozluk_metin") or {}),
+            # yapistirilan degisken aciklamalari (okunan / okunamayan satir) ve genel aciklama (var mi)
+            "tanim": len(kk.get("tanimlar") or {}), "tanim_okunamayan": int(kk.get("tanim_okunamayan") or 0), "genel": bool(kk.get("genel")),
+            # ayni_ad: kokeni cikarilmamis ama AYNI ADLI kaynak degiskenin aciklamasi bulunan kolon sayisi
+            "ayni_ad": len([1 for k in kolonlar if not _gecerli(kk, es.get(k)) and _tanimlar(kk).get(_buyuk(k))]),
             "izlenen": len([1 for e in kayitlar if e.get("izlendi")]), "izlenemeyen": len([1 for e in kayitlar if not e.get("izlendi")]),
             "bekleyen": len([1 for k in kolonlar if k not in es]), "elle": len([1 for e in kayitlar if e.get("elle")]),
             "guncel": not any(not e.get("elle") for e in kayitlar) or (kk.get("esleme_imza") or "") == (kk.get("imza") or ""),
-            "en_cok": {"kod": KOD_EN_COK, "kod_karakter": KOD_EN_UZUN, "toplam_karakter": TOPLAM_EN_UZUN}}
+            "en_cok": {"kod": KOD_EN_COK, "kod_karakter": KOD_EN_UZUN, "toplam_karakter": TOPLAM_EN_UZUN,
+                       "tanim_karakter": TANIM_METNI_EN_UZUN, "genel_karakter": GENEL_EN_UZUN}}
+
+
+def _ayni_ad(kk, k):
+    """Kokeni (gecerli) cikarilmamis kolonda AYNI ADLI kaynak degiskenin aciklamasi varsa o; yoksa ""."""
+    return _tanimlar(kk).get(_buyuk(k)) or ""
 
 
 def kolon(t, k):
     """Kolon listesinde gorunen koken kaydi: {"kaynak": [{"ad", "tanim"}], "tablo", "islem", "izlendi", "elle",
-    "guncel"}; esleme yoksa None."""
+    "guncel", "ayni_ad"}; esleme de ayni adli kaynak aciklamasi da yoksa None. ayni_ad: koddan cikarilmis bir esleme
+    yok; tablonun kolonuyla AYNI ADLI kaynak degiskenin aciklamasi gosterilir."""
     kk = t.get("koken") or {}
     e = (kk.get("esleme") or {}).get(k)
+    sm = _tanimlar(kk)
     if not e:
-        return None
-    sm = kk.get("sozluk_metin") or {}
+        ayni = _ayni_ad(kk, k)
+        return {"kaynak": [{"ad": k, "tanim": ayni}], "tablo": "", "islem": "", "izlendi": True, "elle": False, "guncel": True,
+                "ayni_ad": True} if ayni else None
     return {"kaynak": [{"ad": a, "tanim": sm.get(_buyuk(a)) or ""} for a in e.get("kaynak") or []], "tablo": e.get("tablo") or "",
             "islem": e.get("islem") or "", "izlendi": bool(e.get("izlendi")), "elle": bool(e.get("elle")),
-            "guncel": bool(e.get("elle")) or (kk.get("esleme_imza") or "") == (kk.get("imza") or "")}
+            "guncel": bool(e.get("elle")) or (kk.get("esleme_imza") or "") == (kk.get("imza") or ""), "ayni_ad": False}
 
 
 def profil(t, k):
     """Dil modeline giden koken (kolon aciklamasi yazilirken): gecerli esleme varsa {"kaynak": [{"ad", "tanim"}],
-    "tablo", "islem", "elle"}; yoksa / guncel degilse None."""
+    "tablo", "islem", "elle"}; yoksa AYNI ADLI kaynak degiskenin aciklamasi ({"ayni_ad": True}); o da yoksa None."""
     kk = t.get("koken") or {}
     e = (kk.get("esleme") or {}).get(k)
+    sm = _tanimlar(kk)
     if not _gecerli(kk, e):
-        return None
-    sm = kk.get("sozluk_metin") or {}
+        ayni = _ayni_ad(kk, k)
+        return {"kaynak": [{"ad": k, "tanim": ayni}], "tablo": "", "islem": "", "elle": False, "ayni_ad": True} if ayni else None
     return {"kaynak": [{"ad": a, "tanim": sm.get(_buyuk(a)) or ""} for a in e.get("kaynak") or []], "tablo": e.get("tablo") or "",
             "islem": e.get("islem") or "", "elle": bool(e.get("elle"))}
 
 
+def genel(t, en_uzun=GENEL_ISTEM_EN_UZUN):
+    """Kullanicinin yazdigi genel aciklama (kolon aciklamasi istemine giden bolumu)."""
+    return str((t.get("koken") or {}).get("genel") or "")[:en_uzun]
+
+
 def kod_metni(t, en_uzun):
     """Tablo aciklamasi yazilirken dil modeline giden kod metni (uretim sirasiyla; en_uzun karakterde kesilir)."""
-    kodlar = (t.get("koken") or {}).get("kodlar") or []
-    return "\n\n".join("### KOD %d: %s\n%s" % (i + 1, k["ad"], k["kod"]) for i, k in enumerate(kodlar))[:en_uzun]
+    kk = t.get("koken") or {}
+    kodlar = kk.get("kodlar") or []
+    bas = ("### GENEL AÇIKLAMA (kullanıcı yazdı; kesin bilgi)\n%s\n\n" % kk["genel"]) if kk.get("genel") else ""
+    return (bas + "\n\n".join("### KOD %d: %s\n%s" % (i + 1, k["ad"], k["kod"]) for i, k in enumerate(kodlar)))[:en_uzun]

@@ -4670,3 +4670,17 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Ekran.** Zaman Pencereleri kutusunda «Pencereler (gün)» alanı; değişken sayacı gün pencerelerini de sayar.
 
 **Sınır.** Saat, gün farkına girmez (takvim günü farkıdır). Gerçek veritabanlarında (Oracle, SQL Server) çalıştırılmadı; yalnız üretilen SQL'in biçimi sınandı.
+
+## Kaynak Tablolar: kökende yapıştırılan değişken açıklamaları, genel açıklama; daha geniş yazma alanları
+
+**Sorun.** Kaynak değişkenlerin açıklamaları yalnız bir sözlük dosyası / veri seti olarak verilebiliyordu; kullanıcının elindeki açıklamaları ve genel bilgiyi yazabileceği bir yer yoktu. Yazma alanları dardı (tablo notu 2 satır, 600 karakter).
+
+**Köken kutusunda iki yeni alan** (`koken.kaydet`: `tanim_metni`, `genel`):
+- **Kaynak Değişkenlerin Açıklamaları:** her satırda bir değişken, «AD: açıklama». Ayraç olarak sekme, iki nokta, eşittir, noktalı virgül, dikey çizgi, tire ya da çok boşluk; Excel'den kopyalanan çok hücreli satırda açıklama en uzun hücredir. Kod ayrıştırır (`koken.tanim_ayristir`); okunan değişken ve okunamayan satır sayısı ekranda yazar (okunamayan sarı). En çok 80.000 karakter. Aynı değişken hem sözlükte hem burada varsa buradaki geçerlidir.
+- **Genel Açıklama:** kaynak veriler ve tablonun nasıl üretildiği hakkında serbest metin (en çok 8.000 karakter). Dil modeline kesin bilgi olarak gider: köken çıkarımına, tablo açıklamasına ve kolon açıklamalarına.
+
+**Kod vermeden de çalışır.** Yalnız değişken açıklamaları ya da genel açıklama kaydedilebilir. Kökeni çıkarılmamış bir kolonla aynı adlı kaynak değişkenin açıklaması varsa o açıklama kolon satırında görünür («Kaynak açıklama») ve kolon açıklaması yazılırken dil modeline gider (`koken.profil`: `ayni_ad`).
+
+**Güncellik.** Eşleme koddan çıkar: yalnız kodlar değişince «güncel değil» olur; sözlük ya da açıklamalar değişince olmaz.
+
+**Daha geniş yazma alanları.** Tablo notu 5 satır ve 4.000 karakter (önce 2 satır, 600); kolon notu 1.000 karakter (önce 400); köken kod kutusu 16 satır (önce 8). Dil modeline tablo notlarının en yenilerinden toplam 12.000 karakter gider (`llm.TABLO_NOT_BUTCE`).

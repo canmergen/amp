@@ -76,10 +76,10 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli",
               "koken": "Köken + dil modeli"}      # koken: tabloyu ureten koddan izlenen kaynak kolon ve islemden yazildi
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
-NOT_EN_UZUN = 400
+NOT_EN_UZUN = 1000           # (kullanici rahat yazabilsin; dil modeline tamami gider)
 TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)
 TABLO_NOT_EN_COK = 12           # tablo icin kullanicinin dil modeline yazdiklari
-TABLO_NOT_EN_UZUN = 600
+TABLO_NOT_EN_UZUN = 4000
 TABLO_SURUM = 2                 # 2: aciklamayi dil modeli yazar, kullanici onaylar (1: kullanici elle yaziyordu)
 # SOZLUK DOSYASI: sozluk bir Dataiku veri seti olabilecegi gibi projedeki bir KLASORDE duran .xlsx / .csv de olabilir.
 # Taslakta adi "dosya:<KLASOR>/<yol>"; ekranda "<KLASOR>/<yol>".
@@ -1332,8 +1332,11 @@ def _baglam(klasor, tablo, tanimlar):
     if t_.get("tablo_surum") != TABLO_SURUM:
         t_ = dict(t_)
         _tablo_gocur(t_)
+    from fe_agent import koken as koken_mod
     baglam = {"veri_seti": gorunen_ad(tablo), "tanimlar": dict(tanimlar),
-              "tablo_aciklama": t_.get("tablo_aciklama") or "", "tablo_notlar": list(t_.get("tablo_notlar") or [])}
+              "tablo_aciklama": t_.get("tablo_aciklama") or "", "tablo_notlar": list(t_.get("tablo_notlar") or []),
+              # tablonun kokeni hakkinda kullanicinin yazdigi genel aciklama (kesin bilgi)
+              "koken_genel": koken_mod.genel(t_)}
     try:
         from fe_agent import kisaltma_okuma, tanim_hafiza
         hafiza = tanim_hafiza.tanimlar(klasor)
@@ -1657,7 +1660,8 @@ def islem(durum, ad, govde):
     elif ad in ("koken_kaydet", "koken_oku", "koken_cikar", "koken_duzelt", "koken_sil"):
         from fe_agent import koken as koken_mod
         if ad == "koken_kaydet":
-            cikti["sozluk_kolon"] = koken_mod.kaydet(durum, tablo, govde.get("kodlar"), govde.get("sozluk"), govde.get("aciklama_sutunu"))
+            cikti["sozluk_kolon"] = koken_mod.kaydet(durum, tablo, govde.get("kodlar"), govde.get("sozluk"), govde.get("aciklama_sutunu"),
+                                                     tanim_metni=govde.get("tanim_metni"), genel=govde.get("genel"))
         elif ad == "koken_cikar":
             koken_mod.baslat(durum, tablo)
         elif ad == "koken_duzelt":

@@ -7011,7 +7011,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-sozluk .combo { flex: 1 1 280px; min-width: 0; max-width: 520px; }
 .kts-oneri-durum[hidden] { display: none; }
 /* TABLO AÇIKLAMASI: tablonun ne tuttuğu (kullanıcı yazar); önceki kayıttan geldiyse mavi not. */
-.kts-acik-giris.kts-tacik-giris { text-align: left; }
+.kts-acik-giris.kts-tacik-giris { text-align: left; min-height: 96px; }      /* (rahat yazılsın; aşağı doğru büyütülebilir) */
 .kts-tacik-metin { padding: var(--b-3) var(--b-4); line-height: 1.5; overflow-wrap: anywhere; border: 1px solid var(--kenar); border-left: 4px solid var(--amber);
   border-radius: var(--r-kucuk); background: color-mix(in srgb, var(--amber) 7%, var(--yuzey)); }
 .kts-tacik-metin.onayli { border-left-color: var(--yesil); background: var(--yesil-acik); }

@@ -24281,13 +24281,14 @@ function kaynakSayfasiAc(alan, kart) {
                 const kd = elYap("div", "kts-koken-satir");
                 const kaynak_ = (kk_.kaynak || []).map(x => x.ad).join(", ");
                 kd.appendChild(elYap("span", "kts-cip " + (kk_.yok ? "gri" : !kk_.izlendi ? "gri" : !kk_.guncel ? "sari" : kk_.elle ? "" : "mavi"),
-                    kk_.yok ? "Kökeni çıkarılmadı" : !kk_.izlendi ? "Kökeni izlenemedi" : !kk_.guncel ? "Köken güncel değil" : kk_.elle ? "Köken (elle)" : "Köken"));
+                    kk_.yok ? "Kökeni çıkarılmadı" : !kk_.izlendi ? "Kökeni izlenemedi" : !kk_.guncel ? "Köken güncel değil" : kk_.ayni_ad ? "Kaynak açıklama" : kk_.elle ? "Köken (elle)" : "Köken"));
                 if (kk_.izlendi) {
-                    const km = elYap("span", "kts-koken-metin", (kaynak_ || "Kaynak kolon yok") + (kk_.islem ? " · " + kk_.islem : ""));
+                    /* aynı adlı kaynak değişkenin açıklaması (koddan çıkarılmış köken yok): açıklamanın kendisi yazar */
+                    const km = elYap("span", "kts-koken-metin", kk_.ayni_ad ? ((kk_.kaynak[0] || {}).tanim || "") : (kaynak_ || "Kaynak kolon yok") + (kk_.islem ? " · " + kk_.islem : ""));
                     km.title = (kk_.kaynak || []).map(x => x.ad + ": " + (x.tanim || "kaynak sözlükte tanımı yok")).join("\n");
                     kd.appendChild(km);
                 }
-                const kb = elYap("button", "dg-toplu-btn kts-koken-duzelt", kk_.izlendi ? "Düzelt" : "Köken Yaz");
+                const kb = elYap("button", "dg-toplu-btn kts-koken-duzelt", kk_.izlendi && !kk_.ayni_ad ? "Düzelt" : "Köken Yaz");
                 kb.type = "button";
                 kb.onclick = () => {
                     kd.textContent = "";
@@ -24330,7 +24331,7 @@ function kaynakSayfasiAc(alan, kart) {
                 }
                 const ns_ = elYap("div", "kts-not-satir");
                 const ng = document.createElement("input");
-                ng.type = "text"; ng.className = "kts-not-giris"; ng.maxLength = 400; ng.value = notDeger;
+                ng.type = "text"; ng.className = "kts-not-giris"; ng.maxLength = 1000; ng.value = notDeger;
                 ng.placeholder = "Dil modeline not (isteğe bağlı): ör. bu kod şube türünü gösterir";
                 ng.setAttribute("aria-label", r.ad + " için dil modeline not");
                 const yb = elYap("button", "dg-toplu-btn kts-kolon-yaz", r.metin ? "Yeniden Yazdır" : "Dil Modeli Yazsın");
@@ -25444,6 +25445,10 @@ function kaynakSayfasiAc(alan, kart) {
             k.kokenCipler.append(cip(ftBinlik(ko.kod) + " kod", ko.kod ? "" : "gri"),
                 cip(ko.sozluk_gorunen ? "Kaynak sözlük: " + ko.sozluk_gorunen + " (" + ftBinlik(ko.sozluk_kolon) + " kolonun tanımı bulundu)" : "Kaynak sözlük seçilmedi", ko.sozluk_gorunen ? "mavi" : "gri"),
                 cip("Kökeni izlenen kolon: " + ftBinlik(ko.izlenen) + " / " + ftBinlik(n_), ko.izlenen >= n_ ? "yesil" : ko.izlenen ? "sari" : "gri"));
+            if (ko.tanim) k.kokenCipler.appendChild(cip("Yapıştırılan açıklama: " + ftBinlik(ko.tanim) + " değişken", "mavi"));
+            if (ko.tanim_okunamayan) k.kokenCipler.appendChild(cip("Okunamayan satır: " + ftBinlik(ko.tanim_okunamayan), "sari"));
+            if (ko.genel) k.kokenCipler.appendChild(cip("Genel açıklama var", "mavi"));
+            if (ko.ayni_ad) k.kokenCipler.appendChild(cip("Aynı adlı kaynak açıklaması: " + ftBinlik(ko.ayni_ad) + " kolon", "mavi"));
             if (ko.izlenemeyen) k.kokenCipler.appendChild(cip("İzlenemeyen: " + ftBinlik(ko.izlenemeyen), "sari"));
             if (ko.elle) k.kokenCipler.appendChild(cip("Elle yazılan: " + ftBinlik(ko.elle), ""));
             if (!ko.guncel) k.kokenCipler.appendChild(cip("Kodlar değişti: köken güncel değil", "sari"));
@@ -25526,7 +25531,7 @@ function kaynakSayfasiAc(alan, kart) {
                 k.tacikMetin = elYap("div", "kts-tacik-metin", "");
                 k.tacikNotlar = elYap("div", "kts-notlar kts-tacik-notlar");
                 k.tacikGiris = document.createElement("textarea");
-                k.tacikGiris.className = "kts-acik-giris kts-tacik-giris"; k.tacikGiris.rows = 2; k.tacikGiris.maxLength = 600;
+                k.tacikGiris.className = "kts-acik-giris kts-tacik-giris"; k.tacikGiris.rows = 5; k.tacikGiris.maxLength = 4000;
                 k.tacikGiris.placeholder = "Dil modeline yazın. Ör. her satır bir işlem; müşteri numarası ve işlem tarihi var. Ya da: daha geniş yaz, şunu ekle, şunu çıkar";
                 k.tacikGiris.setAttribute("aria-label", gorunenAd(t) + " tablosu için dil modeline yazılacak not");
                 k.tacikYazBtn = elYap("button", "secim-onay kts-tacik-yaz", "Dil Modeli Yazsın");
@@ -25557,7 +25562,7 @@ function kaynakSayfasiAc(alan, kart) {
                    kökenini KODDAN çıkarır; kolon ve tablo açıklamaları buna göre yazılır. Sayılar sunucudan. */
                 k.kokenKutu = elYap("div", "kts-koken-kutu");
                 const kbas = elYap("div", "kts-alt-bas kts-koken-bas");
-                kbas.append(elYap("b", "", "Köken (İsteğe Bağlı)"), elYap("span", "kts-koken-bilgi", "Tabloyu üreten kodları ve en baştaki tablonun sözlüğünü verin; dil modeli her kolonun kökenini koddan çıkarır, açıklamalar buna göre yazılır."));
+                kbas.append(elYap("b", "", "Köken (İsteğe Bağlı)"), elYap("span", "kts-koken-bilgi", "Tabloyu üreten kodları, kaynak değişkenlerin açıklamalarını ve genel bilgiyi verin; dil modeli her kolonun kökenini koddan çıkarır, açıklamalar buna göre yazılır."));
                 k.kokenCipler = elYap("div", "kts-koken-cipler");
                 k.kokenDurum = elYap("div", "gl-not kts-koken-durum");
                 k.kokenDuzenleBtn = elYap("button", "dg-toplu-btn kts-koken-duzenle", "Kodları Yaz");
@@ -25584,7 +25589,7 @@ function kaynakSayfasiAc(alan, kart) {
                         const ust = elYap("div", "kts-koken-kod-ust");
                         ust.append(elYap("b", "", (i_ + 1) + ". kod"), adG, kal);
                         const kodG = document.createElement("textarea");
-                        kodG.className = "kts-acik-giris kts-koken-kod"; kodG.rows = 8; kodG.spellcheck = false; kodG.maxLength = sinir.kod_karakter; kodG.value = kd_.kod || "";
+                        kodG.className = "kts-acik-giris kts-koken-kod"; kodG.rows = 16; kodG.spellcheck = false; kodG.maxLength = sinir.kod_karakter; kodG.value = kd_.kod || "";
                         kodG.placeholder = "SQL, Spark SQL ya da PySpark kodu";
                         kodG.setAttribute("aria-label", (i_ + 1) + ". kod");
                         kodG.oninput = () => { kd_.kod = kodG.value; };
@@ -25604,7 +25609,7 @@ function kaynakSayfasiAc(alan, kart) {
                     kay.type = "button"; vaz.type = "button"; sil.type = "button";
                     kay.onclick = () => {
                         kay.disabled = true;
-                        istek("koken_kaydet", { tablo: t.ad, kodlar: k.kokenKodlar, sozluk: k.kokenSozluk.giris.value.trim(), kolonlar_tablo: t.ad }).then(j => {
+                        istek("koken_kaydet", { tablo: t.ad, kodlar: k.kokenKodlar, sozluk: k.kokenSozluk.giris.value.trim(), tanim_metni: k.kokenTanim || "", genel: k.kokenGenel || "", kolonlar_tablo: t.ad }).then(j => {
                             kay.disabled = false;
                             if (j && j.tamam) { k.kokenForm.hidden = true; k.kokenImza = ""; tabloCiz(t.ad); ciz(); }
                         });
@@ -25616,7 +25621,21 @@ function kaynakSayfasiAc(alan, kart) {
                     const alt = elYap("div", "kts-isk-dugme kts-koken-form-dugme");
                     alt.append(kay, vaz, sil);
                     k.kokenForm.insertBefore(k.kokenSozluk.kok, k.kokenForm.firstChild);    /* açılır liste düğmelerin üstüne binmesin */
-                    k.kokenForm.append(ekle, alt);
+                    /* KAYNAK DEĞİŞKENLERİN AÇIKLAMALARI (yapıştırılan metin; sözlük dosyası yerine ya da ona ek) ve GENEL AÇIKLAMA */
+                    const metinAlan = (baslik, sinif, deger, satir, enCok, ornek, degisince) => {
+                        const kutu_ = elYap("div", "kts-koken-kod-satir " + sinif + "-kutu");
+                        const g_ = document.createElement("textarea");
+                        g_.className = "kts-acik-giris kts-koken-kod " + sinif; g_.rows = satir; g_.maxLength = enCok; g_.spellcheck = false; g_.value = deger || ""; g_.placeholder = ornek;
+                        g_.setAttribute("aria-label", baslik);
+                        g_.oninput = () => degisince(g_.value);
+                        kutu_.append(elYap("b", "", baslik), g_);
+                        return kutu_;
+                    };
+                    const tanimKutu = metinAlan("Kaynak Değişkenlerin Açıklamaları (İsteğe Bağlı)", "kts-koken-tanim", k.kokenTanim, 10, sinir.tanim_karakter || 80000,
+                        "Her satıra bir değişken: AD: açıklama\nÖr. ISLEM_TUTARI: İşlemin Türk lirası cinsinden tutarı\nExcel'den kopyalanan satırlar da okunur (ad, açıklama).", v => { k.kokenTanim = v; });
+                    const genelKutu = metinAlan("Genel Açıklama (İsteğe Bağlı)", "kts-koken-genel", k.kokenGenel, 6, sinir.genel_karakter || 8000,
+                        "Kaynak veriler ve bu tablonun nasıl üretildiği hakkında bildikleriniz. Ör. X işlem tablosudur, her satır bir işlemdir; Y yalnız havale ve EFT işlemlerini tutar.", v => { k.kokenGenel = v; });
+                    k.kokenForm.append(ekle, tanimKutu, genelKutu, alt);
                 };
                 k.kokenDuzenleBtn.onclick = () => {
                     k.kokenDuzenleBtn.disabled = true;
@@ -25626,6 +25645,7 @@ function kaynakSayfasiAc(alan, kart) {
                         k.kokenKodlar = (kk_.kodlar || []).map(x => ({ ad: x.ad, kod: x.kod }));
                         if (!k.kokenKodlar.length) k.kokenKodlar.push({ ad: "", kod: "" });
                         k.kokenSozlukDeger = kk_.sozluk_gorunen || kk_.sozluk || "";
+                        k.kokenTanim = kk_.tanim_metni || ""; k.kokenGenel = kk_.genel || "";
                         k.kokenForm.hidden = false;
                         kokenFormCiz();
                     });

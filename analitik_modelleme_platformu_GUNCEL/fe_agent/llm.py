@@ -577,6 +577,9 @@ TANIMI NASIL YAZARSIN
      KÖKEN ile çelişen bir şey yazma; KÖKEN'de olmayan işlem, koşul ya
      da pencere uydurma. KÖKEN'deki koşul ve pencere sayıları (ör. son
      3 ay) tanıma yazılır. KULLANICI NOTLARI KÖKEN'den de önce gelir.
+     Kolonda KAYNAK AÇIKLAMA verilmişse (aynı adlı kaynak değişkenin
+     kullanıcının verdiği açıklaması): o açıklamanın anlamını esas al ve
+     koru; MEVCUT TANIM gibi davran (kurallara uydur, düzgün Türkçe yaz).
 
 DOĞRU TANIM ÖRNEKLERİ (köşeli parantezler yer tutucudur; kalıbı göster,
 içeriği kopyalama):
@@ -693,14 +696,17 @@ def _profil_satiri(p):
         kk = p["koken"]
         kaynak = "; ".join("%s%s" % (k.get("ad"), (" = «%s»" % str(k["tanim"])[:300]) if k.get("tanim") else " (kaynak sözlükte tanımı yok)")
                            for k in (kk.get("kaynak") or [])[:12])
-        s += "\n    KÖKEN (%s)%s: kaynak kolon(lar): %s | işlem: %s" % (
-            "kullanıcı yazdı; kesin" if kk.get("elle") else "tabloyu üreten koddan izlendi",
-            (" | kaynak tablo: %s" % kk["tablo"]) if kk.get("tablo") else "", kaynak or "belirtilmedi",
-            str(kk.get("islem") or "belirtilmedi")[:300])
+        if kk.get("ayni_ad"):
+            s += "\n    KAYNAK AÇIKLAMA (kullanıcının verdiği, AYNI ADLI kaynak değişkenin açıklaması; kolon aynen taşınmış kabul edilir): %s" % kaynak
+        else:
+            s += "\n    KÖKEN (%s)%s: kaynak kolon(lar): %s | işlem: %s" % (
+                "kullanıcı yazdı; kesin" if kk.get("elle") else "tabloyu üreten koddan izlendi",
+                (" | kaynak tablo: %s" % kk["tablo"]) if kk.get("tablo") else "", kaynak or "belirtilmedi",
+                str(kk.get("islem") or "belirtilmedi")[:300])
     if p.get("simdiki"):
         s += "\n    ŞU ANKİ TANIM: %s" % str(p["simdiki"])[:600]
     if p.get("notlar"):
-        s += "\n    KULLANICI NOTLARI: %s" % " ".join("%d) %s" % (i + 1, str(n)[:400]) for i, n in enumerate(p["notlar"]))
+        s += "\n    KULLANICI NOTLARI: %s" % " ".join("%d) %s" % (i + 1, str(n)[:1000]) for i, n in enumerate(p["notlar"]))
     return s
 
 
@@ -721,7 +727,9 @@ def _baglamli_govde(adlar, kolon_metni, baglam, kolon_basligi="KOLONLAR"):
     if baglam.get("tablo_aciklama"):
         ek.append("TABLO AÇIKLAMASI: %s" % str(baglam["tablo_aciklama"])[:1500])
     if baglam.get("tablo_notlar"):
-        ek.append("KULLANICININ TABLO HAKKINDA SÖYLEDİKLERİ (kesin bilgi): %s" % " | ".join(str(n)[:300] for n in baglam["tablo_notlar"]))
+        ek.append("KULLANICININ TABLO HAKKINDA SÖYLEDİKLERİ (kesin bilgi): %s" % " | ".join(str(n)[:800] for n in baglam["tablo_notlar"][-6:]))
+    if baglam.get("koken_genel"):
+        ek.append("TABLONUN KÖKENİ HAKKINDA (kullanıcı yazdı; kesin bilgi): %s" % str(baglam["koken_genel"])[:3000])
     tarz = baglam.get("tarz")
     if tarz:
         ek.append("YAZIM TARZI: %s" % tarz_metni(tarz))
@@ -1125,6 +1133,7 @@ KURALLAR
 
 TABLO_ACIKLAMA_KOLON_EN_COK = 200
 TABLO_KOKEN_EN_UZUN = 16000     # tablo aciklamasina giden koken kodunun en cok karakteri
+TABLO_NOT_BUTCE = 12000         # tablo aciklamasina giden kullanici notlarinin toplam karakteri (en yeniler oncelikli)
 
 
 # ===========================================================================
@@ -1141,6 +1150,9 @@ GİRDİ
     kullanıcının verdiği ad yazar. Kodlar SQL, Spark SQL ya da PySpark
     olabilir.
   - HEDEF KOLONLAR: kökeni istenen kolon adları.
+  - GENEL AÇIKLAMA (varsa): kullanıcının kaynak veriler ve tablonun nasıl
+    üretildiği hakkında yazdığı; kodu okurken bağlam olarak kullan, köken
+    yine KODDAN izlenir.
 
 KURALLAR
   1. Yalnızca KODDA YAZANI izle. Kolon bir ara tablodan geliyorsa zinciri
@@ -1171,13 +1183,15 @@ kayıt; "ad" HEDEF KOLONLAR'daki yazımla aynen.
 KOKEN_ZAMAN_ASIMI = 180.0
 
 
-def koken_cikar(kodlar, kolonlar, model=None, zaman_asimi=None, deneme=None):
+def koken_cikar(kodlar, kolonlar, model=None, zaman_asimi=None, deneme=None, genel=""):
     """kodlar: [{"ad", "kod"}] URETIM SIRASIYLA; kolonlar: kokeni istenen hedef kolon adlari.
     Doner: ({kolon adi: {"tablo", "kaynak": [..], "islem", "izlendi"}}, hata). Sonucu CAGIRAN dogrular (kaynak
     adlari kodda geciyor mu, islemdeki sayilar kodda var mi)."""
     kod_metni = "\n\n".join("### KOD %d: %s\n%s" % (i + 1, str(k.get("ad") or "adsız"), str(k.get("kod") or ""))
                              for i, k in enumerate(kodlar or []))
     govde = _veri_blogu("KODLAR", kod_metni) + "\n\n" + _veri_blogu("HEDEF KOLONLAR", "\n".join("- %s" % k for k in kolonlar or []))
+    if genel:       # kullanicinin kaynak veriler ve uretim hakkinda yazdigi (kodu okurken baglam)
+        govde += "\n\n" + _veri_blogu("GENEL AÇIKLAMA (kullanıcı yazdı)", str(genel)[:4000])
     try:
         ham = _cagir(SISTEM_KOKEN, govde, model=model, sicaklik=0.0,
                      zaman_asimi=KOKEN_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
@@ -1202,7 +1216,15 @@ def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=No
     satirlar = ["TABLO: %s" % ad]
     if notlar:
         satirlar.append("KULLANICI NOTLARI:")
-        satirlar += ["  %d) %s" % (i + 1, str(n)[:600]) for i, n in enumerate(notlar)]
+        # notlar uzun olabilir: en yeniler oncelikli, toplam TABLO_NOT_BUTCE karakter
+        secilen, kalan = [], TABLO_NOT_BUTCE
+        for i, n in reversed(list(enumerate(notlar))):
+            metin = str(n)[:4000][:max(0, kalan)]
+            if not metin:
+                break
+            secilen.append("  %d) %s" % (i + 1, metin))
+            kalan -= len(metin)
+        satirlar += list(reversed(secilen))
     else:
         satirlar.append("KULLANICI NOTLARI: yok")
     if simdiki:
