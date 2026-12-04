@@ -300,8 +300,48 @@ def _istek_yaz(proje, degisken_adi, istek):
     proje.set_variables(degisken)
 
 
+_SUREN_DURUMLAR = ("RUNNING", "NOT_STARTED", "COMPUTING_DEPS", "WAITING_CONFIRMATION", "PENDING")
+
+
+def _onceki_isleri_durdur(proje, cikti_id, bekle_sn=30):
+    """AYNI CIKTIYI kuran ve hala suren Dataiku islerini durdurur. Doner: durdurulan is kimlikleri.
+    Neden: webapp'in arka ucu yeniden baslatilinca bekledigi Dataiku isi DURMAZ, sahipsiz calismaya devam eder;
+    ayni ciktiyi kuran yeni is o bitene kadar baslatilamaz (hemen basarisiz olur). Bu noktaya is kilidi alindiktan
+    sonra gelinir (baska bir calismanin suren isi kilitte yakalanir), yani suren is sahipsizdir."""
+    durdurulan = []
+    try:
+        isler = proje.list_jobs() or []
+    except Exception:           # pylint: disable=broad-except
+        return durdurulan
+    for j in isler:
+        try:
+            tanim = j.get("def") or {}
+            suruyor = j.get("state") in _SUREN_DURUMLAR or j.get("stableState") is False
+            if not suruyor or not tanim.get("id"):
+                continue
+            ciktilar = json.dumps(tanim.get("outputs") or [], default=str)
+            if ('"%s"' % cikti_id) not in ciktilar:
+                continue
+            proje.get_job(tanim["id"]).abort()
+            durdurulan.append(str(tanim["id"]))
+        except Exception:       # pylint: disable=broad-except
+            continue
+    son = time.time() + (bekle_sn if durdurulan else 0)
+    while durdurulan and time.time() < son:      # durdurma islensin: is «bitti» durumuna gecene kadar kisa bekleme
+        try:
+            if all((proje.get_job(i).get_status() or {}).get("baseStatus", {}).get("state") not in _SUREN_DURUMLAR for i in durdurulan):
+                break
+        except Exception:       # pylint: disable=broad-except
+            break
+        time.sleep(1.0)
+    return durdurulan
+
+
 def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket):
     kutu = {}
+    durdurulan = _onceki_isleri_durdur(proje, cikti_id)
+    if durdurulan:
+        print("%s: aynı çıktıyı kuran, önceden kalmış %d Dataiku işi durduruldu (%s)" % (etiket, len(durdurulan), ", ".join(durdurulan)), flush=True)
 
     def calis():
         try:
@@ -330,9 +370,13 @@ def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket):
     if durum != "DONE":
         ozet = hata_ozeti(is_)
         neden = bilinen_neden(ozet)
-        raise AdimHatasi("%s başarısız bitti (%s).%s%s"
+        try:
+            kimlik = " Dataiku işi: %s." % is_.id
+        except Exception:       # pylint: disable=broad-except
+            kimlik = ""
+        raise AdimHatasi("%s başarısız bitti (%s).%s%s%s"
                          % (etiket, durum or "durum okunamadı", (" " + neden) if neden else "",
-                            ("\n\nHata:\n" + ozet) if ozet else ""))
+                            ("\n\nHata:\n" + ozet) if ozet else "", ("\n\n" + kimlik.strip()) if kimlik else ""))
 
 
 # Dataiku'nun hata metninden TANINAN nedenler: kullaniciya ne oldugu ve ne yapacagi duz Turkce yazilir.
@@ -362,7 +406,11 @@ def _hata_satirlari(metin, en_cok=25):
     hatali = [s for s in satirlar
               if any(k in s for k in ("Error", "Exception", "FAILED", "failed"))
               and "[DEBUG]" not in s]
-    return hatali[-en_cok:]
+    if hatali:
+        return hatali[-en_cok:]
+    # Hata sozcugu gecen satir yok (or. is baslatilmadan reddedildi): gunlugun SONU oldugu gibi (neden orada yazar)
+    son = [s for s in satirlar if s.strip() and "[DEBUG]" not in s][-en_cok:]
+    return (["(Günlükte hata satırı yok; günlüğün son satırları:)"] + son) if son else []
 
 
 def hata_ozeti(is_):
@@ -370,24 +418,37 @@ def hata_ozeti(is_):
     parca = []
     try:
         durum = is_.get_status() or {}
-        aktiviteler = (durum.get("baseStatus") or {}).get("activities") or {}
-    except Exception:           # pylint: disable=broad-except
-        aktiviteler = {}
+        taban = durum.get("baseStatus") or {}
+        aktiviteler = taban.get("activities") or {}
+    except Exception as e:      # pylint: disable=broad-except
+        taban, aktiviteler = {}, {}
+        parca.append("(İşin durumu okunamadı: %s)" % str(e)[:200])
+
+    def ilk_hata(h):
+        """Dataiku'nun kendi hata kaydi (mesaj, ayrintili mesaj, tur): isin NEDEN basarisiz oldugu cogu kez buradadir."""
+        if not isinstance(h, dict):
+            return
+        for alan in ("message", "detailedMessage"):
+            if h.get(alan):
+                parca.append(str(h[alan])[:800])
+        if h.get("errorType") and not h.get("message"):
+            parca.append(str(h["errorType"])[:200])
+    ilk_hata(taban.get("firstFailure"))
     for kimlik, akt in (aktiviteler.items() if isinstance(aktiviteler, dict) else []):
         if not isinstance(akt, dict) or akt.get("state") not in ("FAILED", "ABORTED"):
             continue
-        hata = akt.get("firstFailure") or {}
-        if hata.get("message"):
-            parca.append(str(hata.get("message"))[:500])
+        ilk_hata(akt.get("firstFailure"))
         try:
             parca.extend(_hata_satirlari(is_.get_log(activity=kimlik)))
-        except Exception:       # pylint: disable=broad-except
-            pass
-    if not parca:
+        except Exception as e:  # pylint: disable=broad-except
+            parca.append("(Adımın günlüğü okunamadı: %s)" % str(e)[:200])
+    if not [p for p in parca if not p.startswith("(")]:
         try:
-            parca = _hata_satirlari(is_.get_log())
-        except Exception:       # pylint: disable=broad-except
-            parca = []
+            parca.extend(_hata_satirlari(is_.get_log()))
+        except Exception as e:  # pylint: disable=broad-except
+            parca.append("(İşin günlüğü okunamadı: %s)" % str(e)[:200])
+    if isinstance(aktiviteler, dict) and aktiviteler and not [p for p in parca if not p.startswith("(")]:
+        parca.append("(Adımların durumu: %s)" % ", ".join("%s=%s" % (str(k)[:60], (a or {}).get("state")) for k, a in list(aktiviteler.items())[:6]))
     return "\n".join(dict.fromkeys(p for p in parca if p.strip()))
 
 

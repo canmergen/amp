@@ -4566,3 +4566,12 @@ Aynı veride eski hesap yaklaşık 60 sn, yenisi 27-40 sn.
 **Sınır.** Adım adım gösterim yalnız Spark yolunda; veritabanı ve okuma yollarında aşama yazısı var, kısmi değer yok. Kimlik benzeri kuralı ad listesine dayandığı için tekrar eden, adı listede olmayan bir numara kolonu ölçü sayılır. Eş zamanlı işlerin kümede ne kadar kazandırdığı canlıda ölçülmedi.
 
 **Spark hatası görünürlüğü (ek).** Spark işi başarısız olunca hatanın ayrıntısı artık AÇIK başlar (düğmeye basmak gerekmez). Recipe kendi hata kaydını yazdıysa kısa nedende Python hatasının son satırı ve aşaması da yazar (ör. «Hata (aşama: özet hesaplanıyor): …»). Eş zamanlı çalıştırma modülü (`concurrent.futures`) kümede yoksa işler sırayla çalışır.
+
+## Dataiku işleri: önceden kalmış işin durdurulması; hata satırı olmayan başarısız iş
+
+**Sorun.** Webapp'in arka ucu yeniden başlatılınca beklediği Dataiku işi durmaz, sahipsiz çalışmaya devam eder. Aynı çıktıyı kuran yeni iş bu sırada hemen başarısız olabilir; Dataiku günlüğünde «hata» sözcüğü geçen satır olmadığı için ekranda yalnız «FAILED» görünüyordu.
+
+- **Önceden kalmış iş durdurulur** (`spark_is._onceki_isleri_durdur`): iş başlatılmadan önce aynı çıktıyı kuran ve hâlâ süren Dataiku işleri durdurulur (iş kilidi alındıktan sonra; başka bir çalışmanın süren işi kilitte yakalanır). Bütün Spark işleri için geçerlidir (özet, profil, baz tablo).
+- **Hata özeti boş dönmez** (`spark_is.hata_ozeti`): Dataiku'nun kendi hata kaydı (mesaj ve ayrıntılı mesaj), başarısız adımın günlüğü; hata satırı yoksa günlüğün son satırları; günlük okunamıyorsa neyin okunamadığı ve adımların durumu. Başarısız işin Dataiku kimliği mesajın sonunda yazar.
+
+Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`) varsayımdır; okunamazsa durdurma atlanır ve iş yine başlatılır.
