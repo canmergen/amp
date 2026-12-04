@@ -4656,3 +4656,17 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Sınır.** Takvim yalnız Spark yolunda sayılır; veritabanı ve okuma yollarında yalnız kategorik dönem kolonunun takvimi çıkar.
 
 **Ekran.** Tarih Kolonları tablosunda «Düzey» (Günlük / Aylık), «Eksik» (gün ve ay) ve «Takvim» sütunları; Kategorik Kolonlar tablosunda dönem kolonu için «Takvim» sütunu. Sütunlar yalnız gruptaki kolonlardan birinin takvimi varsa çizilir (kolon tanımının üçüncü öğesi koşuldur). «Takvimi Gör»: özet satırı, eksik aylar (sarı çipler) ve Yıl / Ay / Gün dökümü (satır, oran, çubuk); aylık kolonda Gün düzeyi yoktur.
+
+## Kaynak Tablolar: özetleme adımında gün pencereleri
+
+**Sorun.** Özetleme adımı yalnız ay cinsinden pencere alıyordu («son N ay»); 3, 7, 14 günlük değişkenler üretilemiyordu.
+
+**Yeni.** `zaman.gun_pencereler`: «son N gün», referans gününden önceki N gündür; referans günü girmez (ay penceresindeki kuralın aynısı: gözlem anında bilinmeyen veri değişkene sızmasın). Ay ve gün pencereleri aynı adımda birlikte yazılabilir (toplam en çok 8 pencere; gün penceresi en çok 3.660 gün). Değişken adı `…_7G`, açıklaması «Son 7 günde (referans günü hariç) …»; ikisi de kodla yazılır.
+
+**Koşul.** Olay ve referans tarihi gün içermelidir (tarih ya da YYYYAAGG); YYYYAA dönem kolonuyla gün penceresi kurulamaz, nedeni kullanıcıya söylenir.
+
+**Hesap.** Gün farkı Jülyen gün numarasıyla bulunur (`adim_donusum.gun_no`, `_gun_sql`, `_gun_pandas`): yalnız toplama, çarpma ve FLOOR kullanır; her veritabanında, Spark SQL'de ve pandas'ta aynı sonucu verir (sqlite ve yerel Spark SQL ile pandas'a karşı sınandı). SQL'de gün farkı iç sorguda bir kez hesaplanır (`AMP_GUN_FARK`), her değişkende yinelenmez. Denetimdeki «pencere içinde kalan satır» ay penceresi yoksa en uzun gün penceresine göre sayılır.
+
+**Ekran.** Zaman Pencereleri kutusunda «Pencereler (gün)» alanı; değişken sayacı gün pencerelerini de sayar.
+
+**Sınır.** Saat, gün farkına girmez (takvim günü farkıdır). Gerçek veritabanlarında (Oracle, SQL Server) çalıştırılmadı; yalnız üretilen SQL'in biçimi sınandı.

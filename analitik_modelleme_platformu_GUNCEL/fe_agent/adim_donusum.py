@@ -26,9 +26,17 @@ OZETLEME ADIMI (tip "ozetle")  - satirlari anahtara gore TOPLAYIP yeni
                olculer ayrica hesaplanir (or. KANAL = MOBIL olan islemlerin
                tutar toplami). {kolon, tip, degerler}.
     zaman    : ZAMAN PENCERELI degiskenler. {kolon, bicim, referans,
-               pencereler}. Pencere AY cinsindendir: «son N ay», referans
-               ayindan ONCEKI N takvim ayidir; REFERANS AYININ KENDISI GIRMEZ
-               (gozlem aninda bilinmeyen veri degiskene sizmasin). referans:
+               pencereler (AY), gun_pencereler (GUN)}.
+               AY penceresi: «son N ay», referans ayindan ONCEKI N takvim
+               ayidir; REFERANS AYININ KENDISI GIRMEZ.
+               GUN penceresi: «son N gun», referans gununden ONCEKI N gundur;
+               REFERANS GUNUNUN KENDISI GIRMEZ (ikisinde de: gozlem aninda
+               bilinmeyen veri degiskene sizmasin). Gun penceresi icin olay
+               ve referans tarihi GUN icermelidir (tarih ya da YYYYAAGG;
+               YYYYAA donem kolonuyla gun penceresi kurulamaz). Gun farki
+               JULYEN GUN NUMARASIYLA hesaplanir: yalniz toplama, carpma ve
+               FLOOR kullanir, her veritabaninda ve pandas'ta ayni sonucu
+               verir. referans:
                sabit bir tarih ya da AYNI satirdaki bir kolon (or. gozlem tarihi;
                once gozlem tablosuyla birlestirilmis islem satirlarinda).
   Her olcu x (kirilimsiz + her deger) x (her pencere) bir degiskendir. Adi ve
@@ -58,6 +66,9 @@ OLCU_EN_COK = 30
 DEGER_EN_COK = 50
 PENCERE_EN_COK = 8
 PENCERE_AY_EN_COK = 120
+PENCERE_GUN_EN_COK = 3660        # gun penceresinin en cok uzunlugu (10 yil)
+GUN_BICIMLERI = ("tarih", "yyyymmdd")   # gun iceren tarih bicimleri (gun penceresi yalniz bunlarla kurulur)
+GUN_FARK_KOLONU = "AMP_GUN_FARK"       # ozetleme sorgusunun ic sorgusunda hesaplanan gun farki (referans - olay)
 OZELLIK_EN_COK = 400
 ANAHTAR_EN_COK = 6
 AD_EN_UZUN = 30
@@ -324,13 +335,15 @@ def ozellikler(adim):
     en cok 30 karakter; aciklamalari kodla yazilir)."""
     kirilim, zaman = adim.get("kirilim"), adim.get("zaman")
     degerler = [None] + list((kirilim or {}).get("degerler") or [])
-    pencereler = list((zaman or {}).get("pencereler") or []) or [None]
+    # pencereler: (birim, uzunluk); once ay, sonra gun pencereleri; pencere yoksa tek (penceresiz) hal
+    pencereler = [("ay", p) for p in (zaman or {}).get("pencereler") or []] + [("gun", g) for g in (zaman or {}).get("gun_pencereler") or []] or [None]
     dolu = set(k.upper() for k in adim.get("anahtar") or [])
     cikti = []
     for o in adim.get("olculer") or []:
         for d in degerler:
-            for p in pencereler:
-                ek = [ISLEVLER[o["islev"]][0]] + ([_temiz(d, 10) or "D"] if d is not None else []) + (["%dA" % p] if p else [])
+            for pen in pencereler:
+                p, pg = (pen[1] if pen and pen[0] == "ay" else None), (pen[1] if pen and pen[0] == "gun" else None)
+                ek = [ISLEVLER[o["islev"]][0]] + ([_temiz(d, 10) or "D"] if d is not None else []) + (["%dA" % p] if p else []) + (["%dG" % pg] if pg else [])
                 kalan = AD_EN_UZUN - len("_".join(ek)) - 1
                 govde = _temiz(o.get("kolon") or "SATIR", max(3, kalan)) or "K"
                 ad = ("%s_%s" % (govde, "_".join(ek)))[:AD_EN_UZUN]
@@ -342,11 +355,13 @@ def ozellikler(adim):
                 parca = []
                 if p:
                     parca.append("Son %d ayda (referans ayı hariç)" % p)
+                if pg:
+                    parca.append("Son %d günde (referans günü hariç)" % pg)
                 if d is not None:
                     parca.append("%s = %s olan satırlarda" % (kirilim["kolon"], d))
                 parca.append("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], ISLEVLER[o["islev"]][1]))
                 metin = " ".join(parca)
-                cikti.append({"ad": ad, "kolon": o.get("kolon") or "", "islev": o["islev"], "deger": d, "pencere": p,
+                cikti.append({"ad": ad, "kolon": o.get("kolon") or "", "islev": o["islev"], "deger": d, "pencere": p, "pencere_gun": pg,
                               "aciklama": "%s%s; %s başına." % (metin[0].upper(), metin[1:], ", ".join(adim["anahtar"]))})
     return cikti
 
@@ -412,24 +427,35 @@ def ozetle_dogrula(govde, kolonlar):
             referans = {"tur": "kolon", "kolon": rk, "bicim": rb}
         else:
             referans = {"tur": "sabit", "tarih": _tarih(r.get("tarih")).isoformat()}
-        pencereler = []
-        ham = z.get("pencereler")
-        for p in (ham if isinstance(ham, (list, tuple)) else re.split(r"[,\s]+", str(ham or ""))):
-            if str(p).strip() == "":
-                continue
-            try:
-                p = int(str(p).strip())
-            except ValueError:
-                raise AdimHatasi("Pencereler ay sayısı olmalı (ör. 3, 6, 12).")
-            if not 1 <= p <= PENCERE_AY_EN_COK:
-                raise AdimHatasi("Pencere 1 ile %d ay arasında olmalı." % PENCERE_AY_EN_COK)
-            if p not in pencereler:
-                pencereler.append(p)
-        if not pencereler:
-            raise AdimHatasi("En az bir pencere yazın (ay sayısı; ör. 3, 6, 12).")
-        if len(pencereler) > PENCERE_EN_COK:
+        def pencere_oku(ham, birim, ornek, en_cok):
+            liste = []
+            for p in (ham if isinstance(ham, (list, tuple)) else re.split(r"[,\s]+", str(ham or ""))):
+                if str(p).strip() == "":
+                    continue
+                try:
+                    p = int(str(p).strip())
+                except ValueError:
+                    raise AdimHatasi("%s pencereleri %s sayısı olmalı (ör. %s)." % ("Ay" if birim == "ay" else "Gün", birim if birim == "ay" else "gün", ornek)
+                                     if birim != "ay" else "Pencereler ay sayısı olmalı (ör. %s)." % ornek)
+                if not 1 <= p <= en_cok:
+                    raise AdimHatasi("%s 1 ile %d %s arasında olmalı." % ("Pencere" if birim == "ay" else "Gün penceresi", en_cok, "ay" if birim == "ay" else "gün"))
+                if p not in liste:
+                    liste.append(p)
+            return sorted(liste)
+        pencereler = pencere_oku(z.get("pencereler"), "ay", "3, 6, 12", PENCERE_AY_EN_COK)
+        gun_pencereler = pencere_oku(z.get("gun_pencereler"), "gun", "3, 7, 14", PENCERE_GUN_EN_COK)
+        if not pencereler and not gun_pencereler:
+            raise AdimHatasi("En az bir pencere yazın (ay sayısı; ör. 3, 6, 12; ya da gün sayısı; ör. 3, 7, 14).")
+        if len(pencereler) + len(gun_pencereler) > PENCERE_EN_COK:
             raise AdimHatasi("En çok %d pencere yazılabilir." % PENCERE_EN_COK)
-        zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": sorted(pencereler)}
+        if gun_pencereler:
+            # gun penceresi icin olay ve referans tarihi GUN icermeli
+            if bicim not in GUN_BICIMLERI:
+                raise AdimHatasi("Gün penceresi için olay tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde. Tarih ya da "
+                                 "YYYYAAGG biçimindeki bir kolon seçin ya da ay penceresi kullanın." % kolon)
+            if referans["tur"] == "kolon" and referans["bicim"] not in GUN_BICIMLERI:
+                raise AdimHatasi("Gün penceresi için referans tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde." % referans["kolon"])
+        zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": pencereler, "gun_pencereler": gun_pencereler}
     adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
     adet = len(ozellikler(adim))
     if adet > OZELLIK_EN_COK:
@@ -493,9 +519,49 @@ def _ay_fark_sql(adim, vt):
     return "(%s - %s)" % (ref, olay)
 
 
+def gun_no(yil, ay, gun):
+    """Julyen gun numarasi (tam sayi aritmetigi): iki tarihin gun farki, numaralarinin farkidir."""
+    a = (14 - ay) // 12
+    y, m = yil + 4800 - a, ay + 12 * a - 3
+    return gun + (153 * m + 2) // 5 + 365 * y + y // 4 - y // 100 + y // 400 - 32045
+
+
+def _gun_sql(kolon, bicim, vt):
+    """Kolonun GUN SIRASI (Julyen gun numarasi) ifadesi: yalniz toplama, carpma ve FLOOR (her veritabaninda ayni sonuc)."""
+    if bicim == "tarih":
+        y, m, d = [(("%s(%%s)" % ad) if vt in _UST else ("EXTRACT(%s FROM %%s)" % ad)) % kolon for ad in ("YEAR", "MONTH", "DAY")]
+    else:
+        y = "FLOOR(%s / 10000)" % kolon
+        m = "(FLOOR(%s / 100) - FLOOR(%s / 10000) * 100)" % (kolon, kolon)
+        d = "(%s - FLOOR(%s / 100) * 100)" % (kolon, kolon)
+    a = "FLOOR((14 - %s) / 12)" % m
+    y2, m2 = "(%s + 4800 - %s)" % (y, a), "(%s + 12 * %s - 3)" % (m, a)
+    return "(%s + FLOOR((153 * %s + 2) / 5) + 365 * %s + FLOOR(%s / 4) - FLOOR(%s / 100) + FLOOR(%s / 400) - 32045)" % (d, m2, y2, y2, y2, y2)
+
+
+def _gun_fark_sql(adim, vt):
+    z = adim["zaman"]
+    olay = _gun_sql("K.%s" % _guvenli(z["kolon"]), z["bicim"], vt)
+    if z["referans"]["tur"] == "kolon":
+        ref = _gun_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt)
+    else:
+        d = _tarih(z["referans"]["tarih"])
+        ref = str(gun_no(d.year, d.month, d.day))
+    return "(%s - %s)" % (ref, olay)
+
+
+def _gunlu_kaynak(adim, kaynak_sql, vt):
+    """Gun penceresi varsa kaynagi, GUN FARKI kolonu eklenmis bir ic sorguya sarar (uzun ifade her degiskende
+    yinelenmesin); yoksa kaynagin kendisi."""
+    if not (adim.get("zaman") or {}).get("gun_pencereler"):
+        return kaynak_sql
+    return "(SELECT K.*, %s AS %s FROM %s K)" % (_gun_fark_sql(adim, vt), GUN_FARK_KOLONU, kaynak_sql)
+
+
 def ozetle_sql(adim, kaynak_sql, vt, girinti=0):
     bos = "  " * girinti
     fark = _ay_fark_sql(adim, vt) if adim.get("zaman") else ""
+    kaynak_sql = _gunlu_kaynak(adim, kaynak_sql, vt)
     kr = adim.get("kirilim")
     secim = ["%s  K.%s" % (bos, _guvenli(k)) for k in adim["anahtar"]]
     for o in ozellikler(adim):
@@ -504,6 +570,8 @@ def ozetle_sql(adim, kaynak_sql, vt, girinti=0):
             kosul.append("K.%s = %s" % (_guvenli(kr["kolon"]), _sql_deger(o["deger"], kr["tip"], vt)))
         if o["pencere"]:
             kosul.append("%s BETWEEN 1 AND %d" % (fark, o["pencere"]))
+        if o.get("pencere_gun"):
+            kosul.append("K.%s BETWEEN 1 AND %d" % (GUN_FARK_KOLONU, o["pencere_gun"]))
         kosul = " AND ".join(kosul)
         c = ("K.%s" % _guvenli(o["kolon"])) if o["kolon"] else ""
         ici = lambda deger: ("CASE WHEN %s THEN %s END" % (kosul, deger)) if kosul else deger
@@ -535,11 +603,37 @@ def _ay_pandas(s, bicim):
     return np.floor(ya / 100) * 12 + (ya - np.floor(ya / 100) * 100)
 
 
+def _gun_pandas(s, bicim):
+    """Kolonun gun sirasi (Julyen gun numarasi; SQL ile AYNI aritmetik)."""
+    import numpy as np
+    import pandas as pd
+    if bicim == "tarih":
+        t = pd.to_datetime(s, errors="coerce")
+        y, m, d = t.dt.year, t.dt.month, t.dt.day
+    else:
+        v = pd.to_numeric(s, errors="coerce")
+        y = np.floor(v / 10000)
+        m = np.floor(v / 100) - y * 100
+        d = v - np.floor(v / 100) * 100
+    a = np.floor((14 - m) / 12)
+    y2, m2 = y + 4800 - a, m + 12 * a - 3
+    return d + np.floor((153 * m2 + 2) / 5) + 365 * y2 + np.floor(y2 / 4) - np.floor(y2 / 100) + np.floor(y2 / 400) - 32045
+
+
+def _gun_fark_pandas(df, z):
+    olay = _gun_pandas(df[z["kolon"]], z["bicim"])
+    if z["referans"]["tur"] == "kolon":
+        return _gun_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) - olay
+    d = _tarih(z["referans"]["tarih"])
+    return gun_no(d.year, d.month, d.day) - olay
+
+
 def ozetle_pandas(df, adim):
     """Ozetleme adiminin ciktisi (pandas): anahtar basina tek satir; bos anahtar da bir gruptur (SQL gibi)."""
     import pandas as pd
     z, kr = adim.get("zaman"), adim.get("kirilim")
     fark = None
+    fark_gun = _gun_fark_pandas(df, z) if z and z.get("gun_pencereler") else None
     if z:
         olay = _ay_pandas(df[z["kolon"]], z["bicim"])
         if z["referans"]["tur"] == "kolon":
@@ -559,6 +653,8 @@ def ozetle_pandas(df, adim):
             m &= (kir == _py_deger(o["deger"], kr["tip"])) & kir.notna()
         if o["pencere"]:
             m &= (fark >= 1) & (fark <= o["pencere"])
+        if o.get("pencere_gun"):
+            m &= (fark_gun >= 1) & (fark_gun <= o["pencere_gun"])
         if o["islev"] == "adet":
             gecici[o["ad"]], islevler[o["ad"]] = m.astype("int64"), "sum"
             continue
@@ -582,7 +678,11 @@ def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
     if z:
         tarih_bos = "K.%s IS NULL" % _guvenli(z["kolon"]) + ((" OR K.%s IS NULL" % _guvenli(z["referans"]["kolon"])) if z["referans"]["tur"] == "kolon" else "")
         ifade.append("SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS A2" % tarih_bos)
-        ifade.append("SUM(CASE WHEN %s BETWEEN 1 AND %d THEN 1 ELSE 0 END) AS A3" % (_ay_fark_sql(adim, vt), max(z["pencereler"])))
+        # en genis pencerenin icinde kalan satir: ay penceresi varsa en uzun ay, yoksa en uzun gun penceresi
+        if z.get("pencereler"):
+            ifade.append("SUM(CASE WHEN %s BETWEEN 1 AND %d THEN 1 ELSE 0 END) AS A3" % (_ay_fark_sql(adim, vt), max(z["pencereler"])))
+        else:
+            ifade.append("SUM(CASE WHEN %s BETWEEN 1 AND %d THEN 1 ELSE 0 END) AS A3" % (_gun_fark_sql(adim, vt), max(z["gun_pencereler"])))
     return {"girdi": "SELECT %s FROM %s K" % (", ".join(ifade), kaynak_sql),
             "cikti": "SELECT COUNT(*) AS A0 FROM (SELECT %s FROM %s K GROUP BY %s) X" % (
                 ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), kaynak_sql, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))}
@@ -601,6 +701,9 @@ def ozetle_olc_pandas(df, adim):
         else:
             d = _tarih(z["referans"]["tarih"])
             ref, bos = d.year * 12 + d.month, df[z["kolon"]].isna()
-        fark = ref - olay
-        olcu.update({"tarih_bos": int(bos.sum()), "pencere_ici": int(((fark >= 1) & (fark <= max(z["pencereler"]))).sum())})
+        if z.get("pencereler"):
+            fark, en_cok = ref - olay, max(z["pencereler"])
+        else:
+            fark, en_cok = _gun_fark_pandas(df, z), max(z["gun_pencereler"])
+        olcu.update({"tarih_bos": int(bos.sum()), "pencere_ici": int(((fark >= 1) & (fark <= en_cok)).sum())})
     return olcu

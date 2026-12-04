@@ -140,7 +140,9 @@ def _adim_metni(veri, a, no):
         if kr:
             parca.append("değer kırılımı: %s" % kr["kolon"])
         if z:
-            parca.append("son %s ay (tarih: %s)" % (", ".join(str(p) for p in z["pencereler"]), z["kolon"]))
+            pen = (["son %s ay" % ", ".join(str(p) for p in z["pencereler"])] if z.get("pencereler") else []) \
+                + (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else [])
+            parca.append("%s (tarih: %s)" % ("; ".join(pen), z["kolon"]))
         ek = "; ".join(parca)
     return "%d. %s  %s = %s%s" % (no, B.TIPLER[tip], a["ad"], girdi, (" (%s)" % ek) if ek else "")
 

@@ -24589,7 +24589,7 @@ function kaynakSayfasiAc(alan, kart) {
     const olcuTam = o => !!o.islev && (o.islev === "adet" || !!o.kolon);
     /* üretilecek değişken sayısı: ölçü × (kırılımsız + seçilen değerler) × pencere (pencere yoksa 1) */
     const ozellikSayisi = f => f.olculer.filter(olcuTam).length * (1 + (f.kirilim.acik && f.kirilim.kolon ? f.kirilim.degerler.length : 0))
-        * Math.max(1, f.zaman.acik && f.zaman.kolon ? pencereListe(f.zaman.pencereler).length : 0);
+        * Math.max(1, f.zaman.acik && f.zaman.kolon ? pencereListe(f.zaman.pencereler).length + pencereListe(f.zaman.gunPencereler).length : 0);
     /* ADIMIN DURUMU: [renk, metin]. Kırmızı = bu haliyle olmaz, sarı = bakmanız gerekir, yeşil = sorun yok, gri = henüz yok. */
     const adimDurumu = a => {
         const dn = a.denetim, is_ = a.is || {}, tip = adimTip(a);
@@ -24624,7 +24624,7 @@ function kaynakSayfasiAc(alan, kart) {
                      olculer: (a.olculer || []).map(o => ({ islev: o.islev, kolon: o.kolon || "" })),
                      kirilim: { acik: !!kr, kolon: (kr || {}).kolon || "", tip: (kr || {}).tip || "metin", degerler: ((kr || {}).degerler || []).map(String) },
                      zaman: { acik: !!z, kolon: (z || {}).kolon || "", bicim: (z || {}).bicim || "", refTur: r_.tur || "sabit", refTarih: r_.tarih || "", refKolon: r_.kolon || "", refBicim: r_.bicim || "",
-                              pencereler: ((z || {}).pencereler || []).join(", ") } };
+                              pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", ") } };
         }
         return { tip: "birlestir", ad: a.ad, sol: refKod(a.sol), sag: refKod(a.sag), tur: a.tur, anahtar: a.anahtar.map(p_ => p_.slice()),
                  hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []), ara: "" };
@@ -24648,7 +24648,7 @@ function kaynakSayfasiAc(alan, kart) {
                 olculer: f.olculer.filter(o => o.islev).map(o => ({ kolon: o.islev === "adet" ? "" : o.kolon, islev: o.islev })),
                 kirilim: kr.acik && kr.kolon ? { kolon: kr.kolon, tip: kr.tip, degerler: kr.degerler.slice() } : null,
                 zaman: z.acik && z.kolon ? { kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? { tur: "kolon", kolon: z.refKolon, bicim: z.refBicim } : { tur: "sabit", tarih: z.refTarih },
-                                             pencereler: pencereListe(z.pencereler) } : null });
+                                             pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) } : null });
         }
         return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
     };
@@ -24671,7 +24671,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (!f.olculer.length || f.olculer.some(o => !olcuTam(o))) return [false, "Ölçülerde kolon eksik"];
         if (f.kirilim.acik && (!f.kirilim.kolon || !f.kirilim.degerler.length)) return [false, "Değer kırılımında kolon ve en az bir değer seçin"];
         const z = f.zaman;
-        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : !z.refTarih) || !pencereListe(z.pencereler).length)) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
+        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
         return [true, ""];
     };
     /* ANAHTAR ÖNERİSİ (kodla): iskeletin anahtar kolonları iki kaynakta da aynı adla varsa eşleşme olarak dolar. */
@@ -24699,7 +24699,7 @@ function kaynakSayfasiAc(alan, kart) {
             const kaynak = bos_.length ? bos_[0] : son ? "a:" + son : veri.tablolar.length ? "t:" + veri.tablolar[0].ad : "";
             if (tip === "duzelt") return { tip: tip, ad: "", kaynak: kaynak, suz: [], doldur: [], tekil: { acik: false, anahtar: [], sirala: "", yon: "son" }, hepsi: true, kolonlar: new Set(), adlar: [], ara: "" };
             const f_ = { tip: tip, ad: "", kaynak: kaynak, anahtar: [], olculer: [{ islev: "adet", kolon: "" }], kirilim: { acik: false, kolon: "", tip: "metin", degerler: [] },
-                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "" } };
+                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "" } };
             ozetAnahtarOner(f_);
             return f_;
         }
@@ -25118,8 +25118,13 @@ function kaynakSayfasiAc(alan, kart) {
             const g2 = metinGiris(z.pencereler, "Ay sayıları: 3, 6, 12", v => { z.pencereler = v; yan2(); }, "kts-don-deger kts-oz-pencere");
             g2.setAttribute("aria-label", "Pencereler (ay)");
             const st3 = donSatir(); st3.append(etiket("Pencereler (ay)"), g2);
-            zm.append(st1, st2, st3, donNot("Pencere takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Referans bir kolonsa her satır kendi referansına göre hesaplanır "
-                + "(ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem ayına göre özetlenir). Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir."));
+            /* GÜN PENCERELERİ: «son N gün», referans gününden önceki N gün (referans günü girmez). Tarih gün içermeli. */
+            const g3 = metinGiris(z.gunPencereler, "Gün sayıları: 3, 7, 14", v => { z.gunPencereler = v; yan2(); }, "kts-don-deger kts-oz-gun-pencere");
+            g3.setAttribute("aria-label", "Pencereler (gün)");
+            const st4 = donSatir(); st4.append(etiket("Pencereler (gün)"), g3);
+            zm.append(st1, st2, st3, st4, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez: "
+                + "«son 7 gün», referanstan önceki 7 gündür; tarih gün içermelidir (YYYYAA dönem kolonuyla kurulamaz). Referans bir kolonsa her satır kendi referansına göre hesaplanır "
+                + "(ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem tarihine göre özetlenir). Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir."));
         }
         el.appendChild(alanKutu("Zaman Pencereleri", zm, "kts-adim-genis kts-don-alan"));
         const alt = elYap("div", "kts-isk-alan kts-adim-genis kts-oz-ozet");
