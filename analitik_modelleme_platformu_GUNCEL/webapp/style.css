@@ -6966,13 +6966,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   font-size: var(--fs-ustbar); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); background: var(--yuzey-alt); color: var(--metin); }
 .kts-adim-sql-kopyala { align-self: flex-start; }
 .kts-spark-hata { margin: 0; }
-.dg-tablo.kts-ozet-adim-tablo { width: 100%; margin: 0; }
-.kts-ozet-adim-tablo th, .kts-ozet-adim-tablo td { text-align: center; vertical-align: middle; }
-/* süre ve durum hücreleri tek satırda kalır (dar kolonda «12,1 sn» ikiye bölünmesin) */
-.kts-ozet-adim-tablo th:nth-child(n+2), .kts-ozet-adim-tablo td:nth-child(n+2) { white-space: nowrap; width: 1%; padding-left: var(--b-4); padding-right: var(--b-4); }
+/* ADIM TABLOSU içeriği kadar geniştir (adım adı, durumu ve süresi yan yana okunur); kolonlar içeriğe göre açılır
+   (temel tablo sabit kolon genişlikleri verir: burada durum çipi «B…» diye kesiliyordu) */
+.kts-ozet-adim-sar { width: fit-content; max-width: 100%; }
+.dg-tablo.kts-ozet-adim-tablo { width: auto; max-width: 100%; margin: 0; table-layout: auto; }
+.dg-tablo.kts-ozet-adim-tablo th, .dg-tablo.kts-ozet-adim-tablo td { width: auto; text-align: center; vertical-align: middle; padding: 4px var(--b-4); }
+/* süre ve durum hücreleri tek satırda kalır; durum çipi kesilmez */
+.dg-tablo.kts-ozet-adim-tablo th:nth-child(n+2), .dg-tablo.kts-ozet-adim-tablo td:nth-child(n+2) { white-space: nowrap; }
+.kts-ozet-adim-tablo .kts-cip { max-width: none; overflow: visible; }
 .kts-ozet-adim-uzun { font-weight: var(--fw-kalin); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); }
 .kts-ozet-adim-not { margin-top: 2px; font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); color: var(--metin-soluk); white-space: normal; }
-.kts-ozet-kaynak { margin-top: var(--b-2); }
+.kts-ozet-kaynak { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.kts-ozet-kaynak > b { font-size: var(--fs-kucuk); color: var(--metin-soluk); }
 .kts-ozet-ornek-cip { margin-left: var(--b-2); font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); white-space: nowrap; }
 .kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
 .kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -4599,3 +4599,5 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Spark kaynağı** (`ozet.kaynak`): işin kaç yürütücü ve çekirdekle çalıştığı, tablonun dosya sayısı ve Spark sürümü adım tablosunun altında yazar. Tam tarama adımlarının süresini çekirdek sayısı belirler.
 
 **Canlıda denenmedi.** Yerel Spark 3.5.1 ile sınandı. Ortamın Spark sürümü, S3 üzerindeki veri setinde dosya listesinin alınması ve dosya bilgisinden hesap, ve Dataiku işinin dışarıdan durdurulması canlıda görülmedi. Ondalık (decimal) ve metin tipinde en küçük / en büyük dosya bilgisinden gelmez.
+
+**Görünüm düzeltmesi (ek).** «Hesap Adımları» tablosu içeriği kadar geniştir ve kolonları içeriğe göre açılır; önceki sürümde temel tablonun sabit kolon düzeni yüzünden durum çipleri «B…» diye kesiliyor, tablo yatay taşıyordu. Çalışan adım yalnız tabloda yazar (üstte ayrıca tekrar edilmez; orada geçen süre kalır). Spark kaynağı adım tablosunun üstünde kısa çiplerle durur. Örneklem başlığı kısaltıldı; örneklemin nasıl alındığı ipucunda.

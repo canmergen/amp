@@ -70,7 +70,7 @@ ORNEK_ADIMLAR = (("o_hazirlik", "Örneklemin hazırlanması"), ("o_temel", "Örn
                  ("o_dagilim", "Örneklem: kategorik kolonların değerleri"), ("o_yuzdelik", "Örneklem: yüzdelikler"))
 # COK BUYUK TABLODA, VERI OKUNMADAN (parquet dosyalarinin sonundaki bilgilerden) tablonun TAMAMI icin KESIN olculer:
 # dolu deger sayisi (butun kolonlar) ve en kucuk / en buyuk (asagidaki tipler). Spark 3.3+ gerekir; olmazsa adim atlanir.
-DOSYA_ADIM = ("dosya", "Dosya bilgilerinden kesin ölçüler: boş, en küçük, en büyük (tablonun tamamı)")
+DOSYA_ADIM = ("dosya", "Dosya bilgilerinden kesin ölçüler (boş, en küçük, en büyük)")
 DOSYA_ARALIK_TIPLERI = ("ByteType", "ShortType", "IntegerType", "LongType", "FloatType", "DoubleType", "DateType")
 DOSYA_NAN_TIPLERI = ("FloatType", "DoubleType")     # dosya bilgisi NaN'i bos saymaz: bu tiplerde bos orani dosyadan ALINMAZ
 # Orneklemde KATEGORIK cikan kolonlarin butun degerleri, oteki tam tarama adimlarindan ONCE tablonun tamamindan sayilir
@@ -551,8 +551,8 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
             durum["kaynak"] = dict(durum.get("kaynak") or {}, dosya=len(dosyalar))
         adim_ekle("satir", (DOSYA_ADIM,) + ORNEK_ADIMLAR)
         try:
-            baslat("dosya", len(alanlar))
-            olcu = _dosya_olculeri(df, dosyalar, es_zamanli, lambda kac: ilerle("dosya", kac))
+            baslat("dosya", 0)          # (iki kisa sorgu: kolon ilerlemesi yazilmaz, yaniltir)
+            olcu = _dosya_olculeri(df, dosyalar, es_zamanli)
             with kilit:
                 durum["dosya"] = olcu
             bitir("dosya")
