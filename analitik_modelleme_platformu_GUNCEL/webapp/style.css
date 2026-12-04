@@ -6968,6 +6968,8 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-spark-hata { margin: 0; }
 .dg-tablo.kts-ozet-adim-tablo { width: 100%; margin: 0; }
 .kts-ozet-adim-tablo th, .kts-ozet-adim-tablo td { text-align: center; vertical-align: middle; }
+/* süre ve durum hücreleri tek satırda kalır (dar kolonda «12,1 sn» ikiye bölünmesin) */
+.kts-ozet-adim-tablo th:nth-child(n+2), .kts-ozet-adim-tablo td:nth-child(n+2) { white-space: nowrap; width: 1%; padding-left: var(--b-4); padding-right: var(--b-4); }
 .kts-ozet-adim-uzun { font-weight: var(--fw-kalin); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); }
 .kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
 .kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }
