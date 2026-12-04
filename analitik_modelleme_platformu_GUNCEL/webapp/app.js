@@ -24446,8 +24446,10 @@ function kaynakSayfasiAc(alan, kart) {
         if (!dn) { if (!is_.durum) el.appendChild(elYap("div", "gl-not kts-isk-yok", "Henüz denetlenmedi. Seçimleri yapıp «Kaydet ve Denetle»ye basın.")); return; }
         if (!dn.guncel || degisti) el.appendChild(iskBulgu("bilgi", "Seçim değişti", "Aşağıdaki sonuç önceki seçime ait. Güncel sonuç için «Kaydet ve Denetle»ye basın."));
         const kp = dn.kapsam || {};
-        el.appendChild(kp.tam ? elYap("div", "gl-not kts-isk-kapsam", kp.motor === "veritabanı" ? "Tablonun tamamından, veritabanında hesaplandı." : "Tablonun tamamından hesaplandı (" + ftBinlik(kp.okunan) + " satır okundu).")
-            : iskBulgu("bilgi", "Tablonun tamamı değil", "Sayılar tablonun ilk " + ftBinlik(kp.okunan) + " satırından hesaplandı; tablonun geri kalanı bu sayılara girmedi."));
+        el.appendChild(kp.tam ? elYap("div", "gl-not kts-isk-kapsam", kp.motor === "veritabanı" ? "Tablonun tamamından, veritabanında hesaplandı." : kp.motor === "spark" ? "Tablonun tamamından, Spark ile hesaplandı."
+                : "Tablonun tamamından hesaplandı (" + ftBinlik(kp.okunan) + " satır okundu).")
+            : iskBulgu("bilgi", "Tablonun tamamı değil", "Sayılar tablonun ilk " + ftBinlik(kp.okunan) + " satırından hesaplandı; tablonun geri kalanı bu sayılara girmedi."
+                + (kp.spark_hata ? " Tablonun tamamı Spark ile hesaplanamadı: " + kp.spark_hata : "")));
         const h_ = dn.hedef;
         const olcu = [["Satır", ftBinlik(dn.satir)], ["Tekil Anahtar", ftBinlik(dn.tekil_anahtar)], ["Tekrar Eden Satır", ftBinlik(dn.tekrar)], ["Anahtarı Boş Satır", ftBinlik(dn.bos_anahtar)],
                       ["Tarihi Boş Satır", ftBinlik(dn.bos_tarih)], ["En Küçük Tarih", dn.tarih_min || "-"], ["En Büyük Tarih", dn.tarih_max || "-"]]

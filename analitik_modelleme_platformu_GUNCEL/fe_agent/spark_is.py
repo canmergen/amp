@@ -61,6 +61,14 @@ ISLER = {
         "kod": "from fe_agent import tarif_spark\ntarif_spark.recete_calistir()\n",
         "ciktilar": [("AMP_TARIF", "VERI"), ("AMP_TARIF_SONUC", "KLASOR")],
     },
+    "sorgu": {
+        # Dataiku veri setleri uzerinde SALT OKUNUR denetim sorgulari (satir, tekil anahtar, tekrar ...), Spark SQL ile,
+        # tablonun TAMAMINDAN (bkz. fe_agent/sorgu_spark.py). Sonuc satirlari klasore yazilir.
+        "etiket": "Denetim sorgusu işi",
+        "recete": "compute_AMP_SORGU",
+        "kod": "from fe_agent import sorgu_spark\nsorgu_spark.recete_calistir()\n",
+        "ciktilar": [("AMP_SORGU", "KLASOR")],
+    },
     "baz": {
         "etiket": "Alt alta ekleme işi",
         "recete": "compute_AMP_BAZ",
@@ -128,9 +136,23 @@ def _kilit_yolu(is_adi):
     return "/_isler/%s_kilit.json" % is_adi
 
 
-def _kilit_al(is_adi, etiket, sahip, veri_seti, sure_sn):
+def kilit_bilgisi(is_adi):
+    """Isin kilidini kimin tuttugu: {"sahip", "zaman", "veri_seti"}; kilit yoksa {}."""
+    kayit = json_oku(_folder(), _kilit_yolu(is_adi))
+    return kayit if isinstance(kayit, dict) else {}
+
+
+def _kilit_al(is_adi, etiket, sahip, veri_seti, sure_sn, devral=False):
+    """Isin kilidini alir (is ayni anda tek calisir: tek recipe, tek istek degiskeni, tek cikti). Kilit BASKA bir
+    calismadaysa (ve suresi dolmamissa):
+      - devral: kilit DEVRALINIR. O calismanin isi sonucunu bu calismaya getiremez (her calisma kendi kosusunu okur;
+        cogu zaman da onceki oturumdan kalmis bir istir); surmesini beklemek yerine durdurulur (is baslatilirken,
+        _onceki_isleri_durdur) ve burada bastan calistirilir. Doner: devralinan kilit kaydi.
+      - degilse AdimHatasi.
+    Doner: devralinan kilit kaydi ({} = devralinan yok)."""
     yol = _kilit_yolu(is_adi)
     kayit = json_oku(_folder(), yol)
+    devralinan = {}
     if isinstance(kayit, dict) and kayit.get("sahip") \
             and kayit.get("sahip") != sahip:
         try:
@@ -138,13 +160,18 @@ def _kilit_al(is_adi, etiket, sahip, veri_seti, sure_sn):
         except (TypeError, ValueError):
             yas = sure_sn + 1
         if yas < sure_sn:
-            raise AdimHatasi(
-                "Başka bir çalışma (%s) şu an %s çalıştırıyor (%s, %d dakikadır). "
-                "Bu iş aynı anda tek çalışabiliyor; biraz sonra tekrar deneyin."
-                % (kayit.get("sahip"), etiket.lower(),
-                   kayit.get("veri_seti") or "?", int(yas // 60)))
+            if not devral:
+                raise AdimHatasi(
+                    "Başka bir çalışma (%s) şu an %s çalıştırıyor (%s, %d dakikadır). "
+                    "Bu iş aynı anda tek çalışabiliyor; biraz sonra tekrar deneyin."
+                    % (kayit.get("sahip"), etiket.lower(),
+                       kayit.get("veri_seti") or "?", int(yas // 60)))
+            devralinan = kayit
+            print("%s: «%s» çalışmasının süren işi (%s, %d dakikadır) devralındı; o iş durdurulup burada baştan çalıştırılıyor"
+                  % (etiket, kayit.get("sahip"), kayit.get("veri_seti") or "?", int(yas // 60)), flush=True)
     metin_yaz(yol, json.dumps({"sahip": sahip, "zaman": time.time(),
                                "veri_seti": veri_seti}, ensure_ascii=False))
+    return devralinan
 
 
 def _kilit_birak(is_adi, sahip):
@@ -477,16 +504,17 @@ def tanim_al(is_adi, ad_eki=None, cikti_adi=None):
     return tanim
 
 
-def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_adi=None):
+def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_adi=None, devral=False):
     """ISLER[is_adi] isini `girdiler` (tablo adlari) icin calistirir.
-    Doner: kosu_id. Hata -> AdimHatasi (mesaj kullaniciya gider)."""
+    Doner: kosu_id. Hata -> AdimHatasi (mesaj kullaniciya gider). devral: is kilidi baska bir calismadaysa
+    o calismanin isi DURDURULUR ve is burada calistirilir (bkz. _kilit_al); degilse AdimHatasi."""
     tanim = tanim_al(is_adi, ad_eki, cikti_adi)
     etiket = tanim["etiket"]
     girdiler = [g for g in (girdiler or []) if g]
     if not girdiler:
         raise AdimHatasi("%s için girdi tablosu seçilmedi." % etiket)
     sure_sn = sure()
-    _kilit_al(is_adi, etiket, sahip, ", ".join(girdiler), sure_sn)
+    _kilit_al(is_adi, etiket, sahip, ", ".join(girdiler), sure_sn, devral=devral)
     try:
         proje = dataiku.api_client().get_default_project()
         try:

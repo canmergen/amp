@@ -54,7 +54,7 @@ IS_ANAHTARI = "#iskelet"
 _TARIH = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _UST_TIPLER = ("SQLServer", "Synapse")
 # gozlem tarihinden "YYYY-AA" ureten ifade (tarih tipindeki kolon icin), veritabani tipine gore
-_AY_IFADESI = {"MySQL": "DATE_FORMAT(%s, '%%Y-%%m')", "SQLServer": "FORMAT(%s, 'yyyy-MM')", "Synapse": "FORMAT(%s, 'yyyy-MM')",
+_AY_IFADESI = {"Spark": "DATE_FORMAT(%s, 'yyyy-MM')", "MySQL": "DATE_FORMAT(%s, '%%Y-%%m')", "SQLServer": "FORMAT(%s, 'yyyy-MM')", "Synapse": "FORMAT(%s, 'yyyy-MM')",
                "BigQuery": "FORMAT_DATE('%%Y-%%m', DATE(%s))"}
 
 
@@ -295,7 +295,7 @@ def _sql_kosul(tip, plan):
 
 def denetim_sqlleri(tip, sema, tablo, plan):
     """Denetimin dort sorgusu (yalniz SELECT): {"ozet", "tekil", "tekil_tarih", "aylar"}."""
-    hedef_t = "%s.%s" % (sema, tablo)
+    hedef_t = ("%s.%s" % (sema, tablo)) if sema else str(tablo)      # (Spark'ta tablo bir gorunumdur: semasiz)
     kosul = _sql_kosul(tip, plan)
     anahtar, d, hk = plan["anahtar"], plan["tarih"], plan["hedef"]["kolon"]
     bos_a = " OR ".join("%s IS NULL" % k for k in anahtar)
@@ -326,6 +326,28 @@ def denetle_sql(ad, plan):
     def tek(anahtar):
         df = sunucu_tablo._calistir(baglanti, sql[anahtar])
         return list(df.itertuples(index=False, name=None))
+    return _sql_sonucu(plan, tek)
+
+
+SPARK_GORUNUM = "T0"
+
+
+def denetle_spark(ad, plan, sahip=""):
+    """Dataiku veri setinde iskelet denetimi, SPARK ile, TABLONUN TAMAMINDAN: sunucu tablosundaki AYNI dort sorgu Spark
+    SQL'de calisir (fe_agent/sorgu_spark.py; Dataiku isi). Sonuc ayni kuralla kurulur."""
+    import uuid
+    from fe_agent import sorgu_spark, spark_is
+    sql = denetim_sqlleri("Spark", "", SPARK_GORUNUM, plan)
+    kosu = uuid.uuid4().hex
+    spark_is.calistir("sorgu", [ad], {"gorunumler": {SPARK_GORUNUM: ad}, "sorgular": sql}, sahip, kosu_id=kosu)
+    sonuc = spark_is.sonuc_oku("sorgu", sorgu_spark.SONUC_DOSYA, kosu)
+    if sonuc.get("hata") or not isinstance(sonuc.get("sonuc"), dict):
+        raise AdimHatasi("Denetim sorgusu çalıştırılamadı: %s" % str(sonuc.get("hata") or "sonuç okunamadı")[:300])
+    return _sql_sonucu(plan, lambda anahtar: [tuple(s) for s in sonuc["sonuc"].get(anahtar) or []])
+
+
+def _sql_sonucu(plan, tek):
+    """Dort sorgunun satirlarindan denetim sonucu. tek(ad): o sorgunun satirlari."""
     o = tek("ozet")[0]
     satir = _sayi(o[0])
     bicimle = ks._hucre if plan["bicim"] == "tarih" else (lambda v: "" if v is None or v != v else str(int(v)))
@@ -349,17 +371,36 @@ def _kolon_oku(ad, kolonlar, limit):
     return dataiku.Dataset(ad).get_dataframe(columns=list(kolonlar), limit=limit)
 
 
-def denetle(plan):
-    """Plana gore denetim. Doner: sonuc + "kapsam" ({"tam", "okunan", "motor"})."""
+def denetle(plan, sahip=""):
+    """Plana gore denetim. Doner: sonuc + "kapsam" ({"tam", "okunan", "motor", "spark_hata"}). motor: "veritabanı"
+    (sunucu tablosu), "spark" (buyuk Dataiku veri seti; tablonun tamami), "ilk satırlar" (kucuk veri seti ya da Spark
+    isi calistirilamadi). sahip: Spark isinin kilidinde gorunen calisma adi."""
     ad = plan["tablo"]
     if sunucu_tablo.sunucu_mu(ad):
         sonuc = denetle_sql(ad, plan)
         sonuc["kapsam"] = {"tam": True, "okunan": None, "motor": "veritabanı"}
         return sonuc
+    # BUYUK Dataiku veri seti (platformun motor kurali: boyutu sinirin ustunde ya da bilinmiyor): SPARK ile, tablonun
+    # TAMAMINDAN. Spark isi calistirilamazsa ilk satirlarla hesaplanir ve nedeni sonuca yazilir.
+    spark_hata = ""
+    try:
+        from fe_agent import motor
+        spark_mi = motor.sec([ad])[0] == motor.SPARK
+    except Exception:           # pylint: disable=broad-except
+        spark_mi = False
+    if spark_mi:
+        try:
+            sonuc = denetle_spark(ad, plan, sahip)
+            sonuc["kapsam"] = {"tam": True, "okunan": None, "motor": "spark"}
+            return sonuc
+        except Exception as e:  # pylint: disable=broad-except
+            spark_hata = re.sub(r"\s+", " ", str(e))[:300] or e.__class__.__name__
     kolonlar = plan["anahtar"] + [plan["tarih"]] + ([plan["hedef"]["kolon"]] if plan["hedef"]["kolon"] else [])
     df = _kolon_oku(ad, kolonlar, DENETIM_SATIR)
     sonuc = denetle_pandas(df, plan)
     sonuc["kapsam"] = {"tam": len(df) < DENETIM_SATIR, "okunan": int(len(df)), "motor": "ilk satırlar"}
+    if spark_hata:
+        sonuc["kapsam"]["spark_hata"] = spark_hata     # (ekranda yazar: neden tablonun tamami degil)
     return sonuc
 
 
@@ -369,7 +410,7 @@ def _denetim_calistir(klasor):
         plan = ks._oku(klasor).get("iskelet")
         if not plan:
             raise AdimHatasi("Önce iskeleti kaydedin.")
-        sonuc = dict(denetle(plan), imza=imza(plan), zaman=time.time())
+        sonuc = dict(denetle(plan, sahip=klasor), imza=imza(plan), zaman=time.time())
 
         def islev(veri):
             veri["iskelet_denetim"] = sonuc

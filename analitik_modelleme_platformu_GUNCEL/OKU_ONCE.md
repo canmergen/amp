@@ -4690,3 +4690,28 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 Kullanıcı isteğiyle tabloyu üreten kodların yazıldığı alan, «Kökeni Çıkar» düğmesi ve kolon satırlarındaki köken düzeltme ekrandan kaldırıldı. Kutunun adı «Kaynak Bilgisi (İsteğe Bağlı)»: kaynak sözlük seçimi, «Kaynak Değişkenlerin Açıklamaları» (14 satır) ve «Genel Açıklama» (8 satır). Çipler: kaynak sözlük, okunan değişken, okunamayan satır, genel açıklama, aynı adlı kaynak açıklaması olan kolon sayısı. Kolon satırında yalnız aynı adlı kaynak değişkenin açıklaması görünür («Kaynak açıklama»); o açıklamadan yazılan kolon açıklamasının kaynağı «Kaynak açıklama + dil modeli».
 
 Arka uçtaki kod / eşleme işlevleri (`koken.baslat`, `koken.duzelt`, `llm.koken_cikar`, `koken_cikar` ve `koken_duzelt` istekleri) çalışır durumda ama ekrandan çağrılmaz. `koken_kaydet` isteği kod taşımaz; kayıtlı kod varsa korunur (`koken.kaydet`: `kodlar=None`).
+
+## İskelet: anahtar ve tekrar denetimi tablonun tamamında (Spark)
+
+- **Ne:** Dataiku veri seti büyükse (motor seçimi Spark diyorsa) anahtar / tekrar denetimi artık ilk satırlarla değil,
+  tablonun **tamamında** bir Dataiku Spark işiyle hesaplanır.
+- **Nasıl:** `fe_agent/sorgu_spark.py` (yeni) yalnız okuma sorgularını (tek `SELECT`; `;` ve başka komut reddedilir) geçici
+  görünüm (`T0`) üzerinde Spark SQL ile çalıştırır; sonuç `AMP_SORGU` klasörüne `sonuc.json` olarak yazılır (en çok 5.000
+  satır). İş tanımı: `spark_is.ISLER["sorgu"]` (recipe `compute_AMP_SORGU`, istek değişkeni `amp_sorgu_istek`).
+  `iskelet.denetle(plan, sahip)` → `denetle_spark`.
+- **Ekranda:** denetimin kapsamı yazar: tablonun tamamı (Spark) / veritabanı / ilk satırlar. Spark işi çalıştırılamazsa
+  ilk satırlarla hesaplanır; tamamı olmadığı ve nedeni sonuçta yazar.
+- **Canlıda denenmedi:** yerel Spark ile test edildi; Dataiku'da iş olarak henüz çalıştırılmadı.
+
+## Kolon özeti: başka çalışmada süren iş durdurulur, burada çalışır
+
+- **Sorun:** Özet işi proje genelinde aynı anda tek çalışabiliyor (tek recipe, tek çıktı). Başka bir çalışmada iş
+  sürerken yeni çalışmada özet istenince iş reddediliyor, tablo webapp tarafından okunmaya başlıyordu (yavaş yol).
+  O çalışmadaki işin sonucu bu çalışmaya zaten gelemez.
+- **Yeni:** `spark_is.calistir(..., devral=True)` (yalnız özet işi): kilit başka bir çalışmadaysa **devralınır**; o
+  çalışmanın süren Dataiku işi durdurulur (`_onceki_isleri_durdur`), iş burada baştan başlar. Kilit hangi tablo için
+  olursa olsun devralınır (çıktı ortak olduğu için iki iş aynı anda çalışamaz).
+- **Devralınan çalışmada:** iş «durduruldu» olur; tablo webapp tarafından okunmaya **kalkılmaz**. Örneklem özeti
+  tamamlanmışsa sonuç olarak o kalır. Devralınan çalışma kilidi bırakamaz (`_kilit_birak` yalnız sahibinde çalışır).
+- **Diğer işler** (baz tablo, sorgu vb.) eski davranışta: kilit başka çalışmadaysa reddedilir.
+- `spark_is.kilit_bilgisi(is_adi)`: kilidi kimin tuttuğu.

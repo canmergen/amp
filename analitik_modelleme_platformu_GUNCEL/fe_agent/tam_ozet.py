@@ -1055,12 +1055,20 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
     izleyici.daemon = True
     izleyici.start()
     try:
+        # Is kilidi baska bir calismadaysa DEVRALINIR: o calismanin isi durdurulur, ozet burada bastan calisir
+        # (o isin sonucu buraya gelemez; beklemek ya da tabloyu webapp'ten okumak yerine).
         spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR,
-                                         "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu)
+                                         "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu, devral=True)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
-        if dur and dur():
-            # KULLANICI DURDURDU. Orneklem ozeti tamamlanmissa SONUC O OLUR (tablonun tamami taranmadan); degilse is birakilir.
+        try:        # bu calismanin isi BASKA bir calisma tarafindan devralindi mi (kilit artik onda)
+            kilit_sahibi = spark_is.kilit_bilgisi("ozet").get("sahip")
+        except Exception:       # pylint: disable=broad-except
+            kilit_sahibi = None
+        if (kilit_sahibi and kilit_sahibi != sahip) or (dur and dur()):
+            # KULLANICI DURDURDU ya da is BASKA BIR CALISMA tarafindan devralindi (is orada bastan calisiyor; tablo webapp
+            # tarafindan okunmaya KALKILMAZ). Orneklem ozeti tamamlanmissa SONUC O OLUR (tablonun tamami taranmadan);
+            # degilse is birakilir.
             try:
                 k = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.adim_yolu(ad))
             except Exception:   # pylint: disable=broad-except
