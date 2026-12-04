@@ -74,7 +74,7 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
             "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
 # "iyilestirme": dil modelinin SOZLUKTEKI tanimi esas alarak yazdigi metin; "dil modeli": sozluk yokken kendi yorumu
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli",
-              "koken": "Köken + dil modeli"}      # koken: tabloyu ureten koddan izlenen kaynak kolon ve islemden yazildi
+              "koken": "Kaynak açıklama + dil modeli"}    # koken: kullanicinin verdigi kaynak degisken aciklamasindan yazildi
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
 NOT_EN_UZUN = 1000           # (kullanici rahat yazabilsin; dil modeline tamami gider)
 TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)

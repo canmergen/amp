@@ -4684,3 +4684,9 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Güncellik.** Eşleme koddan çıkar: yalnız kodlar değişince «güncel değil» olur; sözlük ya da açıklamalar değişince olmaz.
 
 **Daha geniş yazma alanları.** Tablo notu 5 satır ve 4.000 karakter (önce 2 satır, 600); kolon notu 1.000 karakter (önce 400); köken kod kutusu 16 satır (önce 8). Dil modeline tablo notlarının en yenilerinden toplam 12.000 karakter gider (`llm.TABLO_NOT_BUTCE`).
+
+## Kaynak Tablolar: kod alanı ekrandan kaldırıldı; kutu «Kaynak Bilgisi» oldu
+
+Kullanıcı isteğiyle tabloyu üreten kodların yazıldığı alan, «Kökeni Çıkar» düğmesi ve kolon satırlarındaki köken düzeltme ekrandan kaldırıldı. Kutunun adı «Kaynak Bilgisi (İsteğe Bağlı)»: kaynak sözlük seçimi, «Kaynak Değişkenlerin Açıklamaları» (14 satır) ve «Genel Açıklama» (8 satır). Çipler: kaynak sözlük, okunan değişken, okunamayan satır, genel açıklama, aynı adlı kaynak açıklaması olan kolon sayısı. Kolon satırında yalnız aynı adlı kaynak değişkenin açıklaması görünür («Kaynak açıklama»); o açıklamadan yazılan kolon açıklamasının kaynağı «Kaynak açıklama + dil modeli».
+
+Arka uçtaki kod / eşleme işlevleri (`koken.baslat`, `koken.duzelt`, `llm.koken_cikar`, `koken_cikar` ve `koken_duzelt` istekleri) çalışır durumda ama ekrandan çağrılmaz. `koken_kaydet` isteği kod taşımaz; kayıtlı kod varsa korunur (`koken.kaydet`: `kodlar=None`).

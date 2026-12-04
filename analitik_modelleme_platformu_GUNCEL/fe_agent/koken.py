@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 """fe_agent/koken.py - «Kaynak Tablolar» sayfasi: TABLONUN KOKENI.
 
+EKRANDA (guncel durum)
+  Ekranda yalniz KAYNAK BILGISI alinir: kaynak sozluk, yapistirilan degisken
+  aciklamalari ve genel aciklama. Kod alani ve koddan koken cikarimi ekrandan
+  KALDIRILDI (kullanici istegi); asagidaki kod / esleme islevleri calisir
+  durumdadir ama ekrandan cagrilmaz.
+
 NE ICIN
   Sayfadaki tablo cogu zaman baska tablolardan URETILMISTIR (X -> Y -> Z -> A)
   ve sozlugu yalniz en bastaki tablonun (X) vardir. Kullanici tabloyu ureten
@@ -155,6 +161,8 @@ def kaydet(durum, tablo, kodlar, sozluk="", aciklama_sutunu=None, tanim_metni=""
     metin) ve genel aciklamayi kaydeder. Sozlukten yalniz kodlarda ya da tablonun kolonlarinda ADI GECEN kolonlarin
     tanimi alinir. Kodlar degistiyse eski esleme «guncel degil» olur. Doner: aciklamasi bulunan kaynak degisken sayisi."""
     klasor = ks._klasor(durum)
+    if kodlar is None:          # (ekranda kod alani yok: kayitli kodlar varsa korunur)
+        kodlar = list((ks._tablo(ks._oku(klasor), tablo).get("koken") or {}).get("kodlar") or [])
     kodlar = _kodlar_dogrula(kodlar)
     sozluk = str(sozluk or "").strip()
     tanim_metni = str(tanim_metni or "").replace("\r\n", "\n").strip()
@@ -169,7 +177,7 @@ def kaydet(durum, tablo, kodlar, sozluk="", aciklama_sutunu=None, tanim_metni=""
                          "(ayraç olarak sekme, iki nokta, eşittir, noktalı virgül ya da tire).")
     t = ks._tablo(ks._oku(klasor), tablo)
     if not kodlar and not sozluk and not tanimlar and not genel:
-        raise AdimHatasi("En az bir oluşturma kodu, değişken açıklaması ya da genel açıklama yazın ya da kaynak sözlüğü seçin.")
+        raise AdimHatasi("En az bir değişken açıklaması ya da genel açıklama yazın ya da kaynak sözlüğü seçin.")
     harita, bilgi = {}, None
     if sozluk:
         hedef = sorted(kod_adlari(kodlar) | set(_buyuk(k) for k in t["kolonlar"]))
