@@ -23756,7 +23756,8 @@ function kaynakSayfasiAc(alan, kart) {
         /* hata TANINAN bir nedense (ör. tablo bu projeyle paylaşılmamış) sunucunun yazdığı açıklama ve çözüm */
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
-                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure]))].join("|");
+                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
+                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0])].join("|");
         if (k.ozetImza === imza) return;
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -23781,8 +23782,20 @@ function kaynakSayfasiAc(alan, kart) {
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
+        /* ÇOK BÜYÜK TABLO: bir bölüm kolonun ölçüleri ÖRNEKLEMDEN (geçici ya da tam tarama durdurulduysa kalıcı). Hangi
+           ölçünün nereden geldiği açıkça yazar; sayılar sunucudan. */
+        const orn_ = oz_ && oz_.ornek;
+        const ornYuzde = orn_ && oz_.satir ? String(Math.round(orn_.satir / oz_.satir * 10000) / 100).replace(".", ",") : "";
+        const ornTanim = orn_ ? ftBinlik(orn_.satir) + " satırlık örneklem (tablonun %" + ornYuzde + " kadarı"
+            + (orn_.yontem === "dosya" ? "; " + ftBinlik(orn_.toplam_dosya) + " dosyadan, listenin tamamına eşit aralıklarla yayılmış " + ftBinlik(orn_.dosya) + " dosya" : "; bütün satırlardan rastgele") + ")" : "";
+        const ornKesin = " Kategorik kolonların değerleri ve oranları tablonun tamamından sayılır (kesin); boş oranı, en küçük ve en büyük de dosya bilgilerinden tablonun tamamı için gelir.";
         bas.appendChild(elYap("span", "kts-ozet-bilgi", !oz_ ? (is_.durum === "calisiyor" ? "" : "Henüz hesaplanmadı.")
+            : oz_.kismi && orn_ ? "Hesap sürüyor. Tablo " + ftBinlik(oz_.satir) + " satır." + (orn_.kolon ? " Şu an " + ftBinlik(orn_.kolon) + " kolonun ölçüleri geçici: " + ornTanim + ". «Örneklem» işaretli kolonlar tablonun tamamı tarandıkça kesin değerle değişir." : " Bütün kolonların ölçüleri tablonun tamamından geldi; son adımlar sürüyor.")
+                + ornKesin + (orn_.tamam && orn_.kolon ? " Beklemek istemezseniz «Durdur»a basın: özet bu haliyle kalır." : "")
             : oz_.kismi ? "Hesap sürüyor: değerler geldikçe aşağıdaki tablolar dolar ve güncellenir." + (oz_.tam ? " Tablo " + ftBinlik(oz_.satir) + " satır." : "")
+            : orn_ && orn_.kolon ? (oz_.hafizadan ? "Önceki hesap kullanılıyor. " : "") + (oz_.hesap_zaman ? "Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". " : "")
+                + "Tablo " + ftBinlik(oz_.satir) + " satır. Tam tarama durduruldu: " + ftBinlik(orn_.kolon) + " kolonun ortalama, standart sapma, yüzdelik ve farklı değer sayısı ölçüleri örneklemden: " + ornTanim + ". Bu kolonlar «Örneklem» işaretlidir."
+                + ornKesin + " Tablonun tamamından hesaplamak için «Yeniden Hesapla»ya basın."
             : !oz_.tam ? "Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk " + ftBinlik(oz_.satir) + " satırı. Tablonun tamamı hesaplanınca yenilenecek."
             : (oz_.hafizadan ? "Önceki hesap kullanılıyor: bu tablonun özeti daha önce hesaplanmıştı, yeniden hesaplanmadı. Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". Güncellemek için «Yeniden Hesapla»ya basın. "
                              : oz_.hesap_zaman ? "Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". " : "")
@@ -23808,7 +23821,8 @@ function kaynakSayfasiAc(alan, kart) {
         if (is_.durum === "calisiyor") {
             const durdur = elYap("button", "dg-toplu-btn kts-ozet-durdur", "Durdur");
             durdur.type = "button";
-            durdur.title = "Hesap bırakılır (o an çalışan sorgu bitince); önceki özet varsa durur";
+            durdur.title = orn_ && orn_.tamam ? "Tam tarama bırakılır; özet o ana kadarki haliyle kalır (kesinleşmeyen ölçüler örneklemden, işaretli)"
+                : "Hesap bırakılır (o an çalışan sorgu bitince); önceki özet varsa durur";
             durdur.onclick = () => { durdur.disabled = true; istek("ozet_durdur", { tablo: t.ad }); };
             bas.appendChild(durdur);
         }
@@ -23830,21 +23844,39 @@ function kaynakSayfasiAc(alan, kart) {
             const biten_ = adimlar_.filter(a => a.sure !== null && a.sure !== undefined).reduce((x, a) => x + Number(a.sure), 0);
             ab.append(elYap("b", "", "Hesap Adımları"), elYap("span", "kts-ozet-bilgi", "Hangi adım ne kadar sürdü. Biten adımların toplamı " + sureMetni(biten_) + "."
                 + (oz_.kismi ? " Hesap sürüyor." : oz_.toplam_sure ? " İşin tamamı " + sureMetni(oz_.toplam_sure) + " sürdü." : "")));
+            /* SPARK KAYNAĞI: iş kaç yürütücü / çekirdekle çalışıyor (süre çekirdek sayısıyla ters orantılı) */
+            const ky = oz_.kaynak;
+            let kaynakEl = null;
+            if (ky && ky.cekirdek) {
+                const parca = [];
+                if (ky.yerel) parca.push("tek makinede (yerel kip)");
+                else if (ky.yurutucu !== null && ky.yurutucu !== undefined) parca.push(ftBinlik(ky.yurutucu) + " yürütücü" + (ky.yurutucu_cekirdek ? " × " + ftBinlik(ky.yurutucu_cekirdek) + " çekirdek" : "") + (ky.yurutucu_bellek ? ", yürütücü belleği " + ky.yurutucu_bellek : ""));
+                parca.push("toplam " + ftBinlik(ky.cekirdek) + " çekirdek");
+                if (ky.dinamik) parca.push("kaynak işe göre artıp azalıyor" + (ky.dinamik_en_cok ? " (en çok " + ftBinlik(ky.dinamik_en_cok) + " yürütücü)" : ""));
+                if (ky.dosya) parca.push("tablo " + ftBinlik(ky.dosya) + " dosya");
+                if (ky.surum) parca.push("Spark " + ky.surum);
+                kaynakEl = elYap("div", "gl-not kts-ozet-kaynak", "Spark kaynağı: " + parca.join(" · ") + ". Tam tarama adımlarının süresi çekirdek sayısıyla ters orantılıdır; çekirdek azsa Dataiku'da daha büyük bir Spark yapılandırması seçilmelidir.");
+            }
+            const ADIM_DURUM = { bitti: ["yesil", "Bitti"], calisiyor: ["mavi", "Çalışıyor"], atlandi: ["gri", "Atlandı"], durduruldu: ["gri", "Durduruldu"] };
             const sar = elYap("div", "kts-isk-sar");
             const tb = elYap("table", "dg-tablo kts-ozet-adim-tablo"), hr = elYap("tr"), gv = elYap("tbody");
             ["Adım", "Durum", "İlerleme", "Süre"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr);
             adimlar_.forEach(a => {
                 const tr_ = elYap("tr"), td2 = elYap("td", "");
-                td2.appendChild(elYap("span", "kts-cip " + (a.durum === "bitti" ? "yesil" : a.durum === "calisiyor" ? "mavi" : "gri"), a.durum === "bitti" ? "Bitti" : a.durum === "calisiyor" ? "Çalışıyor" : "Bekliyor"));
+                const ad_ = ADIM_DURUM[a.durum] || ["gri", "Bekliyor"];
+                td2.appendChild(elYap("span", "kts-cip " + ad_[0], ad_[1]));
                 const uzun = a.durum === "bitti" && enUzun > 0 && Number(a.sure || 0) === enUzun;
                 const td4 = elYap("td", uzun ? "kts-ozet-adim-uzun" : "", sureMetni(a.sure));
                 if (uzun) td4.title = "En uzun süren adım";
-                tr_.append(elYap("td", "gl-dg-kolon", a.ad), td2, elYap("td", "", a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : ""), td4);
+                const td1 = elYap("td", "gl-dg-kolon", a.ad);
+                if (a.not) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
+                tr_.append(td1, td2, elYap("td", "", a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : ""), td4);
                 gv.appendChild(tr_);
             });
             tb.append(thd, gv); sar.appendChild(tb);
             el.append(ab, sar);
+            if (kaynakEl) el.appendChild(kaynakEl);
         }
         if (sparkAyrinti) {
             /* SPARK HATASI: kısa nedeni notta / başlıkta yazar; tamamı (Dataiku işinin hata satırları ve veri setinin
@@ -23908,7 +23940,15 @@ function kaynakSayfasiAc(alan, kart) {
                 const gv = elYap("tbody");
                 rs.forEach(r => {
                     const tr_ = elYap("tr");
-                    tr_.appendChild(elYap("td", "kts-ozet-kolon", r.ad));
+                    const tdAd = elYap("td", "kts-ozet-kolon", r.ad);
+                    if (r.ozet.ornekten || r.ozet.yuzdelik_ornekten) {
+                        const kesin_ = (r.ozet.kesin || []).map(x => ({ bos: "boş oranı", min: "en küçük", max: "en büyük" })[x]).filter(Boolean);
+                        const c_ = elYap("span", "kts-cip mavi kts-ozet-ornek-cip", r.ozet.ornekten ? "Örneklem" : "Yüzdelikler örneklemden");
+                        c_.title = r.ozet.ornekten ? "Bu kolonun ölçüleri örneklemden" + (kesin_.length ? "; " + kesin_.join(", ") + " tablonun tamamından (kesin)" : "") + ". Tablonun tamamı taranınca kesin değerle değişir."
+                            : "Diğer ölçüler tablonun tamamından; yüzdelikler ve medyan şimdilik örneklemden";
+                        tdAd.append(" ", c_);
+                    }
+                    tr_.appendChild(tdAd);
                     let detay = null;
                     const detayCiz = () => {
                         if (detay) { detay.remove(); detay = null; }

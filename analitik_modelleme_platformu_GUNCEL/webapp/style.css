@@ -6971,6 +6971,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 /* süre ve durum hücreleri tek satırda kalır (dar kolonda «12,1 sn» ikiye bölünmesin) */
 .kts-ozet-adim-tablo th:nth-child(n+2), .kts-ozet-adim-tablo td:nth-child(n+2) { white-space: nowrap; width: 1%; padding-left: var(--b-4); padding-right: var(--b-4); }
 .kts-ozet-adim-uzun { font-weight: var(--fw-kalin); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); }
+.kts-ozet-adim-not { margin-top: 2px; font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); color: var(--metin-soluk); white-space: normal; }
+.kts-ozet-kaynak { margin-top: var(--b-2); }
+.kts-ozet-ornek-cip { margin-left: var(--b-2); font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); white-space: nowrap; }
 .kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
 .kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kts-sayim, .kts-onz-bilgi, .kts-ozet-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }

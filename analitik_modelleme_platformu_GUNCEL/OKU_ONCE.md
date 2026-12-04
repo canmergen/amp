@@ -4575,3 +4575,27 @@ Aynı veride eski hesap yaklaşık 60 sn, yenisi 27-40 sn.
 - **Hata özeti boş dönmez** (`spark_is.hata_ozeti`): Dataiku'nun kendi hata kaydı (mesaj ve ayrıntılı mesaj), başarısız adımın günlüğü; hata satırı yoksa günlüğün son satırları; günlük okunamıyorsa neyin okunamadığı ve adımların durumu. Başarısız işin Dataiku kimliği mesajın sonunda yazar.
 
 Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`) varsayımdır; okunamazsa durdurma atlanır ve iş yine başlatılır.
+
+## Kaynak Tablolar: çok büyük tabloda kolon özeti (dosya bilgisi, örneklem, kategoriklerin tam veriden sayımı)
+
+**Sorun.** 16,7 milyar satırlık tabloda tam tarama saatler sürer. Ölçülerin bir bölümü veriyi okumadan, bir bölümü tek kolon okuyarak, kalanı ancak bütün değerler okunarak hesaplanır; hepsini aynı adımda beklemek gerekmez.
+
+**Ne zaman.** Tablonun satır sayısı örneklem büyüklüğünün (`tam_ozet.ORNEK_SATIR` = 100.000.000) iki katını aşıyorsa (`ozet_spark.ORNEK_KAT`). Daha küçük tabloda sıra eskisi gibidir.
+
+**Sıra** (`ozet_spark.spark_ozet`; adımlar ve süreleri «Hesap Adımları» tablosunda):
+
+1. Satır sayısı.
+2. **Dosya bilgilerinden kesin ölçüler** (`_dosya_olculeri`, adım `dosya`): parquet dosyalarının sonundaki bilgilerden, veri okunmadan, tablonun tamamı için dolu değer sayısı (bütün kolonlar) ve en küçük / en büyük (tam sayı, ondalıklı sayı ve tarih tipi; `DOSYA_ARALIK_TIPLERI`). Spark 3.3 ve üstü gerekir (`spark.sql.parquet.aggregatePushdown`). Sorgu çalıştırılmadan önce planı denetlenir; hesap dosya bilgilerine indirilemiyorsa sorgu çalıştırılmaz (yoksa bütün veriyi okurdu). Bir dosya parçasında kolonun tamamı boşsa o kolonun aralığı atlanır. NaN olabilen tiplerde (float, double) boş oranı dosyadan alınmaz, çünkü dosya bilgisi NaN'ı boş saymaz.
+3. **Örneklem** (`_ornekle`, adımlar `o_hazirlik`, `o_temel`, `o_dagilim`, `o_yuzdelik`): veri setinin dosyaları sıralı listenin tamamına eşit aralıklarla yayılarak seçilir (`_yayilmis`; başlangıç rastgele ama yeniden üretilebilir). Dosyalar listelenemiyorsa bütün satırlardan rastgele seçilir. Örneklemden ortalama, sapma, yüzdelik, farklı değer sayısı ve hangi kolonun kategorik olduğu çıkar.
+4. **Kategorik kolonların bütün değerleri tablonun tamamından** (adım `t_dagilim`): örneklemde kategorik çıkan kolonların değerleri öteki tam tarama adımlarından önce sayılır. Örneklem bir değeri kaçırabilir (12 dönemden 6'sını görmek gibi); bu adımla değerler ve oranları kesinleşir. Sayımdan o kolonun bütün ölçüleri kurulur (`_sayimdan_ham`); kolon bir daha taranmaz.
+5. Kalan kolonların ölçüleri tablonun tamamından (`temel`, `dagilim`, `yuzdelik`).
+
+2-4. adımlardan biri başarısız olursa iş durmaz: adım «Atlandı» görünür (nedeni adımın altında), hesap kalan adımlarla sürer.
+
+**Birleştirme** (`tam_ozet._spark_ozet_kur`): tablonun tamamından ölçüleri gelmiş kolon tamamından; gelmemiş kolon örneklemden (`ornekten: True`, ekranda mavi «Örneklem» çipi). Örneklemden gelen kolonda dosya bilgisindeki ölçüler yine tablonun tamamındandır (`kesin`: `bos`, `min`, `max`). Kategorik değerlerin oranı kolon başına doğru paydayla hesaplanır (`dagilim_payda`; dağılım dosyasında `payda`).
+
+**Durdur.** Örneklem tamamlandıktan sonra «Durdur»a basılırsa Dataiku işi durdurulur (`spark_is.is_durdur`) ve özet o ana kadarki haliyle kalır (`ornek.yalniz`): kesinleşen kolonlar tamamından, kalanlar örneklemden ve işaretli. Başlık «tablonun tamamından hesaplandı» demez; hangi ölçülerin örneklemden olduğunu, örneklemin büyüklüğünü ve oranını yazar. Örneklem tamamlanmadan durdurulursa özet çıkmaz.
+
+**Spark kaynağı** (`ozet.kaynak`): işin kaç yürütücü ve çekirdekle çalıştığı, tablonun dosya sayısı ve Spark sürümü adım tablosunun altında yazar. Tam tarama adımlarının süresini çekirdek sayısı belirler.
+
+**Canlıda denenmedi.** Yerel Spark 3.5.1 ile sınandı. Ortamın Spark sürümü, S3 üzerindeki veri setinde dosya listesinin alınması ve dosya bilgisinden hesap, ve Dataiku işinin dışarıdan durdurulması canlıda görülmedi. Ondalık (decimal) ve metin tipinde en küçük / en büyük dosya bilgisinden gelmez.

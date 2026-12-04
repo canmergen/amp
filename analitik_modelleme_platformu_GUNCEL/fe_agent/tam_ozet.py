@@ -697,6 +697,7 @@ def sql_konumu(ad):
 
 
 YOKLAMA_SN = 3.0             # Spark isi surerken ilerleme dosyasinin yoklanma araligi
+ORNEK_SATIR = 100000000      # cok buyuk tabloda ozet once bu buyuklukte RASTGELE ORNEKLEMDEN cikar (sonra tamami)
 
 
 def _spark_hamlar(sonuc, pii, kismi=False):
@@ -720,13 +721,85 @@ def _adimlar(sonuc, baslama_sn=None):
     """Isin adimlari ve sureleri; basina Dataiku'nun isi baslatmasi (kuyruk, kaynak ayrilmasi) eklenir."""
     adimlar = [{"kod": a.get("kod"), "ad": a.get("ad"), "durum": a.get("durum"), "sure": a.get("sure"),
                 "biten": int(a.get("biten") or 0), "toplam": int(a.get("toplam") or 0)} for a in sonuc.get("adimlar") or []]
+    for a, ham in zip(adimlar, sonuc.get("adimlar") or []):
+        if ham.get("not"):              # atlanan adimin nedeni
+            a["not"] = str(ham["not"])[:300]
     if baslama_sn is not None:
         adimlar.insert(0, {"kod": "baslama", "ad": "Dataiku'nun işi başlatması (kuyruk, kaynak ayrılması)", "durum": "bitti",
                            "sure": round(max(0.0, baslama_sn), 1), "biten": 0, "toplam": 0})
     return adimlar
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
+def _kaynak(k):
+    """Isin Spark kaynagi (cekirdek, yurutucu, dosya sayisi): yalniz bilinen alanlar; hic yoksa None."""
+    ham = k.get("kaynak") if isinstance(k.get("kaynak"), dict) else {}
+    sayi = lambda v: int(v) if str(v).lstrip("-").isdigit() else None
+    kaynak = {"surum": str(ham.get("surum") or "")[:20], "yerel": str(ham.get("ana") or "").startswith("local"),
+              "cekirdek": sayi(ham.get("cekirdek")), "yurutucu": sayi(ham.get("yurutucu")),
+              "yurutucu_ayar": sayi(ham.get("yurutucu_ayar")), "yurutucu_cekirdek": sayi(ham.get("yurutucu_cekirdek")),
+              "yurutucu_bellek": str(ham.get("yurutucu_bellek") or "")[:12],
+              "dinamik": str(ham.get("dinamik") or "").lower() == "true", "dinamik_en_cok": sayi(ham.get("dinamik_en_cok")),
+              "dosya": sayi(ham.get("dosya"))}
+    return kaynak if ham else None
+
+
+def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
+    """Isin (kismi ya da son) kaydindan ozet: (ozet, dagilim). COK BUYUK TABLODA (orneklem varsa) kolon kolon birlestirilir:
+      - tablonun TAMAMINDAN olculeri gelmis kolon tamamindan (kesin); yuzdelikleri henuz gelmediyse onlar orneklemden;
+      - tamamindan olculeri henuz gelmemis kolon ORNEKLEMDEN ("ornekten": True; oranlar orneklemin satir sayisina gore).
+        Bu kolonda DOSYA BILGILERINDEN gelen olculer yine tablonun tamamindan ve kesindir: bos orani, en kucuk, en buyuk
+        ("kesin": ["bos", "min", "max"] icinden gelenler);
+      - orneklemde kategorik cikan kolon, tamamindaki degerleri sayilana kadar orneklemden (turu degisip durmasin).
+    durduruldu: kullanici tam taramayi durdurdu (ozet bu haliyle kalir: "ornek"["yalniz"])."""
+    satir = int(k.get("satir") or 0)
+    hamlar, sira = _spark_hamlar(k, pii, kismi=kismi)
+    orn = k.get("ornek") if isinstance(k.get("ornek"), dict) else None
+    if not orn or not orn.get("satir"):
+        return _sonuc(hamlar, sira, satir, "spark", True)
+    ornek_satir = int(orn["satir"])
+    o_hamlar, _s = _spark_hamlar({"sira": sira, "hamlar": orn.get("hamlar") or {}}, pii, kismi=kismi and not orn.get("tamam"))
+    dosya = k.get("dosya") if isinstance(k.get("dosya"), dict) else {}
+    tam_dagilim_bitti = any(a.get("kod") == "dagilim" and a.get("durum") == "bitti" for a in k.get("adimlar") or [])
+    kolon, dagilim, payda, ornekten = {}, {}, {}, 0
+    for ad in sira:
+        t_h, o_h = hamlar[ad], o_hamlar.get(ad) or {}
+        kullan = "n" in o_h and ("n" not in t_h or (o_h.get("sayim") is not None and t_h.get("sayim") is None and not tam_dagilim_bitti))
+        yuzde_ornek, kesin = False, []
+        if kullan:
+            h, p = dict(o_h), ornek_satir
+            d = dosya.get(ad) if isinstance(dosya.get(ad), dict) else {}
+            if h.get("tur") == "sayısal" and d.get("min") is not None and d.get("max") is not None:
+                h.update(min=d["min"], max=d["max"])
+                kesin += ["min", "max"]
+            elif h.get("tur") == "tarih" and d.get("t_min") and d.get("t_max"):
+                h.update(t_min=d["t_min"], t_max=d["t_max"])
+                kesin += ["min", "max"]
+        else:
+            h, p = t_h, satir
+            if "n" in t_h and "yuzdelik" not in t_h and not t_h.get("yuzdelik_yok") and o_h.get("yuzdelik"):
+                h, yuzde_ornek = dict(t_h, yuzdelik=o_h["yuzdelik"], yaklasik=True), True
+        h.setdefault("ad", ad)
+        kayit, dag = kayit_kur(h, p)
+        if kullan:
+            kayit["ornekten"] = True
+            ornekten += 1
+            if satir and d.get("n") is not None and not d.get("nan"):
+                kayit["bos"] = round(max(0.0, 1.0 - float(d["n"]) / satir), 6)
+                kesin.insert(0, "bos")
+            if kesin:
+                kayit["kesin"] = kesin
+        elif yuzde_ornek:
+            kayit["yuzdelik_ornekten"] = True
+        kolon[ad] = kayit
+        if dag is not None:
+            dagilim[ad], payda[ad] = dag, p
+    return ({"satir": satir, "kolon": kolon, "motor": "spark", "yaklasik": True, "tam": True, "dagilim_payda": payda,
+             "ornek": {"satir": ornek_satir, "hedef": int(orn.get("hedef") or 0), "yontem": orn.get("yontem") or "",
+                       "dosya": int(orn.get("dosya") or 0), "toplam_dosya": int(orn.get("toplam_dosya") or 0),
+                       "tamam": bool(orn.get("tamam")), "kolon": ornekten, "yalniz": bool(durduruldu)}}, dagilim)
+
+
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -741,11 +814,18 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
         ilerleme("Spark işi başlatılıyor (Dataiku'da Jobs ekranından izlenebilir)")
     kosu = uuid.uuid4().hex
     t0 = time.time()
-    bitti, baslama = threading.Event(), [None]
+    bitti, baslama, son_kayit, durduruldu = threading.Event(), [None], [None], [False]
 
     def yokla():
         son = -1
         while not bitti.wait(YOKLAMA_SN):
+            if dur and dur() and not durduruldu[0]:
+                # «Durdur»: Dataiku'daki Spark isi de durdurulur (kumede bosuna calismasin)
+                durduruldu[0] = True
+                try:
+                    spark_is.is_durdur("ozet")
+                except Exception:       # pylint: disable=broad-except
+                    pass
             try:
                 k = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.adim_yolu(ad))
             except Exception:       # pylint: disable=broad-except
@@ -753,6 +833,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
             if not isinstance(k, dict) or k.get("kosu_id") != kosu or k.get("sayac") == son:
                 continue
             son = k.get("sayac")
+            son_kayit[0] = k
             if baslama[0] is None:  # isin kodu calismaya basladi: o ana kadar gecen sure Dataiku'nun baslatma suresi
                 baslama[0] = (time.time() - t0) - float(k.get("gecen") or 0)
             adimlar = _adimlar(k, baslama[0])
@@ -761,9 +842,8 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
                     c = [a for a in adimlar if a["durum"] == "calisiyor"]
                     ilerleme("Spark: %s%s" % (c[0]["ad"] if c else "adımlar arası", (" (%d / %d kolon)" % (c[0]["biten"], c[0]["toplam"])) if c and c[0]["toplam"] > 1 else ""))
                 if kismi:
-                    hamlar, sira = _spark_hamlar(k, pii, kismi=True)
-                    ozet, dag = _sonuc(hamlar, sira, int(k.get("satir") or 0), "spark", True)
-                    ozet.update(kismi=True, adimlar=adimlar, satir_belli=k.get("satir") is not None)
+                    ozet, dag = _spark_ozet_kur(k, pii, kismi=True)
+                    ozet.update(kismi=True, adimlar=adimlar, satir_belli=k.get("satir") is not None, kaynak=_kaynak(k))
                     kismi(ozet, dag)
             except Exception:       # pylint: disable=broad-except
                 pass                # kismi sonuc gosterilemedi diye is etkilenmez
@@ -772,10 +852,25 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
     izleyici.daemon = True
     izleyici.start()
     try:
-        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK,
+        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR,
                                          "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
+        if dur and dur():
+            # KULLANICI DURDURDU. Orneklem ozeti tamamlanmissa SONUC O OLUR (tablonun tamami taranmadan); degilse is birakilir.
+            try:
+                k = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.adim_yolu(ad))
+            except Exception:   # pylint: disable=broad-except
+                k = None
+            if not isinstance(k, dict) or k.get("kosu_id") != kosu:
+                k = son_kayit[0]
+            if isinstance(k, dict) and (k.get("ornek") or {}).get("tamam"):
+                ozet, dagilim = _spark_ozet_kur(k, pii, durduruldu=True)
+                ozet["adimlar"] = [dict(a, durum="durduruldu") if a["durum"] in ("calisiyor", "bekliyor") else a for a in _adimlar(k, baslama[0])]
+                ozet["kaynak"] = _kaynak(k)
+                ozet["toplam_sure"] = round(time.time() - t0, 1)
+                return ozet, dagilim
+            raise Durduruldu()
         # Is basarisiz: recipe'in kendi yazdigi hata kaydi (hangi asamada, hangi Python hatasi) varsa hataya eklenir.
         ek = ""
         try:
@@ -799,12 +894,13 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
     finally:
         bitti.set()
     sonuc = spark_is.sonuc_oku("ozet", ozet_spark.sonuc_yolu(ad), kosu)
-    hamlar, sira = _spark_hamlar(sonuc, pii)
+    hamlar, sira = _spark_hamlar(sonuc, pii)             # is bitti: her sey tablonun TAMAMINDAN (orneklem artik gerekmez)
     ozet, dagilim = _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
     # adimlar ve sureleri ozette kalir (yavasligin nerede oldugu sonradan da gorunur)
     toplam = time.time() - t0
     bas = baslama[0] if baslama[0] is not None else (toplam - float(sonuc.get("gecen") or 0) if sonuc.get("gecen") is not None else None)
     ozet["adimlar"] = _adimlar(sonuc, bas)
+    ozet["kaynak"] = _kaynak(sonuc)
     ozet["toplam_sure"] = round(toplam, 1)
     return ozet, dagilim
 
@@ -869,9 +965,9 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         spark_mi = False
     if spark_mi:
         try:
-            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi)
-            if dur and dur():
-                raise Durduruldu()
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur)
+            if dur and dur() and not sonuc[0].get("ornek"):
+                raise Durduruldu()      # (durdurulan iste orneklem ozeti tamamlandiysa sonuc odur: atilmaz)
             return sonuc
         except Durduruldu:
             raise

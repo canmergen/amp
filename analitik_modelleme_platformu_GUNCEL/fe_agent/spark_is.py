@@ -510,6 +510,16 @@ def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_ad
         _kilit_birak(is_adi, sahip)
 
 
+def is_durdur(is_adi, ad_eki=None, cikti_adi=None):
+    """is_adi isinin SUREN Dataiku isini durdurur (kullanici «Durdur» dedi; Spark isi kumede bosuna calismasin).
+    Doner: durdurulan is sayisi."""
+    tanim = tanim_al(is_adi, ad_eki, cikti_adi)
+    proje = dataiku.api_client().get_default_project()
+    ad, tur = tanim["ciktilar"][0]
+    ref = _klasor_kimligi(proje, ad) if tur == "KLASOR" else ad
+    return len(_onceki_isleri_durdur(proje, ref, bekle_sn=0)) if ref else 0
+
+
 def veri_seti_hazirla(ad, kaynak_tablo):
     """`ad` veri seti Flow'da yoksa kaynak_tablo'nun baglantisinda (Parquet)
     olusturur. Webapp'in pandas ile yazdigi kucuk sonuclar (yapay zeka

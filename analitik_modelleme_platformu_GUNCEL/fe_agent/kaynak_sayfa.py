@@ -631,7 +631,11 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
     buyuk olabilir, her istekte tasinmaz; kolon basina istenince okunur (dagilim). hafizadan: ozet kalici hafizadan
     alindiysa ASIL hesaplandigi zaman (yeniden hesaplanmadi); yeni hesaplanan ozet hafizaya da yazilir."""
     zaman = time.time()
-    icerik = {"satir": int(ozet.get("satir") or 0), "zaman": zaman, "kolon": dagilim or {}}
+    ozet = dict(ozet)
+    # payda: kolonun degerleri ORNEKLEMDEN sayildiysa satir sayilari orneklemdeki sayilardir; oran orneklemin buyuklugune
+    # gore hesaplanir (kolon basina; tablonun tamamindan sayilan kolonda tablonun satir sayisi)
+    payda = {str(k): int(v) for k, v in (ozet.pop("dagilim_payda", None) or {}).items() if v}
+    icerik = {"satir": int(ozet.get("satir") or 0), "zaman": zaman, "kolon": dagilim or {}, "payda": payda}
     yol = _dagilim_yolu(klasor, tablo)
     with _KILIT:
         _DAGILIM[yol] = icerik
@@ -649,7 +653,7 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
     if not hafizadan and ozet.get("tam") and kolonlar:
         _hafiza_dosya_yaz(_ozet_hafiza_yolu(tablo), json.dumps(
             {"ad": hafiza_anahtari(tablo), "kolonlar": kolonlar, "zaman": zaman, "dagilim": dagilim or {},
-             "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman)}, ensure_ascii=False, default=str))
+             "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman, dagilim_payda=payda)}, ensure_ascii=False, default=str))
 
 
 def _ozet_hafizadan(klasor, tablo, en_erken=0.0):
@@ -673,11 +677,12 @@ def dagilim(durum, tablo, kolon):
     o = (((kismi["ozet"] if kismi else t.get("ozet")) or {}).get("kolon") or {}).get(kolon) or {}
     if o.get("tur") != "kategorik":
         raise AdimHatasi("«%s» kategorik bir kolon değil; değer dağılımı yok." % kolon)
-    veri = {"satir": kismi["ozet"].get("satir"), "kolon": kismi["dagilim"]} if kismi else _dagilim_oku(klasor, tablo)
+    veri = {"satir": kismi["ozet"].get("satir"), "kolon": kismi["dagilim"], "payda": kismi["ozet"].get("dagilim_payda")} if kismi \
+        else _dagilim_oku(klasor, tablo)
     degerler = (veri.get("kolon") or {}).get(kolon)
     if degerler is None:
         raise AdimHatasi("«%s» kolonunun değerleri bulunamadı; kolon özetini yeniden hesaplayın." % kolon)
-    satir = int(veri.get("satir") or 0)
+    satir = int((veri.get("payda") or {}).get(kolon) or veri.get("satir") or 0)     # (kolon orneklemdense orneklemin satiri)
     return {"kolon": kolon, "satir": satir, "bos": max(0, satir - sum(int(a) for _d, a in degerler)),
             "degerler": [[d, int(a), round(float(a) / satir, 6) if satir else None] for d, a in degerler]}
 
@@ -1463,6 +1468,11 @@ def alan(durum):
                                     # kismi: hesap suruyor, degerler geldikce guncellenir. adimlar: hesabin adimlari ve
                                     # sureleri ([{"kod", "ad", "durum", "sure", "biten", "toplam"}]); is bitince de kalir
                                     "kismi": bool(oz.get("kismi")), "adimlar": oz.get("adimlar") or [],
+                                    # ornek: ozet (ya da bir bolumu) RASTGELE ORNEKLEMDEN ({"satir", "yontem", "dosya",
+                                    # "toplam_dosya", "tamam", "kolon": su an orneklemden gelen kolon sayisi, "yalniz"})
+                                    "ornek": oz.get("ornek") or None,
+                                    # kaynak: Spark isinin kac yurutucu / cekirdekle calistigi (yavasligin nedeni olabilir)
+                                    "kaynak": oz.get("kaynak") or None,
                                     "toplam_sure": oz.get("toplam_sure")}
                                    if oz else None)})
     from fe_agent import adim_birlestirme, iskelet, tam_ozet
