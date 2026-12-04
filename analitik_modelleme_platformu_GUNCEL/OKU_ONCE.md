@@ -4643,7 +4643,7 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 
 **Spark yolu seçimi (ek).** Spark webapp sürecinde açılamıyorsa (`spark_surec.kullanilabilir` yanlış: pyspark sürecin yolunda yok ve Spark dizini bu makinede / konteynerde yok) o yol hiç denenmez; kolon özeti doğrudan Dataiku işi olarak çalışır ve hata kutusu çıkmaz. Canlıdaki ortam böyle. Spark süreçte açılabilir görünüp de çalışmazsa önceki davranış sürer (hata kutusu ve «Dataiku İşiyle Hesapla»).
 
-## Kaynak Tablolar: tarih kolonlarının takvimi (arka uç; ekran tarafı sonra)
+## Kaynak Tablolar: tarih kolonlarının takvimi
 
 **Ne için.** Zaman pencerelerini (son N gün / ay) kurmak için verinin hangi tarihten hangisine uzandığı, günlük mü aylık mı olduğu ve arada eksik gün / ay olup olmadığı bilinmelidir. Kolon özeti tarih kolonunda yalnız en erken ve en geç tarihi veriyordu; tam sayı yazılmış tarih (YYYYAAGG) sayı sanılıyordu.
 
@@ -4653,4 +4653,6 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 
 **Saklama ve istek.** Gün sayıları özetle birlikte ayrı dosyada (`takvim`) ve özet hafızasında durur; `takvim` isteği yıl, ay ve (günlük kolonda en yeni 1.100) gün dökümünü verir (`kaynak_sayfa.takvim`, `tam_ozet.takvim_dokumu`). Kolon açıklaması yazılırken tarih kolonunun takvim satırı dil modeline gider (`takvim_metni`).
 
-**Sınır.** Takvim yalnız Spark yolunda sayılır; veritabanı ve okuma yollarında yalnız kategorik dönem kolonunun takvimi çıkar. Ekranda takvim tablosu henüz yok.
+**Sınır.** Takvim yalnız Spark yolunda sayılır; veritabanı ve okuma yollarında yalnız kategorik dönem kolonunun takvimi çıkar.
+
+**Ekran.** Tarih Kolonları tablosunda «Düzey» (Günlük / Aylık), «Eksik» (gün ve ay) ve «Takvim» sütunları; Kategorik Kolonlar tablosunda dönem kolonu için «Takvim» sütunu. Sütunlar yalnız gruptaki kolonlardan birinin takvimi varsa çizilir (kolon tanımının üçüncü öğesi koşuldur). «Takvimi Gör»: özet satırı, eksik aylar (sarı çipler) ve Yıl / Ay / Gün dökümü (satır, oran, çubuk); aylık kolonda Gün düzeyi yoktur.

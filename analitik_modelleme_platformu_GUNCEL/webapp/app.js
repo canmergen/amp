@@ -23705,7 +23705,8 @@ function kaynakSayfasiAc(alan, kart) {
             ["Medyan", ozetYuzde("medyan")], ["Ortalama", o => ozetSayi(o.ort)], ["%95", ozetYuzde("p95")], ["%99", ozetYuzde("p99")], ["En Büyük", o => ozetSayi(o.max)],
             ["Standart Sapma", o => ozetSayi(o.std)], ["Sıfır Oranı", o => ozetOran(o.sifir)], ["Negatif Oranı", o => ozetOran(o.negatif)]]) },
         { tur: "kategorik", sinif: "kategorik", baslik: "Kategorik Kolonlar", kolonlar: [["Tip", o => (o.kaynak_tur === "sayısal" ? "Sayı" : "Metin")], ["Boş Oranı", o => ozetOran(o.bos)], ["Farklı Değer", o => ftBinlik(o.tekil)],
-            ["En Sık Değerler", ozetEnSik], ["Bütün Değerler", () => ({ dugme: true })]] },
+            ["En Sık Değerler", ozetEnSik], ["Bütün Değerler", () => ({ dugme: true })],
+            ["Takvim", o => (o.takvim ? { takvim: true } : { gri: "-", ipucu: "Dönem kolonu değil" }), rs => rs.some(r => r.ozet && r.ozet.takvim)]] },
         /* KİMLİK BENZERİ sayı kolonu (müşteri numarası gibi): ortalama, sapma, yüzdelik bir şey söylemez; hesaplanmaz. */
         { tur: "kimlik", sinif: "kimlik", baslik: "Kimlik Benzeri Kolonlar", sec: o => o.tur === "sayısal" && !!o.kimlik,
           kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["En Büyük", o => ozetSayi(o.max)], ["Neden Kimlik Benzeri", o => o.kimlik || ""]]) },
@@ -23714,9 +23715,63 @@ function kaynakSayfasiAc(alan, kart) {
             ["Metin Türü", o => (o.metin_turu === "serbest" ? { mavi: ((veri.metin_turu || {}).serbest || "Serbest metin") + " · dil işleme adayı", ipucu: "Ortalama kelime sayısı yüksek: içinde serbest yazı var. Bu kolondan dil işleme ile ayrıca değişken üretilebilir" }
                 : o.metin_turu === "kisisel" ? { gri: ((veri.metin_turu || {}).kisisel || "Kişisel veri"), ipucu: "Değerleri saklanmaz ve dil modeline gitmez: " + (o.saklanmaz || "") }
                 : o.metin_turu ? ((veri.metin_turu || {})[o.metin_turu] || o.metin_turu) : "")]]) },
-        { tur: "tarih", sinif: "tarih", baslik: "Tarih Kolonları", kolonlar: OZET_ORTAK.concat([["En Erken", o => o.min || ""], ["En Geç", o => o.max || ""], ["Zaman Aralığı", ozetAralik]]) }
+        /* TAKVİM (tablonun tamamından): veri günlük mü aylık mı, aralıkta eksik gün / ay var mı; dökümü düğmeyle açılır.
+           Kolon tanımının üçüncü öğesi (varsa) koşuldur: sütun yalnız gruptaki kolonlardan biri için doluysa çizilir. */
+        { tur: "tarih", sinif: "tarih", baslik: "Tarih Kolonları", kolonlar: OZET_ORTAK.concat([["En Erken", o => o.min || ""], ["En Geç", o => o.max || ""], ["Zaman Aralığı", ozetAralik],
+            ["Düzey", o => (o.takvim ? (o.takvim.duzey === "ay" ? "Aylık" : "Günlük") : { gri: "-", ipucu: "Takvim hesaplanmadı" }), rs => rs.some(r => r.ozet && r.ozet.takvim)],
+            ["Eksik", o => (!o.takvim ? { gri: "-", ipucu: "Takvim hesaplanmadı" } : o.takvim.duzey === "ay" ? ftBinlik(o.takvim.eksik_ay) + " ay" : ftBinlik(o.takvim.eksik_gun || 0) + " gün · " + ftBinlik(o.takvim.eksik_ay) + " ay"), rs => rs.some(r => r.ozet && r.ozet.takvim)],
+            ["Takvim", o => (o.takvim ? { takvim: true } : { gri: "-", ipucu: "Takvim hesaplanmadı" }), rs => rs.some(r => r.ozet && r.ozet.takvim)]]) }
     ];
     const ozetDolu = r => !!r.ozet && !r.ozet.bekliyor && r.ozet.bos !== 1 && r.ozet.bos !== null && r.ozet.bos !== undefined;
+    /* TARİH KOLONUNUN TAKVİMİ: özet satırı, eksik aylar ve YIL / AY / GÜN dökümü (satır sayısı, oran, çubuk). Sayılar
+       sunucudan (tablonun tamamından); düzey düğmeyle değişir. */
+    const takvimKutusu = (kolon, d_, g_, yenile) => {
+        const kutu = elYap("div", "kts-dag kts-takvim");
+        if (!d_ || d_.durum === "yukleniyor") { kutu.appendChild(elYap("div", "gl-not kts-is", "Takvim getiriliyor.")); return kutu; }
+        if (d_.durum === "hata") { kutu.appendChild(iskBulgu("", "Takvim getirilemedi", d_.hata || "")); return kutu; }
+        const v_ = d_.veri, o = v_.ozet, aylik = o.duzey === "ay";
+        kutu.appendChild(elYap("div", "gl-not kts-dag-bilgi kts-takvim-bilgi", "«" + kolon + "»: " + o.ilk + " ile " + o.son + " arası; " + (aylik ? "aylık veri" : "günlük veri") + "; " + ftBinlik(o.ay) + " farklı ay"
+            + (aylik ? "" : ", " + ftBinlik(o.gun) + " farklı gün; aralıkta eksik gün " + ftBinlik(o.eksik_gun || 0)) + "; aralıkta eksik ay " + ftBinlik(o.eksik_ay) + "."
+            + (o.saatli ? " Saat bilgisi var." : "") + (o.gecersiz ? " Tarih olmayan ya da 1900 - 2100 dışı " + ftBinlik(o.gecersiz) + " satır aralığa katılmadı." : "")));
+        if (o.eksik_ay) {
+            const e_ = elYap("div", "kts-takvim-eksik");
+            e_.appendChild(elYap("b", "", "Eksik aylar"));
+            (o.eksik_ay_liste || []).forEach(a_ => e_.appendChild(elYap("span", "kts-cip sari", a_)));
+            if (o.eksik_ay > (o.eksik_ay_liste || []).length) e_.appendChild(elYap("span", "kts-ozet-grup-sayi", "ve " + ftBinlik(o.eksik_ay - o.eksik_ay_liste.length) + " ay daha"));
+            kutu.appendChild(e_);
+        }
+        g_.takvimDuzey = g_.takvimDuzey || {};
+        const duzeyler = [["yil", "Yıl"], ["ay", "Ay"]].concat(aylik ? [] : [["gun", "Gün"]]);
+        const secili = duzeyler.some(x => x[0] === g_.takvimDuzey[kolon]) ? g_.takvimDuzey[kolon] : "ay";
+        const sekme = elYap("div", "kts-isk-dugme kts-takvim-sekme");
+        duzeyler.forEach(x => {
+            const b_ = elYap("button", "dg-toplu-btn kts-takvim-duzey" + (x[0] === secili ? " secili" : ""), x[1]);
+            b_.type = "button";
+            b_.setAttribute("aria-pressed", x[0] === secili ? "true" : "false");
+            b_.onclick = () => { g_.takvimDuzey[kolon] = x[0]; yenile(); };
+            sekme.appendChild(b_);
+        });
+        kutu.appendChild(sekme);
+        const satirlar = secili === "gun" ? v_.gun.map(r => [r[0], r[1], v_.satir ? r[1] / v_.satir : null]) : v_[secili];
+        if (secili === "gun" && v_.gun_toplam > v_.gun.length)
+            kutu.appendChild(elYap("div", "gl-not kts-takvim-not", "En yeni " + ftBinlik(v_.gun.length) + " gün gösteriliyor (toplam " + ftBinlik(v_.gun_toplam) + " gün); tamamı ay ve yıl dökümünde."));
+        const sar = elYap("div", "kts-dag-sar");
+        sar.tabIndex = 0;
+        sar.setAttribute("aria-label", kolon + " kolonunun takvimi");
+        const tb = elYap("table", "dg-tablo kts-dag-tablo kts-takvim-tablo"), hr = elYap("tr"), gv = elYap("tbody");
+        [secili === "yil" ? "Yıl" : secili === "ay" ? "Ay" : "Gün", "Satır", "Oran", ""].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+        const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+        const enCok = Math.max.apply(null, satirlar.map(r => r[1]).concat([1]));
+        satirlar.forEach(r => {
+            const tr_ = elYap("tr"), cubuk = elYap("td", "kts-dag-cubuk"), ic = elYap("span", "");
+            ic.style.width = Math.max(1, Math.round(100 * r[1] / enCok)) + "%";
+            cubuk.appendChild(ic);
+            tr_.append(elYap("td", "kts-ozet-kolon", r[0]), elYap("td", "", ftBinlik(r[1])), elYap("td", "", r[2] === null || r[2] === undefined ? "-" : ftOran(r[2])), cubuk);
+            gv.appendChild(tr_);
+        });
+        tb.appendChild(gv); sar.appendChild(tb); kutu.appendChild(sar);
+        return kutu;
+    };
     /* KATEGORİK KOLONUN DEĞERLERİ: değer, satır sayısı, oran ve oran çubuğu (çoktan aza); boş satırlar en sonda. */
     const dagilimKutusu = (kolon, d_) => {
         const kutu = elYap("div", "kts-dag");
@@ -23776,8 +23831,8 @@ function kaynakSayfasiAc(alan, kart) {
         const isMetni = () => (adimVar_ ? "Geçen süre " + sureYaz(is_.sure) + "." : "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".") + ondeMetni();
         /* yalnız aşama ya da geçen süre değiştiyse bölüm yeniden kurulmaz (açık değer listeleri ve kaydırma yerinde kalır) */
         if (yalnizSure && k.ozetIsNot.isConnected) { k.ozetIsNot.textContent = isMetni(); return; }
-        if (g_.ozetZaman !== ((t.ozet || {}).zaman || 0)) { g_.ozetZaman = (t.ozet || {}).zaman || 0; g_.dagilim = {}; g_.dagilimAcik = {}; }
-        g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {};
+        if (g_.ozetZaman !== ((t.ozet || {}).zaman || 0)) { g_.ozetZaman = (t.ozet || {}).zaman || 0; g_.dagilim = {}; g_.dagilimAcik = {}; g_.takvim = {}; g_.takvimAcik = {}; }
+        g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {}; g_.takvim = g_.takvim || {}; g_.takvimAcik = g_.takvimAcik || {};
         el.textContent = "";
         k.ozetIsNot = null;
         const bas = bolumBas("03", "Kolon Özeti", kisaAd(t));
@@ -23952,7 +24007,8 @@ function kaynakSayfasiAc(alan, kart) {
                 sar.setAttribute("aria-label", gorunenAd(t) + " tablosunun " + g.baslik.toLocaleLowerCase("tr") + " özeti");
                 const tb = elYap("table", "dg-tablo kts-ozet-tablo");
                 const hr = elYap("tr");
-                ["Kolon"].concat(g.kolonlar.map(x => x[0])).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+                const kolonlar_ = g.kolonlar.filter(c => !c[2] || c[2](rs));      /* koşullu sütunlar */
+                ["Kolon"].concat(kolonlar_.map(x => x[0])).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
                 const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
                 const gv = elYap("tbody");
                 rs.forEach(r => {
@@ -23972,12 +24028,23 @@ function kaynakSayfasiAc(alan, kart) {
                         if (!g_.dagilimAcik[r.ad]) return;
                         detay = elYap("tr", "kts-dag-satir");
                         const td = elYap("td", "");
-                        td.colSpan = g.kolonlar.length + 1;
+                        td.colSpan = kolonlar_.length + 1;
                         td.appendChild(dagilimKutusu(r.ad, g_.dagilim[r.ad]));
                         detay.appendChild(td);
                         tr_.after(detay);
                     };
-                    g.kolonlar.forEach(c => {
+                    let tdetay = null;
+                    const takvimCiz = () => {
+                        if (tdetay) { tdetay.remove(); tdetay = null; }
+                        if (!g_.takvimAcik[r.ad]) return;
+                        tdetay = elYap("tr", "kts-dag-satir kts-takvim-satir");
+                        const td = elYap("td", "");
+                        td.colSpan = kolonlar_.length + 1;
+                        td.appendChild(takvimKutusu(r.ad, g_.takvim[r.ad], g_, takvimCiz));
+                        tdetay.appendChild(td);
+                        tr_.after(tdetay);
+                    };
+                    kolonlar_.forEach(c => {
                         const v = c[1](r.ozet);
                         if (v && typeof v === "object" && v.dugme) {
                             const td = elYap("td", ""), b_ = elYap("button", "dg-toplu-btn kts-dag-btn", g_.dagilimAcik[r.ad] ? "Değerleri Gizle" : "Değerleri Gör");
@@ -23997,12 +24064,31 @@ function kaynakSayfasiAc(alan, kart) {
                             };
                             td.appendChild(b_); tr_.appendChild(td);
                         }
+                        else if (v && typeof v === "object" && v.takvim) {
+                            const td = elYap("td", ""), b_ = elYap("button", "dg-toplu-btn kts-takvim-btn", g_.takvimAcik[r.ad] ? "Takvimi Gizle" : "Takvimi Gör");
+                            b_.type = "button";
+                            b_.title = "Yıl, ay ve gün başına satır sayıları; eksik aylar";
+                            b_.onclick = () => {
+                                g_.takvimAcik[r.ad] = !g_.takvimAcik[r.ad];
+                                b_.textContent = g_.takvimAcik[r.ad] ? "Takvimi Gizle" : "Takvimi Gör";
+                                if (g_.takvimAcik[r.ad] && !(g_.takvim[r.ad] && g_.takvim[r.ad].durum === "hazir")) {
+                                    g_.takvim[r.ad] = { durum: "yukleniyor" };
+                                    istek("takvim", { tablo: t.ad, kolon: r.ad, sessiz: 1 }).then(j => {
+                                        g_.takvim[r.ad] = j && j.tamam && j.takvim ? { durum: "hazir", veri: j.takvim } : { durum: "hata", hata: (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi." };
+                                        if (tr_.isConnected) takvimCiz();
+                                    });
+                                }
+                                takvimCiz();
+                            };
+                            td.appendChild(b_); tr_.appendChild(td);
+                        }
                         else if (v && typeof v === "object") { const td = elYap("td", v.duz ? "" : v.mavi ? "kts-ozet-mavi" : "kts-ozet-yok", v.duz || v.mavi || v.gri); td.title = v.ipucu || ""; tr_.appendChild(td); }
                         else if (v === "" || v === null || v === undefined) { const td = elYap("td", "kts-ozet-yok", "-"); td.title = r.ozet.hata ? "Hesaplanamadı: " + r.ozet.hata : "Bu ölçü bu kolonda hesaplanamadı"; tr_.appendChild(td); }
                         else tr_.appendChild(elYap("td", "", v));
                     });
                     gv.appendChild(tr_);
                     if (g_.dagilimAcik[r.ad]) setTimeout(() => { if (tr_.isConnected) detayCiz(); }, 0);
+                    if (g_.takvimAcik[r.ad]) setTimeout(() => { if (tr_.isConnected) takvimCiz(); }, 0);
                 });
                 tb.appendChild(gv);
                 sar.appendChild(tb);

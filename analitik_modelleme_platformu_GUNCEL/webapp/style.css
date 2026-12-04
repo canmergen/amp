@@ -6975,6 +6975,10 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-ozet-adim-tablo .kts-cip { max-width: none; overflow: visible; }
 .kts-ozet-adim-not { margin-top: 2px; font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); color: var(--metin-soluk); white-space: normal; }
 .kts-ozet-kaynak { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* TAKVİM: tarih kolonunun yıl / ay / gün dökümü */
+.kts-takvim-eksik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: var(--b-2) 0; }
+.kts-takvim-sekme { margin: var(--b-2) 0; }
+.kts-takvim-duzey.secili { border-color: var(--mavi); background: var(--mavi-acik); font-weight: var(--fw-kalin); }
 /* KÖKEN: tabloyu üreten kodlar ve kolonların kökeni */
 .kts-koken-kutu { display: flex; flex-direction: column; gap: var(--b-2); }
 .kts-koken-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
