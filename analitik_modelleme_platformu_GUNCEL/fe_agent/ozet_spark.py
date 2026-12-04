@@ -184,11 +184,14 @@ def _kimlik_mi(ad, h, sinir, kimlik_esik):
 def _es_zamanli(isler, es_zamanli):
     """isler: [cagrilacak islev]. ES ZAMANLI calistirir (Spark ayni surucuden gelen isleri birlikte yurutur);
     es_zamanli <= 1 ise ya da is tekse sirayla. Ilk hata yukseltilir."""
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+    except ImportError:         # (bu modul yoksa isler sirayla calisir; sonuc aynidir)
+        es_zamanli = 1
     if es_zamanli <= 1 or len(isler) <= 1:
         for islev in isler:
             islev()
         return
-    from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=es_zamanli) as havuz:
         for gelecek in [havuz.submit(islev) for islev in isler]:
             gelecek.result()

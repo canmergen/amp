@@ -4564,3 +4564,5 @@ Aynı veride eski hesap yaklaşık 60 sn, yenisi 27-40 sn.
 **Son hesap zamanı.** Her özetin başlığında son hesabın tarihi saat, dakika ve saniyesiyle yazar. Tablo daha önce hesaplandıysa (bu çalışmada ya da başka bir çalışmada) özet kendiliğinden gelir; «Yeniden Hesapla» baştan hesaplar.
 
 **Sınır.** Adım adım gösterim yalnız Spark yolunda; veritabanı ve okuma yollarında aşama yazısı var, kısmi değer yok. Kimlik benzeri kuralı ad listesine dayandığı için tekrar eden, adı listede olmayan bir numara kolonu ölçü sayılır. Eş zamanlı işlerin kümede ne kadar kazandırdığı canlıda ölçülmedi.
+
+**Spark hatası görünürlüğü (ek).** Spark işi başarısız olunca hatanın ayrıntısı artık AÇIK başlar (düğmeye basmak gerekmez). Recipe kendi hata kaydını yazdıysa kısa nedende Python hatasının son satırı ve aşaması da yazar (ör. «Hata (aşama: özet hesaplanıyor): …»). Eş zamanlı çalıştırma modülü (`concurrent.futures`) kümede yoksa işler sırayla çalışır.

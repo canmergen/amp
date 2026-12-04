@@ -782,14 +782,19 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None):
             kayit = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.hata_yolu(ad))
         except Exception:       # pylint: disable=broad-except
             kayit = None
+        kisa = str(e)
         if isinstance(kayit, dict) and kayit.get("kosu_id") == kosu:
             ek = "\n\nRecipe'in kendi hata kaydı (aşama: %s):\n%s" % (kayit.get("asama") or "?", kayit.get("hata") or "")
+            # KISA NEDEN: Python hatasinin SON satiri (hatanin kendisi) ve asamasi; ayrintiyi acmadan gorunur
+            son = [x.strip() for x in str(kayit.get("hata") or "").splitlines() if x.strip()]
+            if son:
+                kisa = "%s Hata (aşama: %s): %s" % (str(e).split("\n")[0], kayit.get("asama") or "?", son[-1][:300])
         else:
             ek = ("\n\nRecipe'in Python kodu hata kaydı yazmadı: iş, kod çalışmaya başlamadan önce (girdi / çıktı hazırlığı, "
                   "bağımlılıklar, Spark ayarı) başarısız olmuş olabilir. Dataiku'da Jobs ekranında «compute_AMP_OZET» işinin "
                   "günlüğüne bakın.")
         hata = RuntimeError(str(e) + ek)
-        hata.kisa = str(e)            # ekranda tek satirda yazan kisa neden (ayrinti ayri gosterilir)
+        hata.kisa = kisa              # ekranda tek satirda yazan kisa neden (ayrinti ayri gosterilir)
         raise hata
     finally:
         bitti.set()
@@ -877,7 +882,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
             except Exception:       # pylint: disable=broad-except
                 bilinen = ""
             # taninan nedende ekranda aciklamasi yazar (kesilmeden); taninmayanda Dataiku'nun hata ozetinin basi
-            neden = bilinen or re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:240]
+            neden = bilinen or re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:420]
             uyari = ("Spark işi çalıştırılamadı: %s Tablo webapp tarafından okunarak hesaplandı." % bilinen) if bilinen else \
                 "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
             if kismi:
@@ -889,7 +894,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
             if ilerleme:
                 # Okuma yolu buyuk tabloda COK yavastir; neden bu yola gecildigi is surerken de ekranda kalir.
                 asil = ilerleme
-                kisa = "tablo bu projeyle paylaşılmamış" if bilinen else neden[:160]
+                kisa = "tablo bu projeyle paylaşılmamış" if bilinen else neden[:420]
                 ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (kisa, m))  # noqa: E731
                 ilerleme("başlıyor")
     ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)

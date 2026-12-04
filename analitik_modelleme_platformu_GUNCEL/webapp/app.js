@@ -23752,6 +23752,7 @@ function kaynakSayfasiAc(alan, kart) {
            kendisi de var, çünkü yeni sayılar iş bittikten SONRA, kolonlar yeniden okununca gelir. */
         /* Spark işi çalıştırılamadıysa hatanın TAMAMI: iş sürerken işin kaydından, bitince özetten */
         const sparkAyrinti = (is_.durum === "calisiyor" ? is_.ayrinti : "") || (t.ozet || {}).uyari_ayrinti || "";
+        if (sparkAyrinti && g_.sparkAcik === undefined) g_.sparkAcik = true;        /* hatanın ayrıntısı AÇIK başlar (ayrıca basmak gerekmez) */
         /* hata TANINAN bir nedense (ör. tablo bu projeyle paylaşılmamış) sunucunun yazdığı açıklama ve çözüm */
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
