@@ -23757,7 +23757,7 @@ function kaynakSayfasiAc(alan, kart) {
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
                       JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
-                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0])].join("|");
+                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0].join("|");
         if (k.ozetImza === imza) return;
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -23911,6 +23911,17 @@ function kaynakSayfasiAc(alan, kart) {
             const h_ = elYap("div", "gl-olcum-uyari kts-is-hata");
             h_.append(elYap("b", "", "Kolon özeti hesaplanamadı"), elYap("span", "", is_.hata || ""));
             el.appendChild(h_);
+            if (is_.surec) {
+                /* Spark WEBAPP İÇİNDE çalıştırılamadı: Dataiku işi kendiliğinden AÇILMADI. Hatanın tamamı açık durur;
+                   kullanıcı isterse aynı hesabı Dataiku işi olarak başlatır. */
+                const sn_ = elYap("div", "gl-olcum-uyari bilgi kts-bulgu kts-surec-not");
+                sn_.append(elYap("b", "", "Dataiku işi açılmadı"), elYap("span", "", "Spark webapp'in içinde çalıştırılmak istendi (ekibe bildirim gitmesin diye) ve çalıştırılamadı. Hatanın tamamı aşağıda. İsterseniz aynı hesap Dataiku işi olarak çalıştırılır; bu, projede bir iş açar."));
+                const ib_ = elYap("button", "dg-toplu-btn kts-surec-is-btn", "Dataiku İşiyle Hesapla");
+                ib_.type = "button";
+                ib_.onclick = () => { ib_.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1, yol: "is" }); };
+                el.append(sn_, ib_);
+                if (is_.ayrinti) { const pre_ = elYap("pre", "kts-adim-sql kts-spark-ayrinti kts-surec-ayrinti", is_.ayrinti); pre_.tabIndex = 0; el.appendChild(pre_); }
+            }
         }
         if (!var_ || g_.ozetKapali) return;
         el.appendChild(govde_);

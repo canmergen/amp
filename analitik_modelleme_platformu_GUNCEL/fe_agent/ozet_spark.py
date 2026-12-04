@@ -395,7 +395,7 @@ def _kaynak(df):
 
 
 def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
-               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA):
+               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -405,7 +405,9 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
       2) bu buyuklukte ORNEKLEMDEN ozet ("ornek": {"satir", "hedef", "yontem", "dosya", "toplam_dosya", "tamam", "hamlar"});
       3) orneklemde kategorik cikan kolonlarin BUTUN degerleri tablonun TAMAMINDAN (orneklem deger kacirabilir);
       4) kalan kolonlarin olculeri tablonun tamamindan ("hamlar").
-    "kaynak": isin Spark kaynagi (cekirdek, yurutucu, dosya sayisi)."""
+    "kaynak": isin Spark kaynagi (cekirdek, yurutucu, dosya sayisi).
+    yerel_en_cok: Spark YEREL kipte (kume yok) aciksa en cok bu kadar satirlik tablo hesaplanir (ustunde hata: hesap
+    Spark'in acildigi makinenin islemcisini tuketirdi; webapp surecinden calistirmada kullanilir)."""
     from pyspark.sql import functions as F
     alanlar = [(str(f.name), _tur(f.dataType)) for f in df.schema.fields]
     kilit = threading.Lock()
@@ -464,6 +466,9 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         durum["satir"] = satir
         adim["satir"]["biten"] = 1
     bitir("satir")
+    if yerel_en_cok and satir > yerel_en_cok and str(_kaynak(df).get("ana") or "").startswith("local"):
+        raise RuntimeError("Spark yalnız yerel kipte açıldı (küme yapılandırması yok); %d satırlık tablo webapp'in çalıştığı "
+                           "sunucuda hesaplanmaz (yerel kipte en çok %d satır)." % (satir, yerel_en_cok))
 
     tum_sirali = list(enumerate(alanlar))
 

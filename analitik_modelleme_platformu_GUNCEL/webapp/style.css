@@ -6977,7 +6977,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-ozet-kaynak { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .kts-ozet-kaynak > b { font-size: var(--fs-kucuk); color: var(--metin-soluk); }
 .kts-ozet-ornek-cip { margin-left: var(--b-2); font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); white-space: nowrap; }
-.kts-spark-ayrinti-btn { align-self: flex-start; height: var(--btn-h); }
+.kts-spark-ayrinti-btn, .kts-surec-is-btn { align-self: flex-start; height: var(--btn-h); }
 .kts-spark-ayrinti { white-space: pre-wrap; overflow-wrap: anywhere; }
 .kts-sayim, .kts-onz-bilgi, .kts-ozet-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
 /* İLK SATIRLAR: geniş tablo kendi kutusunda yatay ve dikey kayar; başlık satırı yerinde kalır. Hücreler ortalı. */

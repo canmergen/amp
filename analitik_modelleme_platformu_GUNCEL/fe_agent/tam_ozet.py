@@ -799,6 +799,94 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
                        "tamam": bool(orn.get("tamam")), "kolon": ornekten, "yalniz": bool(durduruldu)}}, dagilim)
 
 
+def _durdurulan_ozet(k, pii, adimlar, t0):
+    """Kullanici tam taramayi durdurdu: orneklem ozeti tamamlanmissa SONUC o ana kadarki ozettir; degilse None."""
+    if not isinstance(k, dict) or not (k.get("ornek") or {}).get("tamam"):
+        return None
+    ozet, dagilim = _spark_ozet_kur(k, pii, durduruldu=True)
+    ozet["adimlar"] = [dict(a, durum="durduruldu") if a["durum"] in ("calisiyor", "bekliyor") else a for a in adimlar]
+    ozet["kaynak"] = _kaynak(k)
+    ozet["toplam_sure"] = round(time.time() - t0, 1)
+    return ozet, dagilim
+
+
+def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None):
+    """Kolon ozeti SPARK ile, WEBAPP SURECININ ICINDEN (fe_agent/spark_surec.py): Dataiku isi ACILMAZ (ekibe bildirim
+    gitmez). Hesap ayni (ozet_spark.spark_ozet); degerler dogrudan, geldikce bildirilir. «Durdur» calisan Spark
+    hesaplarini iptal eder; orneklem tamamsa sonuc o ana kadarki ozettir. Basarisiz olursa spark_surec.SurecHatasi
+    (asamasi ve hatanin tamamiyla); Dataiku isi KENDILIGINDEN acilmaz. Doner: (ozet, dagilim)."""
+    import threading
+    import traceback
+    from fe_agent import ozet_spark, spark_surec
+    from fe_agent import sozluk as sozluk_mod
+    pii = {str(c): _pii(str(c), ornek[c]) for c in ornek.columns}
+    t0 = time.time()
+    son, son_bildirim, kilit, bitti = [None], [0.0], threading.Lock(), threading.Event()
+    on = [{"kod": "oturum", "ad": "Spark oturumunun açılması (webapp içinde)", "durum": "calisiyor", "sure": None, "biten": 0, "toplam": 0},
+          {"kod": "acilis", "ad": "Veri setinin Spark tablosu olarak açılması", "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}]
+
+    def goster(durum, zorla=False):
+        son[0] = durum
+        with kilit:
+            if not zorla and time.time() - son_bildirim[0] < ozet_spark.BILDIRIM_ARASI_SN:
+                return
+            son_bildirim[0] = time.time()
+        try:
+            adimlar = _adimlar(durum)
+            if ilerleme:
+                c = [a for a in adimlar if a["durum"] == "calisiyor"]
+                ilerleme("Spark: %s%s" % (c[0]["ad"] if c else "adımlar arası", (" (%d / %d kolon)" % (c[0]["biten"], c[0]["toplam"])) if c and c[0]["toplam"] > 1 else ""))
+            if kismi:
+                ozet, dag = _spark_ozet_kur(durum, pii, kismi=True)
+                ozet.update(kismi=True, adimlar=adimlar, satir_belli=durum.get("satir") is not None, kaynak=_kaynak(durum))
+                kismi(ozet, dag)
+        except Exception:       # pylint: disable=broad-except
+            pass                # kismi sonuc gosterilemedi diye hesap etkilenmez
+
+    def bekci():                # «Durdur»: calisan Spark hesaplari iptal edilir
+        while not bitti.wait(1.0):
+            if dur and dur():
+                spark_surec.durdur()
+    izleyici = threading.Thread(target=bekci, name="amp-ozet-surec-bekci")
+    izleyici.daemon = True
+    izleyici.start()
+    bos = {"satir": None, "sira": [], "hamlar": {}, "adimlar": on}
+    asama = "Spark oturumu açılıyor"
+    try:
+        goster(bos, True)
+        t1 = time.time()
+        _sc, sql = spark_surec.oturum()
+        on[0].update(durum="bitti", sure=round(time.time() - t1, 1))
+        on[1]["durum"] = "calisiyor"
+        goster(bos, True)
+        asama = "veri seti Spark tablosu olarak açılıyor"
+        t1 = time.time()
+        df, _okuyucu = spark_surec.tablo(sql, ad)
+        on[1].update(durum="bitti", sure=round(time.time() - t1, 1))
+        asama = "özet hesaplanıyor"
+        sonuc = ozet_spark.spark_ozet(df, KATEGORI_TEKIL, [k for k, v in pii.items() if v[0] or v[1]], bildir=goster,
+                                      kimlik_esik=sozluk_mod.KIMLIK_ESIK, on_adimlar=on, ornek_satir=ORNEK_SATIR,
+                                      yerel_en_cok=spark_surec.YEREL_EN_COK_SATIR)
+    except Exception as e:      # pylint: disable=broad-except
+        bitti.set()
+        if dur and dur():
+            kalan = _durdurulan_ozet(son[0], pii, _adimlar(son[0] or bos), t0)
+            if kalan:
+                return kalan
+            raise Durduruldu()
+        if isinstance(e, spark_surec.SurecHatasi):
+            raise
+        raise spark_surec.SurecHatasi(asama, e, traceback.format_exc())
+    finally:
+        bitti.set()
+    hamlar, sira = _spark_hamlar(sonuc, pii)             # hesap bitti: her sey tablonun TAMAMINDAN
+    ozet, dagilim = _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+    ozet["adimlar"] = _adimlar(sonuc)
+    ozet["kaynak"] = _kaynak(sonuc)
+    ozet["toplam_sure"] = round(time.time() - t0, 1)
+    return ozet, dagilim
+
+
 def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
@@ -864,12 +952,9 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
                 k = None
             if not isinstance(k, dict) or k.get("kosu_id") != kosu:
                 k = son_kayit[0]
-            if isinstance(k, dict) and (k.get("ornek") or {}).get("tamam"):
-                ozet, dagilim = _spark_ozet_kur(k, pii, durduruldu=True)
-                ozet["adimlar"] = [dict(a, durum="durduruldu") if a["durum"] in ("calisiyor", "bekliyor") else a for a in _adimlar(k, baslama[0])]
-                ozet["kaynak"] = _kaynak(k)
-                ozet["toplam_sure"] = round(time.time() - t0, 1)
-                return ozet, dagilim
+            kalan = _durdurulan_ozet(k, pii, _adimlar(k, baslama[0]) if isinstance(k, dict) else [], t0)
+            if kalan:
+                return kalan
             raise Durduruldu()
         # Is basarisiz: recipe'in kendi yazdigi hata kaydi (hangi asamada, hangi Python hatasi) varsa hataya eklenir.
         ek = ""
@@ -936,11 +1021,14 @@ def depo_bilgisi(ad):
     return "; ".join(parca)
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None):
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu=""):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
     kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
+    SPARK once WEBAPP SURECININ ICINDEN calistirilir (Dataiku isi acilmaz; spark_surec_ozet). O yol basarisiz olursa
+    hata oldugu gibi firlatilir (spark_surec.SurecHatasi): Dataiku isi KENDILIGINDEN acilmaz, okuma yoluna da gecilmez.
+    spark_yolu "is": kullanici istedi, Spark DATAIKU ISI olarak calisir (spark_ozet).
     Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari": kisa; "uyari_ayrinti": hatanin
     TAMAMI ve veri setinin depo bilgisi; "uyari_neden": hata TANINAN bir nedense duz Turkce aciklamasi ve cozumu).
     ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
@@ -963,6 +1051,11 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         spark_mi = motor.sec([ad])[0] == motor.SPARK
     except Exception:           # pylint: disable=broad-except
         spark_mi = False
+    if spark_mi and spark_yolu != "is":
+        sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur)
+        if dur and dur() and not sonuc[0].get("ornek"):
+            raise Durduruldu()
+        return sonuc
     if spark_mi:
         try:
             sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur)

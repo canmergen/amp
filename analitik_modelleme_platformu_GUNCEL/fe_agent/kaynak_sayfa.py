@@ -725,7 +725,7 @@ def _ozet_calistir(klasor, tablo):
                 ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
-                                             kismi=kismi_yaz)
+                                             kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""))
         finally:
             with _KILIT:
                 _OZET_CALISAN.clear()
@@ -746,17 +746,20 @@ def _ozet_calistir(klasor, tablo):
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         print("01.1 kolon özeti hesaplanamadı (%s): %s" % (tablo, traceback.format_exc()[-1500:]), flush=True)
+        # Spark webapp icinde calistirilamadiysa hatanin tamami (asama, Python hatasi, ortam) ekranda acilir
         _is_yaz(klasor, tablo, "ozet", durum="hata", bit=time.time(), asama="",
-                hata=re.sub(r"\s+", " ", str(e))[:300] or e.__class__.__name__)
+                hata=re.sub(r"\s+", " ", str(e))[:500] or e.__class__.__name__,
+                surec=hasattr(e, "asama") and hasattr(e, "ayrinti"), ayrinti=str(getattr(e, "ayrinti", "") or ""))
     finally:
         with _KILIT:
             _OZET_KISMI.pop((klasor, tablo), None)
 
 
-def ozet_baslat(durum, tablo, esli=False, zorla=False):
+def ozet_baslat(durum, tablo, esli=False, zorla=False, yol=""):
     """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir).
     Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
-    kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir."""
+    kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir.
+    yol "is": Spark DATAIKU ISI olarak calisir (kullanici istedi); bos: webapp surecinin icinden (is acilmaz)."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     o = t.get("ozet") or {}
@@ -769,7 +772,7 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False):
         if (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor":
             return
         _ISLER[(klasor, tablo, "ozet")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None,
-                                           "asama": "sırada bekliyor", "dur": False}
+                                           "asama": "sırada bekliyor", "dur": False, "yol": "is" if yol == "is" else ""}
     if esli:
         _ozet_calistir(klasor, tablo)
     else:
@@ -1222,6 +1225,8 @@ def _is_durumu(klasor, tablo, tur):
     if tur == "ozet":
         sonuc["ayrinti"] = k.get("ayrinti") or ""       # Spark isi calistirilamadiysa hatanin tamami (is surerken de)
         sonuc["neden"] = k.get("neden") or ""           # hata taninan bir nedense duz Turkce aciklamasi ve cozumu
+        # surec: Spark WEBAPP ICINDE calistirilamadi (Dataiku isi acilmadi); kullanici isterse is olarak calistirir
+        sonuc["surec"] = bool(k.get("surec"))
     if tur == "ozet" and sonuc["durum"] == "calisiyor":
         # SIRADA BEKLIYORSA neyi bekledigi: sirayi tutan isin tablosu, asamasi ve ne zamandir calistigi
         with _KILIT:
@@ -1496,7 +1501,8 @@ def islem(durum, ad, govde):
         cikti["onizleme_tablo"], cikti["onizleme"] = tablo_ekle(durum, tablo)
         ozet_baslat(durum, cikti["onizleme_tablo"])           # kolon ozeti arka planda (tablonun tamamindan)
     elif ad == "ozet":
-        ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")))      # zorla: «Yeniden Hesapla» (hafizadaki kullanilmaz)
+        # zorla: «Yeniden Hesapla» (hafizadaki kullanilmaz); yol "is": Spark Dataiku isi olarak (kullanici istedi)
+        ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":

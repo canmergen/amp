@@ -568,6 +568,15 @@ TANIMI NASIL YAZARSIN
      yazabilirsin. Notta olmayan ayrıntı uydurma. Birden çok not varsa
      hepsi geçerlidir; çelişirlerse SON not geçerlidir. ŞU ANKİ TANIM
      verilmişse başlangıç noktan odur: onu notlara göre düzelt.
+  11. Kolonda KÖKEN verilmişse: kolon, tabloyu üreten koddan izlenmiştir.
+     KÖKEN kolonun hangi kaynak kolon(lar)dan ve hangi işlemle
+     üretildiğini, kaynak kolonların kaynak sözlükteki tanımını söyler.
+     Tanımı KÖKEN'den yaz: kaynak tanımın anlamını koru ve işlemi
+     (toplam, adet, en son değer, koşul, zaman penceresi ...) tanıma
+     kat. Kaynak tanım yoksa kaynak kolon adını kısaltmalarla aç.
+     KÖKEN ile çelişen bir şey yazma; KÖKEN'de olmayan işlem, koşul ya
+     da pencere uydurma. KÖKEN'deki koşul ve pencere sayıları (ör. son
+     3 ay) tanıma yazılır. KULLANICI NOTLARI KÖKEN'den de önce gelir.
 
 DOĞRU TANIM ÖRNEKLERİ (köşeli parantezler yer tutucudur; kalıbı göster,
 içeriği kopyalama):
@@ -680,6 +689,14 @@ def _profil_satiri(p):
     if p.get("mevcut"):
         s += "\n    MEVCUT TANIM (kurumun sözlüğünden%s): %s" % (
             ("; ZAYIF: %s" % p["mevcut_uyari"]) if p.get("mevcut_uyari") else "", str(p["mevcut"])[:600])
+    if p.get("koken"):
+        kk = p["koken"]
+        kaynak = "; ".join("%s%s" % (k.get("ad"), (" = «%s»" % str(k["tanim"])[:300]) if k.get("tanim") else " (kaynak sözlükte tanımı yok)")
+                           for k in (kk.get("kaynak") or [])[:12])
+        s += "\n    KÖKEN (%s)%s: kaynak kolon(lar): %s | işlem: %s" % (
+            "kullanıcı yazdı; kesin" if kk.get("elle") else "tabloyu üreten koddan izlendi",
+            (" | kaynak tablo: %s" % kk["tablo"]) if kk.get("tablo") else "", kaynak or "belirtilmedi",
+            str(kk.get("islem") or "belirtilmedi")[:300])
     if p.get("simdiki"):
         s += "\n    ŞU ANKİ TANIM: %s" % str(p["simdiki"])[:600]
     if p.get("notlar"):
@@ -1075,7 +1092,12 @@ GİRDİ: TABLO bloğunda
   - KULLANICI NOTLARI: kullanıcının bu tablo hakkında söyledikleri ve
     açıklamadan istedikleri (sırayla; en yenisi en sonda),
   - ŞU ANKİ AÇIKLAMA (varsa): daha önce yazdığın metin,
-  - KOLONLAR: kolon adı, tipi ve (varsa) açıklaması.
+  - KOLONLAR: kolon adı, tipi ve (varsa) açıklaması,
+  - KÖKEN KODLARI (varsa): tabloyu üreten kodlar, üretim sırasıyla.
+    Tablonun nasıl üretildiğini (hangi kaynaktan, hangi süzme ve
+    özetlemeyle, her satırın neyi temsil ettiğini) bunlardan çıkar.
+    Koddaki tablo adlarını ve sabitleri yazabilirsin; kodda olmayanı
+    uydurma.
 
 KURALLAR
   1. KULLANICI NOTLARI kesin bilgidir; tablonun ne olduğunu ve burada ne
@@ -1102,11 +1124,81 @@ KURALLAR
 {"aciklama": "..."}""" + SINIRLAYICI_KURALI
 
 TABLO_ACIKLAMA_KOLON_EN_COK = 200
+TABLO_KOKEN_EN_UZUN = 16000     # tablo aciklamasina giden koken kodunun en cok karakteri
 
 
-def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=None, deneme=None):
+# ===========================================================================
+# KOKEN («Kaynak Tablolar» sayfasi): tabloyu ureten koddan KOLONLARIN KOKENI
+# ===========================================================================
+SISTEM_KOKEN = """Sen SQL, Spark SQL ve PySpark kodu okuyan bir veri kökeni uzmanısın.
+Görevin: bir tablonun kolonlarının, tabloyu üreten kod zincirinin EN
+BAŞINDAKİ kaynak tablo(lar)ın hangi kolon(lar)ından ve hangi işlemle
+üretildiğini KODDAN izlemek.
+
+GİRDİ
+  - KODLAR: tabloyu üreten kodlar, ÜRETİM SIRASIYLA (ilki en baştaki
+    kaynaktan okur; sonuncusu HEDEF tabloyu üretir). Her kodun başında
+    kullanıcının verdiği ad yazar. Kodlar SQL, Spark SQL ya da PySpark
+    olabilir.
+  - HEDEF KOLONLAR: kökeni istenen kolon adları.
+
+KURALLAR
+  1. Yalnızca KODDA YAZANI izle. Kolon bir ara tablodan geliyorsa zinciri
+     geriye doğru, en baştaki kaynağa kadar sür: takma adlar, CTE'ler, alt
+     sorgular, select / withColumn / withColumnRenamed / alias / join /
+     groupBy / agg / window / CASE WHEN.
+  2. "kaynak": kolonun üretildiği EN BAŞTAKİ kaynak kolonların adları,
+     kodda yazdığı gibi; yalnızca kolon adı (tablo adı ya da takma ad
+     olmadan). Kolon hiçbir kaynak kolondan gelmiyorsa (sabit, sıra
+     numarası, çalışma tarihi) "kaynak": [] ve işlemi yaz.
+  3. "tablo": o kaynak kolonların okunduğu en baştaki tablonun adı, kodda
+     yazdığı gibi; bilinmiyorsa "".
+  4. "islem": kolonun kaynak kolonlardan nasıl üretildiği; düz Türkçe, tek
+     kısa cümle. Örnek kalıplar: "Aynen taşındı." / "Yeniden adlandırıldı."
+     / "[kırılım] bazında toplandı." / "[koşul] olan satırlar sayıldı." /
+     "İki tarihin gün farkı." Koddaki koşulu ve zaman penceresini yaz.
+     Koddaki sabitler dışında sayı yazma; hesap yapma.
+  5. Koddan izleyemediğin kolonu UYDURMA: "izlendi": false, "kaynak": [],
+     "islem": "". Kolon SELECT * ya da df (bütün kolonlar) ile taşınıyorsa
+     ve kodda adı hiç geçmiyorsa: "kaynak": [kolonun kendi adı], "islem":
+     "Aynen taşındı (kodda adı geçmiyor; bütün kolonlarla birlikte).".
+  6. Kolonun ANLAMINI yorumlama; yalnızca kökenini yaz. Kolon adı uydurma.
+
+ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma. Her HEDEF KOLON için bir
+kayıt; "ad" HEDEF KOLONLAR'daki yazımla aynen.
+{"kolonlar": [{"ad": "...", "tablo": "...", "kaynak": ["..."], "islem": "...", "izlendi": true}]}""" + SINIRLAYICI_KURALI
+
+KOKEN_ZAMAN_ASIMI = 180.0
+
+
+def koken_cikar(kodlar, kolonlar, model=None, zaman_asimi=None, deneme=None):
+    """kodlar: [{"ad", "kod"}] URETIM SIRASIYLA; kolonlar: kokeni istenen hedef kolon adlari.
+    Doner: ({kolon adi: {"tablo", "kaynak": [..], "islem", "izlendi"}}, hata). Sonucu CAGIRAN dogrular (kaynak
+    adlari kodda geciyor mu, islemdeki sayilar kodda var mi)."""
+    kod_metni = "\n\n".join("### KOD %d: %s\n%s" % (i + 1, str(k.get("ad") or "adsız"), str(k.get("kod") or ""))
+                             for i, k in enumerate(kodlar or []))
+    govde = _veri_blogu("KODLAR", kod_metni) + "\n\n" + _veri_blogu("HEDEF KOLONLAR", "\n".join("- %s" % k for k in kolonlar or []))
+    try:
+        ham = _cagir(SISTEM_KOKEN, govde, model=model, sicaklik=0.0,
+                     zaman_asimi=KOKEN_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    liste = veri.get("kolonlar") if isinstance(veri, dict) else None
+    if not isinstance(liste, list):
+        return None, "dil modeli okunabilir bir köken listesi döndürmedi"
+    cikti = {}
+    for x in liste:
+        if isinstance(x, dict) and x.get("ad"):
+            cikti[str(x["ad"])] = {"tablo": str(x.get("tablo") or ""), "kaynak": [str(k) for k in (x.get("kaynak") or []) if k] if isinstance(x.get("kaynak"), list) else [],
+                                   "islem": str(x.get("islem") or ""), "izlendi": bool(x.get("izlendi", True))}
+    return cikti, None
+
+
+def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=None, deneme=None, koken=""):
     """Tablonun aciklamasini yazar. notlar: kullanicinin dil modeline yazdiklari (sirayla). simdiki: su anki aciklama.
-    kolonlar: [{"ad", "tip", "aciklama"}]. Doner: (metin, hata); metin bos olabilir (dil modeli yazamadi)."""
+    kolonlar: [{"ad", "tip", "aciklama"}]. koken: tabloyu ureten kodlar (metin; varsa).
+    Doner: (metin, hata); metin bos olabilir (dil modeli yazamadi)."""
     satirlar = ["TABLO: %s" % ad]
     if notlar:
         satirlar.append("KULLANICI NOTLARI:")
@@ -1120,6 +1212,8 @@ def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=No
         satirlar.append("  - " + " | ".join(x for x in (str(k.get("ad")), str(k.get("tip") or ""), str(k.get("aciklama") or "")[:160]) if x))
     if len(kolonlar or []) > TABLO_ACIKLAMA_KOLON_EN_COK:
         satirlar.append("  (ve %d kolon daha)" % (len(kolonlar) - TABLO_ACIKLAMA_KOLON_EN_COK))
+    if koken:
+        satirlar.append("KÖKEN KODLARI (üretim sırasıyla):\n%s" % str(koken)[:TABLO_KOKEN_EN_UZUN])
     try:
         ham = _cagir(SISTEM_TABLO_ACIKLAMA, _veri_blogu("TABLO", "\n".join(satirlar)), model=model, sicaklik=0.2,
                      zaman_asimi=zaman_asimi, deneme=deneme)

@@ -4601,3 +4601,17 @@ Canlıda denenmedi: Dataiku'nun iş listesi alan adları (`def.outputs`, `state`
 **Canlıda denenmedi.** Yerel Spark 3.5.1 ile sınandı. Ortamın Spark sürümü, S3 üzerindeki veri setinde dosya listesinin alınması ve dosya bilgisinden hesap, ve Dataiku işinin dışarıdan durdurulması canlıda görülmedi. Ondalık (decimal) ve metin tipinde en küçük / en büyük dosya bilgisinden gelmez.
 
 **Görünüm düzeltmesi (ek).** «Hesap Adımları» tablosu bölümün tamamı kadar geniştir ve kolonları içeriğe göre açılır (süre kolonunda vurgu yoktur); önceki sürümde temel tablonun sabit kolon düzeni yüzünden durum çipleri «B…» diye kesiliyor, tablo yatay taşıyordu. Çalışan adım yalnız tabloda yazar (üstte ayrıca tekrar edilmez; orada geçen süre kalır). Spark kaynağı adım tablosunun üstünde kısa çiplerle durur. Örneklem başlığı kısaltıldı; örneklemin nasıl alındığı ipucunda.
+
+## Kaynak Tablolar: Spark webapp sürecinin içinden (Dataiku işi açılmaz)
+
+**Sorun.** Kolon özeti Spark ile Dataiku işi (job) olarak çalışınca her iş proje ekibine bildirim gönderiyordu.
+
+**Yeni yol** (`fe_agent/spark_surec.py`, `tam_ozet.spark_surec_ozet`): Spark oturumu webapp'in kendi sürecinde açılır (`oturum`; süreçte tek oturum, yeniden kullanılır), veri seti Spark tablosu olarak açılır (`tablo`: önce Dataiku'nun kendi okuyucusu, olmazsa veri setinin parquet dosya yolu) ve aynı hesap (`ozet_spark.spark_ozet`) çalışır. Dataiku işi, recipe ve çıktı klasörü kullanılmaz; değerler dosya yoklanmadan, doğrudan gelir. «Durdur» çalışan Spark hesaplarını iptal eder (`durdur`); oturum açık kalır.
+
+**Başarısız olursa** (`spark_surec.SurecHatasi`): Dataiku işi kendiliğinden AÇILMAZ ve tablo webapp tarafından okunmaz. Ekranda hangi aşamada kaldığı, Python hatasının tamamı ve ortam bilgisi (Python ve pyspark sürümü, `SPARK_HOME`, `PYSPARK_SUBMIT_ARGS`'ın tanımlı olup olmadığı; değeri yazılmaz, içinde erişim anahtarı olabilir) açık durur. «Dataiku İşiyle Hesapla» düğmesi aynı hesabı iş olarak başlatır (`ozet` işlemi, `yol: "is"`); «Yeniden Hesapla» yine webapp sürecinden dener.
+
+**Yerel kip sınırı.** Spark yalnız yerel kipte açıldıysa (küme yapılandırması yok) 50.000.000 satırdan büyük tablo hesaplanmaz (`spark_surec.YEREL_EN_COK_SATIR`): hesap webapp'in çalıştığı sunucunun işlemcisini tüketirdi.
+
+**Canlıda denenmedi.** Dataiku'da webapp sürecinden Spark oturumu açmak belgelenmiş bir yol değil; ortamda pyspark'ın sürecin yolunda olup olmadığı, hangi Spark yapılandırmasının geçerli olacağı ve Dataiku okuyucusunun bu süreçte çalışıp çalışmayacağı ilk denemede görülecek. Baz tablonun oluşturulması (tarif) hâlâ Dataiku işi olarak çalışır.
+
+**Hazırlık (ekrana bağlı değil).** `llm.koken_cikar` ve açıklama isteminde KÖKEN kuralı eklendi; tabloyu üreten koddan kolon kökeni çıkarma özelliğinin dil modeli tarafıdır, sayfa tarafı henüz yazılmadı.
