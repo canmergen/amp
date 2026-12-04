@@ -23745,8 +23745,10 @@ function kaynakSayfasiAc(alan, kart) {
            kendisi de var, çünkü yeni sayılar iş bittikten SONRA, kolonlar yeniden okununca gelir. */
         /* Spark işi çalıştırılamadıysa hatanın TAMAMI: iş sürerken işin kaydından, bitince özetten */
         const sparkAyrinti = (is_.durum === "calisiyor" ? is_.ayrinti : "") || (t.ozet || {}).uyari_ayrinti || "";
+        /* hata TANINAN bir nedense (ör. tablo bu projeyle paylaşılmamış) sunucunun yazdığı açıklama ve çözüm */
+        const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
-                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0].join("|");
+                      JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden].join("|");
         if (k.ozetImza === imza) return;
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -23812,8 +23814,8 @@ function kaynakSayfasiAc(alan, kart) {
             /* SPARK HATASI: kısa nedeni notta / başlıkta yazar; tamamı (Dataiku işinin hata satırları ve veri setinin
                depo bilgisi) düğmeyle açılır, kopyalanabilir. */
             const sb = elYap("div", "gl-olcum-uyari bilgi kts-bulgu kts-spark-hata");
-            sb.append(elYap("b", "", "Spark işi çalıştırılamadı"), elYap("span", "", "Bu yüzden tablo webapp tarafından baştan sona okunuyor; bu yol büyük tabloda çok yavaştır. "
-                + "Hatanın tamamı aşağıda açılır; nedeni giderilince «Yeniden Hesapla» özeti Spark ile hesaplar."));
+            sb.append(elYap("b", "", "Spark işi çalıştırılamadı"), elYap("span", "", (sparkNeden ? sparkNeden + " " : "") + (is_.durum === "calisiyor" ? "Bu yüzden tablo webapp tarafından baştan sona okunuyor" : "Bu yüzden tablo webapp tarafından baştan sona okundu")
+                + "; bu yol büyük tabloda çok yavaştır. " + (sparkNeden ? "" : "Hatanın tamamı aşağıda açılır; ") + "Neden giderilince «Yeniden Hesapla» özeti Spark ile hesaplar."));
             const ab_ = elYap("button", "dg-toplu-btn kts-spark-ayrinti-btn", g_.sparkAcik ? "Hatanın Ayrıntısını Gizle" : "Hatanın Ayrıntısını Göster");
             ab_.type = "button";
             ab_.onclick = () => { g_.sparkAcik = !g_.sparkAcik; ozetCiz(t, k); };

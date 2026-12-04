@@ -745,7 +745,8 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
     kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
     Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari": kisa; "uyari_ayrinti": hatanin
-    TAMAMI ve veri setinin depo bilgisi). ayrinti(metin): ayni ayrinti is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
+    TAMAMI ve veri setinin depo bilgisi; "uyari_neden": hata TANINAN bir nedense duz Turkce aciklamasi ve cozumu).
+    ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
     if sunucu_tablo.sunucu_mu(ad):
         baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
         return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
@@ -759,7 +760,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
             raise
         except Exception:       # pylint: disable=broad-except
             pass
-    uyari, uzun = "", ""
+    uyari, uzun, bilinen = "", "", ""
     try:
         from fe_agent import motor
         spark_mi = motor.sec([ad])[0] == motor.SPARK
@@ -774,21 +775,30 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         except Durduruldu:
             raise
         except Exception as e:  # pylint: disable=broad-except
-            neden = re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:240]
-            uyari = "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
+            try:
+                from fe_agent import spark_is
+                bilinen = spark_is.bilinen_neden(str(e))
+            except Exception:       # pylint: disable=broad-except
+                bilinen = ""
+            # taninan nedende ekranda aciklamasi yazar (kesilmeden); taninmayanda Dataiku'nun hata ozetinin basi
+            neden = bilinen or re.sub(r"\s+", " ", str(getattr(e, "kisa", e)))[:240]
+            uyari = ("Spark işi çalıştırılamadı: %s Tablo webapp tarafından okunarak hesaplandı." % bilinen) if bilinen else \
+                "Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunarak hesaplandı." % neden
             depo = depo_bilgisi(ad)
             uzun = (str(e).strip() + (("\n\nVeri seti: " + depo) if depo else ""))[:AYRINTI_EN_UZUN]
             if ayrinti:
-                ayrinti(uzun)
+                ayrinti(uzun, bilinen)
             if ilerleme:
                 # Okuma yolu buyuk tabloda COK yavastir; neden bu yola gecildigi is surerken de ekranda kalir.
                 asil = ilerleme
-                ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (neden[:160], m))  # noqa: E731
+                kisa = "tablo bu projeyle paylaşılmamış" if bilinen else neden[:160]
+                ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (kisa, m))  # noqa: E731
                 ilerleme("başlıyor")
     ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
     if uyari:
         ozet["uyari"] = uyari
         ozet["uyari_ayrinti"] = uzun
+        ozet["uyari_neden"] = bilinen
     return ozet, dagilim
 
 

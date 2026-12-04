@@ -27,6 +27,7 @@ AYARLAR (proje degiskenleri; tanimli degilse varsayilanlar)
 """
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -328,9 +329,25 @@ def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket):
         durum = None
     if durum != "DONE":
         ozet = hata_ozeti(is_)
-        raise AdimHatasi("%s başarısız bitti (%s).%s"
-                         % (etiket, durum or "durum okunamadı",
+        neden = bilinen_neden(ozet)
+        raise AdimHatasi("%s başarısız bitti (%s).%s%s"
+                         % (etiket, durum or "durum okunamadı", (" " + neden) if neden else "",
                             ("\n\nHata:\n" + ozet) if ozet else ""))
+
+
+# Dataiku'nun hata metninden TANINAN nedenler: kullaniciya ne oldugu ve ne yapacagi duz Turkce yazilir.
+_PAYLASILMAMIS = re.compile(r"Dataset\s+(\S+)\s+from project\s+(\S+)\s+is (?:no longer|not) shared with this project", re.I)
+
+
+def bilinen_neden(metin):
+    """Hata metni taninan bir nedense aciklamasi ve cozumu; degilse ""."""
+    m = _PAYLASILMAMIS.search(str(metin or ""))
+    if m:
+        return ("«%s» tablosu başka bir projede («%s») ve bu projeyle paylaşılmamış. Dataiku, paylaşılmamış bir tabloyu "
+                "bu projedeki işlerde (Spark) girdi olarak kullandırmaz; webapp tabloyu yalnız satır satır okuyabilir. "
+                "Çözüm: kaynak projede tabloyu bu projeyle paylaşın (tablonun üzerinde «Share» ya da kaynak projenin "
+                "ayarlarında «Exposed objects»); sonra işi yeniden başlatın." % (m.group(1), m.group(2)))
+    return ""
 
 
 def _hata_satirlari(metin, en_cok=25):

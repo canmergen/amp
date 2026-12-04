@@ -4531,3 +4531,13 @@ Kolon özetinin Spark işi başarısız olunca ekranda nedenin yalnız ilk 160 k
 
 - **Hatanın tamamı saklanır ve gösterilir.** Özet bölümünde sarı «Spark işi çalıştırılamadı» uyarısı ve «Hatanın Ayrıntısını Göster» düğmesi çıkar; açılınca Dataiku işinin hata satırları, recipe'in kendi hata kaydı ve veri setinin depo bilgisi (depo türü, veri seti türü, biçim, bölümleme) yazar; «Hatayı Kopyala» ile kopyalanır. İş sürerken (`ozet_is.ayrinti`) ve bittikten sonra (`ozet.uyari_ayrinti`) görünür. Kısa neden notta ve başlıkta tek satır kalır.
 - **Recipe kendi hatasını yazar** (`fe_agent/ozet_spark.py`): Python kodu hata verirse hangi aşamada olduğu (Spark oturumu açılıyor / veri seti Spark tablosu olarak okunuyor / özet hesaplanıyor) ve traceback sonuç klasörüne yazılır (`/<veri seti>/ozet_hata.json`, koşu kimliğiyle). Webapp bunu hataya ekler; Dataiku'nun günlük arayüzüne bağlı kalmaz. Kayıt yoksa işin kod çalışmadan önce başarısız olduğu ve Jobs ekranında hangi işe bakılacağı yazar.
+
+## Kaynak Tablolar: başka projedeki, bu projeyle paylaşılmamış tablo (Spark işi başlamaz)
+
+**Görülen hata** (Dataiku): `Dataset <TABLO> from project <PROJE> is no longer shared with this project.`
+
+**Neden.** Dataiku'da iki ayrı izin vardır: (1) KULLANICININ kaynak projeyi okuma izni: veri seti kendi projesinde açılır, webapp de satırlarını okur; (2) veri setinin kaynak projeden BU PROJEYE paylaşılması (Share / Exposed objects): bu projedeki bir iş (recipe) onu girdi olarak ancak böyle kullanabilir. Kolon özetinin Spark işi bu projede çalışan bir recipe'tir; tablo paylaşılmamışsa Dataiku işi başlatmaz. Baz tablonun Spark işi ve profil işi için de aynıdır.
+
+**Uygulamada.** Bu hata tanınır (`spark_is.bilinen_neden`): ekranda «Spark işi çalıştırılamadı» uyarısında ne olduğu ve çözümü düz Türkçe yazar (`ozet.uyari_neden`, iş sürerken `ozet_is.neden`); aşamada kısaca «tablo bu projeyle paylaşılmamış». İş başarısız olunca atılan hata mesajına da aynı açıklama eklenir (baz tablo ve profil işlerinde sohbette görünür). Tanınmayan hatalarda davranış aynıdır (kısa neden + ayrıntı düğmesi).
+
+**Çözüm (kullanıcı).** Kaynak projede veri setini bu projeyle paylaşmak; sonra «Yeniden Hesapla». Paylaşılana kadar özet yalnız webapp'in satır satır okumasıyla (yavaş yol) hesaplanabilir.
