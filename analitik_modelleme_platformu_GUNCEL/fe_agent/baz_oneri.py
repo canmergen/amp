@@ -2,7 +2,7 @@
 """fe_agent/baz_oneri.py - «Kaynak Tablolar» sayfasi, BIRLESTIRME: DIL MODELININ BAZ TABLO ONERISI.
 
 NE
-  Dil modeli, sayfaya eklenen tablolarin BILGISINE (tablo aciklamasi, kaynak bilgisi, kolon ozeti, tarih
+  Dil modeli, sayfaya eklenen tablolarin BILGISINE (tablo aciklamasi, tablo notlari, kolon ozeti, tarih
   kolonlarinin takvimi, kategorik kolonlarin degerleri, kolon aciklamalari, mevcut iskelet ve adimlar) ve
   KULLANICININ YAZDIKLARINA bakarak baz tabloya giden ADIMLARI onerir: hangi tablo hangi anahtarda tekillesir,
   hangi satirlar suzulur, hangi anahtarda ozetlenir, hangi olculer, hangi deger kirilimlari, hangi gun / ay
@@ -84,7 +84,6 @@ def _gizli(o):
 def bilgi_metni(klasor, veri):
     """Dil modeline giden TABLOLAR blogu. Butun sayilar kolon ozetinden (kod hesapladi)."""
     from fe_agent import iskelet
-    from fe_agent import koken as koken_mod
     satirlar = []
     for ad in veri.get("tablolar") or []:
         t = (veri.get("tablo") or {}).get(ad) or {}
@@ -97,9 +96,6 @@ def bilgi_metni(klasor, veri):
         satirlar.append(" | ".join(bas))
         if t.get("tablo_aciklama"):
             satirlar.append("  tablo açıklaması: %s" % str(t["tablo_aciklama"])[:1500])
-        genel = koken_mod.genel(t)
-        if genel:
-            satirlar.append("  kaynak bilgisi (kullanıcı yazdı): %s" % str(genel)[:3000])
         for n_ in (t.get("tablo_notlar") or [])[-3:]:
             satirlar.append("  tablo notu (kullanıcı yazdı): %s" % str(n_)[:1000])
         for k in (t.get("kolonlar") or [])[:KOLON_EN_COK]:

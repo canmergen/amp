@@ -24125,7 +24125,7 @@ function kaynakSayfasiAc(alan, kart) {
        sözlüğü esas alıp düzenlediği ya da sözlük yoksa kendi yorumu; elle de yazılır). Kullanıcı kolona NOT yazıp
        o kolonu tek başına YENİDEN YAZDIRIR (notlar birikir), beğenince ONAYLAR. Onaylı açıklamaya dil modeli ve
        sözlük dokunmaz. Sayılar ve durumlar sunucudan gelir. ---- */
-    const KAYNAK_SINIF = { elle: "kts-k-elle", sozluk: "kts-k-sozluk", "dil modeli": "kts-k-dm", iyilestirme: "kts-k-dm", koken: "kts-k-dm" };
+    const KAYNAK_SINIF = { elle: "kts-k-elle", sozluk: "kts-k-sozluk", "dil modeli": "kts-k-dm", iyilestirme: "kts-k-dm" };
     /* SÖZLÜK DOSYALARI: sözlük bir Dataiku veri seti olabileceği gibi projedeki bir klasörde duran .xlsx / .csv de
        olabilir. Dosyalar sunucudan bir kez okunur ve sözlük kutusunun açılır listesinde veri setlerinin altında çıkar. */
     let sozlukDosya = [];
@@ -24188,7 +24188,7 @@ function kaynakSayfasiAc(alan, kart) {
         const s = t.kaynak_sayim || {};
         k.sayim.textContent = ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon) + " kolonun açıklaması var; " + ftBinlik(t.onayli || 0) + " tanesi onaylı"
             + (t.aciklamali ? " (sözlükten " + ftBinlik(s.sozluk || 0) + ", elle " + ftBinlik(s.elle || 0) + ", dil modeli " + ftBinlik(s["dil modeli"] || 0)
-                + ", sözlük + dil modeli " + ftBinlik(s.iyilestirme || 0) + (s.koken ? ", kaynak açıklama + dil modeli " + ftBinlik(s.koken) : "") + ")" : "") + ".";
+                + ", sözlük + dil modeli " + ftBinlik(s.iyilestirme || 0) + ")" : "") + ".";
         const oi = t.oneri_is || {};
         k.oneriBtn.disabled = oi.durum === "calisiyor" || !(t.dm_hedef > 0);
         k.oneriBtn.title = !(t.dm_hedef > 0) ? "Dil modelinin yazacağı kolon yok: bütün açıklamalar onaylı ya da elle yazılmış"
@@ -24274,13 +24274,6 @@ function kaynakSayfasiAc(alan, kart) {
                 tr_.appendChild(tdS);
             }
             const tdG = elYap("td", "kts-acik-hucre");
-            /* KAYNAK AÇIKLAMA: tablonun kolonuyla AYNI ADLI kaynak değişkenin kullanıcının verdiği açıklaması (sunucudan);
-               kolonun açıklaması yazılırken dil modeline gider. */
-            if (r.koken && r.koken.ayni_ad && (r.koken.kaynak[0] || {}).tanim) {
-                const kd = elYap("div", "kts-koken-satir");
-                kd.append(elYap("span", "kts-cip mavi", "Kaynak açıklama"), elYap("span", "kts-koken-metin", r.koken.kaynak[0].tanim));
-                tdG.appendChild(kd);
-            }
             const giris = document.createElement("textarea");
             giris.className = "kts-acik-giris"; giris.rows = 1; giris.value = r.metin; giris.placeholder = "Açıklama yazın ya da dil modeline yazdırın";
             giris.setAttribute("aria-label", r.ad + " açıklaması");
@@ -25510,23 +25503,6 @@ function kaynakSayfasiAc(alan, kart) {
     const kolIstenen = {};
     /* TABLO AÇIKLAMASI kutusu: metin (yeşil = onaylı kesin açıklama, sarı = onay bekliyor, gri = yok), dil modeline
        yazılanlar ve düğmeler. Not kutusuna yazılmakta olan metne dokunulmaz. */
-    const kokenCiz = (t, k) => {
-        const ko = t.koken;
-        const imza = JSON.stringify(ko || 0);
-        if (k.kokenImza === imza) return;
-        k.kokenImza = imza;
-        const cip = (metin, sinif) => elYap("span", "kts-cip" + (sinif ? " " + sinif : ""), metin);
-        k.kokenCipler.textContent = "";
-        if (!ko) k.kokenCipler.appendChild(cip("Kaynak bilgisi verilmedi", "gri"));
-        else {
-            if (ko.sozluk_gorunen) k.kokenCipler.appendChild(cip("Kaynak sözlük: " + ko.sozluk_gorunen + " (" + ftBinlik(ko.sozluk_kolon) + " kolonun tanımı bulundu)", "mavi"));
-            if (ko.tanim) k.kokenCipler.appendChild(cip("Yapıştırılan açıklama: " + ftBinlik(ko.tanim) + " değişken", "mavi"));
-            if (ko.tanim_okunamayan) k.kokenCipler.appendChild(cip("Okunamayan satır: " + ftBinlik(ko.tanim_okunamayan), "sari"));
-            if (ko.genel) k.kokenCipler.appendChild(cip("Genel açıklama var", "mavi"));
-            k.kokenCipler.appendChild(cip("Aynı adlı kaynak açıklaması: " + ftBinlik(ko.ayni_ad || 0) + " / " + ftBinlik(t.kolon || 0) + " kolon", ko.ayni_ad ? "mavi" : "gri"));
-        }
-        k.kokenDuzenleBtn.textContent = ko ? "Bilgileri Düzenle" : "Bilgileri Yaz";
-    };
     const tacikCiz = (t, k) => {
         const metin = t.tablo_aciklama || "", onay = !!t.tablo_onay, notlar = t.tablo_notlar || [], mesgul = !!k.tacikMesgul;
         const imza = JSON.stringify([metin, onay, notlar, mesgul]);
@@ -25623,70 +25599,7 @@ function kaynakSayfasiAc(alan, kart) {
                 td_.append(k.tacikYazBtn, k.tacikOnayBtn);
                 k.hafizaNot = elYap("div", "gl-olcum-uyari ornek kts-hafiza-not");
                 k.hafizaNot.hidden = true;
-                /* KAYNAK BİLGİSİ: kaynak değişkenlerin açıklamaları (sözlük dosyası ve / ya da yapıştırılan metin) ve genel
-                   açıklama. Tablonun kolonuyla AYNI ADLI kaynak değişkenin açıklaması o kolonun açıklaması yazılırken, genel
-                   açıklama tablo ve kolon açıklamaları yazılırken dil modeline gider. Sayılar sunucudan. */
-                k.kokenKutu = elYap("div", "kts-koken-kutu");
-                const kbas = elYap("div", "kts-alt-bas kts-koken-bas");
-                kbas.append(elYap("b", "", "Kaynak Bilgisi (İsteğe Bağlı)"), elYap("span", "kts-koken-bilgi", "Kaynak değişkenlerin açıklamalarını ve genel bilgiyi verin; tablo ve kolon açıklamaları buna göre yazılır."));
-                k.kokenCipler = elYap("div", "kts-koken-cipler");
-                k.kokenDuzenleBtn = elYap("button", "dg-toplu-btn kts-koken-duzenle", "Bilgileri Yaz");
-                k.kokenDuzenleBtn.type = "button";
-                const kdug = elYap("div", "kts-isk-dugme kts-koken-dugme");
-                kdug.append(k.kokenDuzenleBtn);
-                k.kokenForm = elYap("div", "kts-koken-form");
-                k.kokenForm.hidden = true;
-                const kokenFormCiz = () => {
-                    k.kokenForm.textContent = "";
-                    const sinir = ((veri.tablolar.find(x => x.ad === t.ad) || {}).koken || {}).en_cok || {};
-                    k.kokenSozluk = comboYap("Kaynak Sözlük: Kaynak Değişkenlerin Sözlüğü (İsteğe Bağlı)", () => {}, k.kokenSozlukDeger || "",
-                        { kaynak: alan.kaynak, zorunlu: false, asagi: true, placeholder: "Veri seti ya da klasördeki Excel / CSV dosyası ara",
-                          ek: f => { const y = ftSade(f || ""); return sozlukDosya.filter(d_ => ftSade(d_.gorunen).includes(y)).slice(0, 40).map(d_ => ({ deger: d_.gorunen, not: "klasördeki dosya" })); },
-                          ekGecerli: y => { const y_ = ftSade(y || ""); return sozlukDosya.some(d_ => ftSade(d_.gorunen) === y_); } });
-                    k.kokenSozluk.giris.addEventListener("input", () => { k.kokenSozlukDeger = k.kokenSozluk.giris.value; });
-                    const metinAlan = (baslik, sinif, deger, satir, enCok, ornek, degisince) => {
-                        const kutu_ = elYap("div", "kts-koken-kod-satir " + sinif + "-kutu");
-                        const g_ = document.createElement("textarea");
-                        g_.className = "kts-acik-giris kts-koken-kod " + sinif; g_.rows = satir; g_.maxLength = enCok; g_.spellcheck = false; g_.value = deger || ""; g_.placeholder = ornek;
-                        g_.setAttribute("aria-label", baslik);
-                        g_.oninput = () => degisince(g_.value);
-                        kutu_.append(elYap("b", "", baslik), g_);
-                        return kutu_;
-                    };
-                    const tanimKutu = metinAlan("Kaynak Değişkenlerin Açıklamaları (İsteğe Bağlı)", "kts-koken-tanim", k.kokenTanim, 14, sinir.tanim_karakter || 80000,
-                        "Her satıra bir değişken: AD: açıklama\nÖr. ISLEM_TUTARI: İşlemin Türk lirası cinsinden tutarı\nExcel'den kopyalanan satırlar da okunur (ad, açıklama).", v => { k.kokenTanim = v; });
-                    const genelKutu = metinAlan("Genel Açıklama (İsteğe Bağlı)", "kts-koken-genel", k.kokenGenel, 8, sinir.genel_karakter || 8000,
-                        "Kaynak veriler ve bu tablonun nasıl üretildiği hakkında bildikleriniz. Ör. X işlem tablosudur, her satır bir işlemdir; bu tablo yalnız havale ve EFT işlemlerini tutar.", v => { k.kokenGenel = v; });
-                    const kay = elYap("button", "secim-onay kts-koken-kaydet-btn", "Kaydet"), vaz = elYap("button", "dg-toplu-btn kts-koken-form-vazgec", "Vazgeç"), sil = elYap("button", "dg-toplu-btn kts-koken-sil", "Kaynak Bilgisini Sil");
-                    kay.type = "button"; vaz.type = "button"; sil.type = "button";
-                    kay.onclick = () => {
-                        kay.disabled = true;
-                        istek("koken_kaydet", { tablo: t.ad, sozluk: k.kokenSozluk.giris.value.trim(), tanim_metni: k.kokenTanim || "", genel: k.kokenGenel || "", kolonlar_tablo: t.ad }).then(j => {
-                            kay.disabled = false;
-                            if (j && j.tamam) { k.kokenForm.hidden = true; k.kokenImza = ""; tabloCiz(t.ad); ciz(); }
-                        });
-                    };
-                    vaz.onclick = () => { k.kokenForm.hidden = true; k.kokenImza = ""; ciz(); };
-                    sil.hidden = !(veri.tablolar.find(x => x.ad === t.ad) || {}).koken;
-                    sil.title = "Kaynak sözlük seçimi, değişken açıklamaları ve genel açıklama silinir; yazılmış açıklamalar olduğu gibi kalır";
-                    sil.onclick = () => { sil.disabled = true; istek("koken_sil", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => { k.kokenForm.hidden = true; k.kokenImza = ""; tabloCiz(t.ad); ciz(); }); };
-                    const alt = elYap("div", "kts-isk-dugme kts-koken-form-dugme");
-                    alt.append(kay, vaz, sil);
-                    k.kokenForm.append(k.kokenSozluk.kok, tanimKutu, genelKutu, alt);
-                };
-                k.kokenDuzenleBtn.onclick = () => {
-                    k.kokenDuzenleBtn.disabled = true;
-                    istek("koken_oku", { tablo: t.ad }).then(j => {
-                        k.kokenDuzenleBtn.disabled = false;
-                        const kk_ = (j && j.koken) || {};
-                        k.kokenSozlukDeger = kk_.sozluk_gorunen || kk_.sozluk || "";
-                        k.kokenTanim = kk_.tanim_metni || ""; k.kokenGenel = kk_.genel || "";
-                        k.kokenForm.hidden = false;
-                        kokenFormCiz();
-                    });
-                };
-                k.kokenKutu.append(kbas, k.kokenCipler, kdug, k.kokenForm);
-                k.tacik.append(tb_, k.tacikMetin, k.tacikNotlar, k.tacikGiris, td_, k.kokenKutu, k.hafizaNot);
+                k.tacik.append(tb_, k.tacikMetin, k.tacikNotlar, k.tacikGiris, td_, k.hafizaNot);
                 k.kok.append(k.bas, k.tacik, k.onz, k.ozet, k.acikBas);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
@@ -25698,7 +25611,6 @@ function kaynakSayfasiAc(alan, kart) {
                 + (tamOzet ? "" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? " · satır sayısı hesaplanıyor" : " · satır sayısı henüz hesaplanmadı") + (t.yer ? " · " + t.yer : "");
             k.bilgi.title = tamOzet ? "Satır sayısı tablonun tamamından hesaplandı" : "Satır sayısı kolon özeti hesaplanınca yazılır";
             tacikCiz(t, k);
-            kokenCiz(t, k);
             const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.ozet ? !!t.ozet.tam : 0, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0, t.ozet && t.ozet.kismi ? 1 : 0].join("|");
             if (k.cipImza !== cipImza) {
                 k.cipImza = cipImza;

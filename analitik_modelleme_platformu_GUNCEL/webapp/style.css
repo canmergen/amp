@@ -6979,21 +6979,6 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-takvim-eksik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: var(--b-2) 0; }
 .kts-takvim-sekme { margin: var(--b-2) 0; }
 .kts-takvim-duzey.secili { border-color: var(--mavi); background: var(--mavi-acik); font-weight: var(--fw-kalin); }
-/* KÖKEN: tabloyu üreten kodlar ve kolonların kökeni */
-.kts-koken-kutu { display: flex; flex-direction: column; gap: var(--b-2); }
-.kts-koken-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
-.kts-koken-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-.kts-koken-form { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-3); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); background: var(--yuzey-alt); }
-.kts-koken-form[hidden] { display: none; }
-.kts-koken-kod-satir { display: flex; flex-direction: column; gap: 4px; }
-.kts-koken-kod-ust { display: flex; align-items: center; gap: var(--b-2); }
-.kts-koken-kod-ad { flex: 1; min-width: 0; }
-/* (yazı tipi uygulamanın tek yazı tipidir; kod kutusu satırları KIRMAZ, sola yaslar) */
-.kts-acik-giris.kts-koken-kod { width: 100%; box-sizing: border-box; font-size: var(--fs-kucuk); text-align: left; white-space: pre; overflow: auto; resize: vertical; }
-.kts-koken-kod-ekle { align-self: flex-start; }
-.kts-koken-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-bottom: 4px; font-size: var(--fs-kucuk); text-align: left; }
-.kts-koken-metin { flex: 1; min-width: 0; color: var(--metin-soluk); overflow-wrap: anywhere; }
-.kts-koken-kaynak, .kts-koken-islem { flex: 1; min-width: 120px; }
 .kts-ozet-kaynak > b { font-size: var(--fs-kucuk); color: var(--metin-soluk); }
 .kts-ozet-ornek-cip { margin-left: var(--b-2); font-size: var(--fs-kucuk, 12px); font-weight: var(--fw-normal, 400); white-space: nowrap; }
 .kts-spark-ayrinti-btn, .kts-surec-is-btn { align-self: flex-start; height: var(--btn-h); }

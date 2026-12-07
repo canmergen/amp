@@ -73,8 +73,7 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
             "double": "ondalıklı", "float": "ondalıklı", "decimal": "ondalıklı", "boolean": "mantıksal",
             "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
 # "iyilestirme": dil modelinin SOZLUKTEKI tanimi esas alarak yazdigi metin; "dil modeli": sozluk yokken kendi yorumu
-KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli",
-              "koken": "Kaynak açıklama + dil modeli"}    # koken: kullanicinin verdigi kaynak degisken aciklamasindan yazildi
+KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli"}
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
 NOT_EN_UZUN = 1000           # (kullanici rahat yazabilsin; dil modeline tamami gider)
 TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)
@@ -194,12 +193,11 @@ def hafiza_esle(veri):
         kayit = {"ad": anahtar, "sozluk": t.get("sozluk") or "", "tablo_aciklama": t.get("tablo_aciklama") or "",
                  "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
                  "tablo_notlar": list(t.get("tablo_notlar") or []), "tablo_surum": TABLO_SURUM,
-                 "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None,
-                 "koken": t.get("koken") or {}}     # tabloyu ureten kodlar, kaynak sozluk ve kolon eslemesi (fe_agent/koken.py)
-        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi", "koken")
+                 "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None}
+        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi")
         if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
-        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama or kayit["koken"]):
+        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama):
             continue            # hic bir sey yazilmamis yeni tablo: bos kayit olusturulmaz
         if _hafiza_dosya_yaz(_hafiza_yolu(anahtar), json.dumps(dict(kayit, zaman=time.time()), ensure_ascii=False)):
             with _KILIT:
@@ -289,8 +287,6 @@ def tablo_ekle(durum, ad):
                            if k in kolonlar and isinstance(v, list) and v}
             if isinstance(hafiza.get("sozluk_bilgi"), dict):
                 t["sozluk_bilgi"] = hafiza["sozluk_bilgi"]
-            if isinstance(hafiza.get("koken"), dict) and hafiza["koken"]:
-                t["koken"] = hafiza["koken"]
             if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"] or t["tablo_notlar"]:
                 t["hafizadan"] = {"kolon": len(t["aciklama"]), "zaman": hafiza.get("zaman") or 0}
     _guncelle(klasor, islev)
@@ -345,12 +341,10 @@ def tablo_yaz(durum, tablo, not_metni=""):
         sm = (t.get("sozluk_metin") or {}).get(k) or ""
         acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ("" if _sozluk_metin_sinama(k, sm) else sm)
         kolonlar.append({"ad": k, "tip": (t.get("tur") or {}).get(k, ""), "aciklama": acik})
-    from fe_agent import koken as koken_mod
-    koken_kodu = koken_mod.kod_metni(t, llm_mod.TABLO_KOKEN_EN_UZUN)      # tabloyu ureten kodlar (varsa)
-    kaynak = " ".join([gorunen_ad(tablo), simdiki] + notlar + [k["ad"] + " " + k["aciklama"] for k in kolonlar] + [koken_kodu])
+    kaynak = " ".join([gorunen_ad(tablo), simdiki] + notlar + [k["ad"] + " " + k["aciklama"] for k in kolonlar])
     metin, hata = "", None
     for _deneme in range(2):
-        metin, hata = llm_mod.tablo_aciklama_yaz(gorunen_ad(tablo), notlar, simdiki, kolonlar, koken=koken_kodu)
+        metin, hata = llm_mod.tablo_aciklama_yaz(gorunen_ad(tablo), notlar, simdiki, kolonlar)
         metin = re.sub(r"\s+", " ", str(metin or "")).strip()[:TABLO_ACIKLAMA_EN_UZUN]
         fazla = _dayanaksiz_sayilar(metin, kaynak) if metin else []
         if not fazla:
@@ -1208,7 +1202,6 @@ def kolonlar(durum, tablo):
                 _guncelle(klasor, islev)
             except AdimHatasi:
                 pass
-    from fe_agent import koken as koken_mod
     cikti = []
     ozet = (_gosterilen_ozet(klasor, tablo, t) or {}).get("kolon") or {}
     # SUNUCU TABLOSUNDA tip ilk 20 satirdan tahmin edilir (sema yok): ilk satirlari bos olan metin kolonu
@@ -1228,7 +1221,7 @@ def kolonlar(durum, tablo):
         cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
                       "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
                       "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
-                      "ozet": o, "koken": koken_mod.kolon(t, k)})
+                      "ozet": o})
     return cikti
 
 
@@ -1332,11 +1325,8 @@ def _baglam(klasor, tablo, tanimlar):
     if t_.get("tablo_surum") != TABLO_SURUM:
         t_ = dict(t_)
         _tablo_gocur(t_)
-    from fe_agent import koken as koken_mod
     baglam = {"veri_seti": gorunen_ad(tablo), "tanimlar": dict(tanimlar),
-              "tablo_aciklama": t_.get("tablo_aciklama") or "", "tablo_notlar": list(t_.get("tablo_notlar") or []),
-              # tablonun kokeni hakkinda kullanicinin yazdigi genel aciklama (kesin bilgi)
-              "koken_genel": koken_mod.genel(t_)}
+              "tablo_aciklama": t_.get("tablo_aciklama") or "", "tablo_notlar": list(t_.get("tablo_notlar") or [])}
     try:
         from fe_agent import kisaltma_okuma, tanim_hafiza
         hafiza = tanim_hafiza.tanimlar(klasor)
@@ -1353,13 +1343,9 @@ def _baglam(klasor, tablo, tanimlar):
 def _profil_zenginlestir(t, profiller, simdiki=False):
     """Profillere sozlukteki tanimi (MEVCUT TANIM; sinamadan gecmediyse ZAYIF isaretiyle), kullanicinin notlarini ve
     (istenirse) su anki aciklamayi ekler."""
-    from fe_agent import koken as koken_mod
     acik = t.get("aciklama") or {}
     for p in profiller:
         k = p["ad"]
-        kk = koken_mod.profil(t, k)         # tabloyu ureten koddan izlenen koken (kaynak kolonlar, tanimlari, islem)
-        if kk:
-            p["koken"] = kk
         sm = (t.get("sozluk_metin") or {}).get(k)
         if sm:
             p["mevcut"] = sm
@@ -1380,8 +1366,7 @@ def _dm_kaynagi(t, kolon):
     sm = (t.get("sozluk_metin") or {}).get(kolon)
     if sm and not _sozluk_metin_sinama(kolon, sm):
         return "iyilestirme"
-    from fe_agent import koken as koken_mod
-    return "koken" if koken_mod.profil(t, kolon) else "dil modeli"
+    return "dil modeli"
 
 
 def _dm_metni(aciklamalar, kolon):
@@ -1495,7 +1480,6 @@ def kolon_yaz(durum, tablo, kolon, not_metni=""):
 # ===========================================================================
 def alan(durum):
     """Sayfanin cizdigi her sey (kolon listeleri ve ilk satirlar haric: onlar tablo basina ayri istenir)."""
-    from fe_agent import koken as koken_mod
     klasor = _klasor(durum)
     veri = _oku(klasor)
     tablolar_ = []
@@ -1523,8 +1507,6 @@ def alan(durum):
                           "tablo_notlar": list(t.get("tablo_notlar") or []), "hafizadan": t.get("hafizadan"),
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
-                          # koken: tabloyu ureten kodlarin ve kolon eslemesinin ozeti (kodlar ayri istenir: koken_oku)
-                          "koken": koken_mod.alan(t), "koken_is": _is_durumu(klasor, ad, "koken"),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
@@ -1558,7 +1540,7 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "koken_is")))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
 
 
 def islem(durum, ad, govde):
@@ -1671,19 +1653,6 @@ def islem(durum, ad, govde):
         oneri_baslat(durum, tablo)
     elif ad == "takvim":
         cikti["takvim"] = takvim(durum, tablo, str(govde.get("kolon") or ""))
-    elif ad in ("koken_kaydet", "koken_oku", "koken_cikar", "koken_duzelt", "koken_sil"):
-        from fe_agent import koken as koken_mod
-        if ad == "koken_kaydet":
-            cikti["sozluk_kolon"] = koken_mod.kaydet(durum, tablo, govde.get("kodlar"), govde.get("sozluk"), govde.get("aciklama_sutunu"),
-                                                     tanim_metni=govde.get("tanim_metni"), genel=govde.get("genel"))
-        elif ad == "koken_cikar":
-            koken_mod.baslat(durum, tablo)
-        elif ad == "koken_duzelt":
-            koken_mod.duzelt(durum, tablo, str(govde.get("kolon") or ""), govde.get("kaynak"), govde.get("islem_metni"))
-        elif ad == "koken_sil":
-            koken_mod.sil(durum, tablo)
-        if ad != "koken_sil":
-            cikti["koken"] = koken_mod.oku(durum, tablo)
     elif ad not in ("durum", "kolonlar"):
         raise AdimHatasi("Bilinmeyen işlem.")
     if ad == "durum" and not govde.get("yoklama"):

@@ -4740,3 +4740,12 @@ Arka uçtaki kod / eşleme işlevleri (`koken.baslat`, `koken.duzelt`, `llm.koke
 - **Sınırlar:** öneri yalnız sistemin uygulayabildiği üç adım türünü içerir; oran (bölme) türü değişkenler bu aşamada
   değil, kural tabanlı değişken üretiminde. Kolon özeti olmayan tabloda öneri değersiz ve takvimsiz yazılır (ekranda
   uyarı). **Canlıda gerçek dil modeliyle denenmedi** (testte dil modeli taklit edildi).
+
+## Kaynak Tablolar: «Kaynak Bilgisi» kutusu tamamen kaldırıldı
+
+Kullanıcı isteğiyle tablo sekmesindeki «Kaynak Bilgisi (İsteğe Bağlı)» kutusu (kaynak sözlük, kaynak değişkenlerin
+açıklamaları, genel açıklama) ve kolon satırındaki «Kaynak açıklama» notu kaldırıldı. Arka uçta da kaldırıldı:
+`fe_agent/koken.py` silindi; `koken_*` istekleri, alandaki `koken` / `koken_is`, dil modeli istemlerindeki KÖKEN /
+KAYNAK AÇIKLAMA kuralı ve blokları, `llm.koken_cikar` yok. Daha önce kaydedilmiş kaynak bilgisi taslakta durur ama
+hiçbir yerde kullanılmaz (açıklamalara ve baz tablo önerisine gitmez). Bu belgenin önceki bölümlerinde köken / kaynak
+bilgisi hakkında yazanlar geçersizdir.
