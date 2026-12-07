@@ -25695,7 +25695,31 @@ function kaynakSayfasiAc(alan, kart) {
         ust.append(sec, elYap("span", "kts-cip " + (kalan.length < tum.length ? "mavi" : "gri") + " kts-konf-sayi", ftBinlik(kalan.length) + " / " + ftBinlik(tum.length) + " kolon kalıyor"));
         alan_.appendChild(ust);
         el.appendChild(alan_);
-        if (mod === "hepsi") return;
+        /* KULLANILAN / ÇIKARILAN KOLONLAR tablosu: her kolonun tipi, durumu (yeşil = kullanılıyor, gri = çıkarıldı) ve varsa
+           rolü. Satırlar ve sayılar sunucudan; her seçimde güncellenir. */
+        const durumTablosu = () => {
+            const dr_ = ks_.durum || [];
+            if (!dr_.length) return;
+            const ab = elYap("div", "kts-alt-bas kts-konf-durum-bas");
+            ab.append(elYap("b", "", "Kullanılan ve Çıkarılan Kolonlar"), elYap("span", "kts-ozet-bilgi", ftBinlik(ks_.kullanilan) + " kolon kullanılıyor, " + ftBinlik(ks_.cikarilan) + " kolon çıkarıldı."));
+            el.appendChild(ab);
+            const sar = elYap("div", "kts-isk-sar kts-isk-ay-sar kts-konf-durum-sar");
+            const tb = elYap("table", "dg-tablo kts-isk-ay kts-konf-durum");
+            const hr = elYap("tr");
+            ["Kolon", "Tip", "Durum"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+            const gv = elYap("tbody");
+            dr_.forEach(r_ => {
+                const tr_ = elYap("tr", r_.kullaniliyor ? "" : "kts-konf-cikti");
+                const tdD = elYap("td", "kts-konf-durum-hucre");
+                tdD.appendChild(elYap("span", "kts-cip " + (r_.kullaniliyor ? "yesil" : "gri"), r_.kullaniliyor ? "Kullanılıyor" : "Çıkarıldı"));
+                (r_.roller || []).forEach(x => tdD.appendChild(elYap("span", "kts-cip mavi", x)));
+                tr_.append(elYap("td", "gl-dg-kolon", r_.ad), elYap("td", r_.tur ? "" : "kts-ozet-yok", r_.tur || "Bilinmiyor"), tdD);
+                gv.appendChild(tr_);
+            });
+            tb.appendChild(gv); sar.appendChild(tb); el.appendChild(sar);
+        };
+        if (mod === "hepsi") { durumTablosu(); return; }
         const cipler = elYap("div", "gl-cipler kts-konf-kolonlar");
         cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", mod === "tut" ? "Kalacak kolonlar" : "Çıkarılacak kolonlar");
         tum.forEach(c => {
@@ -25709,6 +25733,7 @@ function kaynakSayfasiAc(alan, kart) {
             cipler.appendChild(cp);
         });
         el.appendChild(cipler);
+        durumTablosu();
     };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};

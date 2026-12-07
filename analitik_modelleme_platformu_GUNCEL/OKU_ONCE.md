@@ -4823,3 +4823,6 @@ bilgisi hakkında yazanlar geçersizdir.
   tıklama hemen kaydedilir ve 01 ve sonrası o anda güncellenir. Tür değiştirilince aynı kolonlar öbür yazımla saklanır.
   Kalan son kolon çıkarılamaz. Kaynak tablo değişmez.
 - **Rol sırası:** Tekil Kimlik, Hedef, Dönem, Segment (`kaynak_sayfa.ROLLER`).
+- **Kullanılan ve Çıkarılan Kolonlar tablosu** (konfigürasyonda, seçimin altında; `kolon_secim(t)["durum"]`,
+  `"kullanilan"`, `"cikarilan"`): tablonun bütün kolonları, tipi ve durumu (yeşil «Kullanılıyor», gri «Çıkarıldı»);
+  rolü olan kolonda rolün adı mavi çip. Her seçimde güncellenir; seçim hafızadan geldiyse onunla dolu gelir.

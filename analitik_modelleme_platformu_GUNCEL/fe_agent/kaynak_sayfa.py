@@ -195,7 +195,7 @@ def hafiza_esle(veri):
                  "tablo_notlar": list(t.get("tablo_notlar") or []), "tablo_surum": TABLO_SURUM,
                  "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None,
                  "roller": {k: v for k, v in roller(t).items() if v["kolonlar"] or v["yok"]},     # donem / segment / tekil kimlik / hedef
-                 "kolon_secim": {k: v for k, v in kolon_secim(t).items() if k != "tum"} if kolon_secim(t)["mod"] != "hepsi" else {}}
+                 "kolon_secim": {k: kolon_secim(t)[k] for k in ("mod", "kolonlar")} if kolon_secim(t)["mod"] != "hepsi" else {}}
         alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi", "roller", "kolon_secim")
         if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
@@ -331,11 +331,17 @@ def _etkin_kolonlar(tum, secim):
 
 
 def kolon_secim(t):
-    """Sayfaya giden secim: {"mod", "kolonlar": secilenler, "tum": butun kolonlar}."""
+    """Sayfaya giden secim: {"mod", "kolonlar": secilenler, "tum": butun kolonlar, "durum": KULLANILAN / CIKARILAN
+    KOLONLAR tablosu ([{"ad", "tur", "kullaniliyor", "roller": [rol adlari]}], tablodaki sirayla), "kullanilan",
+    "cikarilan": sayilari}."""
     tum = _tum_kolonlar(t)
     secim = t.get("kolon_secim") if isinstance(t.get("kolon_secim"), dict) else {}
     mod = secim.get("mod") if secim.get("mod") in SECIM_MODLARI else "hepsi"
-    return {"mod": mod, "kolonlar": [k for k in tum if mod != "hepsi" and k in set(secim.get("kolonlar") or [])], "tum": tum}
+    secili = [k for k in tum if mod != "hepsi" and k in set(secim.get("kolonlar") or [])]
+    kalan = set(_etkin_kolonlar(tum, {"mod": mod, "kolonlar": secili}))
+    r, turler = roller(t), t.get("tur") or {}
+    durum = [{"ad": k, "tur": turler.get(k, ""), "kullaniliyor": k in kalan, "roller": [ad for kod, ad in ROLLER if k in r[kod]["kolonlar"]]} for k in tum]
+    return {"mod": mod, "kolonlar": secili, "tum": tum, "durum": durum, "kullanilan": len(kalan), "cikarilan": len(tum) - len(kalan)}
 
 
 def kolon_secim_kaydet(durum, tablo, mod, kolonlar):

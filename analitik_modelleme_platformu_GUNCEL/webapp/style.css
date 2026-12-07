@@ -7083,6 +7083,8 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-konf-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .kts-konf-ust select { width: auto; min-width: 260px; }
 .kts-konf-kolonlar { margin-top: 0; max-height: 200px; overflow: auto; }
+.dg-tablo.kts-konf-durum tr.kts-konf-cikti td:not(.kts-konf-durum-hucre) { color: var(--metin-soluk); text-decoration: line-through; }
+.kts-konf-durum-hucre .kts-cip + .kts-cip { margin-left: 4px; }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): konfigürasyon bölümünde dört alan */
 .kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
 .kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }
