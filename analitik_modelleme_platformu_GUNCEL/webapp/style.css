@@ -7342,3 +7342,9 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-sil-soru { flex: 1 1 100%; color: var(--kirmizi); }
 .gp-il-cubuk { display: inline-block; width: 180px; height: 12px; border: 2px solid var(--metin); border-radius: 999px; background: var(--yuzey); overflow: hidden; }
 .gp-il-dolu { display: block; height: 100%; background: var(--kirmizi); }
+
+/* Gösterge Paneli: hesap kapsamı seçimi (tam veri / örneklem, yöntem, hedef satır) */
+.gp-kapsam { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; }
+.gp-kapsam-satir { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: var(--b-3); }
+.gp-kapsam-ad { font-size: var(--fs-kucuk); letter-spacing: .1em; text-transform: uppercase; }
+.gp-kapsam-dugme { display: flex; gap: var(--b-2); padding-left: calc(120px + var(--b-3)); }

@@ -54,6 +54,11 @@ SERI_EN_COK = 5                 # yigilmis sutunda en cok seri (kalani «Diger»
 CAPRAZ_SUTUN = 8
 AY_EN_COK = 60
 KOR_EN_COK = 12
+# HESAP KAPSAMI: tablonun tamami ya da ORNEKLEM (satir duzeyinde rastgele secim; sonuclar agirlikla tablonun tamamina
+# olceklenir: bkz. gosterge_spark.ornekle). Yontemler ve hedef satir secenekleri:
+ORNEK_YONTEMLER = (("rastgele", "Rastgele"), ("donem", "Her Dönemden Eşit"), ("hedef_donem", "Hedef × Dönem Katmanlı"))
+ORNEK_HEDEFLER = (1000000, 10000000, 100000000)
+ORNEK_TOHUM = 42
 ARALIK_SECENEK = (5, 10, 20)    # aralikli kartlarda secilebilen aralik sayisi (kupteki kovalar birlestirilir)
 ARALIK_VARSAYILAN = 10
 DEGER_SECENEK = 30              # «sayilan deger» seciminde gosterilen en cok deger
@@ -1427,9 +1432,31 @@ def pano_esitlikleri(pano, kup=None):
     return cikti
 
 
-def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None, esitlikler=()):
-    """Spark isinin istegi. Kup yoksa / eskiyse / yeniden istenirse KUP (tablonun tamami); kup guncelse yalniz eksik
-    kolon ciftleri ve korelasyon. Doner: istek ya da None (yapilacak is yok)."""
+def kapsam_dogrula(kapsam, rol):
+    """Kullanicinin sectigi hesap kapsami -> None (TAM VERI) ya da {"yontem", "hedef"} (ORNEKLEM). Yontemin istedigi rol
+    (donem / hedef) tabloda secili degilse nedenini soyler."""
+    if not isinstance(kapsam, dict) or kapsam.get("tur") != "ornek":
+        return None
+    yontem = str(kapsam.get("yontem") or "")
+    if yontem not in dict(ORNEK_YONTEMLER):
+        raise AdimHatasi("Örnekleme yöntemi geçersiz.")
+    try:
+        hedef = int(kapsam.get("hedef"))
+    except (TypeError, ValueError):
+        hedef = 0
+    if hedef not in ORNEK_HEDEFLER:
+        raise AdimHatasi("Örneklemin hedef satır sayısı geçersiz.")
+    if yontem in ("donem", "hedef_donem") and not rol["donem"]:
+        raise AdimHatasi("«%s» için tablonun dönem kolonu seçilmiş olmalı (Kaynak Tablolar > 04)." % dict(ORNEK_YONTEMLER)[yontem])
+    if yontem == "hedef_donem" and not rol["hedef"]:
+        raise AdimHatasi("«%s» için tablonun hedef kolonu seçilmiş olmalı (Kaynak Tablolar > 04)." % dict(ORNEK_YONTEMLER)[yontem])
+    return {"yontem": yontem, "hedef": hedef}
+
+
+def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None, esitlikler=(), kapsam=None):
+    """Spark isinin istegi. Kup yoksa / eskiyse / kapsami degistiyse / yeniden istenirse KUP; kup guncelse yalniz eksik
+    kolon ciftleri, korelasyon ve karsilastirmalar (kup orneklemdense AYNI orneklemden). kapsam: {"tur": "tam"} ya da
+    {"tur": "ornek", "yontem", "hedef"}; None = kupun kapsami korunur (kup yoksa tam veri). Doner: istek ya da None."""
     from fe_agent import sozluk, sunucu_tablo
     if sunucu_tablo.sunucu_mu(tablo):
         raise AdimHatasi("Tam veri hesabı şimdilik yalnız Dataiku veri setlerinde çalışır; sunucu tablosunda henüz yok.")
@@ -1443,7 +1470,9 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
     r = ks.roller(t)
     rol = _roller(t)
     kup = _kup(tablo)
-    guncel = bool(kup) and list(kup.get("kolonlar") or []) == kolonlar and (kup.get("rol") or {}) == rol
+    mevcut = dict((k, kup["ornek"].get(k)) for k in ("yontem", "hedef")) if kup and kup.get("ornek") else None
+    istenen = mevcut if kapsam is None else kapsam_dogrula(kapsam, rol)
+    guncel = bool(kup) and list(kup.get("kolonlar") or []) == kolonlar and (kup.get("rol") or {}) == rol and istenen == mevcut
     boyutlu = _boyut_kolonlari(rol)         # kupun boyutlari: segment kolonlari ve HEDEF kolonlari (her biri ayri suzulur / kirilir)
     boyut_kolonlari = set(boyutlu) | (set(rol["donem"]) if len(rol["donem"]) == 1 else set())      # (bunlarla cift kupten dogrudan cizilir)
     ciftler = [list(c) for c in ciftler if len(c) == 2 and c[0] in kolonlar and c[1] in kolonlar and c[0] != c[1] and not (set(c) & boyut_kolonlari)]
@@ -1456,8 +1485,12 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
         if not eksik and len(kor_ist) < 2 and not esitlikler:
             return None
         plan = dict((k, dict((a, v) for a, v in kup["kolon"][k].items() if a != "h")) for k in set(x for c in eksik for x in c) | set(kor_ist))
-        return {"kup": False, "kolonlar": kolonlar, "donem": rol["donem"], "segment": list(kup.get("segment") or []), "rol": rol, "ciftler": eksik,
-                "kor": kor_ist if len(kor_ist) >= 2 else [], "esitlikler": esitlikler, "plan": plan}
+        ek = {"kup": False, "kolonlar": kolonlar, "donem": rol["donem"], "segment": list(kup.get("segment") or []), "rol": rol, "ciftler": eksik,
+              "kor": kor_ist if len(kor_ist) >= 2 else [], "esitlikler": esitlikler, "plan": plan}
+        if kup.get("ornek"):                    # (kup orneklemden: ek analizler de ayni olasiliklarla ayni orneklemden)
+            ek["ornek"] = dict((k, v) for k, v in kup["ornek"].items() if k != "satir")
+            ek["ornek"]["hedef_kolon"] = rol["hedef"]
+        return ek
     h = _ozet(tablo)
     gizli = set(r["kimlik"]["kolonlar"])
     for k in kolonlar:
@@ -1471,6 +1504,8 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
              "kor": kor_kolonlari(kolonlar) if kor else [], "esitlikler": esitlikler}
     if h and h["ozet"].get("tam") and h["ozet"].get("satir"):
         istek["satir_bilinen"] = int(h["ozet"]["satir"])        # (kolon ozetinden: is satirlari ayrica saymaz)
+    if istenen:
+        istek["ornek"] = dict(istenen, tohum=ORNEK_TOHUM, hedef_kolon=rol["hedef"])
     return istek
 
 
@@ -1510,7 +1545,8 @@ def _hesap_calistir(tablo, istek, sahip):
                 raise AdimHatasi("Tam veri hesabının sonucu okunamadı.")
             kup = {"surum": KUP_SURUM, "tablo": tablo, "kolonlar": istek["kolonlar"], "rol": istek["rol"], "atlanan_boyut": sonuc.get("atlanan_boyut") or [],
                    "satir": int(sonuc.get("satir") or 0), "donem": sonuc.get("donem") or [], "segment": sonuc.get("segment") or [],
-                   "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}, "esit": sonuc.get("esit") or {}}
+                   "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}, "esit": sonuc.get("esit") or {},
+                   "ornek": sonuc.get("ornek") or None}         # (orneklem kapsami: yontem, hedef, tohum, olasiliklar, okunan satir; tam veride None)
         else:
             kup = _kup(tablo)
             if not kup:
@@ -1526,9 +1562,10 @@ def _hesap_calistir(tablo, istek, sahip):
             _ISLER[tablo].update(durum="durduruldu" if durdu else "hata", hata="" if durdu else (str(e).split("\n\n")[0][:600] or e.__class__.__name__), bit=time.time())
 
 
-def hesap_baslat(durum, tablo, ciftler=(), kor=False, yeniden=False, esli=False, pano_kolonlari=None, esitlikler=()):
-    """Tam veri hesabini (ya da eksik kolon ciftlerini / korelasyonu / karsilastirmalari) arka planda baslatir. Doner: baslatildi mi."""
-    istek = hesap_istegi(durum, tablo, ciftler, kor, yeniden, pano_kolonlari, esitlikler)
+def hesap_baslat(durum, tablo, ciftler=(), kor=False, yeniden=False, esli=False, pano_kolonlari=None, esitlikler=(), kapsam=None):
+    """Hesabi (tam veri ya da orneklem; ya da eksik kolon ciftlerini / korelasyonu / karsilastirmalari) arka planda baslatir.
+    Doner: baslatildi mi."""
+    istek = hesap_istegi(durum, tablo, ciftler, kor, yeniden, pano_kolonlari, esitlikler, kapsam)
     if istek is None:
         return False
     with ks._KILIT:
@@ -1572,6 +1609,10 @@ def hesap_durumu(durum, tablo, kup):
     if not cikti["baslatilabilir"]:
         cikti["neden"] = "Tam veri hesabı şimdilik yalnız Dataiku veri setlerinde çalışır." if tablo and sunucu_tablo.sunucu_mu(tablo) \
             else "Tam veri hesabı için tablo açık çalışmada olmalı."
+    cikti["ornek_yontemler"], cikti["ornek_hedefler"] = [list(x) for x in ORNEK_YONTEMLER], list(ORNEK_HEDEFLER)
+    cikti["roller"] = dict((k, bool(v)) for k, v in _roller(t).items()) if t else {}       # (yontemin istedigi rol secili mi)
+    o = (kup or {}).get("ornek")
+    cikti["ornek"] = {"yontem": o.get("yontem"), "yontem_ad": dict(ORNEK_YONTEMLER).get(o.get("yontem"), ""), "hedef": o.get("hedef"), "satir": o.get("satir")} if o else None
     if kup:
         cikti["atlanan_boyut"] = list(kup.get("atlanan_boyut") or [])       # (cok degerli oldugu icin boyut olamayan segment / hedef kolonlari)
         cikti["hedef"] = [k for k in ((kup.get("rol") or {}).get("hedef") or []) if k in (kup.get("segment") or [])]
@@ -1645,7 +1686,7 @@ def islem(durum, ad, govde):
         if tablo and durum is not None and not kolonlar:
             kolonlar = next((t["kolonlar"] for t in tablolar(durum) if t["ad"] == tablo), None)
         kimlik = olustur(govde.get("ad"), tablo, kolonlar, bool(govde.get("otomatik")))
-        if tablo and (govde.get("hesap") or govde.get("otomatik")) and not _kup(tablo):       # tablodan pano: tablonun TAMAMINDA hesap hemen baslar
+        if tablo and govde.get("otomatik") and not _kup(tablo):       # (otomatik pano: hesap hemen baslar; aksi halde kapsami kullanici secer)
             _hesabi_dene(durum, tablo)
     elif ad == "kaydet":
         tablo = govde.get("tablo")
@@ -1658,7 +1699,7 @@ def islem(durum, ad, govde):
         if not pano.get("tablo"):
             raise AdimHatasi("Önce panonun tablosunu seçin.")
         ciftler, kor = pano_gerekleri(pano)
-        if not hesap_baslat(durum, pano["tablo"], ciftler, kor, bool(govde.get("yeniden")), pano_kolonlari=pano.get("kolonlar"), esitlikler=pano_esitlikleri(pano)) \
+        if not hesap_baslat(durum, pano["tablo"], ciftler, kor, bool(govde.get("yeniden")), pano_kolonlari=pano.get("kolonlar"), esitlikler=pano_esitlikleri(pano), kapsam=govde.get("kapsam")) \
                 and (_ISLER.get(pano["tablo"]) or {}).get("durum") != "calisiyor":
             raise AdimHatasi("Tam veri hesabı güncel; yeniden hesaplamak için «Yeniden Hesapla» deyin.")
     elif ad == "hesap_durdur":

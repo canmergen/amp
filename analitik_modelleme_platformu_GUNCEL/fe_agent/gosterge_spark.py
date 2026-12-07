@@ -49,6 +49,9 @@ SATIR_EN_COK = 600000       # kupun en cok satiri (asilirsa donem x segment cok 
 KATEGORI_EN_COK = 250
 SAYI_KATEGORI = 20
 KIMLIK_ORAN = 0.85
+ORNEK_YONTEM = ("rastgele", "donem", "hedef_donem")     # orneklem kapsami: rastgele / her donemden esit / hedef x donem katmanli
+KATMAN_EN_COK = 5000        # orneklemde en cok katman (donem ya da hedef x donem bilesimi)
+AGIRLIK = "w__"             # orneklemde satirin AGIRLIGI (1 / secilme olasiligi): sayimlar ve toplamlar bununla tablonun tamamina olceklenir
 BOYUT_EN_COK = 50           # donem disindaki bir boyutun (segment / hedef kolonu) en cok farkli degeri (tanimada)
 ORNEK_DOSYA = 8
 ORNEK_SATIR = 2000000
@@ -58,6 +61,58 @@ CIFT_AYRAC = "\u0001"
 _TAM = ("byte", "short", "integer", "long")
 _SAYI = _TAM + ("float", "double", "decimal")
 _TARIH = ("date", "timestamp", "timestamp_ntz")
+
+
+def _agirlik(df):
+    """Satirin agirligi: orneklemde AGIRLIK kolonu; tam veride 1."""
+    from pyspark.sql import functions as F
+    return F.col(AGIRLIK) if AGIRLIK in df.columns else F.lit(1.0)
+
+
+def ornekle(df, istek, bildir=None):
+    """ORNEKLEM KAPSAMI: istek["ornek"] = {"yontem", "hedef": hedef satir, "tohum", ("hedef_kolon": [...]), ("oranlar")}.
+      rastgele    : her satir ayni olasilikla (hedef / toplam satir)
+      donem       : HER DONEMDEN yaklasik esit sayida satir (hedef / donem sayisi; kucuk donem tamamen alinir)
+      hedef_donem : her (donem, hedef degeri) hucresinden yaklasik esit sayida satir (az gorulen hedef degeri korunur)
+    Secim satir duzeyinde ve rastgeledir (tohum sabit: yeniden uretilebilir). Her satira AGIRLIK = 1 / secilme olasiligi
+    verilir; butun sayimlar ve toplamlar agirlikla toplanir, yani sonuclar TABLONUN TAMAMININ TAHMINIDIR (katmanli secim
+    oranlari bozmaz). Doner: (orneklenmis df, {"yontem", "hedef", "tohum", "oranlar": {katman: olasilik}}) ya da (df, None).
+    Not: satirlar yine tablonun tamamindan okunur (dosya atlanmaz); kazanc toplama asamasindadir."""
+    from pyspark.sql import functions as F
+    o = istek.get("ornek")
+    if not isinstance(o, dict) or o.get("yontem") not in ORNEK_YONTEM:
+        return df, None
+    bildir = bildir or (lambda asama: None)
+    yontem, hedef, tohum = o["yontem"], max(1, int(o.get("hedef") or 1)), int(o.get("tohum") or 42)
+    oranlar = dict(o["oranlar"]) if isinstance(o.get("oranlar"), dict) and o["oranlar"] else None
+    if yontem == "rastgele":
+        if oranlar is None:
+            if not istek.get("satir_bilinen"):
+                bildir("Satırlar sayılıyor")
+            oranlar = {"": min(1.0, float(hedef) / max(1, int(istek.get("satir_bilinen") or df.count())))}
+        f = float(oranlar[""])
+        return df.where(F.rand(tohum) < f).withColumn(AGIRLIK, F.lit(1.0 / f)), {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oranlar}
+    d_if, _s, d_kol, _sk = _boyutlar(df, istek.get("donem"), [])
+    if not d_kol:
+        raise RuntimeError("Bu örnekleme yöntemi için tablonun dönem kolonu seçilmiş olmalı.")
+    anahtar = d_if
+    if yontem == "hedef_donem":
+        from fe_agent import ozet_spark as oz
+        adlar = dict((c.lower(), c) for c in df.columns)
+        hedefler = [adlar[str(k).lower()] for k in (o.get("hedef_kolon") or []) if str(k).lower() in adlar]
+        if not hedefler:
+            raise RuntimeError("Hedefe göre katmanlı örneklem için tablonun hedef kolonu seçilmiş olmalı.")
+        anahtar = F.concat_ws(" | ", d_if, *[F.coalesce(oz._kolon(k).cast("string"), F.lit(BOS)) for k in hedefler])
+    if oranlar is None:
+        bildir("Örneklem için katmanlar sayılıyor")
+        sayim = df.groupBy(anahtar.alias("k__")).count().limit(KATMAN_EN_COK + 1).collect()
+        if len(sayim) > KATMAN_EN_COK:
+            raise RuntimeError("Örneklem katmanı çok fazla (%d'i aşıyor); hedef kolonu çok değerli olabilir." % KATMAN_EN_COK)
+        pay = float(hedef) / max(1, len(sayim))
+        oranlar = dict((r["k__"], min(1.0, pay / r["count"])) for r in sayim if r["count"])
+    harita = F.create_map(*[x for k, f in oranlar.items() for x in (F.lit(k), F.lit(float(f)))])
+    secilen = df.withColumn("f__", F.coalesce(harita[anahtar], F.lit(1.0))).where(F.rand(tohum) < F.col("f__")).withColumn(AGIRLIK, F.lit(1.0) / F.col("f__")).drop("f__")
+    return secilen, {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oranlar}
 
 
 def _yuvarlak_genislik(ham, tam):
@@ -212,10 +267,11 @@ def kup(df, plan, donem, segment):
             ogeler.append(oge(i, _ay_ifadesi(df, p["ad"]), bos_x))
         else:
             ogeler.append(oge(i, F.when(c.isNotNull(), F.lit("1")), bos_x))
-    uzun = df.select(d_if, *(s_if + [F.explode(F.array(*ogeler)).alias("e__")]))
+    w, x_ = F.col(AGIRLIK), F.col("e__.x")
+    uzun = df.select(d_if, *(s_if + [_agirlik(df).alias(AGIRLIK), F.explode(F.array(*ogeler)).alias("e__")]))
     satirlar = uzun.groupBy("d__", *(s_ad + [F.col("e__.k").alias("k__"), F.col("e__.v").alias("v__")])) \
-        .agg(F.count(F.lit(1)).alias("n__"), F.sum("e__.x").alias("t__"), F.min("e__.x").alias("a__"), F.max("e__.x").alias("b__"),
-             F.sum(F.pow(F.col("e__.x"), 2)).alias("t2__"), F.sum(F.pow(F.col("e__.x"), 3)).alias("t3__"), F.sum(F.pow(F.col("e__.x"), 4)).alias("t4__")) \
+        .agg(F.sum(w).alias("n__"), F.sum(x_ * w).alias("t__"), F.min("e__.x").alias("a__"), F.max("e__.x").alias("b__"),
+             F.sum(F.pow(x_, 2) * w).alias("t2__"), F.sum(F.pow(x_, 3) * w).alias("t3__"), F.sum(F.pow(x_, 4) * w).alias("t4__"), F.count(F.lit(1)).alias("c__")) \
         .limit(SATIR_EN_COK + 1).collect()
     if len(satirlar) > SATIR_EN_COK:
         raise RuntimeError("Dönem ve segment bileşimi çok ayrıntılı (sonuç %d satırı aşıyor). Segment için daha az sayıda ya da daha "
@@ -228,15 +284,17 @@ def kup(df, plan, donem, segment):
             gruplar.append([d, list(s), 0])
         return sira[(d, s)]
     kolon = dict((p["ad"], dict(p, h=[])) for p in plan)
+    okunan = 0                              # (agirliksiz: gercekten toplanan satir; orneklemde orneklemin buyuklugu)
     for r in satirlar:
-        g, k, n = grup(r["d__"], tuple(r[a] for a in s_ad)), int(r["k__"]), int(r["n__"])
+        g, k, n = grup(r["d__"], tuple(r[a] for a in s_ad)), int(r["k__"]), int(round(r["n__"] or 0))
         if k < 0:
             gruplar[g][2] = n
+            okunan += int(r["c__"])
         elif plan[k]["tur"] == "sayisal":
             kolon[plan[k]["ad"]]["h"].append([g, None if r["v__"] is None else int(r["v__"]), n, r["t__"], r["a__"], r["b__"], r["t2__"], r["t3__"], r["t4__"]])
         else:
             kolon[plan[k]["ad"]]["h"].append([g, r["v__"], n])
-    return {"satir": int(sum(g[2] for g in gruplar)), "donem": d_kol, "segment": s_kol, "gruplar": gruplar, "kolon": kolon}
+    return {"satir": int(sum(g[2] for g in gruplar)), "donem": d_kol, "segment": s_kol, "gruplar": gruplar, "kolon": kolon, "okunan_satir": okunan}
 
 
 def _yan(df, p):
@@ -265,10 +323,11 @@ def cift(df, pa, pb, donem, segment):
     vb, xb, kb = _yan(df, pb)
     bos = F.lit(None).cast("double")
     xa, xb = (bos if xa is None else xa), (bos if xb is None else xb)
-    satirlar = df.select(d_if, *(s_if + [va.alias("a__"), vb.alias("b__"), xa.alias("xa__"), xb.alias("xb__")])) \
+    w, ca, cb = F.col(AGIRLIK), F.col("xa__"), F.col("xb__")
+    satirlar = df.select(d_if, *(s_if + [va.alias("a__"), vb.alias("b__"), xa.alias("xa__"), xb.alias("xb__"), _agirlik(df).alias(AGIRLIK)])) \
         .groupBy("d__", *(s_ad + ["a__", "b__"])) \
-        .agg(F.count(F.lit(1)), F.sum("xa__"), F.sum(F.col("xa__") * F.col("xa__")), F.min("xa__"), F.max("xa__"),
-             F.sum("xb__"), F.sum(F.col("xb__") * F.col("xb__")), F.min("xb__"), F.max("xb__"), F.sum(F.col("xa__") * F.col("xb__"))) \
+        .agg(F.sum(w), F.sum(ca * w), F.sum(ca * ca * w), F.min("xa__"), F.max("xa__"),
+             F.sum(cb * w), F.sum(cb * cb * w), F.min("xb__"), F.max("xb__"), F.sum(ca * cb * w)) \
         .limit(SATIR_EN_COK + 1).collect()
     if len(satirlar) > SATIR_EN_COK:
         raise RuntimeError("«%s» ve «%s» birlikte çok ayrıntılı (sonuç %d satırı aşıyor); daha az değerli kolonlar seçin." % (pa["ad"], pb["ad"], SATIR_EN_COK))
@@ -280,7 +339,7 @@ def cift(df, pa, pb, donem, segment):
             sira[a] = len(gruplar)
             gruplar.append([a[0], list(a[1])])
         t = r[1 + n_s:]
-        h.append([sira[a], deger(t[0], ka), deger(t[1], kb), int(t[2])] + list(t[3:]))
+        h.append([sira[a], deger(t[0], ka), deger(t[1], kb), int(round(t[2] or 0))] + list(t[3:]))
     yan = lambda p, k: dict({"tur": p["tur"], "sayi": bool(p.get("sayi")), "tam": bool(p.get("tam"))}, **(k or {}))      # noqa: E731
     return {"a": yan(pa, ka), "b": yan(pb, kb), "gruplar": gruplar, "h": h}
 
@@ -294,13 +353,13 @@ def korelasyon(df, planlar, kolonlar, donem, segment):
         return {"kolonlar": kolonlar, "gruplar": [], "h": []}
     d_if, s_if, _d, s_kol = _boyutlar(df, donem, segment)
     s_ad = ["s%d__" % i for i in range(len(s_kol))]
-    x = [_sayi(oz._kolon(k)) for k in kolonlar]
+    x, w = [_sayi(oz._kolon(k)) for k in kolonlar], _agirlik(df)
     ciftler, ifade = [], []
     for i in range(len(kolonlar)):
         for j in range(i + 1, len(kolonlar)):
             ikisi = x[i].isNotNull() & x[j].isNotNull()
             ciftler.append((i, j))
-            ifade += [F.sum(F.when(ikisi, e)) for e in (F.lit(1), x[i], x[j], x[i] * x[i], x[j] * x[j], x[i] * x[j])]
+            ifade += [F.sum(F.when(ikisi, e * w)) for e in (F.lit(1.0), x[i], x[j], x[i] * x[i], x[j] * x[j], x[i] * x[j])]
     satirlar = df.groupBy(d_if, *s_if).agg(*ifade).limit(SATIR_EN_COK + 1).collect()
     gruplar, h, n_s = [], [], len(s_ad)
     for g, r in enumerate(satirlar):
@@ -308,7 +367,7 @@ def korelasyon(df, planlar, kolonlar, donem, segment):
         t = r[1 + n_s:]
         for c, (i, j) in enumerate(ciftler):
             if t[c * 6]:
-                h.append([g, i, j, int(t[c * 6])] + list(t[c * 6 + 1:c * 6 + 6]))
+                h.append([g, i, j, int(round(t[c * 6]))] + list(t[c * 6 + 1:c * 6 + 6]))
     return {"kolonlar": kolonlar, "gruplar": gruplar, "h": h}
 
 
@@ -321,12 +380,13 @@ def esitlik(df, a, b, donem, segment):
     d_if, s_if, _d, s_kol = _boyutlar(df, donem, segment)
     sayi = all(df.schema[k].dataType.typeName() in _SAYI for k in (a, b))
     xa, xb = [(oz._kolon(k).cast("double") if sayi else F.trim(oz._kolon(k).cast("string"))) for k in (a, b)]
-    say = lambda kosul: F.sum(F.when(kosul, 1).otherwise(0))          # noqa: E731
+    w = _agirlik(df)
+    say = lambda kosul: F.sum(F.when(kosul, w).otherwise(0.0))        # noqa: E731
     satirlar = df.groupBy(d_if, *s_if).agg(say(xa.isNotNull() & xb.isNotNull() & (xa == xb)), say(xa.isNotNull() & xb.isNotNull() & (xa != xb)),
                                             say(xa.isNull() & xb.isNull()), say(xa.isNull() & xb.isNotNull()), say(xa.isNotNull() & xb.isNull())) \
         .limit(SATIR_EN_COK + 1).collect()
     n_s = len(s_kol)
-    return {"gruplar": [[r[0], [r[1 + i] for i in range(n_s)]] for r in satirlar], "h": [[g] + [int(x or 0) for x in r[1 + n_s:]] for g, r in enumerate(satirlar)]}
+    return {"gruplar": [[r[0], [r[1 + i] for i in range(n_s)]] for r in satirlar], "h": [[g] + [int(round(x or 0)) for x in r[1 + n_s:]] for g, r in enumerate(satirlar)]}
 
 
 def ilerleme_oku(sc, grup):
@@ -360,12 +420,15 @@ def hesapla(sql, df, istek, bildir=None):
         istenen = [adlar[str(k).lower()] for k in (istek.get("segment") or []) if str(k).lower() in adlar]
         atlanan = [k for k in istenen if (planlar.get(k) or {}).get("tekil", 0) > BOYUT_EN_COK]
         istek = dict(istek, segment=[k for k in istenen if k not in atlanan])
+        df, ornek = ornekle(df, istek, bildir)            # (orneklem kapsami secildiyse: agirlikli satirlar; degilse df ayni)
         bildir("Tablonun tamamı okunuyor")
         sonuc.update(kup(df, plan, istek.get("donem"), istek["segment"]))
         sonuc["atlanan_boyut"] = atlanan
+        sonuc["ornek"] = dict(ornek, satir=sonuc.get("okunan_satir")) if ornek else None
     else:
         planlar = dict((adlar[str(k).lower()], dict(p, ad=adlar[str(k).lower()])) for k, p in (istek.get("plan") or {}).items()
                        if str(k).lower() in adlar)
+        df, _ornek_ = ornekle(df, istek, bildir)          # (kup orneklemdense ek analizler de AYNI orneklemden: oranlar istekte)
     sonuc["cift"] = {}
     for a, b in istek.get("ciftler") or []:
         pa, pb = planlar.get(adlar.get(str(a).lower())), planlar.get(adlar.get(str(b).lower()))
@@ -442,7 +505,7 @@ def recete_calistir():
             if not durum["satir"]:
                 bildir("Satırlar sayılıyor")
                 durum["satir"] = int(df.count())
-            sonuc.update(hesapla(sql, df, istek, bildir))
+            sonuc.update(hesapla(sql, df, dict(istek, satir_bilinen=durum["satir"]), bildir))
         finally:
             bitti.set()
     except Exception as e:      # pylint: disable=broad-except

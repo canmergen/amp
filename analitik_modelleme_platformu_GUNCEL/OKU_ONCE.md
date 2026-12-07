@@ -4905,3 +4905,22 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 - **Pano listesi:** karta basınca pano açılır («Aç» düğmesi yok). «Sil» iki adımlı: önce «Bu pano silinsin mi? Geri
   alınamaz.» sorar; «Evet, Sil» ile siler, «Vazgeç» ile bırakır.
 - Tablo seçimindeki «(kolon özeti yok)» eki kaldırıldı (pano kolon özeti olmadan da hesaplanır).
+
+## Gösterge Paneli: hesap kapsamı (tam veri ya da örneklem)
+
+- **Seçim:** pano açılınca hesap KENDİLİĞİNDEN başlamaz; şeritte kapsam seçilir (tıklanabilir çipler) ve «Hesabı Başlat»
+  denir. «Yeniden Hesapla» da önce kapsam seçimini açar (şu anki kapsam seçili gelir; «Vazgeç» kapatır).
+- **Tam Veri:** tablonun tamamı sayılır (önceki davranış).
+- **Örneklem (`gosterge_spark.ornekle`):** satır düzeyinde rastgele seçim, sabit tohumla (yeniden üretilebilir). Yöntemler:
+  «Rastgele» (her satır aynı olasılıkla: hedef / toplam satır); «Her Dönemden Eşit» (her dönemden hedef / dönem sayısı
+  kadar; küçük dönem tamamen alınır; dönem rolü gerekir); «Hedef × Dönem Katmanlı» (her dönem × hedef değeri hücresinden
+  eşit; az görülen hedef değeri korunur; dönem ve hedef rolü gerekir). Hedef satır: 1 / 10 / 100 milyon.
+- **Ağırlık:** her seçilen satırın ağırlığı 1 / seçilme olasılığıdır; BÜTÜN sayımlar ve toplamlar (küp, kolon çiftleri,
+  korelasyon, karşılaştırma) ağırlıkla toplanır. Yani ekrandaki sayılar tablonun tamamının TAHMİNİDİR ve katmanlı seçim
+  oranları (ör. hedef oranını) bozmaz. Panoda «Örneklemden tahmin: yöntem, N satır okundu» ve başlıkta «Örneklem: tarih»
+  yazar. En küçük / en büyük örneklemde görülen değerlerdir.
+- **Ek analizler:** küp örneklemdense sonradan istenen kolon çifti / korelasyon / karşılaştırma da AYNI örneklemden
+  (olasılıklar küpte saklanır, isteğe konur).
+- **Hız notu:** örneklemde de satırlar tablonun tamamından OKUNUR (dosya atlanmaz); kazanç toplama aşamasındadır
+  (satır başına her kolon için üretilen kayıtlar yalnız seçilen satırlar için üretilir). Katmanlı yöntemlerde önce
+  katmanlar sayılır (yalnız dönem / hedef kolonları okunan ek bir geçiş). Süre ölçülmedi.
