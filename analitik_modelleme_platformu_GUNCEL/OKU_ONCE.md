@@ -4826,3 +4826,9 @@ bilgisi hakkında yazanlar geçersizdir.
 - **Kullanılan ve Çıkarılan Kolonlar tablosu** (konfigürasyonda, seçimin altında; `kolon_secim(t)["durum"]`,
   `"kullanilan"`, `"cikarilan"`): tablonun bütün kolonları, tipi ve durumu (yeşil «Kullanılıyor», gri «Çıkarıldı»);
   rolü olan kolonda rolün adı mavi çip. Her seçimde güncellenir; seçim hafızadan geldiyse onunla dolu gelir.
+
+## Kaynak Tablolar: tablo sekmesinin güncel sırası
+
+00 Konfigürasyon (yalnız kolon seçimi ve kullanılan / çıkarılan kolonlar tablosu), 01 İlk 20 Satır, 02 Tablo Açıklaması,
+03 Kolon Açıklamaları, 04 Tekil Kimlik, Hedef, Dönem ve Segment (roller; kendi bölümü), 05 Kolon Özeti. Önceki
+bölümlerde yazan sıra ve numaralar geçersizdir.

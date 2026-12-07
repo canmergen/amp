@@ -23836,7 +23836,7 @@ function kaynakSayfasiAc(alan, kart) {
         g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {}; g_.takvim = g_.takvim || {}; g_.takvimAcik = g_.takvimAcik || {};
         el.textContent = "";
         k.ozetIsNot = null;
-        const bas = bolumBas("03", "Kolon Özeti", kisaAd(t));
+        const bas = bolumBas("05", "Kolon Özeti", kisaAd(t));
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
@@ -24187,7 +24187,7 @@ function kaynakSayfasiAc(alan, kart) {
         /* Sözlük açılır listesi BİR KEZ kurulur (yeniden çizimde yazılan değer kaybolmasın). */
         if (!k.sozlukKuruldu) {
             k.sozlukKuruldu = true;
-            const satir = bolumBas("04", "Kolon Açıklamaları", kisaAd(t));
+            const satir = bolumBas("03", "Kolon Açıklamaları", kisaAd(t));
             k.sayim = elYap("span", "kts-sayim", "");
             satir.appendChild(k.sayim);
             el.appendChild(satir);
@@ -25876,11 +25876,17 @@ function kaynakSayfasiAc(alan, kart) {
                    çıkarılsın) ve dönem, segment, tekil kimlik, hedef kolonları (her birinde birden çok kolon seçilebilir). */
                 k.konf = elYap("div", "kts-bolum kts-konf");
                 const kb_ = bolumBas("00", "Konfigürasyon", kisaAd(t));
-                kb_.appendChild(elYap("span", "kts-ozet-bilgi", "Çalışılacak kolonları ve tablonun dönem, segment, tekil kimlik ve hedef kolonlarını seçin."));
+                kb_.appendChild(elYap("span", "kts-ozet-bilgi", "Bu tablonun hangi kolonlarıyla çalışılacağını seçin."));
                 k.secimKutu = elYap("div", "kts-konf-secim");
                 k.rolKutu = elYap("div", "kts-isk-form kts-rol-form");
-                k.konf.append(kb_, k.secimKutu, k.rolKutu);
-                k.kok.append(k.bas, k.konf, k.onz, k.tacik, k.ozet, k.acikBas);
+                k.konf.append(kb_, k.secimKutu);
+                /* 04 TEKİL KİMLİK, HEDEF, DÖNEM VE SEGMENT: tablo ve kolonlar tanındıktan SONRA (ilk satırlar, tablo ve kolon
+                   açıklamaları), kolon özetinden ÖNCE seçilir: kolon özeti ve örneklem bu seçimlere göre hesaplanır. */
+                k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
+                const rb_ = bolumBas("04", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
+                rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin. Kolon özeti ve örneklem bu seçimlere göre hesaplanır."));
+                k.rolBolum.append(rb_, k.rolKutu);
+                k.kok.append(k.bas, k.konf, k.onz, k.tacik, k.acikBas, k.rolBolum, k.ozet);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
