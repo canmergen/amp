@@ -23813,7 +23813,7 @@ function kaynakSayfasiAc(alan, kart) {
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
                       JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
-                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(",")].join("|");
+                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(","), JSON.stringify(t.ornek_veri || 0)].join("|");
         if (k.ozetImza === imza) return;
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -23893,8 +23893,26 @@ function kaynakSayfasiAc(alan, kart) {
         yeniden.disabled = is_.durum === "calisiyor" || eksik_.length > 0;
         yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Özet tablonun tamamından hesaplanır; büyük tabloda uzun sürebilir";
         yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1 }); };
+        /* ÖRNEKLEM VERİ SETİ: özetin seçtiği örneklem (aynı dosyalar) fiziksel bir Dataiku veri seti olarak yazılır */
+        const ov_ = t.ornek_veri || {}, ovIs = ov_.is || {};
+        if (ov_.olur) {
+            const ob_ = elYap("button", "dg-toplu-btn kts-ornek-veri-btn", ov_.son ? "Örneklem Veri Setini Yeniden Oluştur" : "Örneklem Veri Setini Oluştur");
+            ob_.type = "button";
+            ob_.disabled = ovIs.durum === "calisiyor" || is_.durum === "calisiyor";
+            ob_.title = "Örneklem «" + ov_.ad + "» adıyla, kaynak tablonun bağlantısında Dataiku veri seti olarak yazılır (Dataiku işi çalışır)";
+            ob_.onclick = () => { ob_.disabled = true; istek("ornek_olustur", { tablo: t.ad }); };
+            bas.appendChild(ob_);
+        }
         bas.appendChild(yeniden);
         el.appendChild(bas);
+        if (ovIs.durum === "calisiyor") el.appendChild(elYap("div", "gl-not kts-is kts-ornek-veri-is", "Örneklem veri seti «" + ov_.ad + "» oluşturuluyor. Geçen süre " + sureYaz(ovIs.sure) + "."));
+        else if (ovIs.durum === "hata") el.appendChild(iskBulgu("", "Örneklem veri seti oluşturulamadı", ovIs.hata || ""));
+        if (ov_.son) {
+            const od_ = elYap("div", "kts-ozet-kaynak kts-ornek-veri-son");
+            od_.append(elYap("b", "", "Örneklem veri seti"), elYap("span", "kts-cip yesil", ov_.son.ad), elYap("span", "kts-cip gri", ftBinlik(ov_.son.satir) + " satır"),
+                       elYap("span", "kts-cip gri", ftBinlik(ov_.son.kolon) + " kolon"), elYap("span", "kts-cip gri", tarihSaat(ov_.son.zaman)));
+            el.appendChild(od_);
+        }
         if (is_.durum === "calisiyor") { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
         /* HESAP ADIMLARI: her adımın durumu, ilerlemesi ve süresi (yavaşlığın nerede olduğu buradan görünür). İş sürerken
            canlı; bittikten sonra da kalır. */
@@ -23941,6 +23959,33 @@ function kaynakSayfasiAc(alan, kart) {
             if (kaynakEl) el.appendChild(kaynakEl);
             el.appendChild(sar);
         }
+        /* ÖRNEKLEMİN DAĞILIMI: örneklem dönem / segment kolonlarına göre seçildiyse her dönemden ve segmentten tabloda ve
+           örneklemde kaç satır olduğu (sayılar sunucudan; dosya haritasından kesin). */
+        const kt_ = orn_ && orn_.katman;
+        if (kt_) {
+            const kb_ = elYap("div", "kts-alt-bas kts-katman-bas");
+            kb_.append(elYap("b", "", "Örneklemin Dağılımı"), elYap("span", "kts-ozet-bilgi", ftBinlik(kt_.toplam_dosya) + " dosyadan " + ftBinlik(kt_.dosya) + " dosya; " + ftBinlik(kt_.satir) + " satır."
+                + (kt_.eksik_hucre ? " " + ftBinlik(kt_.eksik_hucre) + " dönem ve segment bileşiminin dosyası kalmadığı için hedeflenen paya ulaşılamadı." : "")));
+            el.appendChild(kb_);
+            const kutu_ = elYap("div", "kts-katman-kutu");
+            [["donem", "Dönem" + (kt_.donem_kolon ? " (" + kt_.donem_kolon + ")" : "")], ["segment", "Segment" + ((kt_.segment_kolon || []).length ? " (" + kt_.segment_kolon.join(" / ") + ")" : "")]].forEach(d_ => {
+                const liste = kt_[d_[0]];
+                if (!liste || !liste.length) return;
+                const sar = elYap("div", "kts-isk-sar kts-isk-ay-sar kts-katman-sar");
+                const tb = elYap("table", "dg-tablo kts-isk-ay kts-katman-tablo kts-katman-" + d_[0]);
+                const hr = elYap("tr");
+                [d_[1], "Tablodaki Satır", "Örneklemdeki Satır", "Örneklem Oranı"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+                const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+                const gv = elYap("tbody");
+                liste.forEach(r_ => {
+                    const tr_ = elYap("tr", r_[2] ? "" : "kts-katman-yok");
+                    tr_.append(elYap("td", "", r_[0]), elYap("td", "", ftBinlik(r_[1])), elYap("td", "", ftBinlik(r_[2])), elYap("td", "", r_[1] ? ftOran(r_[2] / r_[1]) : ftOran(0)));
+                    gv.appendChild(tr_);
+                });
+                tb.appendChild(gv); sar.appendChild(tb); kutu_.appendChild(sar);
+            });
+            el.appendChild(kutu_);
+        } else if (orn_ && orn_.katman_hata) el.appendChild(iskBulgu("bilgi", "Örneklem dönem / segmente göre seçilemedi", "Dosya listesine eşit aralıklarla yayılmış seçim kullanıldı. Neden: " + orn_.katman_hata));
         if (sparkAyrinti) {
             /* SPARK HATASI: kısa nedeni notta / başlıkta yazar; tamamı (Dataiku işinin hata satırları ve veri setinin
                depo bilgisi) düğmeyle açılır, kopyalanabilir. */

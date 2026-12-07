@@ -4765,3 +4765,23 @@ bilgisi hakkında yazanlar geçersizdir.
   sayıya seyreltilmez (dosyalar büyükse örneklem daha büyük olur).
 - **Yapılmadı:** rollerde «yok» denen bilginin (dönem, segment, tekil kimlik, hedef) oluşturulması; örneklemin dönem /
   segment kolonlarına göre katmanlanması (roller şimdilik örneklem seçimini etkilemez).
+
+## Kolon özeti: örneklem dönem ve segmente göre seçilir; örneklem fiziksel veri seti olarak yazılabilir
+
+- **Katmanlı örneklem** (`ozet_spark.katman_sec`, `_katman_haritasi`, `_ornekle(..., katman, bilgi)`; yöntem "katman"):
+  kullanıcı tablonun Dönem ve / veya Segment kolonlarını söylediyse (roller) örneklem dosyaları bunlara göre seçilir.
+  1. Harita: tek tarama, yalnız dönem ve segment kolonları: dosya × dönem × segment başına satır sayısı. Dönem ay
+     düzeyine indirilir (tarih → YYYY-AA; YYYYAAGG sayısı → YYYYAA).
+  2. Her dönemden dosya: o dönemi içeren dosyalardan eşit aralıklarla (dönem başına en az bir dosya).
+  3. Her dönem × segment hücresi: örneklemdeki payı hedef oranın yarısından (`KATMAN_EN_AZ_ORAN`) azsa o hücreyi en çok
+     içeren dosyalar eklenir.
+  Seçim dosya düzeyindedir; örneklem hedeften (100 milyon) büyük olabilir. Harita çok büyükse ya da kurulamazsa eski
+  seçime (dosya listesine eşit aralıklarla) düşülür; nedeni ekranda yazar.
+- **Ekranda:** Kolon Özeti bölümünde «Örneklemin Dağılımı»: dönem ve segment başına tablodaki satır, örneklemdeki satır,
+  oran (sayılar haritadan, kesin). Örneklemde hiç satırı olmayan değer kırmızı.
+- **Örneklem veri seti** (`fe_agent/ornek_spark.py` yeni; `spark_is.ISLER["ornek"]`; `kaynak_sayfa.ornek_olustur`; istek
+  `ornek_olustur`): «Örneklem Veri Setini Oluştur» özetin seçtiği örneklemin aynı dosyalarını okuyup `<TABLO>_ORNEK`
+  adlı Dataiku veri seti olarak yazar (Dataiku işi; recipe `compute_<TABLO>_ORNEK`, sonuç klasörü `<TABLO>_ORNEK_SONUC`).
+  Veri seti kaynak tablonun bağlantısında kurulur. Örneklemin dosya listesi özette `ornek_dosyalar` olarak saklanır
+  (ekrana gitmez). Düğme yalnız özetinde örneklem olan (çok büyük) Dataiku veri setinde görünür.
+- **Canlıda denenmedi:** yerel Spark ile test edildi. Harita taramasının 16,7 milyar satırdaki süresi ölçülmedi.

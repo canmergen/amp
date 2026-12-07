@@ -826,7 +826,9 @@ def _ozet_calistir(klasor, tablo):
                 ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
-                                             kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""))
+                                             kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""),
+                                             # orneklem kullanicinin soyledigi DONEM ve SEGMENT kolonlarina gore secilir
+                                             katman={"donem": (roller(t)["donem"]["kolonlar"] or [""])[0], "segment": roller(t)["segment"]["kolonlar"]})
         finally:
             with _KILIT:
                 _OZET_CALISAN.clear()
@@ -880,6 +882,48 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=Fal
         _ozet_calistir(klasor, tablo)
     else:
         threading.Thread(target=_ozet_calistir, args=(klasor, tablo), daemon=True).start()
+
+
+# ORNEKLEM VERI SETI: kolon ozetinin sectigi orneklem (ayni dosyalar) FIZIKSEL bir Dataiku veri seti olarak yazilir
+# (fe_agent/ornek_spark.py; Dataiku isi). Veri seti kaynak tablonun baglantisinda kurulur.
+def ornek_adi(tablo):
+    """Orneklem veri setinin adi: <tablo>_ORNEK (yalniz harf, rakam ve _)."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_ORNEK"
+
+
+def _ornek_calistir(klasor, tablo, ad, dosyalar):
+    from fe_agent import ornek_spark, spark_is
+    try:
+        kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar}, klasor, cikti_adi=ad)
+        sonuc = spark_is.sonuc_oku("ornek", ornek_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "dosya": len(dosyalar), "zaman": time.time()}
+        _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(ornek_veri=kayit))
+        _is_yaz(klasor, tablo, "ornek", durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "ornek", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+
+
+def ornek_olustur(durum, tablo, esli=False):
+    """Orneklem veri setini arka planda olusturur. Orneklem kolon ozetinden gelir (cok buyuk tabloda secilir)."""
+    klasor = _klasor(durum)
+    t = _tablo(_oku(klasor), tablo)
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Örneklem veri seti yalnız Dataiku veri setleri için oluşturulur.")
+    dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
+    if not dosyalar:
+        raise AdimHatasi("Bu tablonun kolon özetinde örneklem yok: örneklem yalnız çok büyük tabloda seçilir. Özet eski bir "
+                         "hesaptansa «Yeniden Hesapla» ile yenileyin.")
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "ornek")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "ornek")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    ad = ornek_adi(tablo)
+    if esli:
+        _ornek_calistir(klasor, tablo, ad, dosyalar)
+    else:
+        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar), daemon=True).start()
 
 
 def ozet_durdur(durum, tablo):
@@ -1555,6 +1599,9 @@ def alan(durum):
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
                           "roller": roller(t), "ozet_eksik": ozet_eksikleri(t),
+                          # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
+                          "ornek_veri": {"olur": bool((t.get("ozet") or {}).get("ornek_dosyalar")) and not sunucu_tablo.sunucu_mu(ad),
+                                         "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek")},
                           "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
                           "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "sozluk_bilgi": t.get("sozluk_bilgi"),
                           "sozluk_kolon": len(t.get("sozluk_metin") or {}),
@@ -1598,7 +1645,7 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -1621,6 +1668,8 @@ def islem(durum, ad, govde):
             if eksik:
                 raise AdimHatasi("Kolon özeti için önce şunları verin: %s." % ", ".join(eksik))
             ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
+    elif ad == "ornek_olustur":
+        ornek_olustur(durum, tablo)
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
     elif ad == "ozet_durdur":

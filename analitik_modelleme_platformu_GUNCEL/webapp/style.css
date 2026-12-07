@@ -7072,6 +7072,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-isk-dugme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .kts-isk-dugme .dg-toplu-btn { height: var(--btn-h); }
 .kts-isk-gerekce[hidden] { display: none; }
+/* ÖRNEKLEMİN DAĞILIMI: dönem ve segment tabloları yan yana (dar ekranda alt alta); örneklemde hiç satırı olmayan satır kırmızı */
+.kts-katman-kutu { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--b-3); }
+.dg-tablo.kts-katman-tablo tr.kts-katman-yok td { color: var(--kirmizi); }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): tablo açıklamasının altında dört alan */
 .kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
 .kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }

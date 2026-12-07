@@ -242,7 +242,114 @@ def _yayilmis(dosyalar, k):
     return [dosyalar[min(len(dosyalar) - 1, int(bas + j * aralik))] for j in range(k)]
 
 
-def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None):
+# KATMANLI ORNEKLEM: kullanici tablonun DONEM ve SEGMENT kolonlarini soylediyse orneklem dosyalari bunlara gore secilir.
+#   1) HARITA: tek tarama (yalniz donem ve segment kolonlari): dosya x donem x segment basina satir sayisi. Donem AY
+#      duzeyine indirilir (gunluk tarih her gunu ayri donem saymasin).
+#   2) HER DONEMDEN dosya: o donemi iceren dosyalardan, esit araliklarla yayilmis (donem basina en az bir dosya).
+#   3) HER DONEM x SEGMENT hucresi: orneklemdeki payi hedef oranin KATMAN_EN_AZ_ORAN katindan azsa, o hucreyi en cok
+#      iceren dosyalar eklenir (hucre tamamlanana ya da dosyasi kalmayana kadar).
+# Secim dosya duzeyindedir (satir satir secim tablonun tamamini okutur); orneklem hedeften BUYUK olabilir. Hangi donemden
+# / segmentten kac satir alindigi haritadan KESIN bilinir ve raporlanir.
+KATMAN_EN_AZ_ORAN = 0.5
+KATMAN_SATIR_EN_COK = 300000     # harita bundan buyukse (cok fazla dosya x hucre) katmanli secim yapilmaz
+KATMAN_RAPOR_EN_COK = 240        # raporda listelenen en cok donem / segment degeri
+
+
+def _donem_ifadesi(df, kolon):
+    """Donem kolonunun AY duzeyine indirilmis ifadesi (metin): tarih -> YYYY-AA; YYYYAAGG sayisi -> YYYYAA."""
+    from pyspark.sql import functions as F
+    tip = df.schema[kolon].dataType.typeName()
+    c = _kolon(kolon)
+    if tip in ("date", "timestamp"):
+        return F.date_format(c, "yyyy-MM")
+    if tip in ("byte", "short", "integer", "long"):
+        return F.when((c >= 19000101) & (c <= 21001231), F.floor(c / 100)).otherwise(c).cast("string")
+    if tip == "string":
+        return F.when(c.rlike(r"^\d{4}-\d{2}-\d{2}"), F.substring(c, 1, 7)).otherwise(c)
+    return c.cast("string")
+
+
+def _katman_kolonlari(df, katman):
+    """(donem kolonu | None, [segment kolonlari]): yalniz tabloda olanlar (ad buyuk / kucuk harfe duyarsiz eslenir)."""
+    adlar = dict((c.lower(), c) for c in df.columns)
+    katman = katman if isinstance(katman, dict) else {}
+    donem = adlar.get(str(katman.get("donem") or "").lower())
+    segment = [adlar[str(k).lower()] for k in (katman.get("segment") or []) if str(k).lower() in adlar]
+    return donem, [k for k in segment if k != donem]
+
+
+def _katman_haritasi(df, donem, segment):
+    """{dosya: {(donem, segment, ...): satir}}: TEK tarama, yalniz donem ve segment kolonlari. Cok buyukse None."""
+    from pyspark.sql import functions as F
+    ifade = [(_donem_ifadesi(df, donem) if donem else F.lit("")).alias("d__")] \
+        + [_kolon(k).cast("string").alias("s%d__" % i) for i, k in enumerate(segment)]
+    adlar = ["d__"] + ["s%d__" % i for i in range(len(segment))]
+    satirlar = df.select(F.input_file_name().alias("f__"), *ifade).groupBy("f__", *adlar).count().limit(KATMAN_SATIR_EN_COK + 1).collect()
+    if not satirlar or len(satirlar) > KATMAN_SATIR_EN_COK:
+        return None
+    harita = {}
+    for r in satirlar:
+        harita.setdefault(str(r[0]), {})[tuple(r[1:-1])] = int(r[-1])
+    return harita
+
+
+def katman_sec(harita, oran, en_az_dosya=ORNEK_EN_AZ_DOSYA, donemli=True, segmentli=True):
+    """Haritadan orneklem dosyalarini secer (saf Python). Doner: (secilen dosyalar (sirali), rapor).
+    rapor: {"dosya", "toplam_dosya", "eklenen_dosya": hucre tamamlamak icin eklenen, "hucre", "eksik_hucre": dosyasi
+    kalmadigi icin hedefe ulasamayan, "satir": orneklemin satiri, "donem": [[deger, tablodaki satir, orneklemdeki satir]],
+    "segment": [[deger, tablodaki, orneklemdeki]] (segmentler tablodaki satira gore coktan aza)}."""
+    import math
+    dosyalar = sorted(harita)
+    donemler = {}
+    for d in dosyalar:
+        for h in harita[d]:
+            donemler.setdefault(h[0], []).append(d)
+    secili = set()
+    for dn in sorted(donemler, key=lambda v: str(v)):
+        liste = sorted(set(donemler[dn]))
+        secili.update(_yayilmis(liste, min(len(liste), max(1, int(math.ceil(len(liste) * oran * 1.2))))))
+    if len(secili) < min(int(en_az_dosya), len(dosyalar)):
+        kalan = [d for d in dosyalar if d not in secili]
+        secili.update(_yayilmis(kalan, min(len(kalan), int(en_az_dosya) - len(secili))))
+    tam, orn = {}, {}
+    for d in dosyalar:
+        for h, n in harita[d].items():
+            tam[h] = tam.get(h, 0) + n
+            if d in secili:
+                orn[h] = orn.get(h, 0) + n
+    eklenen, eksik = 0, 0
+    for h in sorted(tam, key=lambda h_: (tam[h_], str(h_))):         # kucuk hucreler once
+        gerek = min(tam[h], int(math.ceil(tam[h] * oran * KATMAN_EN_AZ_ORAN)))
+        if orn.get(h, 0) >= gerek:
+            continue
+        for d in sorted((d_ for d_ in dosyalar if d_ not in secili and h in harita[d_]), key=lambda d_: (-harita[d_][h], d_)):
+            secili.add(d)
+            eklenen += 1
+            for h2, n in harita[d].items():
+                orn[h2] = orn.get(h2, 0) + n
+            if orn[h] >= gerek:
+                break
+        if orn.get(h, 0) < gerek:
+            eksik += 1
+
+    def dokum(anahtar, sirala):
+        t, o = {}, {}
+        for h, n in tam.items():
+            a = anahtar(h)
+            t[a] = t.get(a, 0) + n
+            o[a] = o.get(a, 0) + orn.get(h, 0)
+        return [[a, t[a], o[a]] for a in sorted(t, key=sirala(t))][:KATMAN_RAPOR_EN_COK]
+    ad = lambda v: "(boş)" if v is None else str(v)         # noqa: E731
+    rapor = {"dosya": len(secili), "toplam_dosya": len(dosyalar), "eklenen_dosya": eklenen, "hucre": len(tam), "eksik_hucre": eksik,
+             "satir": int(sum(orn.values())), "tablo_satir": int(sum(tam.values())), "en_az_oran": KATMAN_EN_AZ_ORAN}
+    if donemli:
+        rapor["donem"] = dokum(lambda h: ad(h[0]), lambda t: (lambda a: a))
+    if segmentli:
+        rapor["segment"] = dokum(lambda h: " / ".join(ad(v) for v in h[1:]), lambda t: (lambda a: (-t[a], a)))
+    return sorted(secili), rapor
+
+
+def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None, katman=None, bilgi=None):
     """Tablonun EN AZ yaklasik `hedef` satirlik ORNEKLEMI: (orneklem, yontem, okunan dosya, toplam dosya).
     yontem "dosya": veri setinin parquet dosyalarindan, sirali listenin TAMAMINA ESIT ARALIKLARLA YAYILMIS olanlar
     okunur (girdi / cikti azalir; cok hizli). Dosyalar listelenemiyorsa, azsa, parquet degilse ya da veri setinin
@@ -251,11 +358,39 @@ def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None):
     import math
     oran = float(hedef) / float(satir)
     dosyalar = _dosyalar(df) if dosyalar is None else list(dosyalar)
+    bilgi = bilgi if isinstance(bilgi, dict) else {}
+
+    def dosyadan(secilen):
+        """Secilen dosyalardan orneklem (kolonlar veri setininkiyle ayni adlarla); okunamiyorsa / bossa None."""
+        parca = _oturum(df).read.parquet(*secilen)
+        dosya_kolon = dict((c.lower(), c) for c in parca.columns)
+        if not all(c.lower() in dosya_kolon for c in df.columns):
+            return None
+        return parca.select(*[_kolon(dosya_kolon[c.lower()]).alias(c) for c in df.columns])
+    donem, segment = _katman_kolonlari(df, katman)
+    if dosyalar and (donem or segment):
+        # KATMANLI: donem ve segment kolonlarina gore (yontem "katman"); olmazsa asagidaki duz secime dusulur
+        try:
+            from urllib.parse import unquote
+            harita = _katman_haritasi(df, donem, segment)
+            if harita:
+                bilinen = set(dosyalar)
+                harita = dict(((unquote(d) if d not in bilinen and unquote(d) in bilinen else d), h) for d, h in harita.items())
+                secilen, rapor = katman_sec(harita, oran, en_az_dosya, donemli=bool(donem), segmentli=bool(segment))
+                rapor.update(donem_kolon=donem or "", segment_kolon=list(segment))
+                parca = dosyadan(secilen) if len(secilen) < len(harita) else df
+                if parca is not None:
+                    bilgi.update(katman=rapor, dosyalar=list(secilen))
+                    return parca, "katman", len(secilen), len(harita)
+        except Exception as e:      # pylint: disable=broad-except
+            bilgi["katman_hata"] = str(e).split("\n")[0][:300]
     if dosyalar:
         k = max(int(en_az_dosya), int(math.ceil(len(dosyalar) * oran * 1.2)))
         if k * 2 <= len(dosyalar):
             try:
-                parca = _oturum(df).read.parquet(*_yayilmis(dosyalar, k))
+                secilen = _yayilmis(dosyalar, k)
+                bilgi["dosyalar"] = list(secilen)
+                parca = _oturum(df).read.parquet(*secilen)
                 dosya_kolon = dict((c.lower(), c) for c in parca.columns)
                 if all(c.lower() in dosya_kolon for c in df.columns):
                     parca = parca.select(*[_kolon(dosya_kolon[c.lower()]).alias(c) for c in df.columns])
@@ -438,7 +573,7 @@ def _kaynak(df):
 
 
 def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
-               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None):
+               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -649,9 +784,12 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         orn = None
         try:
             baslat("o_hazirlik", 1)
-            ornek_df, yontem, dosya, toplam_dosya = _ornekle(df, satir, ornek_satir, en_az_dosya, dosyalar)
+            ob = {}
+            ornek_df, yontem, dosya, toplam_dosya = _ornekle(df, satir, ornek_satir, en_az_dosya, dosyalar, katman=katman, bilgi=ob)
+            # katman: donem / segment dokumu (katmanli secimde); dosyalar: orneklemin dosyalari (fiziksel orneklem veri seti icin)
             orn = {"satir": None, "hedef": int(ornek_satir), "yontem": yontem, "dosya": dosya, "toplam_dosya": toplam_dosya,
-                   "tamam": False, "hamlar": {ad: {"tur": tur} for ad, tur in alanlar}}
+                   "tamam": False, "hamlar": {ad: {"tur": tur} for ad, tur in alanlar}, "katman": ob.get("katman"),
+                   "katman_hata": ob.get("katman_hata") or "", "dosyalar": ob.get("dosyalar") if yontem != "satir" else None}
             with kilit:
                 durum["ornek"] = orn
                 adim["o_hazirlik"]["biten"] = 1
@@ -792,7 +930,7 @@ def recete_calistir():
         asama = "özet hesaplanıyor"
         sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or (), bildir=bildir,
                            kimlik_esik=float(istek.get("kimlik_esik") or KIMLIK_ESIK), on_adimlar=on,
-                           ornek_satir=int(istek.get("ornek_satir") or 0) or None)
+                           ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"))
     except Exception:           # pylint: disable=broad-except
         # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
         import traceback

@@ -911,7 +911,11 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
     return ({"satir": satir, "kolon": kolon, "motor": "spark", "yaklasik": True, "tam": True, "dagilim_payda": payda, "takvim_gun": takvim,
              "ornek": {"satir": ornek_satir, "hedef": int(orn.get("hedef") or 0), "yontem": orn.get("yontem") or "",
                        "dosya": int(orn.get("dosya") or 0), "toplam_dosya": int(orn.get("toplam_dosya") or 0),
-                       "tamam": bool(orn.get("tamam")), "kolon": ornekten, "yalniz": bool(durduruldu)}}, dagilim)
+                       "tamam": bool(orn.get("tamam")), "kolon": ornekten, "yalniz": bool(durduruldu),
+                       # katman: orneklem donem / segment kolonlarina gore secildiyse dokumu (sayilar haritadan, kesin)
+                       "katman": orn.get("katman") or None, "katman_hata": orn.get("katman_hata") or ""},
+             # orneklemin dosyalari (fiziksel orneklem veri seti bunlardan yazilir; ekrana gitmez)
+             "ornek_dosyalar": list(orn.get("dosyalar") or [])}, dagilim)
 
 
 def _durdurulan_ozet(k, pii, adimlar, t0):
@@ -1002,7 +1006,7 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None):
     return ozet, dagilim
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -1057,7 +1061,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None):
     try:
         # Is kilidi baska bir calismadaysa DEVRALINIR: o calismanin isi durdurulur, ozet burada bastan calisir
         # (o isin sonucu buraya gelemez; beklemek ya da tabloyu webapp'ten okumak yerine).
-        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR,
+        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None,
                                          "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu, devral=True)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
@@ -1144,7 +1148,7 @@ def depo_bilgisi(ad):
     return "; ".join(parca)
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu=""):
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
@@ -1189,7 +1193,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         return sonuc
     if spark_mi:
         try:
-            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur)
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman)
             if dur and dur() and not sonuc[0].get("ornek"):
                 raise Durduruldu()      # (durdurulan iste orneklem ozeti tamamlandiysa sonuc odur: atilmaz)
             return sonuc

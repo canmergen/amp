@@ -69,6 +69,13 @@ ISLER = {
         "kod": "from fe_agent import sorgu_spark\nsorgu_spark.recete_calistir()\n",
         "ciktilar": [("AMP_SORGU", "KLASOR")],
     },
+    "ornek": {
+        # Kolon ozetinde secilen ORNEKLEMIN fiziksel veri seti (cikti_adi ile; bkz. fe_agent/ornek_spark.py)
+        "etiket": "Örneklem veri seti işi",
+        "recete": "compute_AMP_ORNEK",
+        "kod": "from fe_agent import ornek_spark\nornek_spark.recete_calistir()\n",
+        "ciktilar": [("AMP_ORNEK", "VERI"), ("AMP_ORNEK_SONUC", "KLASOR")],
+    },
     "baz": {
         "etiket": "Alt alta ekleme işi",
         "recete": "compute_AMP_BAZ",
