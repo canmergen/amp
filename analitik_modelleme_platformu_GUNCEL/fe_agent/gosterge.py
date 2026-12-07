@@ -2,33 +2,32 @@
 """fe_agent/gosterge.py - GOSTERGE PANELI: kullanicinin kurdugu, kartlari SURUKLENIP BOYUTLANDIRILAN panolar.
 
 NE
-  Bir PANO bir tabloya baglidir ve KARTLARDAN olusur. Her kartin turu, (varsa) kolonu, genisligi (g: 1-4 sutun) ve
-  yuksekligi (y: 1-3 satir) vardir; kartlarin SIRASI ekrandaki yeridir (kullanici surukleyip birakarak degistirir).
-  Pano sifirdan (bos) ya da bir tablodan OTOMATIK (kalan kolonlarin her biri icin uygun kart) kurulur.
+  Bir PANO bir tabloya baglidir ve KARTLARDAN olusur. Her kartin turu, (varsa) kolonlari / olcusu, genisligi (g: 1-4
+  sutun), yuksekligi (y: 1-3 satir) ve (istenirse) kullanicinin verdigi ADI vardir; kartlarin SIRASI ekrandaki yeridir.
+  Pano BOS acilir: analizleri, SUZMELERI ve adlari kullanici ekler (hazir pano / hazir suzme yok).
 
 VERI NEREDEN
-  Kartlarin sayilari tablonun KOLON OZETINDEN (kalici ozet hafizasi: kaynak_sayfa._ozet_hafiza_yolu) gelir: tablonun
-  TAMAMINDAN, kodla hesaplanmis degerler (kategorik degerlerin sayimi, tarih kolonunun takvimi, bos orani, en kucuk /
-  en buyuk; sayisal kolonun yuzdelikleri). Pano yeni bir hesap BASLATMAZ; ozet yoksa kart «ozet yok» der. Bir kolonun
-  olculeri orneklemdense kartta "ornekten" isareti gelir. Dil modeli kullanilmaz; sayi uretilmez.
+  1) TAM VERI HESABI (KUP; fe_agent/gosterge_spark.py, Spark isi "pano"): tablo BIR KEZ, TAMAMIYLA taranir; donem (ay)
+     ve her segment kolonu basina her kolonun sayimlari cikar; tablonun kalici hafizasina yazilir (_kup_yolu). Kup varsa
+     BUTUN kartlar kupten kurulur; pano, kullanicinin ekledigi SUZME kartlariyla (donem / segment kolonlari) suzulur
+     (suzme yeniden tarama gerektirmez).
+     IKI KOLONLU analizler (sacilim, isi haritasi, gruplara gore olcu ...): kolonlardan biri donem ya da segment
+     kolonuysa kupten dogrudan; degilse o CIFT ilk kez istenince «Hesapla» ile yalniz o iki kolon taranir ve kupe eklenir.
+     KORELASYON MATRISI de istenince bir kez hesaplanir.
+  2) Kup yoksa ve tablonun KOLON OZETI varsa (kaynak_sayfa._ozet_hafiza_yolu) ozetten cizilebilen kartlar ozetten kurulur.
+  Yuzdelikler (medyan, %25 ...) kupte aralik sayimlarindan YAKLASIK hesaplanir ("yaklasik" isareti); sayimlar, oranlar,
+  toplam, ortalama, standart sapma, en kucuk, en buyuk ve korelasyon KESINDIR. Dil modeli kullanilmaz; sayi uretilmez.
 
-KART TURLERI (PALET: ekranin solundaki analiz listesi; karta surukleyip birakilir, sonra kolonu secilir)
-  olcu    : sayi kutusu (satir, kolon sayisi; bir kolonun farkli deger sayisi, bos orani, ortalama, medyan, min, max)
-  dagilim : cubuk grafik: kategorik kolonun degerleri (en cok DAGILIM_EN_COK deger; kalani «Diger»)
-  pasta   : pasta grafik: kategorik kolonun degerlerinin payi (en cok PASTA_EN_COK dilim; kalani «Diger»)
-  zaman   : sutun grafik: tarih kolonunun AY AY satir sayisi (takvimden)
-  cizgi   : cizgi grafik: ayni veri, cizgiyle
-  kutu    : kutu grafigi: sayisal kolonun dagilim ozeti (min, %1, %5, medyan, ortalama, %95, %99, maks)
-  boslar  : kolonlarin bos oranlari (coktan aza)
-  tablo   : kolon ozeti tablosu (kolon basina tur, farkli deger, bos orani, en kucuk, medyan, en buyuk)
-  histogram, sacilim: PALETTE gorunur ama HENUZ CIZILEMEZ: kolon ozetinde aralik sayimlari ve iki kolonun birlikte
-            dagilimi yok; tablonun tamaminda ayri bir sorgu gerekir (hazir=False; nedeni kartta yazar).
-  Kolonu henuz secilmemis kart saklanir ("bekliyor"); kolonu kartin icinden secilir.
+KART TURLERI: PALET (ekranin solundaki analiz listesi; gruplar halinde). Her kaydin istedigi kolonlar ve olculer
+  PALET'te yazar; kart kolonlari secilmeden de saklanir ("bekliyor") ve kolonlari kartin icinden secilir.
 
 KAYIT: kalici klasorde /_gosterge_panelleri/dizin.json ve /_gosterge_panelleri/<id>.json.
 """
+import hashlib
 import json
+import math
 import re
+import threading
 import time
 import uuid
 
@@ -44,23 +43,87 @@ G_EN_COK, Y_EN_COK = 4, 3
 DAGILIM_EN_COK = 12
 BOSLAR_EN_COK = 20
 OTOMATIK_EN_COK = 12            # otomatik panoda bir turden en cok kart
-DAGILIM_TURLERI, ZAMAN_TURLERI = ("dagilim", "pasta"), ("zaman", "cizgi")
 PASTA_EN_COK = 6
+PARETO_EN_COK = 15
+FREKANS_EN_COK = 50
 TABLO_EN_COK = 200
-TURLER = {"olcu": "Sayı Kutusu", "dagilim": "Çubuk Grafik", "pasta": "Pasta Grafik", "zaman": "Sütun Grafik", "cizgi": "Çizgi Grafik",
-          "kutu": "Kutu Grafiği", "histogram": "Histogram", "sacilim": "Saçılım Grafiği", "boslar": "Boş Oranları", "tablo": "Kolon Özeti Tablosu"}
-# PALET: [tur, ne gosterdigi, kolon ister mi, hazir mi]. hazir False: kolon ozetinde verisi yok (tam veri sorgusu gerekir).
-PALET = (("olcu", "Tek sayı: satır, kolon, ortalama, medyan", True, True), ("dagilim", "Kategorik kolonun değerleri", True, True),
-         ("pasta", "Kategorik kolonun değerlerinin payı", True, True), ("zaman", "Tarih kolonunda ay ay satır sayısı", True, True),
-         ("cizgi", "Tarih kolonunda ay ay satır sayısı, çizgiyle", True, True), ("kutu", "Sayısal kolonun yüzdelikleri", True, True),
-         ("histogram", "Sayısal kolonun aralıklara göre satır sayısı", True, False), ("sacilim", "İki sayısal kolonun birlikte dağılımı", True, False),
-         ("boslar", "Kolonların boş oranları", False, True), ("tablo", "Bütün kolonların özet ölçüleri", False, True))
-HAZIR_DEGIL = "Bu grafik için kolon özetinde veri yok: tablonun tamamında ayrı bir sorgu gerekir (henüz eklenmedi)."
-OLCULER = {"satir": "Satır Sayısı", "kolon": "Kolon Sayısı", "tekil": "Farklı Değer Sayısı", "bos": "Boş Oranı", "ort": "Ortalama",
-           "medyan": "Medyan", "min": "En Küçük", "max": "En Büyük"}
+GRUP_EN_COK = 20                # gruplara gore olcu / isi haritasinda bir eksende en cok deger
+KUTU_GRUP_EN_COK = 10
+SERI_EN_COK = 5                 # yigilmis sutunda en cok seri (kalani «Diger»)
+CAPRAZ_SUTUN = 8
+AY_EN_COK = 60
+KOR_EN_COK = 12
+ARALIK_SECENEK = (5, 10, 20)    # aralikli kartlarda secilebilen aralik sayisi (kupteki kovalar birlestirilir)
+ARALIK_VARSAYILAN = 10
+DEGER_SECENEK = 30              # «sayilan deger» seciminde gosterilen en cok deger
+SUZ_EN_COK = 300                # bir suzme kartinda gosterilen en cok deger
+KUP_SURUM = 2
+BOS_DEGER = "(boş)"             # kupte segment / donem kolonunun bos degeri (gosterge_spark.BOS)
+S, K, T = "sayisal", "kategorik", "tarih"
+GRUP_OLCULER = (("satir", "Satır Sayısı"), ("ort", "Ortalama"), ("toplam", "Toplam"), ("medyan", "Medyan"), ("min", "En Küçük"), ("max", "En Büyük"))
+# PALET: soldaki analiz listesi, GRUPLAR halinde. k1 / k2: kartin istedigi kolonlarin siniflari (None: kolon istemez);
+# k1_ad / k2_ad: secim kutusunun etiketi; olculer: karttan secilen olcu; kup: yalniz tam veri hesabindan cizilir;
+# boyut: varsayilan (genislik, yukseklik).
+PALET = (
+    {"tur": "olcu", "ad": "Sayı Kutusu", "grup": "Tek Sayı", "aciklama": "Tek sayı: satır, ortalama, toplam, medyan", "boyut": (1, 1)},
+    {"tur": "histogram", "ad": "Histogram", "grup": "Sayısal Kolon", "aciklama": "Aralıklara göre satır sayısı", "k1": (S,), "kup": True},
+    {"tur": "yogunluk", "ad": "Yoğunluk Grafiği", "grup": "Sayısal Kolon", "aciklama": "Dağılımın alan olarak görünümü", "k1": (S,), "kup": True},
+    {"tur": "kumulatif", "ad": "Kümülatif Dağılım", "grup": "Sayısal Kolon", "aciklama": "Bir değerin altındaki satırların payı", "k1": (S,), "kup": True},
+    {"tur": "kutu", "ad": "Kutu Grafiği", "grup": "Sayısal Kolon", "aciklama": "Çeyrekler, medyan, ortalama", "k1": (S,), "boyut": (2, 1)},
+    {"tur": "yuzdelik", "ad": "Yüzdelik Tablosu", "grup": "Sayısal Kolon", "aciklama": "%1 - %99 yüzdelikleri", "k1": (S,), "kup": True},
+    {"tur": "istatistik", "ad": "Özet İstatistikler", "grup": "Sayısal Kolon", "aciklama": "Ortalama, standart sapma, çarpıklık, basıklık", "k1": (S,), "kup": True},
+    {"tur": "aykiri", "ad": "Aykırı Değerler", "grup": "Sayısal Kolon", "aciklama": "Çeyrekler arası aralığa göre sınırlar ve dışında kalan satırlar", "k1": (S,), "kup": True, "boyut": (2, 1)},
+    {"tur": "dagilim", "ad": "Çubuk Grafik", "grup": "Kategorik Kolon", "aciklama": "Değerlerin satır sayısı", "k1": (K,)},
+    {"tur": "pasta", "ad": "Pasta Grafik", "grup": "Kategorik Kolon", "aciklama": "Değerlerin payı", "k1": (K,)},
+    {"tur": "pareto", "ad": "Pareto Grafiği", "grup": "Kategorik Kolon", "aciklama": "Değerler çoktan aza ve kümülatif pay", "k1": (K,)},
+    {"tur": "agac", "ad": "Ağaç Haritası", "grup": "Kategorik Kolon", "aciklama": "Değerlerin payı, alan olarak", "k1": (K,)},
+    {"tur": "frekans", "ad": "Frekans Tablosu", "grup": "Kategorik Kolon", "aciklama": "Değer, satır, oran, kümülatif oran", "k1": (K,)},
+    {"tur": "zaman", "ad": "Sütun Grafik", "grup": "Zaman", "aciklama": "Ay ay satır sayısı", "k1": (T,)},
+    {"tur": "cizgi", "ad": "Çizgi Grafik", "grup": "Zaman", "aciklama": "Ay ay satır sayısı, çizgiyle", "k1": (T,)},
+    {"tur": "alan", "ad": "Alan Grafiği", "grup": "Zaman", "aciklama": "Ay ay satır sayısı, alan olarak", "k1": (T,)},
+    {"tur": "birikim", "ad": "Kümülatif Satır", "grup": "Zaman", "aciklama": "Aylar boyunca biriken satır sayısı", "k1": (T,)},
+    {"tur": "degisim", "ad": "Aylık Değişim", "grup": "Zaman", "aciklama": "Bir önceki aya göre değişim oranı", "k1": (T,)},
+    {"tur": "trend", "ad": "Zamana Göre Ölçü", "grup": "Zaman", "aciklama": "Sayısal kolonun ay ay ortalaması, toplamı, medyanı", "k1": (T,), "k2": (S,),
+     "k1_ad": "Tarih Kolonu", "k2_ad": "Ölçülen Kolon", "olculer": ("ort", "toplam", "medyan", "min", "max"), "kup": True},
+    {"tur": "sacilim", "ad": "Saçılım Grafiği", "grup": "İki Kolon", "aciklama": "İki sayısal kolonun birlikte dağılımı ve korelasyonu", "k1": (S,), "k2": (S,),
+     "k1_ad": "Yatay Kolon", "k2_ad": "Dikey Kolon", "kup": True},
+    {"tur": "isi", "ad": "Isı Haritası", "grup": "İki Kolon", "aciklama": "İki kolonun değerlerine göre satır sayısı", "k1": (K, T, S), "k2": (K, T, S),
+     "k1_ad": "Yatay Kolon", "k2_ad": "Dikey Kolon", "kup": True},
+    {"tur": "kirilim", "ad": "Gruplara Göre Ölçü", "grup": "İki Kolon", "aciklama": "Her grupta satır sayısı ya da sayısal kolonun ortalaması, toplamı", "k1": (K, T), "k2": (S,),
+     "k1_ad": "Grup Kolonu", "k2_ad": "Ölçülen Kolon", "olculer": ("satir", "ort", "toplam", "medyan", "min", "max"), "kup": True},
+    {"tur": "iliski", "ad": "Aralıklara Göre Ölçü", "grup": "İki Kolon", "aciklama": "Bir sayısal kolon aralıklara bölünür; her aralıkta diğer kolonun ortalaması (biri artarken diğeri nasıl değişiyor)",
+     "k1": (S,), "k2": (S,), "k1_ad": "Aralıklanan Kolon", "k2_ad": "Ölçülen Kolon", "olculer": ("ort", "medyan", "toplam", "min", "max"), "kup": True, "aralikli": True},
+    {"tur": "oran", "ad": "Aralıklara Göre Oran", "grup": "İki Kolon", "aciklama": "Bir kolonun her aralığında / değerinde, diğer kolonun seçilen değerinin (ör. 1) payı",
+     "k1": (S, K, T), "k2": (K,), "k1_ad": "Aralıklanan Kolon", "k2_ad": "Oranı Alınan Kolon", "kup": True, "aralikli": True, "degerli": True},
+    {"tur": "kutular", "ad": "Gruplara Göre Kutu Grafiği", "grup": "İki Kolon", "aciklama": "Her grup ya da aralık için sayısal kolonun kutu grafiği", "k1": (K, T, S), "k2": (S,),
+     "k1_ad": "Grup Kolonu", "k2_ad": "Ölçülen Kolon", "kup": True, "aralikli": True},
+    {"tur": "yigin", "ad": "Yığılmış Sütun", "grup": "İki Kolon", "aciklama": "Her sütunda ikinci kolonun değerlerine göre satır sayısı", "k1": (K, T), "k2": (K,),
+     "k1_ad": "Sütun Kolonu", "k2_ad": "Renk Kolonu", "kup": True},
+    {"tur": "yigin100", "ad": "Yüzde Yığılmış Sütun", "grup": "İki Kolon", "aciklama": "Her sütunda ikinci kolonun değerlerinin payı", "k1": (K, T), "k2": (K,),
+     "k1_ad": "Sütun Kolonu", "k2_ad": "Renk Kolonu", "kup": True},
+    {"tur": "capraz", "ad": "Çapraz Tablo", "grup": "İki Kolon", "aciklama": "İki kategorik kolonun değerlerine göre satır sayısı", "k1": (K, T), "k2": (K,),
+     "k1_ad": "Satır Kolonu", "k2_ad": "Sütun Kolonu", "kup": True, "boyut": (4, 2)},
+    {"tur": "korelasyon", "ad": "Korelasyon Matrisi", "grup": "İki Kolon", "aciklama": "Sayısal kolonların birbirleriyle korelasyonu", "kup": True, "boyut": (2, 2)},
+    {"tur": "boslar", "ad": "Boş Oranları", "grup": "Tablo Geneli", "aciklama": "Kolonların boş oranları"},
+    {"tur": "tablo", "ad": "Kolon Özeti Tablosu", "grup": "Tablo Geneli", "aciklama": "Bütün kolonların özet ölçüleri", "boyut": (4, 2)},
+    {"tur": "turler", "ad": "Kolon Türleri", "grup": "Tablo Geneli", "aciklama": "Türüne göre kolon sayısı", "boyut": (2, 1)},
+    {"tur": "suzme", "ad": "Süzme", "grup": "Süzme", "aciklama": "Dönem ya da segment kolonunun değerlerine göre bütün kartları süzer", "kup": True, "boyut": (4, 1)},
+)
+PALET_SOZLUK = dict((p["tur"], p) for p in PALET)
+TURLER = dict((p["tur"], p["ad"]) for p in PALET)
+VARSAYILAN_BOYUT = dict((p["tur"], p.get("boyut") or (2, 2)) for p in PALET)
+DAGILIM_TURLERI, ZAMAN_TURLERI = ("dagilim", "pasta", "pareto", "agac", "frekans"), ("zaman", "cizgi", "alan", "birikim", "degisim")
+HAZIR_DEGIL = "Bu analiz tam veri hesabından çizilir; panonun üstünden tam veri hesabını başlatın."
+VERI_YOK = "Bu tablonun verisi henüz hesaplanmadı; panonun üstünden tam veri hesabını başlatın."
+CIFT_YOK = "Bu kolon çifti henüz hesaplanmadı."
+KUP_KUTU = (("min", "En Küçük"), ("p5", "%5"), ("p25", "%25"), ("medyan", "Medyan"), ("ort", "Ortalama"), ("p75", "%75"), ("p95", "%95"), ("max", "En Büyük"))
+KUP_TUR_ADI = {"sayisal": "sayısal", "kategorik": "kategorik", "tarih": "tarih", "diger": "diğer"}
+YUZDELIKLER = (0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99)
+_ISLER = {}                     # tablo -> {"durum": "calisiyor" | "bitti" | "hata" | "durduruldu", "hata", "bas", "bit", "ne"}
+_KUP_BELLEK = {}                # tablo -> (zaman, kup): kup dosyasi her istekte yeniden okunmaz
+OLCULER = {"satir": "Satır Sayısı", "kolon": "Kolon Sayısı", "tekil": "Farklı Değer Sayısı", "dolu": "Dolu Satır Sayısı", "bos": "Boş Oranı", "ort": "Ortalama",
+           "medyan": "Medyan", "min": "En Küçük", "max": "En Büyük", "toplam": "Toplam", "std": "Standart Sapma"}
 SAYISAL_OLCULER = ("ort", "medyan", "min", "max")
-VARSAYILAN_BOYUT = {"olcu": (1, 1), "dagilim": (2, 2), "pasta": (2, 2), "zaman": (2, 2), "cizgi": (2, 2), "kutu": (2, 1), "histogram": (2, 2),
-                    "sacilim": (2, 2), "boslar": (2, 2), "tablo": (4, 2)}
 KUTU_ALANLARI = (("min", "En Küçük"), ("p1", "%1"), ("p5", "%5"), ("medyan", "Medyan"), ("ort", "Ortalama"), ("p95", "%95"), ("p99", "%99"),
                  ("max", "En Büyük"))
 
@@ -112,7 +175,7 @@ def sil(kimlik):
 
 
 # ===========================================================================
-# TABLONUN OZETI VE KOLONLARIN UYGUN KARTLARI
+# TABLONUN OZETI, KUPU VE KOLONLARIN UYGUN KARTLARI
 # ===========================================================================
 def _ozet(tablo):
     """Tablonun kalici hafizadaki kolon ozeti (ham): {"ozet", "dagilim", "zaman", "kolonlar"}; yoksa None."""
@@ -126,39 +189,101 @@ def _gizli(o):
     return bool((o or {}).get("kimlik")) or (o or {}).get("metin_turu") in ("kimlik", "kisisel")
 
 
-def _uygun(kolon, o, h):
-    """Kolona uygun kart turleri ve olculer: ([kart turleri], [olculer])."""
-    turler, olculer = [], ["tekil", "bos"]
+def _kup_yolu(tablo, ek=""):
+    return "%s/%s_kup%s.json" % (ks.HAFIZA_KLASORU, hashlib.sha1(ks.hafiza_anahtari(tablo).encode("utf-8")).hexdigest()[:20], ek)
+
+
+def _kup(tablo):
+    """Tablonun tam veri hesabi (kup); yoksa None. Kucuk "zaman" dosyasi degismedikce bellekteki kup kullanilir."""
+    if not tablo:
+        return None
+    z = ks._hafiza_dosya_oku(_kup_yolu(tablo, "_zaman"))
+    zaman = z.get("zaman") if isinstance(z, dict) else None
+    if not zaman:
+        return None
+    b = _KUP_BELLEK.get(tablo)
+    if b and b[0] == zaman:
+        return b[1]
+    k = ks._hafiza_dosya_oku(_kup_yolu(tablo))
+    if not isinstance(k, dict) or k.get("surum") != KUP_SURUM or not isinstance(k.get("kolon"), dict) or not isinstance(k.get("gruplar"), list):
+        return None
+    _KUP_BELLEK[tablo] = (zaman, k)
+    return k
+
+
+def _kup_yaz(tablo, kup):
+    kup["zaman"] = time.time()
+    if not ks._hafiza_dosya_yaz(_kup_yolu(tablo), json.dumps(kup, ensure_ascii=False, default=str)):
+        raise AdimHatasi("Tam veri hesabı saklanamadı (hafıza klasörüne yazılamadı).")
+    ks._hafiza_dosya_yaz(_kup_yolu(tablo, "_zaman"), json.dumps({"zaman": kup["zaman"]}))
+    _KUP_BELLEK[tablo] = (kup["zaman"], kup)
+
+
+def _ozet_siniflari(kolon, o, h):
+    """Kolon ozetine gore kolonun siniflari (bir kolon hem kategorik hem tarih olabilir) ve sayi kutusu olculeri."""
+    siniflar, olculer = [], ["tekil", "bos"]
     if (o or {}).get("tur") == "kategorik" and not _gizli(o) and (h.get("dagilim") or {}).get(kolon):
-        turler += list(DAGILIM_TURLERI)
-    if ((h["ozet"].get("takvim_gun") or {}).get(kolon)):
-        turler += list(ZAMAN_TURLERI)
+        siniflar.append(K)
+    if (h["ozet"].get("takvim_gun") or {}).get(kolon):
+        siniflar.append(T)
     if (o or {}).get("tur") == "sayısal" and not _gizli(o) and o.get("max") is not None:
-        turler += ["kutu", "histogram", "sacilim"]
+        siniflar.append(S)
         olculer += [x for x in SAYISAL_OLCULER if o.get(x) is not None]
-    return turler, olculer
+    return siniflar, olculer
 
 
-def kolon_bilgisi(h, kolonlar=None):
-    """Panoda kullanilabilecek kolonlar: [{"ad", "tur", "kartlar", "olculer"}] (panonun kolon kisiti varsa yalniz onlar)."""
-    if not h:
-        return []
+def kolon_bilgisi(h, kolonlar=None, kup=None):
+    """Panoda kullanilabilecek kolonlar: [{"ad", "tur", "siniflar", "kartlar", "olculer"}] (panonun kolon kisiti varsa
+    yalniz onlar). siniflar: "sayisal" / "kategorik" / "tarih" (kartlarin istedigi sinif bununla eslenir); kartlar:
+    kolonun BIRINCI kolon olabildigi kart turleri. Kup varsa kupten; yoksa kolon ozetinden."""
     izinli = set(kolonlar) if kolonlar else None
     cikti = []
-    for k, o in h["ozet"]["kolon"].items():
-        if izinli is not None and k not in izinli:
-            continue
-        turler, olculer = _uygun(k, o, h)
-        cikti.append({"ad": k, "tur": (o or {}).get("tur") or "", "kartlar": turler, "olculer": olculer})
+    if kup:
+        for k, p in kup["kolon"].items():
+            if izinli is not None and k not in izinli:
+                continue
+            ozette = bool(h) and (h["ozet"]["kolon"].get(k) or {}).get("tekil") is not None
+            siniflar = [p["tur"]] if p["tur"] in (S, K, T) else []
+            olculer = {S: ["dolu", "bos", "ort", "medyan", "min", "max", "toplam", "std"], K: ["tekil", "dolu", "bos"]}.get(p["tur"], ["dolu", "bos"])
+            kayit = {"ad": k, "tur": KUP_TUR_ADI.get(p["tur"], ""), "siniflar": siniflar, "olculer": (["tekil"] if ozette and "tekil" not in olculer else []) + olculer}
+            if p["tur"] == K:
+                kayit["degerler"] = [[d, _deger_etiketi(p, d)] for d, _n in _deger_sirasi(p)[:DEGER_SECENEK]]
+            cikti.append(kayit)
+    elif h:
+        for k, o in h["ozet"]["kolon"].items():
+            if izinli is not None and k not in izinli:
+                continue
+            siniflar, olculer = _ozet_siniflari(k, o, h)
+            cikti.append({"ad": k, "tur": (o or {}).get("tur") or "", "siniflar": siniflar, "olculer": olculer})
+    for c in cikti:
+        c["kartlar"] = [p["tur"] for p in PALET if p.get("k1") and any(s in p["k1"] for s in c["siniflar"])]
     return cikti
 
 
-def otomatik_kartlar(h, kolonlar=None):
-    """Tablodan OTOMATIK pano: satir ve kolon sayisi, tarih kolonlarinin aylik seyri, bos oranlari, kategorik kolonlarin
-    dagilimi, sayisal kolonlarin dagilim ozeti (her turden en cok OTOMATIK_EN_COK)."""
-    bilgi = kolon_bilgisi(h, kolonlar)
+def _deger_sirasi(p):
+    """Kategorik kolonun kupteki degerleri, coktan aza: [[deger, satir]] (bos haric)."""
+    say = {}
+    for x in p["h"]:
+        if x[1] is not None:
+            say[x[1]] = say.get(x[1], 0) + x[2]
+    return sorted(say.items(), key=lambda x: (-x[1], str(x[0])))
+
+
+def sayilan_deger(p, deger=None):
+    """Oran kartinda SAYILAN deger: kullanicinin sectigi; secilmediyse «1» olan deger, o da yoksa en az gorulen deger."""
+    sirali = _deger_sirasi(p)
+    if deger is not None and any(d == deger for d, _n in sirali):
+        return deger
+    bir = [d for d, _n in sirali if _deger_etiketi(p, d) == "1"]
+    return bir[0] if bir else sirali[-1][0] if sirali else None
+
+
+def otomatik_kartlar(h, kolonlar=None, kup=None):
+    """Tablodan OTOMATIK kart listesi (yalniz istenirse): satir ve kolon sayisi, tarih kolonlarinin aylik seyri, bos
+    oranlari, kategorik kolonlarin dagilimi, sayisal kolonlarin histogrami (kup varsa) ve kutu grafigi."""
+    bilgi = kolon_bilgisi(h, kolonlar, kup)
     kartlar = [{"tur": "olcu", "olcu": "satir"}, {"tur": "olcu", "olcu": "kolon"}]
-    for tur in ("zaman", "boslar", "dagilim", "kutu"):
+    for tur in ("zaman", "boslar", "dagilim") + (("histogram",) if kup else ()) + ("kutu",):
         if tur == "boslar":
             kartlar.append({"tur": "boslar"})
             continue
@@ -166,11 +291,27 @@ def otomatik_kartlar(h, kolonlar=None):
     return kartlar[:KART_EN_COK - 1] + [{"tur": "tablo"}]        # (kolon ozeti tablosu en sonda)
 
 
-def _kart_dogrula(k, bilgi, ozet_var):
-    """Karti dogrular ve sadelestirir. Ozet yokken kolon turu sinanamaz (kart oldugu gibi saklanir)."""
+def _k2_gerek(kart):
+    """Kart ikinci kolonu istiyor mu («Gruplara Gore Olcu»de olcu satir sayisiysa istemez)."""
+    return bool(PALET_SOZLUK[kart["tur"]].get("k2")) and not (kart["tur"] == "kirilim" and kart.get("olcu") == "satir")
+
+
+def _eksik(kart):
+    """Kartin secimi tamam degil mi (kolonu / boyutu henuz secilmedi: kartin icinden secilir)."""
+    tur = kart["tur"]
+    if tur == "olcu":
+        return kart.get("olcu") not in ("satir", "kolon") and not kart.get("kolon")
+    if tur == "suzme":
+        return not kart.get("boyut")
+    return bool(PALET_SOZLUK[tur].get("k1")) and (not kart.get("kolon") or (_k2_gerek(kart) and not kart.get("kolon2")))
+
+
+def _kart_dogrula(k, bilgi, veri_var):
+    """Karti dogrular ve sadelestirir. Veri (kup / ozet) yokken kolon turu sinanamaz (kart oldugu gibi saklanir)."""
     tur = str((k or {}).get("tur") or "")
     if tur not in TURLER:
         raise AdimHatasi("Kart türü geçersiz.")
+    pl = PALET_SOZLUK[tur]
     vg, vy = VARSAYILAN_BOYUT[tur]
 
     def tam(v, varsayilan, en_cok):
@@ -179,7 +320,12 @@ def _kart_dogrula(k, bilgi, ozet_var):
         except (TypeError, ValueError):
             return varsayilan
     kart = {"id": str(k.get("id") or "")[:20] or uuid.uuid4().hex[:8], "tur": tur, "g": tam(k.get("g"), vg, G_EN_COK), "y": tam(k.get("y"), vy, Y_EN_COK)}
-    kolon = str(k.get("kolon") or "")
+    ad = re.sub(r"\s+", " ", str(k.get("ad") or "")).strip()[:AD_EN_UZUN]
+    if ad:
+        kart["ad"] = ad                     # kullanicinin verdigi ad
+    elif k.get("adsiz"):
+        kart["adsiz"] = True                # ad KALDIRILDI: kartta baslik gorunmez
+    kolon, kolon2 = str(k.get("kolon") or ""), str(k.get("kolon2") or "")
     b = bilgi.get(kolon)
     if tur == "olcu":
         olcu = str(k.get("olcu") or "")
@@ -187,44 +333,116 @@ def _kart_dogrula(k, bilgi, ozet_var):
             raise AdimHatasi("Sayı kutusunun ölçüsü geçersiz.")
         kart["olcu"] = olcu
         if olcu not in ("satir", "kolon") and kolon:        # (kolon henuz secilmediyse kart «bekliyor» olarak saklanir)
-            if ozet_var and (b is None or olcu not in b["olculer"]):
+            if veri_var and (b is None or olcu not in b["olculer"]):
                 raise AdimHatasi("«%s» kolonu için «%s» hesaplanamıyor." % (kolon, OLCULER[olcu]))
             kart["kolon"] = kolon
-    elif tur not in ("boslar", "tablo") and kolon:
-        if ozet_var and (b is None or tur not in b["kartlar"]):
+        return kart
+    if tur == "suzme":
+        if k.get("boyut"):
+            kart["boyut"] = str(k["boyut"])[:200]
+        return kart
+    if pl.get("olculer"):
+        olcu = str(k.get("olcu") or pl["olculer"][0])
+        if olcu not in pl["olculer"]:
+            raise AdimHatasi("«%s» kartının ölçüsü geçersiz." % TURLER[tur])
+        kart["olcu"] = olcu
+    if pl.get("k1") and kolon:
+        if veri_var and (b is None or not any(s in pl["k1"] for s in b["siniflar"])):
             raise AdimHatasi("«%s» kolonu «%s» kartına uygun değil." % (kolon, TURLER[tur]))
         kart["kolon"] = kolon
-        kolon2 = str(k.get("kolon2") or "")
-        if tur == "sacilim" and kolon2:
-            if ozet_var and (bilgi.get(kolon2) is None or tur not in bilgi[kolon2]["kartlar"] or kolon2 == kolon):
-                raise AdimHatasi("«%s» kolonu saçılım grafiğinin ikinci kolonu olamaz." % kolon2)
-            kart["kolon2"] = kolon2
+    if pl.get("k2") and kolon2 and _k2_gerek(dict(kart, kolon2=kolon2)):
+        b2 = bilgi.get(kolon2)
+        if kolon2 == kolon or (veri_var and (b2 is None or not any(s in pl["k2"] for s in b2["siniflar"]))):
+            raise AdimHatasi("«%s» kolonu «%s» kartının ikinci kolonu olamaz." % (kolon2, TURLER[tur]))
+        kart["kolon2"] = kolon2
+    if pl.get("aralikli") and k.get("kova") not in (None, ""):
+        try:
+            kova = int(k["kova"])
+        except (TypeError, ValueError):
+            kova = 0
+        if kova not in ARALIK_SECENEK:
+            raise AdimHatasi("Aralık sayısı %s olabilir." % ", ".join(str(x) for x in ARALIK_SECENEK))
+        kart["kova"] = kova
+    if pl.get("degerli") and k.get("deger") not in (None, ""):
+        kart["deger"] = str(k["deger"])[:200]
     return kart
 
 
 # ===========================================================================
-# KART VERISI (sayilarin hepsi kolon ozetinden)
+# ORTAK DONUSUMLER (ozet ve kup ayni bicime cevirir; kart turune gore sekillenir)
 # ===========================================================================
 def _sayi(v):
     try:
         f = float(v)
     except (TypeError, ValueError):
         return None
+    if f != f or f in (float("inf"), float("-inf")):
+        return None
     return int(f) if f == int(f) and abs(f) < 1e15 else f
 
 
-def kart_verisi(kart, h, kolonlar=None):
-    """Kartin cizilecek verisi; ozet / kolon yoksa {"sorun": neden}."""
-    if not h:
-        return {"sorun": "Bu tablonun kolon özeti henüz hesaplanmadı."}
+def _m(v):
+    """Sayinin ekranda gorunen metni (eksen ve tablo etiketleri icin)."""
+    from fe_agent import tam_ozet
+    try:
+        return tam_ozet._deger_metni(round(float(v), 4))
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _dagilim_verisi(tur, dag, bos, payda, ornekten=False):
+    """Kategorik kolonun kart verisi. dag: [[etiket, satir]] (coktan aza); bos: bos satir; payda: toplam satir."""
+    payda = payda or 1
+    oran = lambda n: round(float(n) / payda, 6)          # noqa: E731
+    if tur == "pareto":
+        kum, satirlar = 0, []
+        for d, n in dag[:PARETO_EN_COK]:
+            kum += n
+            satirlar.append([d, int(n), oran(n), oran(kum)])
+        return {"satirlar": satirlar, "kalan": max(0, len(dag) - PARETO_EN_COK), "deger_sayisi": len(dag), "ornekten": ornekten}
+    if tur == "frekans":
+        kum, satirlar = 0, []
+        for d, n in dag[:FREKANS_EN_COK]:
+            kum += n
+            satirlar.append([d, int(n), oran(n), oran(kum)])
+        kalan = sum(n for _d, n in dag[FREKANS_EN_COK:])
+        if kalan:
+            satirlar.append(["Diğer (%d değer)" % (len(dag) - FREKANS_EN_COK), int(kalan), oran(kalan), oran(kum + kalan)])
+        if bos:
+            satirlar.append(["Boş", int(bos), oran(bos), 1.0])
+        return {"basliklar": ["Değer", "Satır", "Oran", "Kümülatif Oran"], "bicim": ["metin", "sayi", "oran", "oran"], "satirlar": satirlar, "ornekten": ornekten}
+    en_cok = PASTA_EN_COK if tur == "pasta" else DAGILIM_EN_COK
+    kalan = sum(int(n) for _d, n in dag[en_cok:])
+    return {"satirlar": [[d, int(n), oran(n)] for d, n in dag[:en_cok]], "diger": [len(dag) - min(len(dag), en_cok), kalan, oran(kalan)] if kalan else None,
+            "bos": [int(bos), oran(bos)], "deger_sayisi": len(dag), "ornekten": ornekten}
+
+
+def _zaman_verisi(tur, aylar, ilk=None, son=None):
+    """Tarih kolonunun kart verisi. aylar: [[ay, satir]] (sirali)."""
+    if tur == "birikim":
+        kum, cikti = 0, []
+        for ay, n in aylar:
+            kum += n
+            cikti.append([ay, kum])
+        return {"aylar": cikti, "bicim": "sayi", "birim": " satır", "alan": True}
+    if tur == "degisim":
+        cikti = [[aylar[i][0], round(float(aylar[i][1] - aylar[i - 1][1]) / aylar[i - 1][1], 6)] for i in range(1, len(aylar)) if aylar[i - 1][1]]
+        return {"aylar": cikti, "bicim": "oran"} if cikti else {"sorun": "Değişim için en az iki ay gerekir."}
+    v = {"aylar": aylar, "ilk": ilk or aylar[0][0], "son": son or aylar[-1][0]}
+    if tur == "alan":
+        v.update(bicim="sayi", birim=" satır", alan=True)
+    return v
+
+
+def _ozet_verisi(kart, h, kolonlar):
+    """Kartin verisi KOLON OZETINDEN (kup yokken; yalniz ozette karsiligi olan kartlar)."""
     oz = h["ozet"]
     satir = int(oz.get("satir") or 0)
     izinli = [k for k in oz["kolon"] if not kolonlar or k in set(kolonlar)]
     tur, kolon = kart["tur"], kart.get("kolon") or ""
-    kolonlu = tur not in ("boslar", "tablo") and not (tur == "olcu" and kart.get("olcu") in ("satir", "kolon"))
-    if kolonlu and (not kolon or (tur == "sacilim" and not kart.get("kolon2"))):
+    if _eksik(kart):
         return {"bekliyor": True}                   # kolonu henuz secilmedi: kartin icinden secilir
-    if tur in ("histogram", "sacilim"):
+    if PALET_SOZLUK[tur].get("kup"):
         return {"sorun": HAZIR_DEGIL}
     o = oz["kolon"].get(kolon) or {}
     if kolon and kolon not in oz["kolon"]:
@@ -242,12 +460,7 @@ def kart_verisi(kart, h, kolonlar=None):
         if not dag:
             return {"sorun": "«%s» kolonunun değerleri saklanmadı." % kolon}
         payda = int((oz.get("dagilim_payda") or {}).get(kolon) or satir) or 1
-        en_cok = PASTA_EN_COK if tur == "pasta" else DAGILIM_EN_COK
-        ilk = [[str(d), int(a), round(float(a) / payda, 6)] for d, a in dag[:en_cok]]
-        kalan = sum(int(a) for _d, a in dag[en_cok:])
-        dolu = sum(int(a) for _d, a in dag)
-        return {"satirlar": ilk, "diger": [len(dag) - len(ilk), kalan, round(float(kalan) / payda, 6)] if kalan else None,
-                "bos": [max(0, payda - dolu), round(float(max(0, payda - dolu)) / payda, 6)], "deger_sayisi": len(dag), "ornekten": ornekten}
+        return _dagilim_verisi(tur, [[str(d), int(a)] for d, a in dag], max(0, payda - sum(int(a) for _d, a in dag)), payda, ornekten)
     if tur in ZAMAN_TURLERI:
         gunler = (oz.get("takvim_gun") or {}).get(kolon)
         if not gunler:
@@ -255,7 +468,7 @@ def kart_verisi(kart, h, kolonlar=None):
         aylar = {}
         for g, a in gunler:
             aylar[str(g)[:7]] = aylar.get(str(g)[:7], 0) + int(a)
-        return {"aylar": [[ay, aylar[ay]] for ay in sorted(aylar)], "ilk": str(gunler[0][0])[:10], "son": str(gunler[-1][0])[:10]}
+        return _zaman_verisi(tur, [[ay, aylar[ay]] for ay in sorted(aylar)], str(gunler[0][0])[:10], str(gunler[-1][0])[:10])
     if tur == "kutu":
         degerler = [[kod, ad, _sayi(o.get(kod))] for kod, ad in KUTU_ALANLARI if _sayi(o.get(kod)) is not None]
         if len(degerler) < 2:
@@ -271,16 +484,583 @@ def kart_verisi(kart, h, kolonlar=None):
                              "min": None if gizli else c.get("min"), "medyan": None if gizli else c.get("medyan"),
                              "max": None if gizli else c.get("max"), "ornekten": bool(c.get("ornekten"))})
         return {"kolonlar": satirlar, "kolon_sayisi": len(izinli)}
+    if tur == "turler":
+        say = {}
+        for k in izinli:
+            say[(oz["kolon"][k] or {}).get("tur") or "diğer"] = say.get((oz["kolon"][k] or {}).get("tur") or "diğer", 0) + 1
+        return {"cubuklar": sorted(([a, n] for a, n in say.items()), key=lambda x: (-x[1], x[0])), "bicim": "sayi", "birim": " kolon"}
     satirlar = sorted(([k, float(oz["kolon"][k].get("bos") or 0.0)] for k in izinli if oz["kolon"][k].get("bos") is not None), key=lambda x: (-x[1], x[0]))
     return {"satirlar": [[k, round(v, 6)] for k, v in satirlar[:BOSLAR_EN_COK]], "kolon_sayisi": len(satirlar)}
 
 
-def kart_basligi(kart):
-    if kart["tur"] == "olcu":
-        return OLCULER[kart["olcu"]] + ((": " + kart["kolon"]) if kart.get("kolon") else "")
-    if kart["tur"] == "sacilim" and kart.get("kolon") and kart.get("kolon2"):
-        return "%s / %s" % (kart["kolon"], kart["kolon2"])
-    return kart.get("kolon") or TURLER[kart["tur"]]
+# ===========================================================================
+# KUP: suzme, toplama, yuzdelik
+# ===========================================================================
+def _ay(v):
+    """Donem / ay degerinin gorunen hali: YYYYAA -> YYYY-AA; digerleri oldugu gibi."""
+    m = str(v if v is not None else "")
+    return m[:4] + "-" + m[4:] if re.match(r"^(19|20)\d{2}(0[1-9]|1[0-2])$", m) else m
+
+
+def boyutlar(kup):
+    """Suzulebilen boyutlar: [{"kod", "ad"}]. "donem": tablonun donem rolu (ay); "s:<kolon>": her segment kolonu."""
+    if not kup:
+        return []
+    return ([{"kod": "donem", "ad": "Dönem (%s)" % ", ".join(kup["donem"])}] if kup.get("donem") else []) \
+        + [{"kod": "s:" + k, "ad": k} for k in kup.get("segment") or []]
+
+
+def _boyut_degeri(kup, kod, d, s):
+    return d if kod == "donem" else s[kup["segment"].index(kod[2:])]
+
+
+def boyut_degerleri(kup, kod):
+    """Boyutun degerleri: [[deger, gorunen, satir]] (donem sirali; segment coktan aza)."""
+    say = {}
+    for g in kup["gruplar"]:
+        v = _boyut_degeri(kup, kod, g[0], g[1])
+        say[v] = say.get(v, 0) + int(g[2])
+    if kod == "donem":
+        return sorted(([k, _ay(k), n] for k, n in say.items()), key=lambda x: x[1])[-SUZ_EN_COK:]
+    return sorted(([k, str(k), n] for k, n in say.items()), key=lambda x: (-x[2], x[1]))[:SUZ_EN_COK]
+
+
+def secim(kup, filtre):
+    """Panonun kayitli suzmesinin GECERLI hali: {boyut kodu: [degerler]} (kupte olmayan boyut / deger dusurulur; bos
+    secim tutulmaz)."""
+    filtre = filtre if isinstance(filtre, dict) else {}
+    cikti = {}
+    for b in boyutlar(kup):
+        istenen = set(str(v) for v in (filtre.get(b["kod"]) or []))
+        gecerli = [x[0] for x in boyut_degerleri(kup, b["kod"]) if x[0] in istenen] if istenen else []
+        if gecerli:
+            cikti[b["kod"]] = gecerli
+    return cikti
+
+
+def _secili(kup, sec, d, s):
+    return all(_boyut_degeri(kup, kod, d, s) in degerler for kod, degerler in sec.items())
+
+
+def _bos_sayisal(kova):
+    nk = int(kova) + 2
+    return {"n": 0, "bos": 0, "t": 0.0, "t2": 0.0, "t3": 0.0, "t4": 0.0, "mn": None, "mx": None, "kova": [0] * nk, "kmn": [None] * nk, "kmx": [None] * nk}
+
+
+def _sayisal_ekle(c, i, n, t, mn, mx, t2=None, t3=None, t4=None):
+    """Sayi kolonunun toplamina bir (kova) kaydi ekler. i: kova no (None = bos deger)."""
+    if i is None:
+        c["bos"] += n
+        return
+    i = max(0, min(len(c["kova"]) - 1, int(i)))
+    c["n"] += n
+    c["kova"][i] += n
+    c["t"] += float(t or 0.0)
+    c["t2"] += float(t2 or 0.0)
+    c["t3"] += float(t3 or 0.0)
+    c["t4"] += float(t4 or 0.0)
+    if mn is not None:
+        c["kmn"][i] = float(mn) if c["kmn"][i] is None else min(c["kmn"][i], float(mn))
+        c["kmx"][i] = float(mx) if c["kmx"][i] is None else max(c["kmx"][i], float(mx))
+        c["mn"] = float(mn) if c["mn"] is None else min(c["mn"], float(mn))
+        c["mx"] = float(mx) if c["mx"] is None else max(c["mx"], float(mx))
+
+
+def _topla(kup, kolon, gset, bellek=None):
+    """Kolonun kupteki sayimlarinin secili gruplardaki toplami. sayisal: {"n", "bos", "t", "t2", "t3", "t4", "mn", "mx",
+    "kova": [...], "kmn": [...], "kmx": [...]} (kova 0 = araligin alti, son = ustu); digerleri: {"n", "bos", "deger"}."""
+    if bellek is not None and kolon in bellek:
+        return bellek[kolon]
+    p = kup["kolon"][kolon]
+    if p["tur"] == S:
+        c = _bos_sayisal(p["kova"])
+        for x in p["h"]:
+            if gset is None or x[0] in gset:
+                _sayisal_ekle(c, x[1], x[2], x[3], x[4], x[5], *x[6:9])
+    else:
+        c = {"n": 0, "bos": 0, "deger": {}}
+        for x in p["h"]:
+            if gset is not None and x[0] not in gset:
+                continue
+            if x[1] is None:
+                c["bos"] += x[2]
+            else:
+                c["n"] += x[2]
+                c["deger"][x[1]] = c["deger"].get(x[1], 0) + x[2]
+    if bellek is not None:
+        bellek[kolon] = c
+    return c
+
+
+def _yuzdelik(c, q):
+    """Aralik sayimlarindan YAKLASIK yuzdelik: hedef siranin dustugu kovada, kovanin GERCEK en kucuk ve en buyuk degeri
+    arasinda dogrusal."""
+    if not c["n"]:
+        return None
+    hedef, kum = q * c["n"], 0
+    for i, adet in enumerate(c["kova"]):
+        if not adet:
+            continue
+        if kum + adet >= hedef:
+            a, b = c["kmn"][i], c["kmx"][i]
+            return None if a is None else a + (b - a) * max(0.0, min(1.0, (hedef - kum) / float(adet)))
+        kum += adet
+    return c["mx"]
+
+
+def _alt_satir(c, deger):
+    """Degerin ALTINDA kalan satirlarin YAKLASIK sayisi (kovalarin gercek sinirlari arasinda dogrusal)."""
+    toplam = 0.0
+    for i, adet in enumerate(c["kova"]):
+        a, b = c["kmn"][i], c["kmx"][i]
+        if not adet or a is None:
+            continue
+        toplam += adet if b < deger else 0.0 if a >= deger else adet * (deger - a) / (b - a)
+    return toplam
+
+
+def _olcu(c, olcu):
+    """Sayisal toplamdan olcu: ort, toplam, medyan, min, max, std."""
+    if not c["n"]:
+        return None
+    if olcu == "std":
+        return math.sqrt(max(0.0, (c["t2"] - c["t"] * c["t"] / c["n"]) / (c["n"] - 1))) if c["n"] > 1 else None
+    return {"ort": c["t"] / c["n"], "toplam": c["t"], "min": c["mn"], "max": c["mx"]}[olcu] if olcu != "medyan" else _yuzdelik(c, 0.5)
+
+
+def _kutu(c):
+    return {"min": c["mn"], "p5": _yuzdelik(c, 0.05), "p25": _yuzdelik(c, 0.25), "medyan": _yuzdelik(c, 0.5), "ort": c["t"] / c["n"],
+            "p75": _yuzdelik(c, 0.75), "p95": _yuzdelik(c, 0.95), "max": c["mx"]}
+
+
+def _deger_etiketi(p, v):
+    from fe_agent import tam_ozet
+    try:
+        return tam_ozet._deger_metni(float(v)) if p.get("sayi") else (tam_ozet._deger_metni(v) if str(v) != "" else "(boş metin)")
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _aralik(p, i):
+    """Kova numarasinin gorunen araligi."""
+    if i <= 0:
+        return "< " + _m(p["lo"])
+    if i > p["kova"]:
+        return "> " + _m(p["hi"])
+    a, b = p["lo"] + (i - 1) * p["w"], min(p["lo"] + i * p["w"], p["hi"] + (1 if p.get("tam") else 0))
+    return _m(a) if p.get("tam") and float(p["w"]) == 1.0 else "%s - %s" % (_m(a), _m(b - 1 if p.get("tam") else b))
+
+
+# ---------------------------------------------------------------------------
+# IKI KOLON: ciftin hucreleri (kupten dogrudan ya da hesaplanmis ciftten)
+# ---------------------------------------------------------------------------
+def _boyut_kodu(kup, kolon):
+    """Kolon kupun bir BOYUTU mu (tek kolonlu donem ya da segment kolonu): boyut kodu; degilse None."""
+    if list(kup.get("donem") or []) == [kolon]:
+        return "donem"
+    return "s:" + kolon if kolon in (kup.get("segment") or []) else None
+
+
+def _cift_kaydi(kup, a, b):
+    from fe_agent import gosterge_spark
+    return (kup.get("cift") or {}).get(a + gosterge_spark.CIFT_AYRAC + b)
+
+
+def cift_hazir(kup, a, b):
+    """(a, b) cifti cizilebilir mi: biri boyutsa kupten dogrudan; degilse hesaplanmis cift (iki yonden biri) gerekir."""
+    return bool(_boyut_kodu(kup, a) or _boyut_kodu(kup, b) or _cift_kaydi(kup, a, b) or _cift_kaydi(kup, b, a))
+
+
+def _hucre_ekle(hucre, va, vb, deger):
+    """Hucreye bir kayit ekler: [satir, Σa, Σa², min a, max a, Σb, Σb², min b, max b, Σab] (toplamlar toplanir)."""
+    o = hucre.get((va, vb))
+    if o is None:
+        hucre[(va, vb)] = list(deger)
+        return
+    o[0] += deger[0]
+    for i in (1, 2, 5, 6, 9):
+        if deger[i] is not None:
+            o[i] = (o[i] or 0.0) + deger[i]
+    for i, f in ((3, min), (4, max), (7, min), (8, max)):
+        if deger[i] is not None:
+            o[i] = deger[i] if o[i] is None else f(o[i], deger[i])
+
+
+def _araliklari_birlestir(yan, hucre, istenen):
+    """Sayi kolonunun (a yani) kovalarini en cok `istenen` araliga BIRLESTIRIR (komsu kovalar toplanir; sinirlar kovalarin
+    sinirlarinda kalir). Doner: (yeni yan, yeni hucreler). Araligin alti (0) ve ustu (son + 1) ayri kalir."""
+    if yan["tur"] != S:
+        return yan, hucre
+    kova = int(yan["kova"])
+    kat = int(math.ceil(kova / float(max(1, istenen))))
+    if kat <= 1:
+        return yan, hucre
+    yeni_kova = int(math.ceil(kova / float(kat)))
+    yeni = dict(yan, w=yan["w"] * kat, kova=yeni_kova)
+    cikti = {}
+    for (va, vb), d in hucre.items():
+        v = va if va is None else 0 if va <= 0 else yeni_kova + 1 if va > kova else (int(va) - 1) // kat + 1
+        _hucre_ekle(cikti, v, vb, d)
+    return yeni, cikti
+
+
+def _cift(kup, a, b, sec):
+    """Ciftin secili gruplardaki hucreleri: (a yani, b yani, {(a degeri, b degeri): [satir, Σa, Σa², min a, max a, Σb, Σb²,
+    min b, max b, Σab]}). Yan: {"ad", "tur", (kova plani), "sayi"}. Hazir degilse None."""
+    kayit, ters = _cift_kaydi(kup, a, b), False
+    if kayit is None and _cift_kaydi(kup, b, a) is not None:
+        kayit, ters = _cift_kaydi(kup, b, a), True
+    hucre = {}
+    ekle = lambda va, vb, deger: _hucre_ekle(hucre, va, vb, deger)        # noqa: E731
+    if kayit is not None:
+        secili = set(i for i, g in enumerate(kayit["gruplar"]) if _secili(kup, sec, g[0], g[1])) if sec else None
+        for x in kayit["h"]:
+            if secili is not None and x[0] not in secili:
+                continue
+            d = list(x[3:13]) + [None] * (10 - len(x[3:13]))
+            if ters:
+                ekle(x[2], x[1], [d[0], d[5], d[6], d[7], d[8], d[1], d[2], d[3], d[4], d[9]])
+            else:
+                ekle(x[1], x[2], d)
+        ya, yb = (kayit["b"], kayit["a"]) if ters else (kayit["a"], kayit["b"])
+        return dict(ya, ad=a), dict(yb, ad=b), hucre
+    ka, kb = _boyut_kodu(kup, a), _boyut_kodu(kup, b)
+    if not ka and not kb:
+        return None
+    gruplar = kup["gruplar"]
+    gset = set(i for i, g in enumerate(gruplar) if _secili(kup, sec, g[0], g[1])) if sec else None
+    bv = lambda kod, g: (lambda v: None if v == BOS_DEGER else v)(_boyut_degeri(kup, kod, g[0], g[1]))       # noqa: E731
+    yan_b = lambda kod: {"tur": T if kod == "donem" else K, "boyut": True}                                    # noqa: E731
+
+    def kolon_yani(kolon):
+        p = kup["kolon"].get(kolon) or {}
+        return dict((k, v) for k, v in p.items() if k != "h") if p.get("tur") in (S, K, T) else None
+    if ka and kb:
+        for i, g in enumerate(gruplar):
+            if gset is None or i in gset:
+                ekle(bv(ka, g), bv(kb, g), [int(g[2])] + [None] * 9)
+        return dict(yan_b(ka), ad=a), dict(yan_b(kb), ad=b), hucre
+    boyut, diger, boyut_a = (ka, b, True) if ka else (kb, a, False)
+    yd = kolon_yani(diger)
+    if yd is None:
+        return None
+    for x in kup["kolon"][diger]["h"]:
+        if gset is not None and x[0] not in gset:
+            continue
+        vb_, sayisal = bv(boyut, gruplar[x[0]]), yd["tur"] == S and x[1] is not None
+        st = [x[3], x[6] if len(x) > 6 else None, x[4], x[5]] if sayisal else [None] * 4
+        if boyut_a:
+            ekle(vb_, x[1], [x[2], None, None, None, None] + st + [None])
+        else:
+            ekle(x[1], vb_, [x[2]] + st + [None] * 5)
+    return (dict(yan_b(boyut), ad=a), dict(yd, ad=b), hucre) if boyut_a else (dict(yd, ad=a), dict(yan_b(boyut), ad=b), hucre)
+
+
+def _yan_etiket(yan, v):
+    if v is None:
+        return "Boş"
+    return _aralik(yan, int(v)) if yan["tur"] == S else _ay(v) if yan["tur"] == T else (str(v) if yan.get("boyut") else _deger_etiketi(yan, v))
+
+
+def _yan_degerleri(yan, toplam, en_cok, uclar=False):
+    """Yanin gosterilecek degerleri (sirali): sayisal -> araliktaki kovalar (uclar: araligin alti / ustu da, satiri
+    varsa); tarih -> son AY_EN_COK ay (sirali); kategorik -> en cok satirli en_cok deger. toplam: {deger: satir}. Bos
+    deger (None) listede yer almaz."""
+    if yan["tur"] == S:
+        kova = int(yan["kova"])
+        return ([0] if uclar and toplam.get(0) else []) + list(range(1, kova + 1)) + ([kova + 1] if uclar and toplam.get(kova + 1) else [])
+    dolu = [v for v in toplam if v is not None]
+    if yan["tur"] == T:
+        return sorted(dolu, key=_ay)[-AY_EN_COK:]
+    return sorted(dolu, key=lambda v: (-toplam[v], str(v)))[:en_cok]
+
+
+def _gruplu(yan_b, hucre):
+    """a degerine gore b SAYI kolonunun toplamlari: {a degeri: sayisal toplam}."""
+    cikti = {}
+    for (va, vb), d in hucre.items():
+        c = cikti.get(va)
+        if c is None:
+            c = cikti[va] = _bos_sayisal(yan_b["kova"])
+        _sayisal_ekle(c, vb, d[0], d[5], d[7], d[8], d[6])
+    return cikti
+
+
+def _korelasyon(n, sx, sy, sxx, syy, sxy):
+    try:
+        payda = (n * sxx - sx * sx) * (n * syy - sy * sy)
+        return max(-1.0, min(1.0, (n * sxy - sx * sy) / math.sqrt(payda))) if n > 1 and payda > 0 else None
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+# ===========================================================================
+# KART VERISI: KUPTEN
+# ===========================================================================
+def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
+    """Kartin verisi KUPTEN (tablonun tamami; sec: gecerli suzme)."""
+    gset = set(i for i, g in enumerate(kup["gruplar"]) if _secili(kup, sec, g[0], g[1])) if sec else None
+    if "satir" not in bellek:
+        bellek["satir"] = int(sum(g[2] for i, g in enumerate(kup["gruplar"]) if gset is None or i in gset))
+    satir = bellek["satir"]
+    izinli = [k for k in kup["kolon"] if not kolonlar or k in set(kolonlar)]
+    tur, kolon, kolon2 = kart["tur"], kart.get("kolon") or "", kart.get("kolon2") or ""
+    if _eksik(kart):
+        return {"bekliyor": True}
+    if tur == "suzme":
+        kod = kart["boyut"]
+        b = [x for x in boyutlar(kup) if x["kod"] == kod]
+        if not b:
+            return {"sorun": "Bu süzmenin kolonu tam veri hesabında dönem ya da segment değil. Kaynak Tablolar sayfasında rolü seçip hesabı yenileyin."}
+        return {"boyut": kod, "boyut_ad": b[0]["ad"], "degerler": boyut_degerleri(kup, kod), "secili": list(sec.get(kod) or [])}
+    if tur == "olcu" and kart["olcu"] in ("satir", "kolon"):
+        return {"deger": satir if kart["olcu"] == "satir" else len(izinli), "bicim": "sayi", "ornekten": False, "yaklasik": False}
+    for k in (kolon, kolon2 if _k2_gerek(kart) else ""):
+        if k and k not in kup["kolon"]:
+            return {"sorun": "«%s» kolonu tam veri hesabında yok; hesabı yenileyin." % k}
+    pl = PALET_SOZLUK[tur]
+    for k, siniflar in ((kolon, pl.get("k1")), (kolon2 if _k2_gerek(kart) else "", pl.get("k2"))):
+        if k and siniflar and kup["kolon"][k]["tur"] not in siniflar:        # (hesap yenilenince kolonun turu degismis olabilir)
+            return {"sorun": "«%s» kolonu bu analize uygun değil (tam veri hesabında türü: %s)." % (k, KUP_TUR_ADI.get(kup["kolon"][k]["tur"], "diğer"))}
+    if not satir:
+        return {"sorun": "Seçilen süzmede satır yok."}
+    topla = lambda k: _topla(kup, k, gset, bellek.setdefault("kolon", {}))        # noqa: E731
+    p = kup["kolon"].get(kolon) or {}
+    oran = lambda n: round(float(n) / satir, 6)                                   # noqa: E731
+    if tur == "olcu":
+        olcu, c = kart["olcu"], topla(kolon)
+        if olcu in ("bos", "dolu"):
+            return {"deger": oran(c["bos"]) if olcu == "bos" else int(c["n"]), "bicim": "oran" if olcu == "bos" else "sayi", "ornekten": False, "yaklasik": False}
+        if olcu == "tekil":
+            if p["tur"] == K:
+                return {"deger": len([1 for n in c["deger"].values() if n]), "bicim": "sayi", "ornekten": False, "yaklasik": False}
+            o = (h["ozet"]["kolon"].get(kolon) or {}) if h else {}
+            if sec or o.get("tekil") is None:
+                return {"sorun": "Farklı değer sayısı süzülmüş veride yalnız kategorik kolonlarda hesaplanır." if sec else "Farklı değer sayısı bu kolon için hesaplanmadı."}
+            return {"deger": _sayi(o["tekil"]), "bicim": "sayi", "ornekten": bool(o.get("ornekten")), "yaklasik": bool(o.get("tekil_yaklasik"))}
+        deger = _olcu(c, olcu) if p["tur"] == S else None
+        if deger is None:
+            return {"sorun": "«%s» bu kolon için hesaplanamıyor." % OLCULER[olcu]}
+        return {"deger": _sayi(deger), "bicim": "sayi", "ornekten": False, "yaklasik": olcu == "medyan"}
+    if tur in DAGILIM_TURLERI:
+        c = topla(kolon)
+        dag = sorted(([_deger_etiketi(p, d), int(n)] for d, n in c["deger"].items() if n), key=lambda x: (-x[1], x[0]))
+        return _dagilim_verisi(tur, dag, int(c["bos"]), satir)
+    if tur in ZAMAN_TURLERI:
+        aylar = {}
+        for d, n in topla(kolon)["deger"].items():
+            ay = _ay(d)[:7]
+            if re.match(r"^(19|20)\d{2}-(0[1-9]|1[0-2])$", ay) and n:
+                aylar[ay] = aylar.get(ay, 0) + int(n)
+        if not aylar:
+            return {"sorun": "«%s» kolonunda geçerli tarih yok." % kolon}
+        return _zaman_verisi(tur, [[ay, aylar[ay]] for ay in sorted(aylar)])
+    if tur in ("kutu", "histogram", "yogunluk", "kumulatif", "yuzdelik", "istatistik", "aykiri"):
+        c = topla(kolon)
+        if not c["n"]:
+            return {"sorun": "«%s» kolonunun seçimde dolu değeri yok." % kolon}
+        kova = int(p["kova"])
+        if tur == "kutu":
+            ham = _kutu(c)
+            return {"degerler": [[kod, ad, _sayi(ham[kod])] for kod, ad in KUP_KUTU if ham[kod] is not None], "ornekten": False, "yaklasik": True}
+        if tur == "histogram":
+            return {"kovalar": [[_sayi(p["lo"] + (i - 1) * p["w"]), _sayi(p["lo"] + i * p["w"]), int(c["kova"][i])] for i in range(1, kova + 1)],
+                    "alt": int(c["kova"][0]), "ust": int(c["kova"][kova + 1]), "n": int(c["n"]), "bos": int(c["bos"]), "tam": bool(p.get("tam")),
+                    "birer": bool(p.get("tam")) and float(p["w"]) == 1.0, "min": _sayi(c["mn"]), "max": _sayi(c["mx"])}
+        if tur == "yogunluk":
+            return {"aylar": [[_aralik(p, i), int(c["kova"][i])] for i in range(1, kova + 1)], "bicim": "sayi", "birim": " satır", "alan": True}
+        if tur == "kumulatif":
+            kum, noktalar = c["kova"][0], []
+            for i in range(1, kova + 1):
+                kum += c["kova"][i]
+                noktalar.append(["≤ " + _m(p["lo"] + i * p["w"] - (1 if p.get("tam") else 0)), round(float(kum) / c["n"], 6)])
+            return {"aylar": noktalar, "bicim": "oran"}
+        if tur == "yuzdelik":
+            return {"basliklar": ["Yüzdelik", "Değer"], "bicim": ["metin", "sayi"], "yaklasik": True,
+                    "satirlar": [["%" + _m(q * 100), _sayi(_yuzdelik(c, q))] for q in YUZDELIKLER]}
+        ort, m2 = c["t"] / c["n"], c["t2"] / c["n"] - (c["t"] / c["n"]) ** 2
+        if tur == "istatistik":
+            m3 = c["t3"] / c["n"] - 3 * ort * c["t2"] / c["n"] + 2 * ort ** 3
+            m4 = c["t4"] / c["n"] - 4 * ort * c["t3"] / c["n"] + 6 * ort ** 2 * c["t2"] / c["n"] - 3 * ort ** 4
+            sifir = m2 <= abs(ort) ** 2 * 1e-12                        # (sabit kolon: sekil olculeri tanimsiz)
+            satirlar = [["Dolu Satır", int(c["n"]), "sayi"], ["Boş Satır", int(c["bos"]), "sayi"], ["Boş Oranı", oran(c["bos"]), "oran"], ["Ortalama", _sayi(ort), "sayi"],
+                        ["Standart Sapma", _sayi(_olcu(c, "std")), "sayi"], ["En Küçük", _sayi(c["mn"]), "sayi"], ["Medyan (yaklaşık)", _sayi(_yuzdelik(c, 0.5)), "sayi"],
+                        ["En Büyük", _sayi(c["mx"]), "sayi"], ["Toplam", _sayi(c["t"]), "sayi"],
+                        ["Çarpıklık", None if sifir else _sayi(m3 / m2 ** 1.5), "sayi"], ["Basıklık", None if sifir else _sayi(m4 / m2 ** 2 - 3), "sayi"]]
+            return {"basliklar": ["Ölçü", "Değer"], "bicim": ["metin", "hucre"], "satirlar": [[a, [d, b]] for a, d, b in satirlar if d is not None]}
+        q1, q3 = _yuzdelik(c, 0.25), _yuzdelik(c, 0.75)
+        alt, ust = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+        n_alt, n_ust = int(round(_alt_satir(c, alt))), int(round(c["n"] - _alt_satir(c, ust)))
+        return {"basliklar": ["Alt Sınır", "Üst Sınır", "Alt Sınırın Altında", "Üst Sınırın Üstünde", "Aykırı Oranı"], "bicim": ["sayi", "sayi", "sayi", "sayi", "oran"],
+                "satirlar": [[_sayi(alt), _sayi(ust), n_alt, n_ust, round(float(n_alt + n_ust) / c["n"], 6)]], "yaklasik": True}
+    if tur == "kirilim" and kart.get("olcu") == "satir":
+        c = topla(kolon)
+        sirali = sorted(c["deger"].items(), key=lambda x: _ay(x[0])) if p["tur"] == T else sorted(c["deger"].items(), key=lambda x: (-x[1], str(x[0])))
+        en_cok = AY_EN_COK if p["tur"] == T else GRUP_EN_COK
+        return {"cubuklar": [[_ay(d) if p["tur"] == T else _deger_etiketi(p, d), int(n)] for d, n in sirali[-en_cok:] if n] if p["tur"] == T
+                else [[_deger_etiketi(p, d), int(n)] for d, n in sirali[:en_cok] if n], "bicim": "sayi", "birim": " satır", "kalan": max(0, len(sirali) - en_cok)}
+    if tur in ("sacilim", "isi", "kirilim", "trend", "kutular", "yigin", "yigin100", "capraz", "iliski", "oran"):
+        cift = _cift(kup, kolon, kolon2, sec)
+        if cift is None:
+            return {"sorun": CIFT_YOK, "hesap_gerek": True}
+        ya, yb, hucre = cift
+        if pl.get("aralikli"):
+            ya, hucre = _araliklari_birlestir(ya, hucre, int(kart.get("kova") or ARALIK_VARSAYILAN))
+        if tur == "oran":
+            # her aralikta / degerde, ikinci kolonun SAYILAN degerinin payi (payda: ikinci kolonu dolu satirlar)
+            pb = kup["kolon"][kolon2]
+            sayilan = sayilan_deger(pb, kart.get("deger"))
+            if sayilan is None:
+                return {"sorun": "«%s» kolonunun değeri yok." % kolon2}
+            dolu, isabet = {}, {}
+            for (va, vb), d in hucre.items():
+                if va is None or vb is None:
+                    continue
+                dolu[va] = dolu.get(va, 0) + d[0]
+                if vb == sayilan:
+                    isabet[va] = isabet.get(va, 0) + d[0]
+            degerler = [v for v in _yan_degerleri(ya, dolu, GRUP_EN_COK, uclar=True) if dolu.get(v)]
+            if not degerler:
+                return {"sorun": "Seçimde iki kolonu da dolu satır yok."}
+            toplam = sum(dolu.values())
+            return {"aylar": [[_yan_etiket(ya, v), round(float(isabet.get(v, 0)) / dolu[v], 6), [int(isabet.get(v, 0)), int(dolu[v])]] for v in degerler], "bicim": "oran",
+                    "sayilan": _deger_etiketi(pb, sayilan), "genel": round(float(sum(isabet.values())) / toplam, 6), "sutun": ya["tur"] == K}
+        ta, tb = {}, {}
+        for (va, vb), d in hucre.items():
+            ta[va] = ta.get(va, 0) + d[0]
+            tb[vb] = tb.get(vb, 0) + d[0]
+        if tur in ("sacilim", "isi"):
+            xa, xb = _yan_degerleri(ya, ta, GRUP_EN_COK), _yan_degerleri(yb, tb, GRUP_EN_COK)
+            ia, ib = dict((v, i) for i, v in enumerate(xa)), dict((v, i) for i, v in enumerate(xb))
+            hucreler, disarida, st = [], 0, [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            for (va, vb), d in sorted(hucre.items(), key=lambda x: str(x[0])):
+                if va is None or vb is None:
+                    continue
+                if d[9] is not None:
+                    st = [st[0] + d[0], st[1] + d[1], st[2] + d[5], st[3] + d[2], st[4] + d[6], st[5] + d[9]]
+                if va in ia and vb in ib:
+                    hucreler.append([ia[va], ib[vb], int(d[0])])
+                else:
+                    disarida += d[0]
+            if not hucreler:
+                return {"sorun": "Seçimde iki kolonu da dolu satır yok."}
+            eksen = lambda yan, degerler: {"ad": yan["ad"], "etiketler": [_yan_etiket(yan, v) for v in degerler], "sayisal": yan["tur"] == S}     # noqa: E731
+            r = _korelasyon(*st) if tur == "sacilim" and st[0] else None
+            return {"x": eksen(ya, xa), "y": eksen(yb, xb), "hucreler": sorted(hucreler), "en_cok": max(x[2] for x in hucreler),
+                    "n": int(sum(x[2] for x in hucreler)), "disarida": int(disarida), "r": None if r is None else round(r, 4)}
+        if tur in ("kirilim", "trend", "kutular", "iliski"):
+            if yb["tur"] != S:
+                return {"sorun": "«%s» sayısal bir kolon değil." % kolon2}
+            gr = _gruplu(yb, hucre)
+            degerler = [v for v in _yan_degerleri(ya, dict((v, c["n"]) for v, c in gr.items()), KUTU_GRUP_EN_COK if tur == "kutular" else GRUP_EN_COK, uclar=tur == "iliski") if v in gr and gr[v]["n"]]
+            if not degerler:
+                return {"sorun": "Seçimde «%s» kolonunun dolu değeri yok." % kolon2}
+            if tur == "kutular":
+                return {"gruplar": [[_yan_etiket(ya, v), int(gr[v]["n"]), dict((k, _sayi(x)) for k, x in _kutu(gr[v]).items() if x is not None)] for v in degerler],
+                        "kalan": max(0, len([1 for v in gr if v is not None and gr[v]["n"]]) - len(degerler)), "yaklasik": True}
+            olcu = kart["olcu"]
+            if tur == "iliski":
+                # araliklanan kolonun her araliginda olculen kolonun olcusu; korelasyon ciftin toplamlarindan (kesin)
+                st = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+                for (va, vb), d in hucre.items():
+                    if va is not None and vb is not None and d[9] is not None:
+                        st = [st[0] + d[0], st[1] + d[1], st[2] + d[5], st[3] + d[2], st[4] + d[6], st[5] + d[9]]
+                r = _korelasyon(*st) if st[0] else None
+                return {"aylar": [[_yan_etiket(ya, v), _sayi(_olcu(gr[v], olcu)), [int(gr[v]["n"])]] for v in degerler], "bicim": "sayi", "birim": "",
+                        "yaklasik": olcu == "medyan", "r": None if r is None else round(r, 4), "sutun": False}
+            seri = [[_yan_etiket(ya, v), _sayi(_olcu(gr[v], olcu))] for v in degerler]
+            if tur == "trend":
+                return {"aylar": seri, "bicim": "sayi", "birim": "", "yaklasik": olcu == "medyan"}
+            return {"cubuklar": seri, "bicim": "sayi", "birim": "", "yaklasik": olcu == "medyan",
+                    "kalan": max(0, len([1 for v in gr if v is not None and gr[v]["n"]]) - len(degerler))}
+        xa, xb = _yan_degerleri(ya, ta, GRUP_EN_COK), _yan_degerleri(yb, tb, CAPRAZ_SUTUN if tur == "capraz" else SERI_EN_COK)
+        if not xa or not xb:
+            return {"sorun": "Seçimde iki kolonu da dolu satır yok."}
+        sayim = lambda va, vb: int((hucre.get((va, vb)) or [0])[0])                # noqa: E731
+        diger = [sum(d[0] for (va, vb), d in hucre.items() if va == a_ and vb is not None and vb not in set(xb)) for a_ in xa]
+        if tur == "capraz":
+            basliklar = [kolon] + [_yan_etiket(yb, v) for v in xb] + (["Diğer"] if any(diger) else []) + ["Toplam"]
+            satirlar = []
+            for i, a_ in enumerate(xa):
+                sira = [sayim(a_, v) for v in xb] + ([int(diger[i])] if any(diger) else [])
+                satirlar.append([_yan_etiket(ya, a_)] + sira + [sum(sira)])
+            return {"basliklar": basliklar, "bicim": ["metin"] + ["sayi"] * (len(basliklar) - 1), "satirlar": satirlar, "kalan": max(0, len([1 for v in ta if v is not None]) - len(xa))}
+        seriler = [[_yan_etiket(yb, v), [sayim(a_, v) for a_ in xa]] for v in xb] + ([["Diğer", [int(x) for x in diger]]] if any(diger) else [])
+        return {"x": [_yan_etiket(ya, v) for v in xa], "seriler": seriler, "yuzde": tur == "yigin100"}
+    if tur == "korelasyon":
+        kor = kup.get("kor") or {}
+        istenen = [k for k in izinli if kup["kolon"][k]["tur"] == S][:KOR_EN_COK]
+        if len(istenen) < 2:
+            return {"sorun": "Korelasyon için en az iki sayısal kolon gerekir."}
+        sira = dict((k, i) for i, k in enumerate(kor.get("kolonlar") or []))
+        if any(k not in sira for k in istenen):
+            return {"sorun": "Korelasyon matrisi henüz hesaplanmadı.", "hesap_gerek": True}
+        secili = set(i for i, g in enumerate(kor["gruplar"]) if _secili(kup, sec, g[0], g[1])) if sec else None
+        top = {}
+        for x in kor["h"]:
+            if secili is None or x[0] in secili:
+                o = top.setdefault((x[1], x[2]), [0, 0.0, 0.0, 0.0, 0.0, 0.0])
+                for i in range(6):
+                    o[i] += x[3 + i] or 0
+        matris = []
+        for a in istenen:
+            sat = []
+            for b in istenen:
+                i, j = sira[a], sira[b]
+                o = top.get((i, j)) if i < j else top.get((j, i))
+                r = 1.0 if a == b else None if not o else _korelasyon(o[0], o[1], o[2], o[3], o[4], o[5]) if i < j else _korelasyon(o[0], o[2], o[1], o[4], o[3], o[5])
+                sat.append(None if r is None else round(r, 4))
+            matris.append(sat)
+        return {"kolonlar": istenen, "r": matris}
+    if tur == "turler":
+        say = {}
+        for k in izinli:
+            ad = KUP_TUR_ADI.get(kup["kolon"][k]["tur"], "diğer")
+            say[ad] = say.get(ad, 0) + 1
+        return {"cubuklar": sorted(([a, n] for a, n in say.items()), key=lambda x: (-x[1], x[0])), "bicim": "sayi", "birim": " kolon"}
+    if tur == "tablo":
+        satirlar = []
+        for k in izinli[:TABLO_EN_COK]:
+            pk, c = kup["kolon"][k], topla(k)
+            o = (h["ozet"]["kolon"].get(k) or {}) if h and not sec else {}
+            sayisal = pk["tur"] == S and c["n"]
+            satirlar.append({"ad": k, "tur": KUP_TUR_ADI.get(pk["tur"], ""), "tekil": len([1 for n in c["deger"].values() if n]) if pk["tur"] == K else o.get("tekil"),
+                             "bos": oran(c["bos"]), "min": _sayi(c["mn"]) if sayisal else None,
+                             "medyan": _sayi(_yuzdelik(c, 0.5)) if sayisal else None, "max": _sayi(c["mx"]) if sayisal else None, "ornekten": False})
+        return {"kolonlar": satirlar, "kolon_sayisi": len(izinli)}
+    satirlar = sorted(([k, float(topla(k)["bos"]) / satir] for k in izinli), key=lambda x: (-x[1], x[0]))
+    return {"satirlar": [[k, round(v, 6)] for k, v in satirlar[:BOSLAR_EN_COK]], "kolon_sayisi": len(satirlar)}
+
+
+def kart_verisi(kart, h, kolonlar=None, kup=None, sec=None, bellek=None):
+    """Kartin cizilecek verisi; veri / kolon yoksa {"sorun": neden}. Kup varsa kupten (suzmeyle), yoksa kolon ozetinden."""
+    if kup:
+        return _kup_verisi(kart, kup, sec or {}, kolonlar, h, bellek if bellek is not None else {})
+    if not h:
+        return {"bekliyor": True} if _eksik(kart) else {"sorun": VERI_YOK}
+    return _ozet_verisi(kart, h, kolonlar)
+
+
+def varsayilan_baslik(kart, kup=None):
+    """Kartin KODLA kurulan adi (kullanici ad vermediyse bu gorunur)."""
+    tur, a, b = kart["tur"], kart.get("kolon"), kart.get("kolon2")
+    if tur == "olcu":
+        return OLCULER[kart["olcu"]] + ((": " + a) if a else "")
+    if tur == "suzme":
+        return next((x["ad"] for x in boyutlar(kup) if x["kod"] == kart.get("boyut")), "") or TURLER[tur]
+    if tur == "oran" and a and b:
+        return "%s oranı / %s" % (b, a)
+    if tur in ("kirilim", "trend", "iliski") and a:
+        olcu = dict(GRUP_OLCULER)[kart.get("olcu") or "ort"]
+        return "%s: %s" % (olcu, a) if kart.get("olcu") == "satir" else ("%s: %s / %s" % (olcu, b, a) if b else TURLER[tur])
+    if a and b:
+        return "%s / %s" % (a, b)
+    return a or TURLER[tur]
+
+
+def kart_basligi(kart, kup=None):
+    """Kartta gorunen ad: kullanicinin verdigi ad; ad KALDIRILDIYSA bos; yoksa kodla kurulan ad."""
+    return kart["ad"] if kart.get("ad") else "" if kart.get("adsiz") else varsayilan_baslik(kart, kup)
 
 
 # ===========================================================================
@@ -293,11 +1073,11 @@ def _ad(ad):
     return ad
 
 
-def _kartlari_kur(ham, h, kolonlar):
-    bilgi = dict((b["ad"], b) for b in kolon_bilgisi(h, kolonlar))
+def _kartlari_kur(ham, h, kolonlar, kup=None):
+    bilgi = dict((b["ad"], b) for b in kolon_bilgisi(h, kolonlar, kup))
     kartlar, gorulen = [], set()
     for k in (ham or [])[:KART_EN_COK]:
-        kart = _kart_dogrula(k if isinstance(k, dict) else {}, bilgi, bool(h))
+        kart = _kart_dogrula(k if isinstance(k, dict) else {}, bilgi, bool(h or kup))
         while kart["id"] in gorulen:
             kart["id"] = uuid.uuid4().hex[:8]
         gorulen.add(kart["id"])
@@ -306,54 +1086,253 @@ def _kartlari_kur(ham, h, kolonlar):
 
 
 def olustur(ad, tablo="", kolonlar=None, otomatik=False):
-    """Yeni pano. tablo verilirse o tabloya baglanir; otomatik: tablonun (kalan) kolonlari icin kartlar hazir gelir.
+    """Yeni pano (BOS). tablo verilirse o tabloya baglanir. otomatik: tablonun (kalan) kolonlari icin kartlar hazir gelir
+    (yalniz istenirse; veri yoksa hesap bitince: "otomatik_bekliyor").
     kolonlar: panonun kullanabilecegi kolonlar (tablonun konfigurasyonunda KALAN kolonlar; None = hepsi)."""
     tablo = str(tablo or "")
-    h = _ozet(tablo)
+    h, kup = _ozet(tablo), _kup(tablo)
     kolonlar = [str(k) for k in kolonlar] if kolonlar else None
-    if otomatik and not h:
-        raise AdimHatasi("Bu tablonun kolon özeti henüz hesaplanmadı; pano kolon özetinden kurulur. Önce kolon özetini hesaplayın.")
+    hazir = bool(h or kup)
     pano = {"id": uuid.uuid4().hex[:12], "ad": _ad(ad), "tablo": tablo, "kolonlar": kolonlar,
-            "kartlar": _kartlari_kur(otomatik_kartlar(h, kolonlar) if otomatik else [], h, kolonlar), "olusturma": time.time()}
+            "kartlar": _kartlari_kur(otomatik_kartlar(h, kolonlar, kup) if otomatik and hazir else [], h, kolonlar, kup), "olusturma": time.time()}
+    if otomatik and not hazir:
+        pano["otomatik_bekliyor"] = True
     return _yaz(pano)["id"]
 
 
 def kaydet(kimlik, ad=None, kartlar=None, tablo=None, kolonlar=None):
-    """Panonun adini, tablosunu ve / veya kartlarini (sirasi ve boyutlariyla) kaydeder. Yalniz verilenler degisir."""
+    """Panonun adini, tablosunu ve / veya kartlarini (sirasi, boyutlari, adlariyla) kaydeder. Yalniz verilenler degisir.
+    Suzme karti kaldirilan boyutun suzmesi de kalkar."""
     pano = _oku(kimlik)
     if ad is not None:
         pano["ad"] = _ad(ad)
     if tablo is not None and str(tablo) != pano.get("tablo"):
         pano["tablo"], pano["kolonlar"], pano["kartlar"] = str(tablo), [str(k) for k in kolonlar] if kolonlar else None, []
+        pano.pop("filtre", None)
     if kartlar is not None:
-        pano["kartlar"] = _kartlari_kur(kartlar, _ozet(pano.get("tablo")), pano.get("kolonlar"))
+        pano["kartlar"] = _kartlari_kur(kartlar, _ozet(pano.get("tablo")), pano.get("kolonlar"), _kup(pano.get("tablo")))
+        pano.pop("otomatik_bekliyor", None)
+        kartli = set(k.get("boyut") for k in pano["kartlar"] if k["tur"] == "suzme")
+        pano["filtre"] = dict((kod, v) for kod, v in (pano.get("filtre") or {}).items() if kod in kartli)
     _yaz(pano)
 
 
-def ac(kimlik):
-    """Panonun cizilecek hali: {"pano": {"id", "ad", "tablo", "tablo_gorunen"}, "kartlar": [{..., "baslik", "tur_adi",
-    "veri"}], "kolonlar": kullanilabilir kolonlar, "tablo": {"satir", "zaman", "ozet_var"}, "turler", "olculer"}."""
+def filtre_kaydet(kimlik, filtre):
+    """Panonun suzmesini kaydeder: {boyut kodu: [degerler]} (bos liste = o boyutta hepsi). Yalniz panoda SUZME KARTI
+    olan boyutlar suzulur."""
     pano = _oku(kimlik)
-    h = _ozet(pano.get("tablo"))
-    kartlar = [dict(k, baslik=kart_basligi(k), tur_adi=TURLER[k["tur"]], veri=kart_verisi(k, h, pano.get("kolonlar")))
-               for k in pano.get("kartlar") or [] if k.get("tur") in TURLER]
-    return {"pano": {"id": pano["id"], "ad": pano["ad"], "tablo": pano.get("tablo") or "",
-                     "tablo_gorunen": ks.gorunen_ad(pano["tablo"]) if pano.get("tablo") else ""},
-            "kartlar": kartlar, "kolonlar": kolon_bilgisi(h, pano.get("kolonlar")),
-            "tablo": {"ozet_var": bool(h), "satir": int(h["ozet"].get("satir") or 0) if h else 0, "zaman": (h or {}).get("zaman") or 0},
-            "turler": TURLER, "olculer": OLCULER, "g_en_cok": G_EN_COK, "y_en_cok": Y_EN_COK,
-            # palet: soldaki analiz listesi (sirayla): [{"tur", "ad", "aciklama", "kolonlu", "hazir"}]
-            "palet": [{"tur": t, "ad": TURLER[t], "aciklama": a, "kolonlu": kl, "hazir": hz} for t, a, kl, hz in PALET]}
+    kup = _kup(pano.get("tablo"))
+    if not kup:
+        raise AdimHatasi("Süzme tam veri hesabından yapılır; önce tam veri hesabını başlatın.")
+    kartli = set(k.get("boyut") for k in pano.get("kartlar") or [] if k.get("tur") == "suzme")
+    pano["filtre"] = dict((kod, v) for kod, v in secim(kup, filtre).items() if kod in kartli)
+    _yaz(pano)
+
+
+# ===========================================================================
+# TAM VERI HESABI (Spark isi "pano")
+# ===========================================================================
+def _calisma_tablosu(durum, tablo):
+    """Acik calismadaki tablo kaydi (kalan kolonlar ve roller buradan); yoksa None."""
+    if durum is None or not tablo:
+        return None
+    try:
+        veri = ks._oku(ks._klasor(durum))
+    except Exception:           # pylint: disable=broad-except
+        return None
+    t = (veri.get("tablo") or {}).get(tablo)
+    return t if isinstance(t, dict) and tablo in (veri.get("tablolar") or []) else None
+
+
+def pano_gerekleri(pano, kup=None):
+    """Panodaki kartlarin tam veride AYRICA hesaplanmasi gerekenleri: ([kolon ciftleri], korelasyon gerekli mi).
+    kup verilirse yalniz kupte OLMAYANLAR (biri donem / segment olan cift kupten dogrudan cizilir)."""
+    ciftler, kor = [], False
+    for k in pano.get("kartlar") or []:
+        tur = k.get("tur")
+        if tur == "korelasyon":
+            if kup:
+                istenen = [c for c in kup["kolon"] if kup["kolon"][c]["tur"] == S and (not pano.get("kolonlar") or c in pano["kolonlar"])][:KOR_EN_COK]
+                kor = kor or (len(istenen) >= 2 and any(c not in ((kup.get("kor") or {}).get("kolonlar") or []) for c in istenen))
+            else:
+                kor = True
+            continue
+        a, b = k.get("kolon"), k.get("kolon2")
+        if tur not in PALET_SOZLUK or not PALET_SOZLUK[tur].get("k2") or not a or not b or not _k2_gerek(k) or [a, b] in ciftler:
+            continue
+        if kup and (cift_hazir(kup, a, b) or any((kup["kolon"].get(c) or {}).get("tur") not in (S, K, T) for c in (a, b))):
+            continue
+        ciftler.append([a, b])
+    return ciftler, kor
+
+
+def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None):
+    """Spark isinin istegi. Kup yoksa / eskiyse / yeniden istenirse KUP (tablonun tamami); kup guncelse yalniz eksik
+    kolon ciftleri ve korelasyon. Doner: istek ya da None (yapilacak is yok)."""
+    from fe_agent import sozluk, sunucu_tablo
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Tam veri hesabı şimdilik yalnız Dataiku veri setlerinde çalışır; sunucu tablosunda henüz yok.")
+    t = _calisma_tablosu(durum, tablo)
+    if t is None:
+        raise AdimHatasi("Tam veri hesabı için tablo açık çalışmada olmalı (kalan kolonlar ve dönem / segment oradan okunur). "
+                         "Kaynak Tablolar sayfasında tabloyu ekleyin.")
+    kolonlar = list(t.get("kolonlar") or [])
+    if not kolonlar:
+        raise AdimHatasi("Tablonun kolonları okunamadı.")
+    r = ks.roller(t)
+    rol = {"donem": list(r["donem"]["kolonlar"]), "segment": list(r["segment"]["kolonlar"])}
+    kup = _kup(tablo)
+    guncel = bool(kup) and list(kup.get("kolonlar") or []) == kolonlar and (kup.get("rol") or {}) == rol
+    boyut_kolonlari = set(rol["segment"]) | (set(rol["donem"]) if len(rol["donem"]) == 1 else set())      # (bunlarla cift kupten dogrudan cizilir)
+    ciftler = [list(c) for c in ciftler if len(c) == 2 and c[0] in kolonlar and c[1] in kolonlar and c[0] != c[1] and not (set(c) & boyut_kolonlari)]
+    kor_kolonlari = lambda adlar: [k for k in adlar if not pano_kolonlari or k in pano_kolonlari]         # noqa: E731
+    if guncel and not yeniden:
+        eksik = [c for c in ciftler if not cift_hazir(kup, c[0], c[1]) and all(kup["kolon"].get(k, {}).get("tur") in (S, K, T) for k in c)]
+        kor_ist = kor_kolonlari([k for k in kup["kolon"] if kup["kolon"][k]["tur"] == S])[:KOR_EN_COK] if kor else []
+        if not eksik and len(kor_ist) < 2:
+            return None
+        plan = dict((k, dict((a, v) for a, v in kup["kolon"][k].items() if a != "h")) for k in set(x for c in eksik for x in c) | set(kor_ist))
+        return {"kup": False, "kolonlar": kolonlar, "donem": rol["donem"], "segment": rol["segment"], "ciftler": eksik, "kor": kor_ist if len(kor_ist) >= 2 else [], "plan": plan}
+    h = _ozet(tablo)
+    gizli = set(r["kimlik"]["kolonlar"])
+    for k in kolonlar:
+        try:
+            if sozluk._pii_ad_mi(k) or (h and _gizli(h["ozet"]["kolon"].get(k))):
+                gizli.add(k)
+        except Exception:       # pylint: disable=broad-except
+            pass
+    gizli -= set(rol["donem"]) | set(rol["segment"])
+    return {"kup": True, "kolonlar": kolonlar, "gizli": sorted(gizli), "donem": rol["donem"], "segment": rol["segment"], "ciftler": ciftler,
+            "kor": kor_kolonlari(kolonlar) if kor else []}
+
+
+def _hesap_calistir(tablo, istek, sahip):
+    from fe_agent import gosterge_spark, spark_is
+    try:
+        kosu = spark_is.calistir("pano", [tablo], istek, sahip)
+        sonuc = spark_is.sonuc_oku("pano", gosterge_spark.SONUC_DOSYA, kosu)
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        if istek["kup"]:
+            if not isinstance(sonuc.get("kolon"), dict) or not isinstance(sonuc.get("gruplar"), list):
+                raise AdimHatasi("Tam veri hesabının sonucu okunamadı.")
+            kup = {"surum": KUP_SURUM, "tablo": tablo, "kolonlar": istek["kolonlar"], "rol": {"donem": istek["donem"], "segment": istek["segment"]},
+                   "satir": int(sonuc.get("satir") or 0), "donem": sonuc.get("donem") or [], "segment": sonuc.get("segment") or [],
+                   "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}}
+        else:
+            kup = _kup(tablo)
+            if not kup:
+                raise AdimHatasi("Tam veri hesabı bulunamadı; hesabı baştan başlatın.")
+            kup = dict(kup, cift=dict(kup.get("cift") or {}, **(sonuc.get("cift") or {})), kor=sonuc.get("kor") or kup.get("kor") or {})
+        _kup_yaz(tablo, kup)
+        with ks._KILIT:
+            _ISLER[tablo].update(durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        with ks._KILIT:
+            durdu = bool(_ISLER[tablo].get("dur"))
+            _ISLER[tablo].update(durum="durduruldu" if durdu else "hata", hata="" if durdu else (str(e).split("\n\n")[0][:600] or e.__class__.__name__), bit=time.time())
+
+
+def hesap_baslat(durum, tablo, ciftler=(), kor=False, yeniden=False, esli=False, pano_kolonlari=None):
+    """Tam veri hesabini (ya da eksik kolon ciftlerini / korelasyonu) arka planda baslatir. Doner: baslatildi mi."""
+    istek = hesap_istegi(durum, tablo, ciftler, kor, yeniden, pano_kolonlari)
+    if istek is None:
+        return False
+    with ks._KILIT:
+        if (_ISLER.get(tablo) or {}).get("durum") == "calisiyor":
+            return False
+        _ISLER[tablo] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None, "ne": "kup" if istek["kup"] else "cift"}
+    sahip = ks._klasor(durum)
+    if esli:
+        _hesap_calistir(tablo, istek, sahip)
+    else:
+        threading.Thread(target=_hesap_calistir, args=(tablo, istek, sahip), daemon=True).start()
+    return True
+
+
+def hesap_durdur(tablo):
+    from fe_agent import spark_is
+    with ks._KILIT:
+        k = _ISLER.get(tablo)
+        if not k or k.get("durum") != "calisiyor":
+            return
+        k["dur"] = True
+    try:
+        spark_is.is_durdur("pano")
+    except Exception:           # pylint: disable=broad-except
+        pass
+
+
+def hesap_durumu(durum, tablo, kup):
+    """Panonun ustundeki hesap seridi: {"var", "zaman", "satir", "eski": kolon secimi / roller degisti mi, "is": calisan /
+    son is, "baslatilabilir", "neden", "boyutlar": suzulebilen boyutlar [{"kod", "ad"}]}."""
+    from fe_agent import sunucu_tablo
+    t = _calisma_tablosu(durum, tablo)
+    k = dict(_ISLER.get(tablo) or {})
+    k.pop("dur", None)
+    if k.get("durum") == "calisiyor":
+        k["gecen"] = int(time.time() - (k.get("bas") or time.time()))
+    cikti = {"var": bool(kup), "zaman": (kup or {}).get("zaman") or 0, "satir": int((kup or {}).get("satir") or 0), "eski": False,
+             "is": k or None, "baslatilabilir": bool(t) and not sunucu_tablo.sunucu_mu(tablo), "neden": "", "boyutlar": boyutlar(kup)}
+    if not cikti["baslatilabilir"]:
+        cikti["neden"] = "Tam veri hesabı şimdilik yalnız Dataiku veri setlerinde çalışır." if tablo and sunucu_tablo.sunucu_mu(tablo) \
+            else "Tam veri hesabı için tablo açık çalışmada olmalı."
+    if kup and t:
+        r = ks.roller(t)
+        cikti["eski"] = list(kup.get("kolonlar") or []) != list(t.get("kolonlar") or []) \
+            or (kup.get("rol") or {}) != {"donem": list(r["donem"]["kolonlar"]), "segment": list(r["segment"]["kolonlar"])}
+    return cikti
+
+
+def ac(kimlik, durum=None):
+    """Panonun cizilecek hali: {"pano", "kartlar": [{..., "baslik", "varsayilan", "tur_adi", "veri"}], "kolonlar":
+    kullanilabilir kolonlar, "tablo": {"satir", "zaman", "ozet_var"}, "hesap": tam veri hesabinin durumu, "filtre":
+    gecerli suzme, "eksik": ayrica hesaplanmasi gereken cift / korelasyon sayisi, "palet", "olculer"}."""
+    pano = _oku(kimlik)
+    tablo = pano.get("tablo")
+    h, kup = _ozet(tablo), _kup(tablo)
+    if pano.get("otomatik_bekliyor") and (h or kup):        # (otomatik istenen pano: veri hazir olunca kartlari gelir)
+        pano["kartlar"] = _kartlari_kur(otomatik_kartlar(h, pano.get("kolonlar"), kup), h, pano.get("kolonlar"), kup)
+        pano.pop("otomatik_bekliyor", None)
+        _yaz(pano)
+    kartli = set(k.get("boyut") for k in pano.get("kartlar") or [] if k.get("tur") == "suzme")
+    sec = dict((kod, v) for kod, v in secim(kup, pano.get("filtre")).items() if kod in kartli)
+    bellek = {}
+    kartlar = [dict(k, baslik=kart_basligi(k, kup), varsayilan=varsayilan_baslik(k, kup), tur_adi=TURLER[k["tur"]],
+                    veri=kart_verisi(k, h, pano.get("kolonlar"), kup, sec, bellek)) for k in pano.get("kartlar") or [] if k.get("tur") in TURLER]
+    ciftler, kor = pano_gerekleri(pano, kup) if kup else ([], False)
+    return {"pano": {"id": pano["id"], "ad": pano["ad"], "tablo": tablo or "", "tablo_gorunen": ks.gorunen_ad(tablo) if tablo else "",
+                     "otomatik_bekliyor": bool(pano.get("otomatik_bekliyor"))},
+            "kartlar": kartlar, "kolonlar": kolon_bilgisi(h, pano.get("kolonlar"), kup),
+            "tablo": {"ozet_var": bool(h), "satir": int(kup["satir"]) if kup else int(h["ozet"].get("satir") or 0) if h else 0,
+                      "zaman": (h or {}).get("zaman") or 0},
+            "hesap": hesap_durumu(durum, tablo, kup), "filtre": sec, "eksik": len(ciftler) + (1 if kor else 0),
+            "turler": TURLER, "olculer": OLCULER, "grup_olculer": dict(GRUP_OLCULER), "g_en_cok": G_EN_COK, "y_en_cok": Y_EN_COK,
+            # palet: soldaki analiz listesi (gruplar halinde, sirayla). hazir: su anki veriyle cizilebilir mi
+            "palet": [{"tur": p["tur"], "ad": p["ad"], "grup": p["grup"], "aciklama": p["aciklama"], "k1": list(p.get("k1") or []), "k2": list(p.get("k2") or []),
+                       "k1_ad": p.get("k1_ad") or "Kolon", "k2_ad": p.get("k2_ad") or "İkinci Kolon", "olculer": list(p.get("olculer") or []),
+                       "kolonlu": bool(p.get("k1")) or p["tur"] in ("olcu", "suzme"), "hazir": bool(kup) or not p.get("kup"),
+                       "aralikli": bool(p.get("aralikli")), "degerli": bool(p.get("degerli"))} for p in PALET],
+            "aralik_secenek": list(ARALIK_SECENEK), "aralik_varsayilan": ARALIK_VARSAYILAN}
 
 
 def tablolar(durum):
-    """Calismadaki tablolar (pano icin veri kaynagi secenekleri): [{"ad", "gorunen", "ozet_var", "kolonlar": kalan kolonlar}]."""
+    """Calismadaki tablolar (pano icin veri kaynagi secenekleri): [{"ad", "gorunen", "ozet_var", "kup_var", "kolonlar": kalan kolonlar}]."""
     try:
         veri = ks._oku(ks._klasor(durum))
     except Exception:           # pylint: disable=broad-except
         return []
-    return [{"ad": t, "gorunen": ks.gorunen_ad(t), "ozet_var": bool(_ozet(t)),
+    return [{"ad": t, "gorunen": ks.gorunen_ad(t), "ozet_var": bool(_ozet(t)), "kup_var": bool(_kup(t)),
              "kolonlar": list(((veri.get("tablo") or {}).get(t) or {}).get("kolonlar") or [])} for t in veri.get("tablolar") or []]
+
+
+def _hesabi_dene(durum, tablo, **k):
+    """Hesabi baslatir; baslatilamazsa nedeni is durumuna yazar (pano yine acilir, neden ekranda gorunur)."""
+    try:
+        hesap_baslat(durum, tablo, **k)
+    except AdimHatasi as e:
+        with ks._KILIT:
+            _ISLER[tablo] = {"durum": "hata", "hata": str(e)[:600], "bas": time.time(), "bit": time.time(), "ne": "kup"}
 
 
 def islem(durum, ad, govde):
@@ -367,10 +1346,24 @@ def islem(durum, ad, govde):
         if tablo and durum is not None and not kolonlar:
             kolonlar = next((t["kolonlar"] for t in tablolar(durum) if t["ad"] == tablo), None)
         kimlik = olustur(govde.get("ad"), tablo, kolonlar, bool(govde.get("otomatik")))
+        if tablo and (govde.get("hesap") or govde.get("otomatik")) and not _kup(tablo):       # tablodan pano: tablonun TAMAMINDA hesap hemen baslar
+            _hesabi_dene(durum, tablo)
     elif ad == "kaydet":
         tablo = govde.get("tablo")
         kolonlar = next((t["kolonlar"] for t in tablolar(durum) if t["ad"] == tablo), None) if tablo and durum is not None else None
         kaydet(kimlik, govde.get("ad"), govde.get("kartlar"), tablo, kolonlar)
+    elif ad == "filtre":
+        filtre_kaydet(kimlik, govde.get("filtre"))
+    elif ad == "hesap":
+        pano = _oku(kimlik)
+        if not pano.get("tablo"):
+            raise AdimHatasi("Önce panonun tablosunu seçin.")
+        ciftler, kor = pano_gerekleri(pano)
+        if not hesap_baslat(durum, pano["tablo"], ciftler, kor, bool(govde.get("yeniden")), pano_kolonlari=pano.get("kolonlar")) \
+                and (_ISLER.get(pano["tablo"]) or {}).get("durum") != "calisiyor":
+            raise AdimHatasi("Tam veri hesabı güncel; yeniden hesaplamak için «Yeniden Hesapla» deyin.")
+    elif ad == "hesap_durdur":
+        hesap_durdur(_oku(kimlik).get("tablo"))
     elif ad == "sil":
         sil(kimlik)
         kimlik = ""
@@ -378,7 +1371,7 @@ def islem(durum, ad, govde):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["panolar"] = liste()
     if kimlik:
-        cikti["acik"] = ac(kimlik)
+        cikti["acik"] = ac(kimlik, durum)
     if durum is not None:
         cikti["tablolar"] = tablolar(durum)
     return cikti

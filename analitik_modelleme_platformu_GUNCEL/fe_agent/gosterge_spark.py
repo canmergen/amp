@@ -1,0 +1,366 @@
+# -*- coding: utf-8 -*-
+"""fe_agent/gosterge_spark.py - GOSTERGE PANELININ TAM VERI HESABI (Dataiku PySpark recipe'i).
+
+NE ICIN
+  Gosterge panelindeki kartlar tablonun TAMAMINDAN (orneklem degil) ve DONEM / SEGMENT suzmesiyle cizilir. Bunun icin
+  tablo BIR KEZ taranir ve kucuk bir "kup" cikarilir: donem (ay) x segment basina, her kolon icin sayimlar. Webapp
+  kartlari ve suzmeyi bu kupten kurar (yeniden tarama gerekmez). Butun sayilar burada, Spark ile hesaplanir.
+
+IKI ADIM
+  1) TANIMA (kucuk bir parcada: en cok ORNEK_DOSYA dosya ya da ilk ORNEK_SATIR satir): her kolonun turu ve sayi
+     kolonlarinin aralik sinirlari (%1 - %99) belirlenir. Yalniz ARALIGI ve TURU belirler; sayim degildir.
+       sayisal   : sayi kolonu -> KOVA esit aralik (+ araligin alti ve ustu)
+       kategorik : en cok KATEGORI_EN_COK farkli degerli metin / en cok SAYI_KATEGORI farkli degerli sayi
+       tarih     : tarih kolonu, "YYYY-AA-GG" metni ya da YYYYAAGG / YYYYAA tam sayisi -> AY
+       diger     : kimlik benzeri, kisisel veri, serbest metin ... -> yalniz dolu satir sayisi
+  2) KUP (tablonun TAMAMI, tek tarama): satir basina her kolon icin (kolon, deger / aralik no) uretilir ve
+     (donem, segment, kolon, deger) basina satir sayisi (sayi kolonunda ayrica toplam, en kucuk, en buyuk) toplanir.
+  KOLON CIFTLERI (iki kolonlu analizler: sacilim, isi haritasi, gruplara gore olcu, capraz tablo ...): istenen her cift
+  icin ayrica (donem, segment, birinci kolonun degeri, ikinci kolonun degeri) basina satir sayisi ve sayi kolonlarinin
+  toplamlari (yalniz o iki kolon okunur). Sayi kolonu CIFT_KOVA araliga, tarih AY'a iner; kategorik deger oldugu gibi.
+  KORELASYON: istenen sayi kolonlarinin her cifti icin (donem, segment) basina toplamlar (n, Σx, Σy, Σx², Σy², Σxy;
+  ikisi de dolu satirlardan): katsayi webapp'te bu toplamlardan hesaplanir (suzmeyle de kesin).
+
+ISTEK (proje degiskeni amp_pano_istek)
+  {"kosu_id", "kolonlar": [calisilan kolonlar], "gizli": [yalniz dolu sayimi yapilacak kolonlar], "donem": [kolon],
+   "segment": [kolon], "kup": bool, "ciftler": [[a, b]], "kor": [sayi kolonlari],
+   "plan": {kolon: kupteki plani} (kup=False iken)}
+SONUC (AMP_PANO klasoru, /sonuc.json)
+  {"kosu_id", "satir", "donem", "segment", "gruplar": [[donem, [segment kolonlarinin degerleri], satir]],
+   "kolon": {ad: {"tur", ("lo", "hi", "w", "kova", "tam"), ("sayi"), "h": [[grup, deger, satir(, toplam, min, max, Σx², Σx³, Σx⁴)]]}},
+   "cift": {"a\\u0001b": {"a": {"tur", (kova plani)}, "b": {...}, "gruplar": [[donem, [segment degerleri]]],
+                         "h": [[grup, a degeri, b degeri, satir, Σa, Σa², min a, max a, Σb, Σb², min b, max b, Σab]]}},
+   "kor": {"kolonlar", "gruplar", "h": [[grup, i, j, n, Σx, Σy, Σx², Σy², Σxy]]}}
+  ya da {"hata"}.
+"""
+import datetime
+import json
+import math
+
+ISTEK_DEGISKENI = "amp_pano_istek"
+SONUC_DOSYA = "/sonuc.json"
+KOVA = 30                   # histogram aralik sayisi
+CIFT_KOVA = 20              # iki kolonlu analizde sayi kolonunun aralik sayisi
+KOR_EN_COK = 12             # korelasyon matrisinde en cok kolon
+TAM_KOVA_EN_COK = 40        # tam sayi kolonunun araligi en cok bu kadar tam sayiysa her tam sayi bir aralik
+SATIR_EN_COK = 600000       # kupun en cok satiri (asilirsa donem x segment cok ayrintili: hata)
+KATEGORI_EN_COK = 250
+SAYI_KATEGORI = 20
+KIMLIK_ORAN = 0.85
+ORNEK_DOSYA = 8
+ORNEK_SATIR = 2000000
+TARIH_PAY = 0.99
+BOS = "(boş)"
+CIFT_AYRAC = "\u0001"
+_TAM = ("byte", "short", "integer", "long")
+_SAYI = _TAM + ("float", "double", "decimal")
+_TARIH = ("date", "timestamp", "timestamp_ntz")
+
+
+def _yuvarlak_genislik(ham, tam):
+    """ham'dan kucuk olmayan en kucuk YUVARLAK aralik genisligi: 1, 2, 2.5, 5 x 10^k (tam sayi kolonunda 1, 2, 5 x 10^k)."""
+    us = 10.0 ** math.floor(math.log10(ham))
+    for kat in ((1, 2, 5, 10) if tam else (1, 2, 2.5, 5, 10)):
+        if kat * us >= ham * (1 - 1e-9) and (not tam or kat * us >= 1):
+            return float(kat * us)
+    return float(10 * us)
+
+
+def kova_plani(lo, hi, tam, en_cok=KOVA, tam_en_cok=TAM_KOVA_EN_COK):
+    """[lo, hi] araliginin kovalari: {"lo", "hi", "w": genislik, "kova": adet}. Sinirlar YUVARLAK sayilara oturur (genislik
+    1, 2, 2.5, 5 x 10^k; baslangic genisligin kati: 0 - 10.000 - 20.000 gibi). Tam sayi kolonunda dar aralikta her tam
+    sayi bir kova; genis aralikta genislik tam sayidir ve "hi" son kovanin son tam sayisidir."""
+    lo, hi = float(lo), float(hi)
+    if not hi > lo:
+        return {"lo": lo, "hi": lo, "w": 1.0, "kova": 1}
+    if tam:
+        lo, hi = math.floor(lo), math.floor(hi)
+        adet = hi - lo + 1
+        if adet <= tam_en_cok:
+            return {"lo": lo, "hi": hi, "w": 1.0, "kova": int(adet)}
+        w = max(1.0, _yuvarlak_genislik(adet / float(en_cok), True))
+        lo = math.floor(lo / w) * w
+        kova = int(math.floor((hi - lo) / w)) + 1
+        return {"lo": lo, "hi": lo + kova * w - 1, "w": w, "kova": kova}
+    w = _yuvarlak_genislik((hi - lo) / en_cok, False)
+    lo = math.floor(lo / w) * w
+    kova = max(1, int(math.ceil((hi - lo) / w - 1e-9)))
+    return {"lo": lo, "hi": lo + kova * w, "w": w, "kova": kova}
+
+
+def _kova_ifadesi(x, p):
+    """Degerin kova numarasi: 0 = araligin altinda, 1..kova = aralikta, kova+1 = araligin ustunde (bos deger -> bos)."""
+    from pyspark.sql import functions as F
+    ic = F.least(F.floor((x - F.lit(p["lo"])) / F.lit(p["w"])), F.lit(p["kova"] - 1)) + 1
+    return F.when(x.isNull(), F.lit(None)).when(x < p["lo"], 0).when(x > p["hi"], p["kova"] + 1).otherwise(ic).cast("int")     # (least bos degeri atlar: bos once ayrilir)
+
+
+def _sayi(c):
+    """Kolonun sayi degeri (NaN bos sayilir)."""
+    from pyspark.sql import functions as F
+    x = c.cast("double")
+    return F.when(~F.isnan(x), x)
+
+
+def _ay_ifadesi(df, kolon):
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    if df.schema[kolon].dataType.typeName() == "timestamp_ntz":
+        return F.date_format(oz._kolon(kolon).cast("timestamp"), "yyyy-MM")
+    return oz._donem_ifadesi(df, kolon)
+
+
+def _ornek(sql, df):
+    """Tanima icin kucuk parca: Parquet dosyalarindan esit aralikla secilen ORNEK_DOSYA dosya; olmazsa ilk satirlar."""
+    try:
+        dosyalar = sorted(d for d in df.inputFiles() if d)
+        if dosyalar and all(".parquet" in d.lower() for d in dosyalar):
+            if len(dosyalar) <= ORNEK_DOSYA:
+                return df, len(dosyalar)
+            from fe_agent import ornek_spark
+            adim = len(dosyalar) / float(ORNEK_DOSYA)
+            secilen = sorted(set(dosyalar[int(i * adim)] for i in range(ORNEK_DOSYA)))
+            return ornek_spark.oku(sql, df, secilen), len(secilen)
+    except Exception:           # pylint: disable=broad-except
+        pass
+    return df.limit(ORNEK_SATIR), 0
+
+
+def tani(sql, df, kolonlar, gizli=()):
+    """Kolonlarin turu ve sayi kolonlarinin araligi: [{"ad", "tur", ...}] (bkz. modul aciklamasi)."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    ornek, _dosya = _ornek(sql, df)
+    gizli = set(gizli or ())
+    tipler = dict((k, df.schema[k].dataType.typeName()) for k in kolonlar)
+    ifade = [F.count(F.lit(1)).alias("n__")]
+    for i, k in enumerate(kolonlar):
+        c, tip = oz._kolon(k), tipler[k]
+        if k in gizli or tip in _TARIH or tip not in _SAYI + ("string", "boolean"):
+            continue
+        ifade += [F.count(c).alias("n%d" % i), F.approx_count_distinct(c).alias("t%d" % i)]
+        if tip in _SAYI:
+            x = _sayi(c)
+            ifade += [F.min(x).alias("a%d" % i), F.max(x).alias("b%d" % i), F.percentile_approx(x, [0.01, 0.99], 2000).alias("q%d" % i)]
+        elif tip == "string":
+            ifade.append(F.sum(F.when(c.rlike(r"^\d{4}-\d{2}-\d{2}"), 1).otherwise(0)).alias("d%d" % i))
+    r = ornek.agg(*ifade).collect()[0].asDict()
+    plan = []
+    for i, k in enumerate(kolonlar):
+        tip, p = tipler[k], {"ad": k, "tur": "diger"}
+        n, tekil = int(r.get("n%d" % i) or 0), int(r.get("t%d" % i) or 0)
+        if k in gizli:
+            pass
+        elif tip in _TARIH:
+            p["tur"] = "tarih"
+        elif tip == "boolean":
+            p["tur"] = "kategorik"
+        elif tip == "string" and n:
+            if float(r.get("d%d" % i) or 0) / n >= TARIH_PAY:
+                p["tur"] = "tarih"
+            elif tekil <= KATEGORI_EN_COK:
+                p["tur"] = "kategorik"
+        elif tip in _SAYI and n and r.get("a%d" % i) is not None:
+            a, b, tam = float(r["a%d" % i]), float(r["b%d" % i]), tip in _TAM
+            if tam and oz._sayi_tarih_bicimi(a, b):
+                p["tur"] = "tarih"
+            elif tekil <= SAYI_KATEGORI:
+                p.update(tur="kategorik", sayi=True)
+            elif tam and (oz.kimlik_adi(k) or float(tekil) / n > KIMLIK_ORAN):
+                pass                                    # kimlik benzeri sayi: dagilimi anlamsiz
+            else:
+                q = r.get("q%d" % i) or []
+                lo, hi = (float(q[0]), float(q[1])) if len(q) == 2 and q[1] > q[0] else (a, b)
+                p.update(tur="sayisal", tam=tam, **kova_plani(lo, hi, tam))
+        plan.append(p)
+    return plan
+
+
+def _boyutlar(df, donem, segment):
+    """(donem ifadesi, [segment ifadeleri], donem kolonlari, segment kolonlari). Birden cok DONEM kolonu BIRLIKTE tek
+    deger olur; SEGMENT kolonlari AYRI AYRI boyuttur (panoda her biri ayri suzulur). Donem yoksa bos metin."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    d, s = oz._katman_kolonlari(df, {"donem": list(donem or []), "segment": list(segment or [])})
+    bos = lambda i_: F.coalesce(i_, F.lit(BOS))          # noqa: E731
+    d_if = F.lit("") if not d else F.concat_ws(" / ", *[bos(_ay_ifadesi(df, k)) for k in d])
+    return d_if.alias("d__"), [bos(oz._kolon(k).cast("string")).alias("s%d__" % i) for i, k in enumerate(s)], d, s
+
+
+def kup(df, plan, donem, segment):
+    """Tablonun TAMAMINDAN kup (tek tarama). Doner: {"satir", "donem", "segment", "gruplar", "kolon"}."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    d_if, s_if, d_kol, s_kol = _boyutlar(df, donem, segment)
+    s_ad = ["s%d__" % i for i in range(len(s_kol))]
+    bos_x = F.lit(None).cast("double")
+    oge = lambda k, v, x: F.struct(F.lit(k).alias("k"), v.cast("string").alias("v"), x.alias("x"))        # noqa: E731
+    ogeler = [oge(-1, F.lit("1"), bos_x)]                   # (-1: grubun satir sayisi)
+    for i, p in enumerate(plan):
+        c = oz._kolon(p["ad"])
+        if p["tur"] == "sayisal":
+            x = _sayi(c)
+            ogeler.append(oge(i, _kova_ifadesi(x, p), x))
+        elif p["tur"] == "kategorik":
+            ogeler.append(oge(i, c.cast("double") if p.get("sayi") else c, bos_x))
+        elif p["tur"] == "tarih":
+            ogeler.append(oge(i, _ay_ifadesi(df, p["ad"]), bos_x))
+        else:
+            ogeler.append(oge(i, F.when(c.isNotNull(), F.lit("1")), bos_x))
+    uzun = df.select(d_if, *(s_if + [F.explode(F.array(*ogeler)).alias("e__")]))
+    satirlar = uzun.groupBy("d__", *(s_ad + [F.col("e__.k").alias("k__"), F.col("e__.v").alias("v__")])) \
+        .agg(F.count(F.lit(1)).alias("n__"), F.sum("e__.x").alias("t__"), F.min("e__.x").alias("a__"), F.max("e__.x").alias("b__"),
+             F.sum(F.pow(F.col("e__.x"), 2)).alias("t2__"), F.sum(F.pow(F.col("e__.x"), 3)).alias("t3__"), F.sum(F.pow(F.col("e__.x"), 4)).alias("t4__")) \
+        .limit(SATIR_EN_COK + 1).collect()
+    if len(satirlar) > SATIR_EN_COK:
+        raise RuntimeError("Dönem ve segment bileşimi çok ayrıntılı (sonuç %d satırı aşıyor). Segment için daha az sayıda ya da daha "
+                           "az değerli kolon seçip yeniden hesaplayın." % SATIR_EN_COK)
+    sira, gruplar = {}, []
+
+    def grup(d, s):
+        if (d, s) not in sira:
+            sira[(d, s)] = len(gruplar)
+            gruplar.append([d, list(s), 0])
+        return sira[(d, s)]
+    kolon = dict((p["ad"], dict(p, h=[])) for p in plan)
+    for r in satirlar:
+        g, k, n = grup(r["d__"], tuple(r[a] for a in s_ad)), int(r["k__"]), int(r["n__"])
+        if k < 0:
+            gruplar[g][2] = n
+        elif plan[k]["tur"] == "sayisal":
+            kolon[plan[k]["ad"]]["h"].append([g, None if r["v__"] is None else int(r["v__"]), n, r["t__"], r["a__"], r["b__"], r["t2__"], r["t3__"], r["t4__"]])
+        else:
+            kolon[plan[k]["ad"]]["h"].append([g, r["v__"], n])
+    return {"satir": int(sum(g[2] for g in gruplar)), "donem": d_kol, "segment": s_kol, "gruplar": gruplar, "kolon": kolon}
+
+
+def _yan(df, p):
+    """Cift analizinde bir kolonun (deger ifadesi (metin), sayi ifadesi ya da None, kova plani ya da None)."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    c = oz._kolon(p["ad"])
+    if p["tur"] == "sayisal":
+        x, kp = _sayi(c), kova_plani(p["lo"], p["hi"], p.get("tam"), CIFT_KOVA, CIFT_KOVA)
+        return _kova_ifadesi(x, kp).cast("string"), x, kp
+    if p["tur"] == "kategorik":
+        return (c.cast("double") if p.get("sayi") else c).cast("string"), None, None
+    if p["tur"] == "tarih":
+        return _ay_ifadesi(df, p["ad"]), None, None
+    raise RuntimeError("«%s» kolonu iki kolonlu analize uygun değil." % p["ad"])
+
+
+def cift(df, pa, pb, donem, segment):
+    """Iki kolonun BIRLIKTE dagilimi, tablonun tamamindan: (donem, segment, a degeri, b degeri) basina satir sayisi ve
+    sayi kolonlarinin toplamlari. pa, pb: kupun planindaki kayitlar ({"ad", "tur", ...}). Sayi kolonu CIFT_KOVA araliga
+    iner (0 = araligin alti, kova+1 = ustu); bos deger None olarak ayri sayilir."""
+    from pyspark.sql import functions as F
+    d_if, s_if, _d, s_kol = _boyutlar(df, donem, segment)
+    s_ad = ["s%d__" % i for i in range(len(s_kol))]
+    va, xa, ka = _yan(df, pa)
+    vb, xb, kb = _yan(df, pb)
+    bos = F.lit(None).cast("double")
+    xa, xb = (bos if xa is None else xa), (bos if xb is None else xb)
+    satirlar = df.select(d_if, *(s_if + [va.alias("a__"), vb.alias("b__"), xa.alias("xa__"), xb.alias("xb__")])) \
+        .groupBy("d__", *(s_ad + ["a__", "b__"])) \
+        .agg(F.count(F.lit(1)), F.sum("xa__"), F.sum(F.col("xa__") * F.col("xa__")), F.min("xa__"), F.max("xa__"),
+             F.sum("xb__"), F.sum(F.col("xb__") * F.col("xb__")), F.min("xb__"), F.max("xb__"), F.sum(F.col("xa__") * F.col("xb__"))) \
+        .limit(SATIR_EN_COK + 1).collect()
+    if len(satirlar) > SATIR_EN_COK:
+        raise RuntimeError("«%s» ve «%s» birlikte çok ayrıntılı (sonuç %d satırı aşıyor); daha az değerli kolonlar seçin." % (pa["ad"], pb["ad"], SATIR_EN_COK))
+    sira, gruplar, h, n_s = {}, [], [], len(s_ad)
+    deger = lambda v, k: v if k is None or v is None else int(v)         # noqa: E731
+    for r in satirlar:
+        a = (r[0], tuple(r[1 + i] for i in range(n_s)))
+        if a not in sira:
+            sira[a] = len(gruplar)
+            gruplar.append([a[0], list(a[1])])
+        t = r[1 + n_s:]
+        h.append([sira[a], deger(t[0], ka), deger(t[1], kb), int(t[2])] + list(t[3:]))
+    yan = lambda p, k: dict({"tur": p["tur"], "sayi": bool(p.get("sayi")), "tam": bool(p.get("tam"))}, **(k or {}))      # noqa: E731
+    return {"a": yan(pa, ka), "b": yan(pb, kb), "gruplar": gruplar, "h": h}
+
+
+def korelasyon(df, planlar, kolonlar, donem, segment):
+    """Sayi kolonlarinin her cifti icin (donem, segment) basina toplamlar; ikisi de dolu satirlardan (tek tarama)."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    kolonlar = [k for k in kolonlar if (planlar.get(k) or {}).get("tur") == "sayisal"][:KOR_EN_COK]
+    if len(kolonlar) < 2:
+        return {"kolonlar": kolonlar, "gruplar": [], "h": []}
+    d_if, s_if, _d, s_kol = _boyutlar(df, donem, segment)
+    s_ad = ["s%d__" % i for i in range(len(s_kol))]
+    x = [_sayi(oz._kolon(k)) for k in kolonlar]
+    ciftler, ifade = [], []
+    for i in range(len(kolonlar)):
+        for j in range(i + 1, len(kolonlar)):
+            ikisi = x[i].isNotNull() & x[j].isNotNull()
+            ciftler.append((i, j))
+            ifade += [F.sum(F.when(ikisi, e)) for e in (F.lit(1), x[i], x[j], x[i] * x[i], x[j] * x[j], x[i] * x[j])]
+    satirlar = df.groupBy(d_if, *s_if).agg(*ifade).limit(SATIR_EN_COK + 1).collect()
+    gruplar, h, n_s = [], [], len(s_ad)
+    for g, r in enumerate(satirlar):
+        gruplar.append([r[0], [r[1 + i] for i in range(n_s)]])
+        t = r[1 + n_s:]
+        for c, (i, j) in enumerate(ciftler):
+            if t[c * 6]:
+                h.append([g, i, j, int(t[c * 6])] + list(t[c * 6 + 1:c * 6 + 6]))
+    return {"kolonlar": kolonlar, "gruplar": gruplar, "h": h}
+
+
+def hesapla(sql, df, istek):
+    """Istege gore kup ve / veya sacilim ciftleri. Doner: sonuc sozlugu (bkz. modul aciklamasi)."""
+    adlar = dict((c.lower(), c) for c in df.columns)
+    kolonlar = [adlar[str(k).lower()] for k in (istek.get("kolonlar") or df.columns) if str(k).lower() in adlar]
+    sonuc = {}
+    if istek.get("kup", True):
+        gizli = [adlar[str(k).lower()] for k in (istek.get("gizli") or []) if str(k).lower() in adlar]
+        plan = tani(sql, df, kolonlar, gizli)
+        sonuc.update(kup(df, plan, istek.get("donem"), istek.get("segment")))
+        planlar = dict((p["ad"], p) for p in plan)
+    else:
+        planlar = dict((adlar[str(k).lower()], dict(p, ad=adlar[str(k).lower()])) for k, p in (istek.get("plan") or {}).items()
+                       if str(k).lower() in adlar)
+    sonuc["cift"] = {}
+    for a, b in istek.get("ciftler") or []:
+        pa, pb = planlar.get(adlar.get(str(a).lower())), planlar.get(adlar.get(str(b).lower()))
+        if not pa or not pb or pa.get("tur") not in ("sayisal", "kategorik", "tarih") or pb.get("tur") not in ("sayisal", "kategorik", "tarih") or pa["ad"] == pb["ad"]:
+            continue                    # (analize uygun olmayan kolon: cift atlanir; kart nedenini yazar)
+        sonuc["cift"][str(a) + CIFT_AYRAC + str(b)] = cift(df, pa, pb, istek.get("donem"), istek.get("segment"))
+    if istek.get("kor"):
+        sonuc["kor"] = korelasyon(df, planlar, [adlar[str(k).lower()] for k in istek["kor"] if str(k).lower() in adlar], istek.get("donem"), istek.get("segment"))
+    return sonuc
+
+
+def recete_calistir():
+    """PySpark recipe'inin tek satiri. Girdi: tablo. Cikti: AMP_PANO klasoru."""
+    import dataiku
+    from dataiku import recipe
+    from dataiku import spark as dkuspark
+    from pyspark import SparkContext
+    from pyspark.sql import SQLContext
+
+    girdiler = recipe.get_input_names_for_role("main")
+    ciktilar = recipe.get_output_names_for_role("main")
+    kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
+    if len(girdiler) != 1 or len(ciktilar) != 1:
+        raise RuntimeError("Gösterge paneli recipe'inin tek girdisi ve tek çıktısı (AMP_PANO klasörü) olmalı.")
+    klasor = dataiku.Folder(kisa(ciktilar[0]))
+    try:
+        istek = json.loads(dataiku.get_custom_variables().get(ISTEK_DEGISKENI) or "{}")
+    except Exception:           # pylint: disable=broad-except
+        istek = {}
+    sonuc = {"kosu_id": istek.get("kosu_id"), "_baslangic": datetime.datetime.now().isoformat()}
+    try:
+        if not istek.get("kosu_id") or kisa(istek.get("veri_seti") or "") != kisa(girdiler[0]):
+            raise RuntimeError("Bu recipe için bekleyen bir istek yok; hesabı Gösterge Paneli sayfasından başlatın.")
+        sql = SQLContext(SparkContext.getOrCreate())
+        df = dkuspark.get_dataframe(sql, dataiku.Dataset(girdiler[0]))
+        sonuc.update(hesapla(sql, df, istek))
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = str(e)[:500]
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc["_bitis"] = datetime.datetime.now().isoformat()
+    klasor.upload_stream(SONUC_DOSYA, json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])

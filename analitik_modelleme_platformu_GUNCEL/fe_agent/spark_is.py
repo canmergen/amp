@@ -76,6 +76,14 @@ ISLER = {
         "kod": "from fe_agent import ornek_spark\nornek_spark.recete_calistir()\n",
         "ciktilar": [("AMP_ORNEK", "VERI"), ("AMP_ORNEK_SONUC", "KLASOR")],
     },
+    "pano": {
+        # Gosterge panelinin TAM VERI HESABI: tablonun tamamindan donem x segment kupu ve sacilim ciftleri
+        # (bkz. fe_agent/gosterge_spark.py). Sonuc klasore yazilir; webapp tablonun hafizasina alir.
+        "etiket": "Gösterge paneli hesabı",
+        "recete": "compute_AMP_PANO",
+        "kod": "from fe_agent import gosterge_spark\ngosterge_spark.recete_calistir()\n",
+        "ciktilar": [("AMP_PANO", "KLASOR")],
+    },
     "baz": {
         "etiket": "Alt alta ekleme işi",
         "recete": "compute_AMP_BAZ",

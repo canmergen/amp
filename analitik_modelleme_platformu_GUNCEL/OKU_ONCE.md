@@ -4836,20 +4836,60 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 ## Gösterge Paneli (soldaki sayfa açıldı)
 
 - **Ne:** kullanıcının kurduğu panolar (`fe_agent/gosterge.py`; uç `/gosterge_islem`; arayüz `app.js` sonundaki `gp*`
-  işlevleri, stiller `.gp-*`). Liste: pano kutuları ve kırmızı çizgili «+» kutusu (sıfırdan pano). Pano: solda analiz
-  paleti, sağda kart ızgarası.
-- **Kartlar:** paletten sürüklenip bırakılır (bir kartın üstüne bırakılırsa önüne girer) ya da tıklanır; kolonu kartın
-  içinden seçilir («Veri» düğmesi yeniden açar). Başlığından sürüklenince yeri, sağ alt köşesinden çekilince boyutu
-  (1-4 sütun, 1-3 satır; ok tuşlarıyla da) değişir; her değişiklik hemen kaydedilir.
-- **Analiz türleri:** sayı kutusu, çubuk, pasta, sütun (aylık satır), çizgi (aylık satır), kutu grafiği (yüzdelikler),
-  boş oranları, kolon özeti tablosu. **Histogram ve saçılım palette görünür ama çizilemez:** kolon özetinde aralık
-  sayımları ve iki kolonun birlikte dağılımı yok; kart nedeni yazar (uydurulmaz).
-- **Veri:** tablonun kalıcı kolon özetinden (tablonun tamamı; kodla hesaplanmış). Pano yeni hesap başlatmaz; özet yoksa
-  kart söyler. Kimlik benzeri / kişisel veri kolonlarında grafik yok.
-- **Tablodan pano:** Kaynak Tablolar > 01 İlk 20 Satır > «Gösterge Paneli Oluştur»: tablonun kalan kolonlarıyla otomatik
-  pano kurar ve açar (kolon özeti gerekir).
-- **Renk:** yalnız kurumun kırmızısı (`--kirmizi`) ve tonları (`.gp-ton-0` koyu … `.gp-ton-5` açık) ile siyah, gri,
-  beyaz.
+  işlevleri, stiller `.gp-*`). Liste: pano kutuları ve kırmızı çizgili «+» kutusu (sıfırdan pano). Pano: solda gruplu
+  analiz paleti, sağda kart ızgarası.
+- **Kartlar:** paletten sürüklenip bırakılır (bir kartın üstüne bırakılırsa önüne girer) ya da tıklanır; kolonları
+  kartın içinden seçilir («Veri» düğmesi yeniden açar). Başlığından sürüklenince yeri, sağ alt köşesinden çekilince
+  boyutu (1-4 sütun, 1-3 satır; ok tuşlarıyla da) değişir; her değişiklik hemen kaydedilir.
 - **Kayıt:** `/_gosterge_panelleri/dizin.json` ve `<id>.json` (çalışmadan bağımsız).
-- **Yok:** panoda süzme (dönem / segment), histogram, saçılım, ölçünün kategoriye / zamana göre toplamı. Bunlar tablonun
-  tamamında ayrı bir toplama işi gerektirir.
+- Veri kaynağı, analiz türleri, süzme ve kart adları: aşağıdaki bölüm.
+
+## Gösterge Paneli: tam veri hesabı, analizler, süzme kartları
+
+- **İlke:** pano BOŞ açılır; analizleri, süzmeleri ve kart adlarını kullanıcı ekler (hazır pano / hazır süzme yok).
+- **Tam veri hesabı (küp):** `fe_agent/gosterge_spark.py`, Spark işi `pano` (`spark_is.ISLER["pano"]`, recipe
+  `compute_AMP_PANO`, çıktı klasörü `AMP_PANO`). Tablo BİR KEZ, TAMAMIYLA taranır; dönem (ay) ve HER segment kolonu
+  başına her kolonun sayımları çıkar: sayısal kolonda aralık (kova) sayımları, toplam, en küçük, en büyük, Σx², Σx³, Σx⁴;
+  kategorik kolonda değer sayımları; tarih kolonunda ay sayımları; diğerlerinde (kimlik benzeri, kişisel veri, serbest
+  metin) yalnız dolu satır. Kolonların türü ve sayı kolonlarının aralığı (%1 - %99) önce küçük bir parçada (en çok 8
+  dosya) tanınır; sayımların hepsi tablonun tamamındandır. Sonuç tablonun kalıcı hafızasına yazılır
+  (`gosterge._kup_yolu`).
+- **Neye göre:** kalan kolonlar (00 Konfigürasyon) ve tablonun dönem / segment rolleri (04). Bunlar değişirse panoda
+  «Kolon seçimi ya da roller değişti» çıkar; «Yeniden Hesapla» ile yenilenir. Tekil kimlik rolündeki ve adı kişisel veri
+  diyen kolonlar yalnız dolu sayımıyla girer.
+- **Analizler (palet, 33 tür; gruplar akordiyon: aynı anda bir grup açık; tanımları `gosterge.PALET`):**
+  Tek Sayı: sayı kutusu (satır, kolon, farklı değer, dolu, boş oranı, ortalama, medyan, en küçük, en büyük, toplam,
+  standart sapma). Sayısal Kolon: histogram, yoğunluk, kümülatif dağılım, kutu grafiği, yüzdelik tablosu, özet
+  istatistikler (çarpıklık, basıklık dahil), aykırı değerler. Kategorik Kolon: çubuk, pasta, pareto, ağaç haritası,
+  frekans tablosu. Zaman: sütun, çizgi, alan, kümülatif satır, aylık değişim, zamana göre ölçü. İki Kolon: saçılım (ve
+  korelasyon), ısı haritası, gruplara göre ölçü, aralıklara göre ölçü, aralıklara göre oran, gruplara göre kutu grafiği,
+  yığılmış sütun, yüzde yığılmış sütun, çapraz tablo, korelasyon matrisi. Tablo Geneli: boş oranları, kolon özeti tablosu, kolon türleri. Süzme: süzme kartı.
+- **İki kolonlu analizler:** kolonlardan biri dönem ya da segment kolonuysa küpten doğrudan çizilir. Değilse o kolon
+  çifti ilk kez istenince kartta «Hesapla» çıkar: yalnız o iki kolon tablonun tamamında taranır ve küpe eklenir
+  (`gosterge_spark.cift`). Korelasyon matrisi de istenince bir kez hesaplanır (`gosterge_spark.korelasyon`; en çok 12
+  sayısal kolon).
+- **Aralıklı analizler (bir kolon aralıklara bölünür, diğeri izlenir):** «Aralıklara Göre Ölçü»: sayısal kolonun her
+  aralığında diğer sayısal kolonun ortalaması / medyanı / toplamı (çizgi) ve iki kolonun korelasyonu (biri artarken
+  diğeri azalıyor mu). «Aralıklara Göre Oran»: her aralıkta (ya da kategori / ay başına) ikinci kolonun SAYILAN değerinin
+  payı (ör. 1'lerin oranı); sayılan değer karttan seçilir, seçilmezse «1», o da yoksa en az görülen değer. Aralık
+  sınırları YUVARLAK sayılara oturur (`gosterge_spark.kova_plani`: genişlik 1, 2, 2.5, 5 × 10^k; 0 - 10.000 - 20.000
+  gibi); karttan «Aralık Sayısı» (en çok 5 / 10 / 20) seçilir, küpteki komşu aralıklar birleştirilir. Kullanıcının kendi
+  sınırlarını yazması (ör. tam 10.000 / 25.000 / 60.000) YOK.
+- **Süzme kartları:** paletten «Süzme» eklenir, süzülecek kolon (dönem ya da bir segment kolonu) kartın içinden seçilir;
+  değerler çip olarak gelir, tıklanınca hemen uygulanır ve BÜTÜN kartlar süzülür (yeniden tarama yok). Kart kaldırılınca
+  süzmesi de kalkar. Yalnız dönem ve segment rolündeki kolonlar süzülebilir: başka bir kolona göre süzmek için o kolon
+  Kaynak Tablolar > 04'te segment seçilir (en çok 6) ve hesap yenilenir.
+- **Kesin / yaklaşık:** sayımlar, oranlar, toplam, ortalama, standart sapma, en küçük, en büyük, korelasyon KESİN (toplamlardan).
+  Yüzdelikler (medyan, %25, %75 ...) ve aykırı değer sayıları aralık sayımlarından YAKLAŞIK («Yaklaşık» işareti).
+  Farklı değer sayısı süzmede yalnız kategorik kolonlarda hesaplanır.
+- **Kart adı:** kartın başlığındaki «Ad» ile kullanıcı kendi adını verir; adın yanındaki × adı kaldırır (kartta başlık
+  görünmez). Ad verilmediyse kodla kurulan ad görünür.
+- **Kaynak Tablolar > 01:** «Satırları Gizle» kaldırıldı. «Gösterge Paneli Oluştur» her zaman açık ve belirgin (kırmızı
+  çizgili): BOŞ panoyu kurar, tam veri hesabı yoksa hemen başlatır ve Gösterge Paneli'ni açar.
+- **Küp yokken:** kolon özeti varsa özetten çizilebilen kartlar (sayı kutusu, çubuk, pasta, pareto, ağaç haritası,
+  frekans, sütun, çizgi, alan, kümülatif satır, aylık değişim, kutu, boş oranları, kolon özeti, kolon türleri) çalışır.
+- **Sınırlar:** yalnız Dataiku veri setleri (sunucu tablosunda yok); tablo açık çalışmada olmalı; küp en çok 600.000
+  satır (dönem × segment çok ayrıntılıysa iş nedenini söyleyerek durur); aynı anda tek `pano` işi çalışır; ısı haritası
+  ve gruplarda eksen başına en çok 20 değer (kalanı «gösterilmeyen» olarak yazar).
+- **Renk:** yalnız `--kirmizi` ve tonları ile siyah, gri, beyaz (korelasyonda pozitif kırmızı, negatif siyah).
+- **Ölçülmedi:** 16,7 milyar satırda bu işin süresi. Tek tarama ama satır başına her kolon için bir kayıt üretir.
