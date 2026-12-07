@@ -323,6 +323,8 @@ def ne_yapar(veri, adim, ek=None):
             parca.append("Tekilleştirme: birebir aynı satırlar teke iner.")
         if adim.get("kolonlar") is not None:
             parca.append("Çıkışta kalan kolonlar: %s." % ", ".join(adim["kolonlar"]))
+        for t_ in adim.get("turet") or []:
+            parca.append("Yeni kolon %s." % donusum.turet_metni(t_))
         return " ".join(parca)
     parca.append("%s başına tek satır." % ", ".join(adim["anahtar"]))
     parca.append("Ölçüler: %s." % "; ".join("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], donusum.ISLEVLER[o["islev"]][1])

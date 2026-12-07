@@ -16,6 +16,12 @@ DUZELTME ADIMI (tip "duzelt")  - satirlari ve kolonlari duzeltir. Islemler HEP
                   (en kucuk) satir; siralama kolonu bos olan satir en sona
                   duser. anahtar bossa birebir ayni satirlar teke iner.
     4. kolonlar : cikista kalacak kolonlar (None = hepsi) ve yeni adlari (adlar).
+    5. turet    : YENI KOLONLAR (tabloda olmayan donem / segment / hedef). Kaynak kolonlardan satir satir hesaplanir
+                  (suzme, doldurma ve tekillestirmeden SONRA; kaynak kolon cikista kalmasa da):
+                    donem   : tarih (ya da YYYYAAGG) kolonundan YYYYAA sayisi.
+                    segment : bir kolona SIRALI kurallar ({islem, deger, ad}); ilk uyan kuralin adi, hicbiri uymazsa
+                              «diger» adi (bos deger hicbir kurala uymaz; «boştur» kurali haric).
+                    hedef   : kosullarin HEPSI saglaniyorsa 1, degilse 0 (kosullar suzgecle ayni yazimda).
 
 OZETLEME ADIMI (tip "ozetle")  - satirlari anahtara gore TOPLAYIP yeni
   degiskenler uretir (or. musteri basina islem sayisi, tutar toplami):
@@ -69,6 +75,9 @@ PENCERE_AY_EN_COK = 120
 PENCERE_GUN_EN_COK = 3660        # gun penceresinin en cok uzunlugu (10 yil)
 GUN_BICIMLERI = ("tarih", "yyyymmdd")   # gun iceren tarih bicimleri (gun penceresi yalniz bunlarla kurulur)
 GUN_FARK_KOLONU = "AMP_GUN_FARK"       # ozetleme sorgusunun ic sorgusunda hesaplanan gun farki (referans - olay)
+TURET_TURLERI = {"donem": "Dönem", "segment": "Segment", "hedef": "Hedef"}
+TURET_EN_COK = 6
+KURAL_EN_COK = 20
 OZELLIK_EN_COK = 400
 ANAHTAR_EN_COK = 6
 AD_EN_UZUN = 30
@@ -145,6 +154,122 @@ def _kolon_iste(kolon, kolonlar, ne):
 # ===========================================================================
 # DUZELTME ADIMI
 # ===========================================================================
+def _kosul_oku(k, kolonlar, ne, kolon=None):
+    """Tek kosulu dogrular: {"kolon", "islem"[, "tip", "deger"]}. kolon verilirse kosul o kolona yazilir."""
+    kolon = _kolon_iste(k.get("kolon") if kolon is None else kolon, kolonlar, ne)
+    islem = str(k.get("islem") or "")
+    if islem not in ISLEMLER:
+        raise AdimHatasi("%s: işlem geçersiz." % ne)
+    kayit = {"kolon": kolon, "islem": islem}
+    if islem in ("bos", "dolu"):
+        return kayit
+    tip = str(k.get("tip") or "metin")
+    if islem == "icinde":
+        ham = k.get("deger")
+        parcalar = ham if isinstance(ham, (list, tuple)) else [p.strip() for p in str(ham or "").split(",")]
+        degerler = [_deger_dogrula(p, tip) for p in parcalar if str(p).strip()]
+        if not degerler:
+            raise AdimHatasi("«%s» için en az bir değer yazın (virgülle ayırarak)." % kolon)
+        if len(degerler) > ICINDE_EN_COK:
+            raise AdimHatasi("Bir koşulda en çok %d değer yazılabilir." % ICINDE_EN_COK)
+        kayit.update({"tip": tip, "deger": degerler})
+    else:
+        if tip == "metin" and islem not in ("=", "!="):
+            raise AdimHatasi("Metin değeri yalnız «eşittir», «eşit değildir» ve «şunlardan biridir» ile karşılaştırılır.")
+        kayit.update({"tip": tip, "deger": _deger_dogrula(k.get("deger"), tip)})
+    return kayit
+
+
+def turet_dogrula(ham, kolonlar):
+    """Yeni kolon tanimlarini dogrular: [{"ad", "tur", ...}]."""
+    cikti = []
+    for t in ham if isinstance(ham, (list, tuple)) else []:
+        if not isinstance(t, dict) or not (t.get("tur") or t.get("ad")):
+            continue
+        tur = str(t.get("tur") or "")
+        if tur not in TURET_TURLERI:
+            raise AdimHatasi("Yeni kolonun türü geçersiz.")
+        ad = re.sub(r"\s+", "_", str(t.get("ad") or "").strip())
+        if not _KOLON_ADI.match(ad):
+            raise AdimHatasi("Yeni kolonun adı («%s») geçersiz: harfle başlamalı; yalnız harf (Türkçe karakter olmadan), rakam ve _; "
+                             "en çok 30 karakter." % ad)
+        kayit = {"ad": ad, "tur": tur}
+        if tur == "donem":
+            kayit["kolon"] = _kolon_iste(t.get("kolon"), kolonlar, "Dönemin üretileceği tarih kolonu")
+            kayit["bicim"] = str(t.get("bicim") or "")
+            if kayit["bicim"] not in GUN_BICIMLERI:
+                raise AdimHatasi("Dönem, gün içeren bir tarih kolonundan üretilir: «%s» kolonunun biçimini (Tarih ya da YYYYAAGG) seçin." % kayit["kolon"])
+        elif tur == "segment":
+            kolon = _kolon_iste(t.get("kolon"), kolonlar, "Segmentin üretileceği kolon")
+            kurallar = []
+            for k in t.get("kurallar") or []:
+                if not isinstance(k, dict) or not (k.get("islem") or k.get("ad")):
+                    continue
+                kural = _kosul_oku(dict(k, tip=t.get("tip") or k.get("tip")), kolonlar, "Segment kuralı", kolon)
+                kural["ad"] = _deger_dogrula(str(k.get("ad") or "").strip(), "metin")[:60]
+                kurallar.append(kural)
+            if not kurallar:
+                raise AdimHatasi("Segment için en az bir kural yazın (ör. şunlardan biridir: A, B → BIREYSEL).")
+            if len(kurallar) > KURAL_EN_COK:
+                raise AdimHatasi("En çok %d segment kuralı yazılabilir." % KURAL_EN_COK)
+            kayit.update({"kolon": kolon, "kurallar": kurallar, "diger": _deger_dogrula(str(t.get("diger") or "DIGER").strip(), "metin")[:60]})
+        else:
+            kosullar = [_kosul_oku(k, kolonlar, "Hedef koşulu") for k in t.get("kosullar") or [] if isinstance(k, dict) and (k.get("kolon") or k.get("islem"))]
+            if not kosullar:
+                raise AdimHatasi("Hedef için en az bir koşul yazın (koşulların hepsi sağlanan satırda hedef 1 olur).")
+            if len(kosullar) > KOSUL_EN_COK:
+                raise AdimHatasi("En çok %d hedef koşulu yazılabilir." % KOSUL_EN_COK)
+            kayit["kosullar"] = kosullar
+        cikti.append(kayit)
+    if len(cikti) > TURET_EN_COK:
+        raise AdimHatasi("Bir adımda en çok %d yeni kolon üretilebilir." % TURET_EN_COK)
+    return cikti
+
+
+def turet_kullanilan(t):
+    """Yeni kolonun hesabinda kullanilan kaynak kolonlar."""
+    return [k["kolon"] for k in t["kosullar"]] if t["tur"] == "hedef" else [t["kolon"]]
+
+
+def _turet_sql(t, vt, takma="T"):
+    c = "%s.%s" % (takma, _guvenli(t["kolon"])) if t["tur"] != "hedef" else ""
+    if t["tur"] == "donem":
+        if t["bicim"] == "tarih":
+            return ("(YEAR(%s) * 100 + MONTH(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 100 + EXTRACT(MONTH FROM %s))") % (c, c)
+        return "FLOOR(%s / 100)" % c
+    if t["tur"] == "segment":
+        return "CASE %s ELSE %s END" % (" ".join("WHEN %s THEN %s" % (_kosul_sql(k, vt, takma), _sql_deger(k["ad"], "metin", vt)) for k in t["kurallar"]),
+                                        _sql_deger(t["diger"], "metin", vt))
+    return "CASE WHEN %s THEN 1 ELSE 0 END" % " AND ".join(_kosul_sql(k, vt, takma) for k in t["kosullar"])
+
+
+def _turet_pandas(df, t):
+    import numpy as np
+    import pandas as pd
+    if t["tur"] == "donem":
+        if t["bicim"] == "tarih":
+            z = pd.to_datetime(df[t["kolon"]], errors="coerce")
+            return z.dt.year * 100 + z.dt.month
+        return np.floor(pd.to_numeric(df[t["kolon"]], errors="coerce") / 100)
+    if t["tur"] == "segment":
+        return pd.Series(np.select([_kosul_maske(df, k).values for k in t["kurallar"]], [k["ad"] for k in t["kurallar"]], default=t["diger"]), index=df.index)
+    maske = pd.Series(True, index=df.index)
+    for k in t["kosullar"]:
+        maske &= _kosul_maske(df, k)
+    return maske.astype(int)
+
+
+def turet_metni(t):
+    """Yeni kolonun ne oldugu, duz Turkce (kodla)."""
+    kosul = lambda k: "%s %s%s" % (k["kolon"], ISLEMLER[k["islem"]], "" if k["islem"] in ("bos", "dolu") else " " + (       # noqa: E731
+        ", ".join(str(d) for d in k["deger"]) if isinstance(k["deger"], list) else str(k["deger"])))
+    if t["tur"] == "donem":
+        return "%s: %s kolonundan dönem (YYYYAA)" % (t["ad"], t["kolon"])
+    if t["tur"] == "segment":
+        return "%s: %s; diğerleri %s" % (t["ad"], "; ".join("%s ise %s" % (kosul(k), k["ad"]) for k in t["kurallar"]), t["diger"])
+    return "%s: %s ise 1, değilse 0" % (t["ad"], " ve ".join(kosul(k) for k in t["kosullar"]))
+
+
 def duzelt_dogrula(govde, kolonlar):
     """Sayfadan gelen duzeltme adiminin alanlarini dogrular ve sadelestirir (kaynak ve ad cagiranda)."""
     suz = []
@@ -211,14 +336,14 @@ def duzelt_dogrula(govde, kolonlar):
             raise AdimHatasi("«%s» için yeni ad geçersiz: harfle başlamalı; yalnız harf (Türkçe karakter olmadan), rakam "
                              "ve _; en çok 30 karakter." % eski)
         adlar[eski] = yeni
-    adim = {"suz": suz, "doldur": doldur, "tekil": tekil, "kolonlar": secili, "adlar": adlar}
+    adim = {"suz": suz, "doldur": doldur, "tekil": tekil, "kolonlar": secili, "adlar": adlar, "turet": turet_dogrula(govde.get("turet"), kolonlar)}
     gorulen = set()
     for cikti, _k in duzelt_cikti(adim, kolonlar):
         if cikti.upper() in gorulen:
             raise AdimHatasi("Çıkışta «%s» adı iki kez geçiyor; yeni adları gözden geçirin." % cikti)
         gorulen.add(cikti.upper())
-    if not (suz or doldur or tekil or secili is not None or adlar):
-        raise AdimHatasi("Düzeltme adımında en az bir işlem seçin (süzgeç, boş doldurma, tekilleştirme ya da kolon seçimi).")
+    if not (suz or doldur or tekil or secili is not None or adlar or adim["turet"]):
+        raise AdimHatasi("Düzeltme adımında en az bir işlem seçin (süzgeç, boş doldurma, tekilleştirme, kolon seçimi ya da yeni kolon).")
     return adim
 
 
@@ -229,15 +354,17 @@ def duzelt_yapi(adim, kolonlar):
     if t:
         kullanilan += list(t.get("anahtar") or []) + ([t["sirala"]] if t.get("sirala") else [])
     kullanilan += list(adim.get("kolonlar") or [])
+    for t in adim.get("turet") or []:
+        kullanilan += turet_kullanilan(t)
     for k in kullanilan:
         if k not in kolonlar:
             raise AdimHatasi("«%s» kolonu kaynakta yok." % k)
 
 
 def duzelt_cikti(adim, kolonlar):
-    """[(cikti adi, kaynaktaki adi)]."""
+    """[(cikti adi, kaynaktaki adi)]; URETILEN yeni kolonda kaynaktaki adi None (sonda)."""
     secili, adlar = adim.get("kolonlar"), adim.get("adlar") or {}
-    return [(adlar.get(k, k), k) for k in kolonlar if secili is None or k in secili]
+    return [(adlar.get(k, k), k) for k in kolonlar if secili is None or k in secili] + [(t["ad"], None) for t in adim.get("turet") or []]
 
 
 def _kosul_sql(k, vt, takma="K"):
@@ -261,7 +388,9 @@ def duzelt_sql(adim, kaynak_sql, kolonlar, vt, girinti=0):
         ic_kolon.append(("COALESCE(%s, %s) AS %s" % (c, _sql_deger(doldur[k]["deger"], doldur[k]["tip"], vt), k)) if k in doldur else c)
     kosul = " AND ".join(_kosul_sql(k, vt) for k in adim.get("suz") or [])
     ic = "%s    SELECT %s\n%s    FROM %s K%s" % (bos, ", ".join(ic_kolon), bos, kaynak_sql, ("\n%s    WHERE %s" % (bos, kosul)) if kosul else "")
-    cikti = ",\n".join("%s  T.%s%s" % (bos, _guvenli(k), "" if c == k else " AS %s" % _guvenli(c)) for c, k in duzelt_cikti(adim, kolonlar))
+    yeni = dict((t["ad"], t) for t in adim.get("turet") or [])
+    cikti = ",\n".join(("%s  %s AS %s" % (bos, _turet_sql(yeni[c], vt), _guvenli(c))) if k is None else
+                       ("%s  T.%s%s" % (bos, _guvenli(k), "" if c == k else " AS %s" % _guvenli(c))) for c, k in duzelt_cikti(adim, kolonlar))
     t = adim.get("tekil")
     if t and t.get("anahtar"):
         s = "T.%s" % _guvenli(t["sirala"])
@@ -306,8 +435,14 @@ def duzelt_pandas(df, adim, kolonlar, olcu=None):
     if t and t.get("anahtar"):
         df = df.sort_values(t["sirala"], ascending=t.get("yon") == "ilk", kind="stable", na_position="last")
         df = df.drop_duplicates(t["anahtar"], keep="first").sort_index()
+    # yeni kolonlar: kaynak kolonlari bu okumada varsa hesaplanir (yalniz gereken kolonlar okundugunda digerleri atlanir)
+    yeni = [t for t in adim.get("turet") or [] if all(k in df.columns for k in turet_kullanilan(t))]
+    uretilen = dict((t["ad"], _turet_pandas(df, t)) for t in yeni)
+    cikti = [(c, k) for c, k in cikti if k is not None]
     df = df[[k for _c, k in cikti]]
     df.columns = [c for c, _k in cikti]
+    for ad, seri in uretilen.items():
+        df[ad] = seri
     if t and not t.get("anahtar"):
         df = df.drop_duplicates()
     if olcu is not None:

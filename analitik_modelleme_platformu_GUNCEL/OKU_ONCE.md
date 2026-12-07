@@ -4785,3 +4785,22 @@ bilgisi hakkında yazanlar geçersizdir.
   Veri seti kaynak tablonun bağlantısında kurulur. Örneklemin dosya listesi özette `ornek_dosyalar` olarak saklanır
   (ekrana gitmez). Düğme yalnız özetinde örneklem olan (çok büyük) Dataiku veri setinde görünür.
 - **Canlıda denenmedi:** yerel Spark ile test edildi. Harita taramasının 16,7 milyar satırdaki süresi ölçülmedi.
+
+## Kaynak Tablolar: «yok» denen dönem / segment / hedefin oluşturulması
+
+- **Yeni kolonlar** (`adim_donusum`: `turet_dogrula`, `_turet_sql`, `_turet_pandas`, `turet_metni`): düzeltme adımının
+  beşinci işlemi `turet`. Kaynak kolonlardan satır satır hesaplanır (süzme, doldurma ve tekilleştirmeden sonra); çıkışın
+  sonuna eklenir; sonraki adımlarda anahtar / ölçü / kırılım olarak kullanılabilir. SQL ve pandas aynı sonucu verir.
+  - `donem`: tarih (ya da YYYYAAGG) kolonundan YYYYAA sayısı.
+  - `segment`: bir kolona sıralı kurallar (`{islem, deger, ad}`); ilk uyan kuralın adı, hiçbiri uymazsa `diger`.
+  - `hedef`: koşulların hepsi sağlanıyorsa 1, değilse 0.
+- **Formda:** Adımlar > düzeltme adımı > «Yeni Kolonlar (Dönem, Segment, Hedef)».
+- **Rollerden:** tablo sekmesinde «Yok (oluşturulacak)» denen rolün yanında düğme çıkar; Birleştirme sekmesinde ilgili
+  adımın formunu dolu açar (adım orada kaydedilir):
+  - Dönem / Segment «Oluştur», Hedef «Kuralla Oluştur»: tablo kaynaklı `<TABLO>_EK` düzeltme adımı (varsa aynı adıma
+    eklenir).
+  - Hedef «Başka Tablodan Al»: `<TABLO>_HEDEF` birleştirme adımı (soldaki bütün satırlar kalır). Anahtarın sol tarafı
+    tablonun rollerinden gelir (dönem, segment, tekil kimlik); sağ tablo seçilince karşısı aynı roldeki (yoksa aynı adlı)
+    kolonla dolar. Eşleşmeler formda değiştirilebilir (yalnız dönem ya da dönem + segment ile birleştirmek mümkün).
+- **Yapılmadı:** adım kaydedilince rolün kendiliğinden üretilen kolona bağlanması (rol «yok» olarak kalır); anahtarda
+  tekil kimlik yokken uyarı; tekil kimliğin oluşturulması.

@@ -133,6 +133,8 @@ def _adim_metni(veri, a, no):
             parca.append("%d kolon seçildi" % len(a["kolonlar"]))
         if a.get("adlar"):
             parca.append("%d kolon yeniden adlandırıldı" % len(a["adlar"]))
+        if a.get("turet"):
+            parca.append("yeni kolon: %s" % ", ".join(t["ad"] for t in a["turet"]))
         ek = "; ".join(parca)
     else:
         z, kr = a.get("zaman"), a.get("kirilim")

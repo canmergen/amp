@@ -160,7 +160,7 @@ def cikti_kolonlari(veri, adim, bellek=None):
     if tip != "birlestir":
         kaynak_k = ref_kolonlari(veri, adim["kaynak"], sira, bellek)
         if tip == "duzelt":
-            cikti = [(c, "K", k) for c, k in donusum.duzelt_cikti(adim, kaynak_k)]
+            cikti = [(c, "K" if k else "F", k) for c, k in donusum.duzelt_cikti(adim, kaynak_k)]     # (F: uretilen yeni kolon)
         else:
             cikti = [(c, "K" if k else "F", k) for c, k in donusum.ozetle_cikti(adim)]
         bellek[adim["id"]] = cikti
@@ -585,8 +585,11 @@ def _duzelt_gereken(adim, kaynak_k, gereken):
     cikti = donusum.duzelt_cikti(adim, kaynak_k)
     t = adim.get("tekil")
     istenen = set(gereken)
-    al = set(k for c, k in cikti if (t and not t.get("anahtar")) or c in istenen)
+    al = set(k for c, k in cikti if k is not None and ((t and not t.get("anahtar")) or c in istenen))
     al.update(k["kolon"] for k in adim.get("suz") or [])
+    for y in adim.get("turet") or []:           # istenen (ya da birebir tekillestirmede butun) yeni kolonlarin kaynak kolonlari
+        if y["ad"] in istenen or (t and not t.get("anahtar")):
+            al.update(donusum.turet_kullanilan(y))
     if t:
         al.update(t.get("anahtar") or [])
         if t.get("sirala"):

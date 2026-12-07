@@ -7075,6 +7075,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 /* ÖRNEKLEMİN DAĞILIMI: dönem ve segment tabloları yan yana (dar ekranda alt alta); örneklemde hiç satırı olmayan satır kırmızı */
 .kts-katman-kutu { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--b-3); }
 .dg-tablo.kts-katman-tablo tr.kts-katman-yok td { color: var(--kirmizi); }
+/* YENİ KOLONLAR (düzeltme adımı): her yeni kolon kendi kutusunda; kurallar / koşullar alt alta */
+.kts-turet-kutu { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-2); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); }
+.kts-turet-etiket { align-self: center; white-space: nowrap; font-size: var(--fs-kucuk); color: var(--metin-soluk); }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): tablo açıklamasının altında dört alan */
 .kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
 .kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }

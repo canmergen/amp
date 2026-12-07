@@ -24737,7 +24737,10 @@ function kaynakSayfasiAc(alan, kart) {
                      doldur: Object.keys(a.doldur || {}).map(c => ({ kolon: c, tip: a.doldur[c].tip, deger: metinDeger(a.doldur[c].deger) })),
                      tekil: { acik: !!t_, anahtar: ((t_ || {}).anahtar || []).slice(), sirala: (t_ || {}).sirala || "", yon: (t_ || {}).yon || "son" },
                      hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []),
-                     adlar: Object.keys(a.adlar || {}).map(c => ({ kolon: c, ad: a.adlar[c] })), ara: "" };
+                     adlar: Object.keys(a.adlar || {}).map(c => ({ kolon: c, ad: a.adlar[c] })), ara: "",
+                     turet: (a.turet || []).map(t_ => ({ tur: t_.tur, ad: t_.ad, kolon: t_.kolon || "", bicim: t_.bicim || "", diger: t_.diger || "DIGER",
+                         kurallar: (t_.kurallar || []).map(k_ => ({ islem: k_.islem, deger: metinDeger(k_.deger), ad: k_.ad })),
+                         kosullar: (t_.kosullar || []).map(k_ => ({ kolon: k_.kolon, islem: k_.islem, deger: metinDeger(k_.deger) })) })) };
         }
         if (tip === "ozetle") {
             const kr = a.kirilim || null, z = a.zaman || null, r_ = (z || {}).referans || {};
@@ -24752,6 +24755,20 @@ function kaynakSayfasiAc(alan, kart) {
     };
     const adimSecili = f => { const sagK = kaynakKolon(f.sag); return Array.from(f.kolonlar).filter(c => !f.anahtar.some(q => q[1] === c) && (!sagK.length || sagK.indexOf(c) >= 0)); };
     const duzeltSecili = f => { const kk = kaynakKolon(f.kaynak); return kk.length ? kk.filter(c => f.kolonlar.has(c)) : Array.from(f.kolonlar); };
+    /* YENİ KOLONLAR (dönem, segment, hedef): koşulların değer tipi kaynak kolonun tipinden (kolon özetinden) */
+    const kosulGovde = (f, kolon, k_) => (k_.islem === "bos" || k_.islem === "dolu" ? { kolon: kolon, islem: k_.islem } : { kolon: kolon, islem: k_.islem, tip: degerTipi(f.kaynak, kolon), deger: String(k_.deger).trim() });
+    const turetGovde = f => (f.turet || []).map(t_ => t_.tur === "donem" ? { tur: "donem", ad: t_.ad.trim(), kolon: t_.kolon, bicim: (kaynakBilgi(f.kaynak)[t_.kolon] || {}).bicim || t_.bicim || "tarih" }
+        : t_.tur === "segment" ? { tur: "segment", ad: t_.ad.trim(), kolon: t_.kolon, tip: degerTipi(f.kaynak, t_.kolon), diger: t_.diger.trim(),
+                                   kurallar: t_.kurallar.map(k_ => Object.assign(kosulGovde(f, t_.kolon, k_), { ad: k_.ad.trim() })) }
+        : { tur: "hedef", ad: t_.ad.trim(), kosullar: t_.kosullar.map(k_ => kosulGovde(f, k_.kolon, k_)) });
+    const turetEksik = f => (f.turet || []).some(t_ => {
+        const kosulEksik = k_ => !k_.islem || (k_.islem !== "bos" && k_.islem !== "dolu" && String(k_.deger).trim() === "");
+        if (!t_.ad.trim()) return true;
+        if (t_.tur === "donem") return !t_.kolon;
+        if (t_.tur === "segment") return !t_.kolon || !t_.diger.trim() || !t_.kurallar.length || t_.kurallar.some(k_ => kosulEksik(k_) || !k_.ad.trim());
+        return !t_.kosullar.length || t_.kosullar.some(k_ => !k_.kolon || kosulEksik(k_));
+    });
+    const turetYeni = tur => ({ tur: tur, ad: { donem: "DONEM", segment: "SEGMENT", hedef: "HEDEF" }[tur], kolon: "", bicim: "", diger: "DIGER", kurallar: [{ islem: "icinde", deger: "", ad: "" }], kosullar: [{ kolon: "", islem: "=", deger: "" }] });
     const adimGovde = (id, f) => {
         const g = { id: id === YENI ? "" : id, tip: f.tip, ad: f.ad.trim() };
         if (f.tip === "duzelt") {
@@ -24761,7 +24778,7 @@ function kaynakSayfasiAc(alan, kart) {
             return Object.assign(g, { kaynak: refCoz(f.kaynak),
                 suz: f.suz.filter(k_ => k_.kolon || k_.islem).map(k_ => (k_.islem === "bos" || k_.islem === "dolu" ? { kolon: k_.kolon, islem: k_.islem } : { kolon: k_.kolon, islem: k_.islem, tip: k_.tip, deger: String(k_.deger).trim() })),
                 doldur: doldur, tekil: f.tekil.acik ? { acik: true, anahtar: f.tekil.anahtar.slice(), sirala: f.tekil.anahtar.length ? f.tekil.sirala : "", yon: f.tekil.anahtar.length ? f.tekil.yon : "son" } : null,
-                kolonlar: f.hepsi ? null : duzeltSecili(f), adlar: adlar });
+                kolonlar: f.hepsi ? null : duzeltSecili(f), adlar: adlar, turet: turetGovde(f) });
         }
         if (f.tip === "ozetle") {
             const kr = f.kirilim, z = f.zaman;
@@ -24786,7 +24803,8 @@ function kaynakSayfasiAc(alan, kart) {
             if (f.tekil.acik && f.tekil.anahtar.length && !f.tekil.sirala) return [false, "Tekilleştirmede sıralama kolonunu seçin"];
             if (!f.hepsi && !duzeltSecili(f).length) return [false, "Çıktıda en az bir kolon kalmalı"];
             if (f.adlar.some(x => !x.kolon || !x.ad.trim())) return [false, "Yeniden adlandırmada kolon ve yeni ad eksik"];
-            return f.suz.length || f.doldur.length || f.tekil.acik || !f.hepsi || f.adlar.length ? [true, ""] : [false, "En az bir işlem seçin: süzgeç, boş doldurma, tekilleştirme ya da kolon seçimi"];
+            if (turetEksik(f)) return [false, "Yeni kolonlarda ad, kolon, kural ya da koşul eksik"];
+            return f.suz.length || f.doldur.length || f.tekil.acik || !f.hepsi || f.adlar.length || (f.turet || []).length ? [true, ""] : [false, "En az bir işlem seçin: süzgeç, boş doldurma, tekilleştirme, kolon seçimi ya da yeni kolon"];
         }
         if (!f.anahtar.length) return [false, "En az bir anahtar kolon seçin"];
         if (!f.olculer.length || f.olculer.some(o => !olcuTam(o))) return [false, "Ölçülerde kolon eksik"];
@@ -24818,7 +24836,7 @@ function kaynakSayfasiAc(alan, kart) {
         const bos_ = veri.tablolar.filter(t => (bir.kullanilmayan || []).indexOf(gorunenAd(t)) >= 0).map(t => "t:" + t.ad);
         if (tip === "duzelt" || tip === "ozetle") {
             const kaynak = bos_.length ? bos_[0] : son ? "a:" + son : veri.tablolar.length ? "t:" + veri.tablolar[0].ad : "";
-            if (tip === "duzelt") return { tip: tip, ad: "", kaynak: kaynak, suz: [], doldur: [], tekil: { acik: false, anahtar: [], sirala: "", yon: "son" }, hepsi: true, kolonlar: new Set(), adlar: [], ara: "" };
+            if (tip === "duzelt") return { tip: tip, ad: "", kaynak: kaynak, suz: [], doldur: [], tekil: { acik: false, anahtar: [], sirala: "", yon: "son" }, hepsi: true, kolonlar: new Set(), adlar: [], ara: "", turet: [] };
             const f_ = { tip: tip, ad: "", kaynak: kaynak, anahtar: [], olculer: [{ islev: "adet", kolon: "" }], kirilim: { acik: false, kolon: "", tip: "metin", degerler: [] },
                          zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "" } };
             ozetAnahtarOner(f_);
@@ -25121,6 +25139,66 @@ function kaynakSayfasiAc(alan, kart) {
             listeCiz(); sayacYaz();
         }
         el.appendChild(alanKutu("Çıktıda Kalacak Kolonlar", kl, "kts-adim-genis kts-don-alan"));
+        /* 4b) YENİ KOLONLAR: tabloda olmayan dönem / segment / hedef, kaynak kolonlardan üretilir.
+           Dönem: tarih kolonundan YYYYAA. Segment: bir kolona sıralı kurallar (ilk uyan kuralın adı; hiçbiri uymazsa «diğer»).
+           Hedef: koşulların hepsi sağlanan satırda 1, değilse 0. */
+        f.turet = f.turet || [];
+        const islemSec = (k_, kolon, etiket) => { const metin_ = degerTipi(f.kaynak, kolon) === "metin"; if (metin_ && METIN_ISLEM.indexOf(k_.islem) < 0) k_.islem = "=";
+            const s_ = iskSec(Object.keys(islemler).filter(i_ => !metin_ || METIN_ISLEM.indexOf(i_) >= 0).map(i_ => [i_, islemler[i_]]), k_.islem, v => { k_.islem = v; ciz(); }); s_.classList.add("kts-don-islem"); s_.setAttribute("aria-label", etiket); return s_; };
+        const degerGiris = (k_, kolon, etiket) => { const tp_ = degerTipi(f.kaynak, kolon);
+            const g_ = metinGiris(k_.deger, k_.islem === "icinde" ? "Virgülle ayırın: A, B, C" : tp_ === "tarih" ? "YYYY-AA-GG" : tp_ === "sayı" ? "Ör. 100" : "Değer", v => { k_.deger = v; yan(); }, "kts-don-deger", tp_ === "tarih" && k_.islem !== "icinde" ? "date" : "text");
+            g_.setAttribute("aria-label", etiket); return g_; };
+        const tr = elYap("div", "kts-don-liste kts-don-turet");
+        f.turet.forEach((t_, n_) => {
+            const kutu = elYap("div", "kts-turet-kutu kts-turet-" + t_.tur);
+            const st = donSatir();
+            const sT = iskSec([["donem", "Dönem"], ["segment", "Segment"], ["hedef", "Hedef"]], t_.tur, v => { f.turet[n_] = Object.assign(turetYeni(v), { ad: t_.ad === turetYeni(t_.tur).ad ? turetYeni(v).ad : t_.ad }); ciz(); });
+            sT.classList.add("kts-turet-tur"); sT.setAttribute("aria-label", (n_ + 1) + ". yeni kolonun türü");
+            const gA = metinGiris(t_.ad, "Yeni kolonun adı (harf, rakam, _)", v => { t_.ad = v; yan(); }, "kts-don-deger kts-turet-ad");
+            gA.setAttribute("aria-label", (n_ + 1) + ". yeni kolonun adı");
+            st.append(sT, gA);
+            if (t_.tur !== "hedef") {
+                const tarihMi = c => { const b_ = kaynakBilgi(f.kaynak)[c] || {}; return b_.bicim === "tarih" || b_.bicim === "yyyymmdd"; };
+                const sK = kolonSec(t_.kolon, v => { t_.kolon = v; ciz(); }, t_.tur === "donem" ? tarihMi : null);
+                sK.classList.add("kts-don-kolon", "kts-turet-kolon"); sK.setAttribute("aria-label", t_.tur === "donem" ? "Dönemin üretileceği tarih kolonu" : "Segmentin üretileceği kolon");
+                st.appendChild(sK);
+            }
+            st.appendChild(satirX("Bu yeni kolonu çıkar", () => { f.turet.splice(n_, 1); ciz(); }));
+            kutu.appendChild(st);
+            if (t_.tur === "segment") {
+                t_.kurallar.forEach((k_, m_) => {
+                    const sr = donSatir("kts-turet-kural"), degersiz = k_.islem === "bos" || k_.islem === "dolu";
+                    sr.appendChild(islemSec(k_, t_.kolon, (m_ + 1) + ". kuralın işlemi"));
+                    if (!degersiz) sr.appendChild(degerGiris(k_, t_.kolon, (m_ + 1) + ". kuralın değeri"));
+                    const gS = metinGiris(k_.ad, "Segmentin adı", v => { k_.ad = v; yan(); }, "kts-don-deger kts-turet-segment-ad");
+                    gS.setAttribute("aria-label", (m_ + 1) + ". kuralın segment adı");
+                    sr.append(gS, satirX("Bu kuralı çıkar", () => { t_.kurallar.splice(m_, 1); ciz(); }));
+                    kutu.appendChild(sr);
+                });
+                const sd = donSatir("kts-turet-diger");
+                const gD = metinGiris(t_.diger, "Hiçbir kurala uymayanların adı", v => { t_.diger = v; yan(); }, "kts-don-deger kts-turet-diger-ad");
+                gD.setAttribute("aria-label", "Hiçbir kurala uymayan satırların segment adı");
+                sd.append(kucukDugme("Kural Ekle", "kts-turet-kural-ekle", () => { t_.kurallar.push({ islem: "icinde", deger: "", ad: "" }); ciz(); }), elYap("span", "kts-turet-etiket", "Hiçbirine uymayan:"), gD);
+                kutu.appendChild(sd);
+            } else if (t_.tur === "hedef") {
+                t_.kosullar.forEach((k_, m_) => {
+                    const sr = donSatir("kts-turet-kosul"), degersiz = k_.islem === "bos" || k_.islem === "dolu";
+                    const sK = kolonSec(k_.kolon, v => { k_.kolon = v; ciz(); });
+                    sK.classList.add("kts-don-kolon"); sK.setAttribute("aria-label", (m_ + 1) + ". hedef koşulunun kolonu");
+                    sr.append(sK, islemSec(k_, k_.kolon, (m_ + 1) + ". hedef koşulunun işlemi"));
+                    if (!degersiz) sr.appendChild(degerGiris(k_, k_.kolon, (m_ + 1) + ". hedef koşulunun değeri"));
+                    sr.appendChild(satirX("Bu koşulu çıkar", () => { t_.kosullar.splice(m_, 1); ciz(); }));
+                    kutu.appendChild(sr);
+                });
+                kutu.appendChild(kucukDugme("Koşul Ekle", "kts-turet-kosul-ekle", () => { t_.kosullar.push({ kolon: "", islem: "=", deger: "" }); ciz(); }));
+            }
+            tr.appendChild(kutu);
+        });
+        const trE = kucukDugme("Yeni Kolon Ekle", "kts-don-turet-ekle", () => { f.turet.push(turetYeni(["donem", "segment", "hedef"].find(x => !f.turet.some(q => q.tur === x)) || "segment")); ciz(); }, "Tabloda olmayan dönem, segment ya da hedef kolonunu kaynak kolonlardan üretir");
+        trE.disabled = !kk.length;
+        tr.appendChild(trE);
+        if (f.turet.length) tr.appendChild(donNot("Dönem: tarihten YYYYAA. Segment: ilk uyan kuralın adı. Hedef: koşulların hepsi sağlanıyorsa 1, değilse 0."));
+        el.appendChild(alanKutu("Yeni Kolonlar (Dönem, Segment, Hedef)", tr, "kts-adim-genis kts-don-alan"));
         /* 5) YENİDEN ADLANDIRMA */
         const ad_ = elYap("div", "kts-don-liste kts-don-adlar");
         f.adlar.forEach((x, n_) => {
@@ -25258,7 +25336,8 @@ function kaynakSayfasiAc(alan, kart) {
         const krKoken = f.tip === "ozetle" && f.kirilim.acik && f.kirilim.kolon ? ((bilgi[f.kirilim.kolon] || {}).koken || null) : null;
         if (krKoken) dagIste(krKoken);
         const yapi = f.tip === "duzelt"
-            ? [f.suz.map(k_ => [k_.kolon, k_.islem, k_.tip]), f.doldur.map(d => [d.kolon, d.tip]), f.tekil.acik, f.tekil.anahtar, f.tekil.sirala, f.tekil.yon, f.hepsi, f.adlar.map(x => x.kolon)]
+            ? [f.suz.map(k_ => [k_.kolon, k_.islem, k_.tip]), f.doldur.map(d => [d.kolon, d.tip]), f.tekil.acik, f.tekil.anahtar, f.tekil.sirala, f.tekil.yon, f.hepsi, f.adlar.map(x => x.kolon),
+               (f.turet || []).map(t_ => [t_.tur, t_.kolon, t_.kurallar.map(k_ => k_.islem), t_.kosullar.map(k_ => [k_.kolon, k_.islem])])]
             : [f.anahtar, f.olculer, f.kirilim.acik, f.kirilim.kolon, krKoken ? adimDag[dagAnahtar(krKoken)].durum : "", f.zaman.acik, f.zaman.kolon, f.zaman.bicim, f.zaman.refTur, f.zaman.refKolon, f.zaman.refBicim];
         const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.tip, f.kaynak, yapi, adimMesgul[id] || ""]);
         if (k.formImza === imza_) return;
@@ -25295,7 +25374,7 @@ function kaynakSayfasiAc(alan, kart) {
         el.appendChild(iskAlan("Çıktının Adı", adG, "kts-adim-ad-alan"));
         const ks_ = [["", adimKaynak ? "Kaynak seçin" : "Kaynaklar getiriliyor"]].concat(secenek.map(x => [refKod(x.ref), x.ad + (x.ref.tur === "adim" ? " (adım çıktısı)" : "")]));
         el.appendChild(iskAlan("Sol Kaynak (Satırları Belirler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sag), f.sol, v => { f.sol = v; f.anahtar = [["", ""]]; adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sol"));
-        el.appendChild(iskAlan("Sağ Kaynak (Kolon Ekler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sol), f.sag, v => { f.sag = v; f.anahtar = [["", ""]]; f.hepsi = true; f.kolonlar = new Set(); adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sag"));
+        el.appendChild(iskAlan("Sağ Kaynak (Kolon Ekler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sol), f.sag, v => { f.sag = v; f.anahtar = [["", ""]]; f.hepsi = true; f.kolonlar = new Set(); if (f.rolAnahtar && f.rolAnahtar.length) rolAnahtarDoldur(f); else adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sag"));
         el.appendChild(iskAlan("Birleştirme Türü", iskSec(Object.keys(bir.turler || {}).map(t_ => [t_, bir.turler[t_]]), f.tur, v => { f.tur = v; adimlarCiz(); }), "kts-adim-tur"));
         /* ANAHTAR EŞLEŞMELERİ: sol kolon = sağ kolon. Sol seçilince sağda aynı adlı kolon varsa kendiliğinden seçilir. */
         const solK = kaynakKolon(f.sol), sagK = kaynakKolon(f.sag);
@@ -25552,6 +25631,30 @@ function kaynakSayfasiAc(alan, kart) {
     /* TABLONUN ROLLERİ: dönem, segment, tekil kimlik ve hedef kolonları (tablo açıklamasıyla birlikte sorulur). Her rolde
        kolon(lar) seçilir ya da «Yok (oluşturulacak)» denir; seçim hemen kaydedilir. Kolon özeti, tablo açıklaması ve dört
        rol verildikten sonra kullanıcı başlatınca hesaplanır. Rol adları ve kolon sınırları sunucudan. */
+    /* ROLDEN GELEN ANAHTAR: sağ kaynak seçilince sol kolonların karşısı dolar: sağ tablonun AYNI ROLDEKİ kolonu (dönem ↔
+       dönem, segment ↔ segment, tekil kimlik ↔ tekil kimlik); yoksa aynı adlı kolonu; o da yoksa boş kalır (elle seçilir). */
+    const rolAnahtarDoldur = f => {
+        const sagT = f.sag.indexOf("t:") === 0 ? veri.tablolar.find(x => x.ad === f.sag.slice(2)) : null, sagK = kaynakKolon(f.sag), sagR = (sagT && sagT.roller) || {};
+        f.anahtar = f.rolAnahtar.map(x => { const es = ((sagR[x.rol] || {}).kolonlar || [])[x.sira]; return [x.kolon, es || (sagK.indexOf(x.kolon) >= 0 ? x.kolon : "")]; });
+    };
+    const rolAdimAc = (t, kod, baskaTablo) => {
+        const kok_ = kisaAd(t).replace(/[^A-Za-z0-9_]/g, "_").replace(/^[^A-Za-z]+/, "").slice(0, 22) || "TABLO";
+        const adimlar_ = (veri.birlestirme || {}).adimlar || [], rl = t.roller || {};
+        const ek = adimlar_.find(a => adimTip(a) === "duzelt" && a.ad === kok_ + "_EK" && a.kaynak && a.kaynak.tur === "tablo" && a.kaynak.ad === t.ad);
+        let id = YENI;
+        if (baskaTablo) {
+            /* anahtarın SOL tarafı bu tablonun rollerinden hazır gelir (dönem, segment, tekil kimlik); sağ taraf seçilir */
+            const sol = [];
+            ["donem", "segment", "kimlik"].forEach(r_ => ((rl[r_] || {}).kolonlar || []).forEach((c, i_) => sol.push({ rol: r_, sira: i_, kolon: c })));
+            adimForm[YENI] = Object.assign(adimYeniForm("birlestir"), { ad: kok_ + "_HEDEF", sol: ek ? "a:" + ek.id : "t:" + t.ad, sag: "", tur: "sol", anahtar: sol.length ? sol.map(x => [x.kolon, ""]) : [["", ""]], rolAnahtar: sol });
+        } else if (ek) {
+            id = ek.id;
+            adimForm[id] = adimFormdan(ek);
+            if (!adimForm[id].turet.some(q => q.tur === kod)) adimForm[id].turet.push(turetYeni(kod));
+        } else adimForm[YENI] = Object.assign(adimYeniForm("duzelt"), { ad: kok_ + "_EK", kaynak: "t:" + t.ad, turet: [turetYeni(kod)] });
+        sekmeSec(BIR);
+        setTimeout(() => { const k_ = adimK[id]; if (k_ && k_.kok) k_.kok.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200);
+    };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};
         const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul]);
@@ -25572,6 +25675,12 @@ function kaynakSayfasiAc(alan, kart) {
             };
             r.kolonlar.forEach(c => cipEkle(c, "", c + " kolonunu çıkar", () => kaydet(kod, { kolonlar: r.kolonlar.filter(x => x !== c) })));
             if (r.yok) cipEkle("Yok (oluşturulacak)", "kts-rol-yok", "«Yok» işaretini kaldır", () => kaydet(kod, { kolonlar: [], yok: false }));
+            /* YOK denen dönem / segment / hedef: «Adımlar» bölümünde, bu tablo kaynaklı bir adımın formu DOLU açılır
+               (yeni kolon üreten düzeltme adımı; hedef başka tablodaysa birleştirme adımı). Adım orada kaydedilir. */
+            if (r.yok && kod !== "kimlik") {
+                ic.appendChild(kucukDugme(kod === "hedef" ? "Kuralla Oluştur" : "Oluştur", "kts-rol-olustur", () => rolAdimAc(t, kod, false), "«Adımlar» bölümünde bu kolonu üreten adımın formunu açar"));
+                if (kod === "hedef") ic.appendChild(kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => rolAdimAc(t, kod, true), "«Adımlar» bölümünde hedefi başka bir tablodan getiren birleştirme adımının formunu açar"));
+            }
             if (!r.yok && r.kolonlar.length < (enCok[kod] || 1)) {
                 const sec = document.createElement("select");
                 sec.setAttribute("aria-label", a_[1] + " kolonu");
