@@ -2970,6 +2970,30 @@ def kaynak_islem_endpoint():
         return jsonify(_hata_govdesi("kaynak_islem", e, "Kaynak tablolar sayfası işlemi tamamlanamadı."))
 
 
+@app.route("/gosterge_islem", methods=["POST"])
+def gosterge_islem_endpoint():
+    """GOSTERGE PANELI (fe_agent/gosterge.py): panolarin listesi, acilmasi, olusturulmasi, kaydi (kartlarin sirasi ve
+    boyutlari) ve silinmesi. Govde: {oturum_id, islem, id, ad, tablo, kartlar, otomatik}. Panolar calismadan bagimsiz
+    saklanir; acik bir calisma varsa onun tablolari veri kaynagi secenegi olarak doner (yoksa liste bos)."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        durum = None
+        try:
+            anahtar = _oturum_anahtari(_calisma_id(istek))
+            durum = _durum_al(anahtar)
+            durum.setdefault("_oturum_id", anahtar)
+        except Exception:       # pylint: disable=broad-except
+            durum = None        # acik calisma yok / erisilemiyor: panolar yine listelenir
+        from fe_agent import gosterge
+        try:
+            return jsonify(dict(gosterge.islem(durum, str(istek.get("islem") or "liste"), istek), tamam=True))
+        except AdimHatasi as e:
+            return jsonify({"tamam": False, "hata": str(e), "panolar": gosterge.liste()})
+    except Exception as e:
+        return jsonify(_hata_govdesi("gosterge_islem", e, "Gösterge paneli işlemi tamamlanamadı."))
+
+
 @app.route("/geleneksel_dilim_kolonlari", methods=["POST"])
 def geleneksel_dilim_kolonlari_endpoint():
     """02.2 ozet grafiklerinde bir dilime basilinca o dilimdeki uretilmis kolonlar.

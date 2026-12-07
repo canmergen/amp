@@ -508,6 +508,7 @@ function sayfaAc(ad) {
     /* ÖZET her açılışta tazelenir: doküman akışın son durumundan üretiliyor
        ve sekme kapalıyken değişmiş olabilir. */
     if (ad === "ozet") dokumanGetir();
+    if (ad === "dashboard") gostergeAc();          /* Gösterge Paneli her açılışta tazelenir */
     /* Çalışma sayfası açılışta gizli (Ana Sayfa önde): sohbet gizliyken
        kaydırılamadığı için ilk gösterilişinde kaldığı yere (en alta)
        kaydırılır. */
@@ -23657,6 +23658,16 @@ function kaynakSayfasiAc(alan, kart) {
             const gizle = elYap("button", "dg-toplu-btn kts-onz-gizle", g_.onzKapali ? "Satırları Göster" : "Satırları Gizle");
             gizle.type = "button";
             gizle.onclick = () => { g_.onzKapali = !g_.onzKapali; onizlemeCiz(ad); };
+            /* GÖSTERGE PANELİ: bu tablonun KALAN kolonlarıyla, kolon özetinden (tablonun tamamı) bir pano kurar ve açar */
+            const t_ = veri && veri.tablolar.find(x => x.ad === ad);
+            if (t_) {
+                const pano = elYap("button", "dg-toplu-btn kts-onz-pano", "Gösterge Paneli Oluştur");
+                pano.type = "button";
+                pano.title = t_.ozet ? "Bu tablonun kalan kolonlarıyla, tablonun tamamından hesaplanan kolon özetinden bir pano kurar ve Gösterge Paneli'nde açar" : "Pano kolon özetinden kurulur; önce kolon özetini hesaplayın";
+                pano.disabled = !t_.ozet;
+                pano.onclick = () => { pano.disabled = true; gostergeTablodanOlustur(ad, kisaAd(t_), (kol[ad] || []).map(r => r.ad)).then(j => { pano.disabled = false; if (j && !j.tamam) hataYaz(j.hata === true ? j.cevap : j.hata); }); };
+                bas.appendChild(pano);
+            }
             bas.appendChild(gizle);
         }
         el.appendChild(bas);
@@ -27936,3 +27947,319 @@ calismaAc();
     window.addEventListener("resize", () => { const d = dugme.getBoundingClientRect(); konumKoy(d.left, d.top, false); });
 })();
 
+
+
+/* ============================ GÖSTERGE PANELİ ============================
+   Kullanıcının kurduğu panolar (fe_agent/gosterge.py; uç: /gosterge_islem). İki görünüm:
+     LİSTE : panolar ve renkli «+» kutusu (sıfırdan pano).
+     PANO  : kartlar bir ızgarada. Kart başlığından SÜRÜKLENİP bırakılarak yeri, sağ alt köşesinden çekilerek BOYUTU
+             (1-4 sütun, 1-3 satır) değişir; her değişiklik hemen kaydedilir. «+» kutusundan kart eklenir.
+   Kartların sayıları sunucudan (tablonun kolon özetinden, kodla hesaplanmış); burada yalnız çizilir. Grafikler tek
+   renklidir (büyüklük gösterir); değerler metin rengiyle yazar; her çubukta ipucu (üzerine gelince) tam değeri verir. */
+const GP = { panolar: [], acik: null, tablolar: [], hata: "", mesgul: false, ekle: null, yuklendi: false };
+function gpIstek(islem, ek) {
+    GP.mesgul = true;
+    return fetch(getWebAppBackendUrl("gosterge_islem"), { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ oturum_id: OTURUM_ID, islem: islem }, ek || {})) })
+        .then(r => r.json()).then(j => {
+            GP.mesgul = false; GP.yuklendi = true;
+            if (j && j.panolar) GP.panolar = j.panolar;
+            if (j && j.tablolar) GP.tablolar = j.tablolar;
+            if (j && j.tamam) { GP.hata = ""; if (islem !== "liste") GP.acik = j.acik || null; }
+            else GP.hata = (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
+            gpCiz();
+            return j;
+        }).catch(() => { GP.mesgul = false; GP.hata = "Sunucuya ulaşılamadı; yeniden deneyin."; gpCiz(); return null; });
+}
+function gostergeAc() { if (GP.acik) gpIstek("ac", { id: GP.acik.pano.id }); else gpIstek("liste"); }
+/* Kaynak Tablolar'dan: tablonun KALAN kolonlarıyla, kolon özetinden otomatik pano kurar ve Gösterge Paneli'ni açar. */
+function gostergeTablodanOlustur(tablo, gorunen, kolonlar) {
+    return gpIstek("olustur", { ad: gorunen, tablo: tablo, kolonlar: kolonlar, otomatik: 1 }).then(j => { if (j && j.tamam) sayfaAc("dashboard"); return j; });
+}
+const gpTarih = z => { try { return new Date(Number(z) * 1000).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+const gpSayi = v => (v === null || v === undefined ? BOS_SIMGE : Number.isInteger(Number(v)) ? ftBinlik(v) : ftOndalik(v, 2));
+const gpDugme = (metin, sinif, tikla, baslik) => { const b = elYap("button", "dg-toplu-btn " + sinif, metin); b.type = "button"; if (baslik) { b.title = baslik; b.setAttribute("aria-label", baslik); } b.onclick = tikla; return b; };
+const gpKaydet = () => gpIstek("kaydet", { id: GP.acik.pano.id, kartlar: GP.acik.kartlar.map(k => ({ id: k.id, tur: k.tur, kolon: k.kolon, kolon2: k.kolon2, olcu: k.olcu, g: k.g, y: k.y })) });
+
+/* ---- kart içerikleri ---- */
+function gpCubuklar(satirlar, enBuyuk, sinif) {
+    /* yatay çubuklar: [etiket, oran (0-1), değer metni, soluk mu] */
+    const l = elYap("div", "gp-cubuklar " + (sinif || ""));
+    satirlar.forEach(s => {
+        const r = elYap("div", "gp-cubuk-satir" + (s[3] ? " soluk" : ""));
+        r.title = s[0] + ": " + s[2];
+        const iz = elYap("span", "gp-cubuk-iz"), dolu = elYap("span", "gp-cubuk-dolu");
+        dolu.style.width = (enBuyuk > 0 ? Math.max(0, Math.min(100, s[1] / enBuyuk * 100)) : 0) + "%";
+        iz.appendChild(dolu);
+        r.append(elYap("span", "gp-cubuk-ad", s[0]), iz, elYap("span", "gp-cubuk-deger", s[2]));
+        l.appendChild(r);
+    });
+    return l;
+}
+function gpSvg(ad, oz) { const e = document.createElementNS("http://www.w3.org/2000/svg", ad); Object.keys(oz || {}).forEach(k => e.setAttribute(k, oz[k])); return e; }
+function gpZaman(v) {
+    /* aylık sütunlar: taban çizgisine oturur; uçlar yuvarlak; eksende yalnız ilk ve son ay ile en büyük değer yazar */
+    const kutu = elYap("div", "gp-zaman"), G = 600, Y = 200, sol = 6, alt = 22, ust = 8, n = v.aylar.length;
+    const enB = Math.max.apply(null, v.aylar.map(a => a[1]).concat([1]));
+    const svg = gpSvg("svg", { viewBox: "0 0 " + G + " " + Y, class: "gp-zaman-svg", role: "img", "aria-label": "Aylara göre satır sayısı; " + n + " ay" });
+    const adim = (G - 2 * sol) / n, gen = Math.max(2, Math.min(46, adim - 2));
+    v.aylar.forEach((a, i) => {
+        const h = Math.max(1, (Y - alt - ust) * a[1] / enB);
+        const c = gpSvg("rect", { x: sol + i * adim + (adim - gen) / 2, y: Y - alt - h, width: gen, height: h, rx: Math.min(4, gen / 2), class: "gp-sutun" });
+        const t = gpSvg("title"); t.textContent = a[0] + ": " + ftBinlik(a[1]) + " satır";
+        c.appendChild(t); svg.appendChild(c);
+    });
+    svg.appendChild(gpSvg("line", { x1: sol, x2: G - sol, y1: Y - alt + 0.5, y2: Y - alt + 0.5, class: "gp-eksen" }));
+    kutu.appendChild(svg);
+    const alt_ = elYap("div", "gp-zaman-alt");
+    alt_.append(elYap("span", "", v.aylar[0][0]), elYap("span", "", "En çok: " + ftBinlik(enB) + " satır"), elYap("span", "", v.aylar[n - 1][0]));
+    kutu.appendChild(alt_);
+    return kutu;
+}
+function gpKutu(v) {
+    /* sayısal dağılım: %1 - %99 arası çizgi, %5 - %95 arası kutu, medyan çizgisi, ortalama noktası; değerler altta yazar */
+    const kutu = elYap("div", "gp-dagilim-ozet"), d = {};
+    v.degerler.forEach(x => { d[x[0]] = x[2]; });
+    const a = d.p1 !== undefined ? d.p1 : d.min, b = d.p99 !== undefined ? d.p99 : d.max;
+    if (a !== undefined && b !== undefined && b > a) {
+        const yer = x => Math.max(0, Math.min(100, (x - a) / (b - a) * 100));
+        const serit = elYap("div", "gp-serit");
+        serit.setAttribute("role", "img"); serit.setAttribute("aria-label", "Dağılım: " + v.degerler.map(x => x[1] + " " + gpSayi(x[2])).join(", "));
+        const cizgi = elYap("span", "gp-serit-cizgi"); serit.appendChild(cizgi);
+        if (d.p5 !== undefined && d.p95 !== undefined) { const k = elYap("span", "gp-serit-kutu"); k.style.left = yer(d.p5) + "%"; k.style.width = Math.max(0.5, yer(d.p95) - yer(d.p5)) + "%"; k.title = "%5 - %95: " + gpSayi(d.p5) + " - " + gpSayi(d.p95); serit.appendChild(k); }
+        if (d.medyan !== undefined) { const m = elYap("span", "gp-serit-medyan"); m.style.left = yer(d.medyan) + "%"; m.title = "Medyan: " + gpSayi(d.medyan); serit.appendChild(m); }
+        if (d.ort !== undefined) { const o = elYap("span", "gp-serit-ort"); o.style.left = yer(d.ort) + "%"; o.title = "Ortalama: " + gpSayi(d.ort); serit.appendChild(o); }
+        kutu.appendChild(serit);
+    }
+    const liste = elYap("div", "gp-deger-liste");
+    v.degerler.forEach(x => { const h = elYap("span", "gp-deger"); h.append(elYap("span", "gp-deger-ad", x[1]), elYap("b", "", gpSayi(x[2]))); liste.appendChild(h); });
+    kutu.appendChild(liste);
+    return kutu;
+}
+function gpTon(i) { return "gp-ton-" + Math.max(0, Math.min(5, i)); }
+function gpPasta(v) {
+    /* halka: dilimler kırmızının koyudan açığa tonları (en büyük en koyu), aralarında yüzey renginde boşluk; «Diğer» ve
+       «Boş» gri. Kimlik yalnız renkle verilmez: yanında her dilimin adı, satırı ve payı yazar. */
+    const kutu = elYap("div", "gp-pasta"), dilimler = v.satirlar.map((x, i) => [x[0], x[1], x[2], gpTon(i)]);
+    if (v.diger) dilimler.push(["Diğer (" + ftBinlik(v.diger[0]) + " değer)", v.diger[1], v.diger[2], "gp-ton-gri"]);
+    if (v.bos && v.bos[0]) dilimler.push(["Boş", v.bos[0], v.bos[1], "gp-ton-acik-gri"]);
+    const toplam = dilimler.reduce((t, d) => t + d[2], 0) || 1, R = 42, C = 2 * Math.PI * R;
+    const svg = gpSvg("svg", { viewBox: "0 0 120 120", class: "gp-pasta-svg", role: "img", "aria-label": "Pay: " + dilimler.map(d => d[0] + " " + ftOran(d[2])).join(", ") });
+    let bas = 0;
+    dilimler.forEach(d => {
+        const pay = d[2] / toplam, c = gpSvg("circle", { cx: 60, cy: 60, r: R, class: "gp-dilim " + d[3], "stroke-dasharray": Math.max(0, pay * C - 1.5) + " " + C, "stroke-dashoffset": -bas * C, transform: "rotate(-90 60 60)" });
+        const t = gpSvg("title"); t.textContent = d[0] + ": " + ftBinlik(d[1]) + " satır, " + ftOran(d[2]);
+        c.appendChild(t); svg.appendChild(c); bas += pay;
+    });
+    const liste = elYap("div", "gp-gosterge");
+    dilimler.forEach(d => { const r = elYap("div", "gp-gosterge-satir"); r.title = d[0] + ": " + ftBinlik(d[1]) + " satır"; r.append(elYap("span", "gp-kare " + d[3]), elYap("span", "gp-cubuk-ad", d[0]), elYap("span", "gp-cubuk-deger", ftOran(d[2]))); liste.appendChild(r); });
+    kutu.append(svg, liste);
+    return kutu;
+}
+function gpCizgi(v) {
+    /* aylık satır sayısı, çizgiyle: 2px çizgi, her ay bir nokta (yüzey renginde halkalı), ipucunda değer */
+    const kutu = elYap("div", "gp-zaman"), G = 600, Y = 200, sol = 10, alt = 22, ust = 10, n = v.aylar.length;
+    const enB = Math.max.apply(null, v.aylar.map(a => a[1]).concat([1]));
+    const svg = gpSvg("svg", { viewBox: "0 0 " + G + " " + Y, class: "gp-zaman-svg", role: "img", "aria-label": "Aylara göre satır sayısı; " + n + " ay" });
+    const x = i => n > 1 ? sol + i * (G - 2 * sol) / (n - 1) : G / 2, y = a => Y - alt - (Y - alt - ust) * a / enB;
+    svg.appendChild(gpSvg("line", { x1: sol, x2: G - sol, y1: Y - alt + 0.5, y2: Y - alt + 0.5, class: "gp-eksen" }));
+    if (n > 1) svg.appendChild(gpSvg("polyline", { points: v.aylar.map((a, i) => x(i) + "," + y(a[1])).join(" "), class: "gp-cizgi" }));
+    v.aylar.forEach((a, i) => { const c = gpSvg("circle", { cx: x(i), cy: y(a[1]), r: n > 40 ? 2.5 : 4.5, class: "gp-nokta" }); const t = gpSvg("title"); t.textContent = a[0] + ": " + ftBinlik(a[1]) + " satır"; c.appendChild(t); svg.appendChild(c); });
+    kutu.appendChild(svg);
+    const alt_ = elYap("div", "gp-zaman-alt");
+    alt_.append(elYap("span", "", v.aylar[0][0]), elYap("span", "", "En çok: " + ftBinlik(enB) + " satır"), elYap("span", "", v.aylar[n - 1][0]));
+    kutu.appendChild(alt_);
+    return kutu;
+}
+function gpTablo(v) {
+    const sar = elYap("div", "gp-tablo-sar"), tb = elYap("table", "dg-tablo gp-tablo"), hr = elYap("tr");
+    ["Kolon", "Tür", "Farklı Değer", "Boş Oranı", "En Küçük", "Medyan", "En Büyük"].forEach(b => hr.appendChild(elYap("th", "", b)));
+    const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+    const gv = elYap("tbody");
+    v.kolonlar.forEach(r => {
+        const tr = elYap("tr"), yok = x => x === null || x === undefined || x === "";
+        const hucre = (x, bicim) => elYap("td", yok(x) ? "gp-yok" : "", yok(x) ? "Yok" : bicim ? bicim(x) : String(x));
+        tr.append(elYap("td", "gl-dg-kolon", r.ad), hucre(r.tur), hucre(r.tekil, ftBinlik), hucre(r.bos, ftOran), hucre(r.min, x => typeof x === "number" ? gpSayi(x) : String(x)),
+                  hucre(r.medyan, x => typeof x === "number" ? gpSayi(x) : String(x)), hucre(r.max, x => typeof x === "number" ? gpSayi(x) : String(x)));
+        gv.appendChild(tr);
+    });
+    tb.appendChild(gv); sar.appendChild(tb);
+    return sar;
+}
+/* PALET küçük resimleri: her analiz türünün kırmızı tonlarıyla çizilmiş simgesi (süs; ekran okuyucuya ad yeter) */
+function gpKucuk(tur) {
+    const s = gpSvg("svg", { viewBox: "0 0 48 36", class: "gp-kucuk", "aria-hidden": "true" });
+    const d = (ad, oz) => s.appendChild(gpSvg(ad, oz));
+    if (tur === "olcu") { d("rect", { x: 3, y: 5, width: 42, height: 26, rx: 4, class: "gp-k-cerceve" }); d("rect", { x: 9, y: 13, width: 22, height: 10, rx: 2, class: "gp-ton-1" }); }
+    else if (tur === "dagilim" || tur === "boslar") [[8, 34], [16, 24], [24, 14]].forEach((b, i) => d("rect", { x: 5, y: b[0] - 4, width: b[1], height: 6, rx: 2, class: gpTon(i + (tur === "boslar" ? 1 : 0)) }));
+    else if (tur === "pasta") { [[0.55, 0], [0.3, 0.55], [0.15, 0.85]].forEach((p, i) => d("circle", { cx: 24, cy: 18, r: 10, class: "gp-dilim " + gpTon(i * 2), "stroke-dasharray": (p[0] * 62.8 - 1) + " 62.8", "stroke-dashoffset": -p[1] * 62.8, transform: "rotate(-90 24 18)" })); }
+    else if (tur === "zaman" || tur === "histogram") (tur === "zaman" ? [12, 20, 15, 26, 22] : [8, 18, 27, 20, 10]).forEach((h, i) => d("rect", { x: 5 + i * 8, y: 32 - h, width: tur === "zaman" ? 6 : 8, height: h, rx: tur === "zaman" ? 2 : 0, class: "gp-ton-1" }));
+    else if (tur === "cizgi") { d("polyline", { points: "5,28 14,18 23,22 32,9 43,14", class: "gp-cizgi" }); [[5, 28], [14, 18], [23, 22], [32, 9], [43, 14]].forEach(p => d("circle", { cx: p[0], cy: p[1], r: 2.5, class: "gp-nokta" })); }
+    else if (tur === "kutu") { d("line", { x1: 5, x2: 43, y1: 18, y2: 18, class: "gp-eksen" }); d("rect", { x: 14, y: 10, width: 20, height: 16, rx: 3, class: "gp-ton-1" }); d("line", { x1: 22, x2: 22, y1: 7, y2: 29, class: "gp-k-medyan" }); }
+    else if (tur === "sacilim") [[8, 26], [14, 20], [19, 23], [24, 14], [30, 17], [36, 9], [41, 12]].forEach((p, i) => d("circle", { cx: p[0], cy: p[1], r: 2.6, class: gpTon(i % 3) }));
+    else { d("rect", { x: 4, y: 5, width: 40, height: 26, rx: 3, class: "gp-k-cerceve" }); [12, 19, 26].forEach(y => d("line", { x1: 4, x2: 44, y1: y, y2: y, class: "gp-eksen" })); d("rect", { x: 4, y: 5, width: 40, height: 7, rx: 3, class: "gp-ton-1" }); }
+    return s;
+}
+function gpKartIcerik(k) {
+    const v = k.veri || {}, g = elYap("div", "gp-kart-govde");
+    if (v.sorun) { g.appendChild(elYap("div", "gl-not gp-sorun", v.sorun)); return g; }
+    if (k.tur === "olcu") g.appendChild(elYap("div", "gp-buyuk-sayi", v.bicim === "oran" ? ftOran(v.deger) : gpSayi(v.deger)));
+    else if (k.tur === "dagilim") {
+        const s = v.satirlar.map(x => [x[0], x[2], ftBinlik(x[1]) + " · " + ftOran(x[2]), false]);
+        if (v.diger) s.push(["Diğer (" + ftBinlik(v.diger[0]) + " değer)", v.diger[2], ftBinlik(v.diger[1]) + " · " + ftOran(v.diger[2]), true]);
+        if (v.bos && v.bos[0]) s.push(["Boş", v.bos[1], ftBinlik(v.bos[0]) + " · " + ftOran(v.bos[1]), true]);
+        g.appendChild(gpCubuklar(s, Math.max.apply(null, s.map(x => x[1]).concat([0]))));
+    } else if (k.tur === "pasta") g.appendChild(gpPasta(v));
+    else if (k.tur === "zaman") g.appendChild(gpZaman(v));
+    else if (k.tur === "cizgi") g.appendChild(gpCizgi(v));
+    else if (k.tur === "kutu") g.appendChild(gpKutu(v));
+    else if (k.tur === "tablo") g.appendChild(gpTablo(v));
+    else g.appendChild(gpCubuklar(v.satirlar.map(x => [x[0], x[1], ftOran(x[1]), false]), Math.max.apply(null, v.satirlar.map(x => x[1]).concat([0])), "gp-boslar"));
+    return g;
+}
+/* KARTIN VERİSİ: kolon (ve sayı kutusunda ölçü) kartın içinden seçilir; uygun kolonlar sunucudan (türe göre). Seçim
+   tamamlanınca hemen kaydedilir. */
+function gpVeriFormu(a, k) {
+    const form = elYap("div", "gp-veri-form"), tam = () => k.tur === "olcu" ? (k.olcu === "satir" || k.olcu === "kolon" || !!k.kolon) : k.tur === "sacilim" ? !!k.kolon && !!k.kolon2 : !!k.kolon;
+    const secim = (etiket, sinif, secenekler, deger, degisince) => {
+        const l = elYap("label", "kts-isk-alan " + sinif); l.appendChild(elYap("span", "", etiket));
+        const s = document.createElement("select");
+        secenekler.forEach(o => { const op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; s.appendChild(op); });
+        s.value = deger || ""; s.onchange = () => { degisince(s.value); if (tam()) { GP.duzenle = null; gpKaydet(); } else gpCiz(); };
+        l.appendChild(s); form.appendChild(l);
+    };
+    if (k.tur === "olcu") secim("Ölçü", "gp-veri-olcu", Object.keys(a.olculer).map(o => [o, a.olculer[o]]), k.olcu, v => { k.olcu = v; k.kolon = ""; });
+    const kolonlu = k.tur === "olcu" ? k.olcu !== "satir" && k.olcu !== "kolon" : true;
+    const uygun = a.kolonlar.filter(c => k.tur === "olcu" ? c.olculer.indexOf(k.olcu) >= 0 : c.kartlar.indexOf(k.tur) >= 0);
+    const liste = dis => [["", uygun.length ? "Kolon seçin" : "Uygun kolon yok"]].concat(uygun.filter(c => c.ad !== dis).map(c => [c.ad, c.ad]));
+    if (kolonlu) secim(k.tur === "sacilim" ? "Yatay Kolon" : "Kolon", "gp-veri-kolon", liste(k.kolon2), k.kolon, v => { k.kolon = v; });
+    if (k.tur === "sacilim") secim("Dikey Kolon", "gp-veri-kolon2", liste(k.kolon), k.kolon2, v => { k.kolon2 = v; });
+    return form;
+}
+
+/* ---- sayfa ---- */
+function gpCiz() {
+    const kok = document.getElementById("gp-kok");
+    if (!kok) return;
+    kok.textContent = "";
+    if (GP.hata) { const h = elYap("div", "gl-olcum-uyari gp-hata"); h.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", GP.hata)); kok.appendChild(h); }
+    if (GP.acik) { gpPanoCiz(kok); return; }
+    const ust = elYap("div", "gp-ust");
+    ust.append(elYap("h2", "gp-baslik", "Gösterge Paneli"), elYap("span", "gp-alt-baslik", "Kendi panolarınızı kurun; analizleri sürükleyip bırakın, yerini ve boyutunu değiştirin."));
+    kok.appendChild(ust);
+    const sayilar = elYap("div", "gp-sayilar");
+    [["Pano", GP.panolar.length], ["Kart", GP.panolar.reduce((t, p) => t + (p.kart || 0), 0)], ["Tablo", new Set(GP.panolar.map(p => p.tablo).filter(Boolean)).size]].forEach(s => {
+        const d = elYap("div", "gp-sayi"); d.append(elYap("span", "gp-sayi-ad", s[0]), elYap("b", "gp-sayi-deger", ftBinlik(s[1]))); sayilar.appendChild(d);
+    });
+    kok.appendChild(sayilar);
+    const izgara = elYap("div", "gp-liste");
+    const yeni = elYap("button", "gp-kutu gp-yeni");
+    yeni.type = "button"; yeni.disabled = GP.mesgul;
+    yeni.append(elYap("span", "gp-arti", "+"), elYap("b", "gp-yeni-ad", "Yeni Pano"), elYap("span", "gp-yeni-not", "Sıfırdan kurun."));
+    yeni.onclick = () => gpIstek("olustur", { ad: "Yeni Pano " + ftBinlik(GP.panolar.length + 1) });
+    izgara.appendChild(yeni);
+    GP.panolar.forEach(p => {
+        const k = elYap("div", "gp-kutu gp-pano-kart");
+        const bas = elYap("div", "gp-kart-bas");
+        bas.append(elYap("span", "gp-kart-tur", p.tablo || "Tablo seçilmedi"), elYap("span", "gp-kart-tur", ftBinlik(p.kart) + " kart"));
+        const g = elYap("div", "gp-pano-govde");
+        g.append(elYap("b", "gp-pano-ad", p.ad), elYap("span", "gp-pano-tarih", gpTarih(p.zaman)));
+        const dg = elYap("div", "gp-pano-dugme");
+        dg.append(gpDugme("Aç", "gp-pano-ac", () => gpIstek("ac", { id: p.id })), gpDugme("Sil", "gp-pano-sil", () => gpIstek("sil", { id: p.id }), "«" + p.ad + "» panosunu sil"));
+        k.append(bas, g, dg);
+        izgara.appendChild(k);
+    });
+    kok.appendChild(izgara);
+}
+function gpPanoCiz(kok) {
+    const a = GP.acik, ust = elYap("div", "gp-ust gp-pano-ust");
+    ust.appendChild(gpDugme("Panolar", "gp-geri", () => { GP.acik = null; GP.duzenle = null; gpIstek("liste"); }, "Pano listesine dön"));
+    const ad = document.createElement("input");
+    ad.type = "text"; ad.className = "gp-ad-giris"; ad.value = a.pano.ad; ad.maxLength = 60; ad.setAttribute("aria-label", "Panonun adı");
+    ad.onchange = () => { if (ad.value.trim() && ad.value.trim() !== a.pano.ad) gpIstek("kaydet", { id: a.pano.id, ad: ad.value }); else ad.value = a.pano.ad; };
+    ust.appendChild(ad);
+    /* veri kaynağı: açık çalışmanın tabloları (değişirse kartlar boşalır: kolonlar başka) */
+    const sec = document.createElement("select");
+    sec.className = "gp-tablo-sec"; sec.setAttribute("aria-label", "Panonun veri kaynağı");
+    const secenek = (d, m) => { const o = document.createElement("option"); o.value = d; o.textContent = m; sec.appendChild(o); };
+    if (!a.pano.tablo) secenek("", GP.tablolar.length ? "Tablo seçin" : "Açık çalışmada tablo yok");
+    else if (!GP.tablolar.some(t => t.ad === a.pano.tablo)) secenek(a.pano.tablo, a.pano.tablo_gorunen);
+    GP.tablolar.forEach(t => secenek(t.ad, t.gorunen + (t.ozet_var ? "" : " (kolon özeti yok)")));
+    sec.value = a.pano.tablo;
+    sec.onchange = () => { if (sec.value !== a.pano.tablo) gpIstek("kaydet", { id: a.pano.id, tablo: sec.value }); };
+    ust.appendChild(sec);
+    if (a.tablo.ozet_var) ust.append(elYap("span", "kts-cip gri gp-tablo-satir", ftBinlik(a.tablo.satir) + " satır"), elYap("span", "kts-cip gri gp-tablo-zaman", "Özet: " + gpTarih(a.tablo.zaman)));
+    kok.appendChild(ust);
+    const hazir = !!a.pano.tablo && a.tablo.ozet_var;
+    if (a.pano.tablo && !a.tablo.ozet_var) kok.appendChild(elYap("div", "gp-not gp-ozetsiz", "Bu tablonun kolon özeti yok. Kartların sayıları kolon özetinden gelir; Kaynak Tablolar sayfasında kolon özetini hesaplayın."));
+    const calisma = elYap("div", "gp-calisma");
+    /* PALET: eklenebilecek analizler. Sürükleyip panoya bırakılır (bir kartın üstüne bırakılırsa onun önüne girer) ya da
+       tıklanır (sona eklenir). */
+    const yeniKart = tur => ({ tur: tur, olcu: tur === "olcu" ? "satir" : undefined });
+    const palet = elYap("div", "gp-palet");
+    palet.appendChild(elYap("b", "gp-palet-bas", "Analizler"));
+    (a.palet || []).forEach(pl => {
+        const b = elYap("button", "gp-palet-oge gp-palet-" + pl.tur);
+        b.type = "button"; b.disabled = !hazir || GP.mesgul; b.draggable = hazir;
+        b.title = !a.pano.tablo ? "Önce panonun tablosunu seçin" : !a.tablo.ozet_var ? "Bu tablonun kolon özeti yok" : pl.aciklama + ". Sürükleyip panoya bırakın ya da tıklayın";
+        const yazi = elYap("span", "gp-palet-yazi");
+        yazi.appendChild(elYap("b", "", pl.ad));
+        if (!pl.hazir) yazi.appendChild(elYap("span", "gp-palet-not", "Tam veri sorgusu gerekir"));
+        b.append(gpKucuk(pl.tur), yazi);
+        b.onclick = () => { a.kartlar.push(yeniKart(pl.tur)); gpKaydet(); };
+        b.ondragstart = e => { GP.paletTur = pl.tur; try { e.dataTransfer.effectAllowed = "copy"; e.dataTransfer.setData("text/plain", pl.tur); } catch (x) { /* yok */ } };
+        b.ondragend = () => { GP.paletTur = null; };
+        palet.appendChild(b);
+    });
+    const izgara = elYap("div", "gp-pano");
+    izgara.style.setProperty("--gp-sutun", String(a.g_en_cok || 4));
+    izgara.ondragover = e => { if (GP.paletTur) e.preventDefault(); };
+    izgara.ondrop = e => { if (!GP.paletTur) return; e.preventDefault(); a.kartlar.push(yeniKart(GP.paletTur)); GP.paletTur = null; gpKaydet(); };
+    if (!a.kartlar.length) izgara.appendChild(elYap("div", "gp-bos-alan", hazir ? "Soldan bir analizi sürükleyip buraya bırakın." : "Önce panonun tablosunu seçin."));
+    a.kartlar.forEach((k, i) => {
+        const kart = elYap("div", "gp-kutu gp-kart gp-tur-" + k.tur);
+        kart.style.gridColumn = "span " + k.g; kart.style.gridRow = "span " + k.y;
+        kart.dataset.id = k.id;
+        const bas = elYap("div", "gp-kart-bas gp-tutamak");
+        bas.draggable = true; bas.title = "Sürükleyip bırakarak kartın yerini değiştirin";
+        bas.appendChild(elYap("span", "gp-kart-tur", k.tur_adi));
+        if (k.veri && k.veri.ornekten) { const c = elYap("span", "kts-cip gri gp-ornek-cip", "Örneklem"); c.title = "Bu kolonun ölçüleri örneklemden; tam tarama bitince tablonun tamamından olur"; bas.appendChild(c); }
+        const kolonlu = (a.palet || []).some(pl => pl.tur === k.tur && pl.kolonlu);
+        const dugmeler = elYap("span", "gp-kart-dugme");
+        if (kolonlu) dugmeler.appendChild(gpDugme("Veri", "gp-kart-veri", () => { GP.duzenle = GP.duzenle === k.id ? null : k.id; gpCiz(); }, "«" + k.baslik + "» kartının verisini seç"));
+        dugmeler.appendChild(gpDugme("×", "gp-kart-sil", () => { a.kartlar.splice(i, 1); gpKaydet(); }, "«" + k.baslik + "» kartını kaldır"));
+        bas.appendChild(dugmeler);
+        bas.ondragstart = e => { GP.suruklenen = k.id; kart.classList.add("gp-suruklenen"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", k.id); } catch (x) { /* yok */ } };
+        bas.ondragend = () => { GP.suruklenen = null; kart.classList.remove("gp-suruklenen"); };
+        kart.ondragover = e => { if (GP.paletTur || (GP.suruklenen && GP.suruklenen !== k.id)) { e.preventDefault(); e.stopPropagation(); kart.classList.add("gp-hedef"); } };
+        kart.ondragleave = () => kart.classList.remove("gp-hedef");
+        kart.ondrop = e => {
+            e.preventDefault(); e.stopPropagation(); kart.classList.remove("gp-hedef");
+            if (GP.paletTur) { a.kartlar.splice(i, 0, yeniKart(GP.paletTur)); GP.paletTur = null; gpKaydet(); return; }      /* paletten: bu kartın önüne */
+            const kaynak = a.kartlar.findIndex(x => x.id === GP.suruklenen);
+            if (kaynak < 0 || kaynak === i) return;
+            const tasinan = a.kartlar.splice(kaynak, 1)[0];
+            a.kartlar.splice(a.kartlar.findIndex(x => x.id === k.id) + (kaynak < i ? 1 : 0), 0, tasinan);
+            GP.suruklenen = null; gpKaydet();
+        };
+        kart.append(bas, elYap("b", "gp-kart-baslik", k.baslik));
+        if ((k.veri && k.veri.bekliyor) || GP.duzenle === k.id) kart.appendChild(gpVeriFormu(a, k)); else kart.appendChild(gpKartIcerik(k));
+        /* BOYUT: sağ alt köşe çekilir; ızgaranın sütun ve satır birimine oturur (bırakınca kaydedilir) */
+        const boyut = elYap("span", "gp-boyut");
+        boyut.title = "Çekerek kartın boyutunu değiştirin"; boyut.setAttribute("role", "slider"); boyut.setAttribute("aria-label", "«" + k.baslik + "» kartının boyutu"); boyut.tabIndex = 0;
+        boyut.setAttribute("aria-valuetext", k.g + " sütun, " + k.y + " satır");
+        const uygula = (g, y) => { g = Math.max(1, Math.min(a.g_en_cok || 4, g)); y = Math.max(1, Math.min(a.y_en_cok || 3, y)); if (g === k.g && y === k.y) return false; k.g = g; k.y = y; kart.style.gridColumn = "span " + g; kart.style.gridRow = "span " + y; return true; };
+        boyut.onpointerdown = e => {
+            e.preventDefault(); boyut.setPointerCapture(e.pointerId);
+            const kutu = kart.getBoundingClientRect(), bas_ = { x: e.clientX, y: e.clientY }, sutunG = kutu.width / k.g, satirY = kutu.height / k.y;
+            let degisti = false;
+            boyut.onpointermove = m => { if (uygula(Math.round((kutu.width + m.clientX - bas_.x) / sutunG), Math.round((kutu.height + m.clientY - bas_.y) / satirY))) degisti = true; };
+            boyut.onpointerup = () => { boyut.onpointermove = null; boyut.onpointerup = null; if (degisti) gpKaydet(); };
+        };
+        boyut.onkeydown = e => { const d = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; if (d && uygula(k.g + d[0], k.y + d[1])) { e.preventDefault(); gpKaydet(); } };
+        kart.appendChild(boyut);
+        izgara.appendChild(kart);
+    });
+    calisma.append(palet, izgara);
+    kok.appendChild(calisma);
+}

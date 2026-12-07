@@ -4832,3 +4832,24 @@ bilgisi hakkında yazanlar geçersizdir.
 00 Konfigürasyon (yalnız kolon seçimi ve kullanılan / çıkarılan kolonlar tablosu), 01 İlk 20 Satır, 02 Tablo Açıklaması,
 03 Kolon Açıklamaları, 04 Tekil Kimlik, Hedef, Dönem ve Segment (roller; kendi bölümü), 05 Kolon Özeti. Önceki
 bölümlerde yazan sıra ve numaralar geçersizdir.
+
+## Gösterge Paneli (soldaki sayfa açıldı)
+
+- **Ne:** kullanıcının kurduğu panolar (`fe_agent/gosterge.py`; uç `/gosterge_islem`; arayüz `app.js` sonundaki `gp*`
+  işlevleri, stiller `.gp-*`). Liste: pano kutuları ve kırmızı çizgili «+» kutusu (sıfırdan pano). Pano: solda analiz
+  paleti, sağda kart ızgarası.
+- **Kartlar:** paletten sürüklenip bırakılır (bir kartın üstüne bırakılırsa önüne girer) ya da tıklanır; kolonu kartın
+  içinden seçilir («Veri» düğmesi yeniden açar). Başlığından sürüklenince yeri, sağ alt köşesinden çekilince boyutu
+  (1-4 sütun, 1-3 satır; ok tuşlarıyla da) değişir; her değişiklik hemen kaydedilir.
+- **Analiz türleri:** sayı kutusu, çubuk, pasta, sütun (aylık satır), çizgi (aylık satır), kutu grafiği (yüzdelikler),
+  boş oranları, kolon özeti tablosu. **Histogram ve saçılım palette görünür ama çizilemez:** kolon özetinde aralık
+  sayımları ve iki kolonun birlikte dağılımı yok; kart nedeni yazar (uydurulmaz).
+- **Veri:** tablonun kalıcı kolon özetinden (tablonun tamamı; kodla hesaplanmış). Pano yeni hesap başlatmaz; özet yoksa
+  kart söyler. Kimlik benzeri / kişisel veri kolonlarında grafik yok.
+- **Tablodan pano:** Kaynak Tablolar > 01 İlk 20 Satır > «Gösterge Paneli Oluştur»: tablonun kalan kolonlarıyla otomatik
+  pano kurar ve açar (kolon özeti gerekir).
+- **Renk:** yalnız kurumun kırmızısı (`--kirmizi`) ve tonları (`.gp-ton-0` koyu … `.gp-ton-5` açık) ile siyah, gri,
+  beyaz.
+- **Kayıt:** `/_gosterge_panelleri/dizin.json` ve `<id>.json` (çalışmadan bağımsız).
+- **Yok:** panoda süzme (dönem / segment), histogram, saçılım, ölçünün kategoriye / zamana göre toplamı. Bunlar tablonun
+  tamamında ayrı bir toplama işi gerektirir.

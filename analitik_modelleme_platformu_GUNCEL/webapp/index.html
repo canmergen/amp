@@ -97,8 +97,7 @@
                 title="Asistanla Sohbet henüz kapalı: hazırlanıyor"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Asistanla Sohbet<svg class="kilit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></button>
       </div>
       <div class="ust-kume tekli">
-        <button class="ust-sekme kapali" data-ust="dashboard" type="button" aria-disabled="true"
-                title="Gösterge Paneli henüz kapalı: hazırlanıyor"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli<svg class="kilit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></button>
+        <button class="ust-sekme" data-ust="dashboard" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli</button>
       </div>
       <!-- Sayfa satırlarının sonunda ince çizgi. -->
       <div class="sol-cizgi" role="separator"></div>
@@ -284,9 +283,9 @@
             <p>Yüklediğiniz veriyle ya da herhangi bir konuda yapay zekâ ile
               sohbet edin; model çalışması gerekmez.</p>
           </article>
-          <article class="as-kart kapali" data-ayrinti="gosterge" role="button" tabindex="0" aria-expanded="false">
+          <article class="as-kart" data-ayrinti="gosterge" role="button" tabindex="0" aria-expanded="false">
             <img class="as-kart-ikon" data-as-ikon="gosterge_paneli" alt="">
-            <h3>Gösterge Paneli <span class="as-rozet">Hazırlanıyor</span></h3>
+            <h3>Gösterge Paneli</h3>
             <p>Modelden bağımsız olarak verinizi gösterge panellerinde analiz
               edin, durumu izleyin ve dilediğiniz konuyu inceleyin.</p>
           </article>
@@ -604,11 +603,9 @@
         <div class="as-ayrinti" data-alan="gosterge" hidden>
           <header class="as-ayrinti-bas">
             <h2 class="as-bolum-baslik">Gösterge Paneli</h2>
-            <p class="as-ayrinti-giris">Modellerden bağımsız veri analizi ve durum izleme
-            alanı olacak: verinizi göstergelerle inceleyip takip
-            edebileceksiniz. Model Platformu'ndaki bir çalışmanın kendi
-            göstergeleri Model Gösterge Paneli sayfasındadır. Bu alan
-            hazırlanıyor.</p>
+            <p class="as-ayrinti-giris">Kendi panolarınızı kurun: kartları sürükleyip yerini ve boyutunu
+            değiştirin, bir tablonun kolonlarını sayı kutuları ve grafiklerle inceleyin. Sayılar tablonun
+            tamamından hesaplanan kolon özetinden gelir. Soldaki «Gösterge Paneli» sayfasından açılır.</p>
           </header>
         </div>
       </section>
@@ -623,10 +620,7 @@
     </div>
   </div>
   <div id="sayfa-dashboard" class="sayfa gizli">
-    <div class="bos-sayfa">
-      <div class="bos-sayfa-ad">Gösterge Paneli</div>
-      <div class="bos-sayfa-not">Bu bölüm hazırlanıyor.</div>
-    </div>
+    <div id="gp-kok" class="gp-kok"></div>
   </div>
 
   <!-- ===================== SAYFA 2: MODEL GELİŞTİRME DOKÜMANI =====
