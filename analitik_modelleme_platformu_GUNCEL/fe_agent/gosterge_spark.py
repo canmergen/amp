@@ -47,6 +47,7 @@ SATIR_EN_COK = 600000       # kupun en cok satiri (asilirsa donem x segment cok 
 KATEGORI_EN_COK = 250
 SAYI_KATEGORI = 20
 KIMLIK_ORAN = 0.85
+BOYUT_EN_COK = 50           # donem disindaki bir boyutun (segment / hedef kolonu) en cok farkli degeri (tanimada)
 ORNEK_DOSYA = 8
 ORNEK_SATIR = 2000000
 TARIH_PAY = 0.99
@@ -149,6 +150,8 @@ def tani(sql, df, kolonlar, gizli=()):
     for i, k in enumerate(kolonlar):
         tip, p = tipler[k], {"ad": k, "tur": "diger"}
         n, tekil = int(r.get("n%d" % i) or 0), int(r.get("t%d" % i) or 0)
+        if ("t%d" % i) in r:
+            p["tekil"] = tekil                              # (tanima parcasindaki yaklasik farkli deger sayisi)
         if k in gizli:
             pass
         elif tip in _TARIH:
@@ -315,8 +318,13 @@ def hesapla(sql, df, istek):
     if istek.get("kup", True):
         gizli = [adlar[str(k).lower()] for k in (istek.get("gizli") or []) if str(k).lower() in adlar]
         plan = tani(sql, df, kolonlar, gizli)
-        sonuc.update(kup(df, plan, istek.get("donem"), istek.get("segment")))
         planlar = dict((p["ad"], p) for p in plan)
+        # cok degerli bir kolon BOYUT olamaz (kup donem x boyutlar kadar buyur): atlanir ve sonucta bildirilir
+        istenen = [adlar[str(k).lower()] for k in (istek.get("segment") or []) if str(k).lower() in adlar]
+        atlanan = [k for k in istenen if (planlar.get(k) or {}).get("tekil", 0) > BOYUT_EN_COK]
+        istek = dict(istek, segment=[k for k in istenen if k not in atlanan])
+        sonuc.update(kup(df, plan, istek.get("donem"), istek["segment"]))
+        sonuc["atlanan_boyut"] = atlanan
     else:
         planlar = dict((adlar[str(k).lower()], dict(p, ad=adlar[str(k).lower()])) for k, p in (istek.get("plan") or {}).items()
                        if str(k).lower() in adlar)
