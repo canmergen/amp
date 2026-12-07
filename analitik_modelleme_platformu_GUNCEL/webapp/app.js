@@ -28105,7 +28105,8 @@ function gpIsi(v) {
     yatay.append(gpEksenEtiketleri(v.x.etiketler, "yatay"), elYap("b", "gp-eksen-ad", v.x.ad));
     kutu.appendChild(yatay);
     kutu.appendChild(elYap("div", "gp-dis-not", "En koyu hücre: " + ftBinlik(v.en_cok) + " satır" + (v.disarida ? " · Gösterilmeyen: " + ftBinlik(v.disarida) + " satır" : "")
-        + (v.r !== null && v.r !== undefined ? " · Korelasyon: " + ftOndalik(v.r, 2) : "")));
+        + (v.r !== null && v.r !== undefined ? " · Pearson: " + ftOndalik(v.r, 2) : "") + (v.spearman !== null && v.spearman !== undefined ? " · Spearman (yaklaşık): " + ftOndalik(v.spearman, 2) : "")
+        + (v.cramers_v !== null && v.cramers_v !== undefined ? " · Cramér's V: " + ftOndalik(v.cramers_v, 2) : "")));
     return kutu;
 }
 function gpDegisim(v) {
@@ -28185,7 +28186,10 @@ function gpGenelTablo(v) {
         gv.appendChild(tr);
     });
     tb.appendChild(gv); sar.appendChild(tb);
-    if (v.kalan) { const d = elYap("div", "gp-zaman"); d.append(sar, elYap("div", "gp-dis-not", "Gösterilmeyen: " + ftBinlik(v.kalan) + " değer")); return d; }
+    const notlar = [];
+    if (v.cramers_v !== null && v.cramers_v !== undefined) notlar.push("Cramér's V: " + ftOndalik(v.cramers_v, 2));
+    if (v.kalan) notlar.push("Gösterilmeyen: " + ftBinlik(v.kalan) + " değer");
+    if (notlar.length) { const d = elYap("div", "gp-zaman"); d.append(sar, elYap("div", "gp-dis-not", notlar.join(" · "))); return d; }
     return sar;
 }
 function gpKutular(v) {
@@ -28231,6 +28235,7 @@ function gpYigin(v) {
     const gost = elYap("div", "gp-gosterge gp-gosterge-yatay");
     v.seriler.forEach((s, si) => { const r = elYap("span", "gp-gosterge-oge"); r.append(elYap("span", "gp-kare " + ton(s, si)), elYap("span", "", s[0])); gost.appendChild(r); });
     kutu.appendChild(gost);
+    if (v.cramers_v !== null && v.cramers_v !== undefined) kutu.appendChild(elYap("div", "gp-dis-not", "Cramér's V: " + ftOndalik(v.cramers_v, 2)));
     return kutu;
 }
 function gpKorelasyon(v) {
@@ -28341,7 +28346,8 @@ function gpCizgi(v) {
     else { const alt_ = elYap("div", "gp-zaman-alt"); alt_.append(elYap("span", "", seri[0][0]), elYap("span", "", "En çok: " + gpDeger(v, enB)), elYap("span", "", seri[n - 1][0])); kutu.appendChild(alt_); }
     const notlar = [];
     if (v.sayilan !== undefined) notlar.push("Sayılan değer: " + v.sayilan + " · Genel oran: " + ftOran(v.genel));
-    if (v.r !== undefined && v.r !== null) notlar.push("Korelasyon: " + ftOndalik(v.r, 2));
+    if (v.r !== undefined && v.r !== null) notlar.push("Pearson: " + ftOndalik(v.r, 2));
+    if (v.spearman !== undefined && v.spearman !== null) notlar.push("Spearman (yaklaşık): " + ftOndalik(v.spearman, 2));
     if (notlar.length) kutu.appendChild(elYap("div", "gp-dis-not", notlar.join(" · ")));
     return kutu;
 }
@@ -28402,11 +28408,12 @@ function gpKartIcerik(k) {
     }
     const cubuk = () => gpCubuklar(v.cubuklar.map(x => [x[0], Math.abs(x[1] || 0), x[1] === null ? "Yok" : gpDeger(v, x[1]), false]), Math.max.apply(null, v.cubuklar.map(x => Math.abs(x[1] || 0)).concat([0])));
     if (k.tur === "olcu") g.appendChild(elYap("div", "gp-buyuk-sayi", v.bicim === "oran" ? ftOran(v.deger) : gpSayi(v.deger)));
-    else if (k.tur === "dagilim") {
+    else if (k.tur === "dagilim" || k.tur === "karsilastir") {
         const s = v.satirlar.map(x => [x[0], x[2], ftBinlik(x[1]) + " · " + ftOran(x[2]), false]);
         if (v.diger) s.push(["Diğer (" + ftBinlik(v.diger[0]) + " değer)", v.diger[2], ftBinlik(v.diger[1]) + " · " + ftOran(v.diger[2]), true]);
         if (v.bos && v.bos[0]) s.push(["Boş", v.bos[1], ftBinlik(v.bos[0]) + " · " + ftOran(v.bos[1]), true]);
         g.appendChild(gpCubuklar(s, Math.max.apply(null, s.map(x => x[1]).concat([0]))));
+        if (v.benzerlik !== null && v.benzerlik !== undefined) g.appendChild(elYap("div", "gp-dis-not", "İkisi de dolu satırlarda aynı olanların payı: " + ftOran(v.benzerlik)));
     } else if (k.tur === "pasta") g.appendChild(gpPasta(v));
     else if (k.tur === "pareto") g.appendChild(gpPareto(v));
     else if (k.tur === "agac") g.appendChild(gpAgac(v));

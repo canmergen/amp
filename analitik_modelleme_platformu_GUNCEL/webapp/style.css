@@ -7271,7 +7271,7 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-cift-hesapla { align-self: flex-start; }
 
 /* Gösterge Paneli: gruplu palet, kart adı, yeni analizler (alan, pareto, ağaç haritası, yığılmış sütun, kutular, korelasyon) */
-.gp-palet { gap: 6px; }
+.gp-palet { gap: 6px; max-height: calc(100vh - 250px); overflow-y: auto; }       /* (uzun grup açıkken palet ekranı aşmaz; kendi içinde kayar) */
 .gp-palet-grup { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; font: inherit; font-size: var(--fs-kucuk); font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
     text-align: left; color: var(--metin); background: var(--yuzey-alt); border: 2px solid var(--metin); border-radius: 8px; cursor: pointer; }
 .gp-palet-grup:hover { background: color-mix(in srgb, var(--kirmizi) 10%, var(--yuzey)); }

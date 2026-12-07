@@ -310,6 +310,23 @@ def korelasyon(df, planlar, kolonlar, donem, segment):
     return {"kolonlar": kolonlar, "gruplar": gruplar, "h": h}
 
 
+def esitlik(df, a, b, donem, segment):
+    """Iki kolonun degerleri satir satir AYNI mi (tablonun tamami, tek tarama, yalniz bu iki kolon): (donem, segment) basina
+    [ayni, farkli, ikisi de bos, yalniz a bos, yalniz b bos]. Ikisi de sayiysa sayi olarak, degilse metin olarak
+    karsilastirilir (bastaki / sondaki bosluk atilir)."""
+    from pyspark.sql import functions as F
+    from fe_agent import ozet_spark as oz
+    d_if, s_if, _d, s_kol = _boyutlar(df, donem, segment)
+    sayi = all(df.schema[k].dataType.typeName() in _SAYI for k in (a, b))
+    xa, xb = [(oz._kolon(k).cast("double") if sayi else F.trim(oz._kolon(k).cast("string"))) for k in (a, b)]
+    say = lambda kosul: F.sum(F.when(kosul, 1).otherwise(0))          # noqa: E731
+    satirlar = df.groupBy(d_if, *s_if).agg(say(xa.isNotNull() & xb.isNotNull() & (xa == xb)), say(xa.isNotNull() & xb.isNotNull() & (xa != xb)),
+                                            say(xa.isNull() & xb.isNull()), say(xa.isNull() & xb.isNotNull()), say(xa.isNotNull() & xb.isNull())) \
+        .limit(SATIR_EN_COK + 1).collect()
+    n_s = len(s_kol)
+    return {"gruplar": [[r[0], [r[1 + i] for i in range(n_s)]] for r in satirlar], "h": [[g] + [int(x or 0) for x in r[1 + n_s:]] for g, r in enumerate(satirlar)]}
+
+
 def hesapla(sql, df, istek):
     """Istege gore kup ve / veya sacilim ciftleri. Doner: sonuc sozlugu (bkz. modul aciklamasi)."""
     adlar = dict((c.lower(), c) for c in df.columns)
@@ -334,6 +351,11 @@ def hesapla(sql, df, istek):
         if not pa or not pb or pa.get("tur") not in ("sayisal", "kategorik", "tarih") or pb.get("tur") not in ("sayisal", "kategorik", "tarih") or pa["ad"] == pb["ad"]:
             continue                    # (analize uygun olmayan kolon: cift atlanir; kart nedenini yazar)
         sonuc["cift"][str(a) + CIFT_AYRAC + str(b)] = cift(df, pa, pb, istek.get("donem"), istek.get("segment"))
+    sonuc["esit"] = {}
+    for a, b in istek.get("esitlikler") or []:
+        ka, kb = adlar.get(str(a).lower()), adlar.get(str(b).lower())
+        if ka and kb and ka != kb:
+            sonuc["esit"][str(a) + CIFT_AYRAC + str(b)] = esitlik(df, ka, kb, istek.get("donem"), istek.get("segment"))
     if istek.get("kor"):
         sonuc["kor"] = korelasyon(df, planlar, [adlar[str(k).lower()] for k in istek["kor"] if str(k).lower() in adlar], istek.get("donem"), istek.get("segment"))
     return sonuc

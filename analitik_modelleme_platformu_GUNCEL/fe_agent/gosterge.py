@@ -102,6 +102,8 @@ PALET = (
      "k1_ad": "Sütun Kolonu", "k2_ad": "Renk Kolonu", "kup": True},
     {"tur": "capraz", "ad": "Çapraz Tablo", "grup": "İki Kolon", "aciklama": "İki kategorik kolonun değerlerine göre satır sayısı", "k1": (K, T), "k2": (K,),
      "k1_ad": "Satır Kolonu", "k2_ad": "Sütun Kolonu", "kup": True, "boyut": (4, 2)},
+    {"tur": "karsilastir", "ad": "İki Kolon Aynı mı", "grup": "İki Kolon", "aciklama": "İki kolonun değerleri kaç satırda aynı, kaç satırda farklı, kaçında boş",
+     "k1": (S, K, T, "diger"), "k2": (S, K, T, "diger"), "k1_ad": "Birinci Kolon", "k2_ad": "İkinci Kolon", "kup": True, "boyut": (2, 1)},
     {"tur": "korelasyon", "ad": "Korelasyon Matrisi", "grup": "İki Kolon", "aciklama": "Sayısal kolonların birbirleriyle korelasyonu", "kup": True, "boyut": (2, 2)},
     {"tur": "sfa", "ad": "Tek Değişken Analizi", "grup": "Hedefe Göre", "aciklama": "Kolonun her aralığında satır payı ve hedef oranı; boşlar, IV, Gini, PSI, doğrusal uyum",
      "k1": (S, K, T), "k2": (K,), "k1_ad": "İncelenen Kolon", "k2_ad": "Hedef Kolonu", "kup": True, "aralikli": True, "degerli": True, "hedefli": True, "boyut": (4, 2)},
@@ -109,6 +111,9 @@ PALET = (
      "k1": (S, K, T), "k2": (K,), "k1_ad": "Aralıklanan Kolon", "k2_ad": "Oranı Alınan Kolon", "kup": True, "aralikli": True, "degerli": True, "hedefli": True},
     {"tur": "boslar", "ad": "Boş Oranları", "grup": "Tablo Geneli", "aciklama": "Kolonların boş oranları"},
     {"tur": "tablo", "ad": "Kolon Özeti Tablosu", "grup": "Tablo Geneli", "aciklama": "Bütün kolonların özet ölçüleri", "boyut": (4, 2)},
+    {"tur": "describe", "ad": "Tanımlayıcı İstatistikler", "grup": "Tablo Geneli", "aciklama": "Sayısal kolonlar: dolu satır, ortalama, standart sapma, çeyrekler, en küçük, en büyük",
+     "kup": True, "boyut": (4, 2)},
+    {"tur": "describe_k", "ad": "Kategorik Özet", "grup": "Tablo Geneli", "aciklama": "Kategorik kolonlar: dolu satır, farklı değer sayısı, en sık değer ve payı", "kup": True, "boyut": (4, 2)},
     {"tur": "turler", "ad": "Kolon Türleri", "grup": "Tablo Geneli", "aciklama": "Türüne göre kolon sayısı", "boyut": (2, 1)},
     {"tur": "suzme", "ad": "Süzme", "grup": "Pano Öğeleri", "aciklama": "Dönem, segment ya da hedef kolonunun değerlerine göre bütün kartları süzer", "kup": True, "boyut": (4, 1)},
     {"tur": "metin", "ad": "Metin", "grup": "Pano Öğeleri", "aciklama": "Başlık ya da açıklama yazısı", "boyut": (2, 1)},
@@ -247,7 +252,7 @@ def kolon_bilgisi(h, kolonlar=None, kup=None):
             if izinli is not None and k not in izinli:
                 continue
             ozette = bool(h) and (h["ozet"]["kolon"].get(k) or {}).get("tekil") is not None
-            siniflar = [p["tur"]] if p["tur"] in (S, K, T) else []
+            siniflar = [p["tur"]] if p["tur"] in (S, K, T) else ["diger"]       # ("diger": yalniz «Iki Kolon Ayni mi» kartinda secilir)
             olculer = {S: ["dolu", "bos", "ort", "medyan", "min", "max", "toplam", "std"], K: ["tekil", "dolu", "bos"]}.get(p["tur"], ["dolu", "bos"])
             kayit = {"ad": k, "tur": KUP_TUR_ADI.get(p["tur"], ""), "siniflar": siniflar, "olculer": (["tekil"] if ozette and "tekil" not in olculer else []) + olculer}
             if p["tur"] == K:
@@ -793,6 +798,48 @@ def _gruplu(yan_b, hucre):
     return cikti
 
 
+def _spearman(hucre):
+    """Sira korelasyonu (Spearman), IKI SAYI kolonunun aralik hucrelerinden YAKLASIK: her araligin sirasi, o araliga
+    dusen satirlarin ORTA SIRASIdir (ayni araliktaki satirlar esit sayilir); katsayi bu siralarin korelasyonudur."""
+    na, nb, toplam = {}, {}, 0
+    for (va, vb), d in hucre.items():
+        if va is not None and vb is not None:
+            na[va] = na.get(va, 0) + d[0]
+            nb[vb] = nb.get(vb, 0) + d[0]
+            toplam += d[0]
+    if toplam < 2 or len(na) < 2 or len(nb) < 2:
+        return None
+
+    def siralar(say):
+        kum, cikti = 0, {}
+        for v in sorted(say):
+            cikti[v] = kum + (say[v] + 1) / 2.0
+            kum += say[v]
+        return cikti
+    ra, rb = siralar(na), siralar(nb)
+    st = [0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    for (va, vb), d in hucre.items():
+        if va is not None and vb is not None:
+            x, y, n = ra[va], rb[vb], d[0]
+            st = [st[0] + n, st[1] + n * x, st[2] + n * y, st[3] + n * x * x, st[4] + n * y * y, st[5] + n * x * y]
+    return _korelasyon(*st)
+
+
+def _cramers_v(hucre):
+    """Iki KATEGORIK kolonun iliski gucu (Cramér's V; 0 - 1), butun degerlerin capraz sayimindan (bos haric): kesin."""
+    ra, rb, toplam = {}, {}, 0
+    for (va, vb), d in hucre.items():
+        if va is not None and vb is not None:
+            ra[va] = ra.get(va, 0) + d[0]
+            rb[vb] = rb.get(vb, 0) + d[0]
+            toplam += d[0]
+    k = min(len(ra), len(rb)) - 1
+    if not toplam or k < 1:
+        return None
+    ki = toplam * (sum(float(d[0]) ** 2 / (ra[va] * rb[vb]) for (va, vb), d in hucre.items() if va is not None and vb is not None and d[0]) - 1.0)
+    return math.sqrt(max(0.0, ki) / (toplam * k))
+
+
 def _korelasyon(n, sx, sy, sxx, syy, sxy):
     try:
         payda = (n * sxx - sx * sx) * (n * syy - sy * sy)
@@ -1081,8 +1128,11 @@ def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
                 return {"sorun": "Seçimde iki kolonu da dolu satır yok."}
             eksen = lambda yan, degerler: {"ad": yan["ad"], "etiketler": [_yan_etiket(yan, v) for v in degerler], "sayisal": yan["tur"] == S}     # noqa: E731
             r = _korelasyon(*st) if tur == "sacilim" and st[0] else None
+            sp = _spearman(hucre) if ya["tur"] == S and yb["tur"] == S else None
+            cv = _cramers_v(hucre) if ya["tur"] != S and yb["tur"] != S else None
             return {"x": eksen(ya, xa), "y": eksen(yb, xb), "hucreler": sorted(hucreler), "en_cok": max(x[2] for x in hucreler),
-                    "n": int(sum(x[2] for x in hucreler)), "disarida": int(disarida), "r": None if r is None else round(r, 4)}
+                    "n": int(sum(x[2] for x in hucreler)), "disarida": int(disarida), "r": None if r is None else round(r, 4),
+                    "spearman": None if sp is None else round(sp, 4), "cramers_v": None if cv is None else round(cv, 4)}
         if tur in ("kirilim", "trend", "kutular", "iliski"):
             if yb["tur"] != S:
                 return {"sorun": "«%s» sayısal bir kolon değil." % kolon2}
@@ -1100,9 +1150,9 @@ def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
                 for (va, vb), d in hucre.items():
                     if va is not None and vb is not None and d[9] is not None:
                         st = [st[0] + d[0], st[1] + d[1], st[2] + d[5], st[3] + d[2], st[4] + d[6], st[5] + d[9]]
-                r = _korelasyon(*st) if st[0] else None
+                r, sp = (_korelasyon(*st) if st[0] else None), _spearman(hucre)
                 return {"aylar": [[_yan_etiket(ya, v), _sayi(_olcu(gr[v], olcu)), [int(gr[v]["n"])]] for v in degerler], "bicim": "sayi", "birim": "",
-                        "yaklasik": olcu == "medyan", "r": None if r is None else round(r, 4), "sutun": False}
+                        "yaklasik": olcu == "medyan", "r": None if r is None else round(r, 4), "spearman": None if sp is None else round(sp, 4), "sutun": False}
             seri = [[_yan_etiket(ya, v), _sayi(_olcu(gr[v], olcu))] for v in degerler]
             if tur == "trend":
                 return {"aylar": seri, "bicim": "sayi", "birim": "", "yaklasik": olcu == "medyan"}
@@ -1112,6 +1162,8 @@ def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
         if not xa or not xb:
             return {"sorun": "Seçimde iki kolonu da dolu satır yok."}
         sayim = lambda va, vb: int((hucre.get((va, vb)) or [0])[0])                # noqa: E731
+        cv = _cramers_v(hucre)
+        cv = None if cv is None else round(cv, 4)
         diger = [sum(d[0] for (va, vb), d in hucre.items() if va == a_ and vb is not None and vb not in set(xb)) for a_ in xa]
         if tur == "capraz":
             basliklar = [kolon] + [_yan_etiket(yb, v) for v in xb] + (["Diğer"] if any(diger) else []) + ["Toplam"]
@@ -1119,9 +1171,9 @@ def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
             for i, a_ in enumerate(xa):
                 sira = [sayim(a_, v) for v in xb] + ([int(diger[i])] if any(diger) else [])
                 satirlar.append([_yan_etiket(ya, a_)] + sira + [sum(sira)])
-            return {"basliklar": basliklar, "bicim": ["metin"] + ["sayi"] * (len(basliklar) - 1), "satirlar": satirlar, "kalan": max(0, len([1 for v in ta if v is not None]) - len(xa))}
+            return {"basliklar": basliklar, "bicim": ["metin"] + ["sayi"] * (len(basliklar) - 1), "satirlar": satirlar, "kalan": max(0, len([1 for v in ta if v is not None]) - len(xa)), "cramers_v": cv}
         seriler = [[_yan_etiket(yb, v), [sayim(a_, v) for a_ in xa]] for v in xb] + ([["Diğer", [int(x) for x in diger]]] if any(diger) else [])
-        return {"x": [_yan_etiket(ya, v) for v in xa], "seriler": seriler, "yuzde": tur == "yigin100"}
+        return {"x": [_yan_etiket(ya, v) for v in xa], "seriler": seriler, "yuzde": tur == "yigin100", "cramers_v": cv}
     if tur == "korelasyon":
         kor = kup.get("kor") or {}
         istenen = [k for k in izinli if kup["kolon"][k]["tur"] == S][:KOR_EN_COK]
@@ -1147,6 +1199,50 @@ def _kup_verisi(kart, kup, sec, kolonlar, h, bellek):
                 sat.append(None if r is None else round(r, 4))
             matris.append(sat)
         return {"kolonlar": istenen, "r": matris}
+    if tur == "karsilastir":
+        # iki kolonun degerleri satir satir ayni mi: tablonun tamaminda ayrica sayilir (gosterge_spark.esitlik)
+        from fe_agent import gosterge_spark
+        es = kup.get("esit") or {}
+        kayit, ters = es.get(kolon + gosterge_spark.CIFT_AYRAC + kolon2), False
+        if kayit is None:
+            kayit, ters = es.get(kolon2 + gosterge_spark.CIFT_AYRAC + kolon), True
+        if kayit is None:
+            return {"sorun": "Bu iki kolonun karşılaştırması henüz hesaplanmadı.", "hesap_gerek": True}
+        top = [0, 0, 0, 0, 0]
+        for x in kayit["h"]:
+            g = kayit["gruplar"][x[0]]
+            if _secili(kup, sec, g[0], g[1]):
+                top = [top[i] + x[1 + i] for i in range(5)]
+        if ters:
+            top[3], top[4] = top[4], top[3]
+        n = sum(top) or 1
+        adlar = ["Aynı", "Farklı", "İkisi de boş", "Yalnız %s boş" % kolon, "Yalnız %s boş" % kolon2]
+        return {"satirlar": [[adlar[i], int(top[i]), round(float(top[i]) / n, 6)] for i in range(5) if top[i] or i < 2], "diger": None, "bos": [0, 0.0], "deger_sayisi": 5, "ornekten": False,
+                "benzerlik": round(float(top[0]) / (top[0] + top[1]), 6) if top[0] + top[1] else None}
+    if tur == "describe":
+        # pandas describe gibi: sayisal kolonlarin dolu satiri, ortalamasi, standart sapmasi, ceyrekleri (ceyrekler yaklasik)
+        satirlar = []
+        for k in izinli:
+            c = topla(k) if kup["kolon"][k]["tur"] == S else None
+            if c and c["n"]:
+                satirlar.append([k, int(c["n"]), oran(c["bos"]), _sayi(c["t"] / c["n"]), _sayi(_olcu(c, "std")), _sayi(c["mn"]), _sayi(_yuzdelik(c, 0.25)), _sayi(_yuzdelik(c, 0.5)),
+                                 _sayi(_yuzdelik(c, 0.75)), _sayi(c["mx"])])
+        if not satirlar:
+            return {"sorun": "Seçimde dolu değeri olan sayısal kolon yok."}
+        return {"basliklar": ["Kolon", "Dolu Satır", "Boş Oranı", "Ortalama", "Standart Sapma", "En Küçük", "%25", "Medyan", "%75", "En Büyük"],
+                "bicim": ["metin", "sayi", "oran"] + ["sayi"] * 7, "satirlar": satirlar[:TABLO_EN_COK], "yaklasik": True}
+    if tur == "describe_k":
+        satirlar = []
+        for k in izinli:
+            c = topla(k) if kup["kolon"][k]["tur"] == K else None
+            dolu = [(d, n) for d, n in (c or {}).get("deger", {}).items() if n]
+            if dolu:
+                d, n = sorted(dolu, key=lambda x: (-x[1], str(x[0])))[0]
+                satirlar.append([k, int(c["n"]), oran(c["bos"]), len(dolu), _deger_etiketi(kup["kolon"][k], d), int(n), oran(n)])
+        if not satirlar:
+            return {"sorun": "Seçimde dolu değeri olan kategorik kolon yok."}
+        return {"basliklar": ["Kolon", "Dolu Satır", "Boş Oranı", "Farklı Değer", "En Sık Değer", "En Sık Değerin Satırı", "En Sık Değerin Payı"],
+                "bicim": ["metin", "sayi", "oran", "sayi", "metin", "sayi", "oran"], "satirlar": satirlar[:TABLO_EN_COK]}
     if tur == "turler":
         say = {}
         for k in izinli:
@@ -1311,7 +1407,7 @@ def pano_gerekleri(pano, kup=None):
                 kor = True
             continue
         a, b = k.get("kolon"), k.get("kolon2")
-        if tur not in PALET_SOZLUK or not PALET_SOZLUK[tur].get("k2") or not a or not b or not _k2_gerek(k) or [a, b] in ciftler:
+        if tur == "karsilastir" or tur not in PALET_SOZLUK or not PALET_SOZLUK[tur].get("k2") or not a or not b or not _k2_gerek(k) or [a, b] in ciftler:
             continue
         if kup and (cift_hazir(kup, a, b) or any((kup["kolon"].get(c) or {}).get("tur") not in (S, K, T) for c in (a, b))):
             continue
@@ -1319,7 +1415,19 @@ def pano_gerekleri(pano, kup=None):
     return ciftler, kor
 
 
-def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None):
+def pano_esitlikleri(pano, kup=None):
+    """Panodaki «Iki Kolon Ayni mi» kartlarinin kolon ciftleri (kup verilirse yalniz HESAPLANMAMIS olanlar): [[a, b]]."""
+    from fe_agent import gosterge_spark
+    es, cikti = (kup or {}).get("esit") or {}, []
+    for k in pano.get("kartlar") or []:
+        a, b = k.get("kolon"), k.get("kolon2")
+        if k.get("tur") == "karsilastir" and a and b and [a, b] not in cikti \
+                and not (kup and (a + gosterge_spark.CIFT_AYRAC + b in es or b + gosterge_spark.CIFT_AYRAC + a in es)):
+            cikti.append([a, b])
+    return cikti
+
+
+def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None, esitlikler=()):
     """Spark isinin istegi. Kup yoksa / eskiyse / yeniden istenirse KUP (tablonun tamami); kup guncelse yalniz eksik
     kolon ciftleri ve korelasyon. Doner: istek ya da None (yapilacak is yok)."""
     from fe_agent import sozluk, sunucu_tablo
@@ -1340,14 +1448,16 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
     boyut_kolonlari = set(boyutlu) | (set(rol["donem"]) if len(rol["donem"]) == 1 else set())      # (bunlarla cift kupten dogrudan cizilir)
     ciftler = [list(c) for c in ciftler if len(c) == 2 and c[0] in kolonlar and c[1] in kolonlar and c[0] != c[1] and not (set(c) & boyut_kolonlari)]
     kor_kolonlari = lambda adlar: [k for k in adlar if not pano_kolonlari or k in pano_kolonlari]         # noqa: E731
+    esitlikler = [list(c) for c in esitlikler if len(c) == 2 and c[0] in kolonlar and c[1] in kolonlar and c[0] != c[1]]
     if guncel and not yeniden:
+        esitlikler = pano_esitlikleri({"kartlar": [{"tur": "karsilastir", "kolon": a, "kolon2": b} for a, b in esitlikler]}, kup)
         eksik = [c for c in ciftler if not cift_hazir(kup, c[0], c[1]) and all(kup["kolon"].get(k, {}).get("tur") in (S, K, T) for k in c)]
         kor_ist = kor_kolonlari([k for k in kup["kolon"] if kup["kolon"][k]["tur"] == S])[:KOR_EN_COK] if kor else []
-        if not eksik and len(kor_ist) < 2:
+        if not eksik and len(kor_ist) < 2 and not esitlikler:
             return None
         plan = dict((k, dict((a, v) for a, v in kup["kolon"][k].items() if a != "h")) for k in set(x for c in eksik for x in c) | set(kor_ist))
         return {"kup": False, "kolonlar": kolonlar, "donem": rol["donem"], "segment": list(kup.get("segment") or []), "rol": rol, "ciftler": eksik,
-                "kor": kor_ist if len(kor_ist) >= 2 else [], "plan": plan}
+                "kor": kor_ist if len(kor_ist) >= 2 else [], "esitlikler": esitlikler, "plan": plan}
     h = _ozet(tablo)
     gizli = set(r["kimlik"]["kolonlar"])
     for k in kolonlar:
@@ -1358,7 +1468,7 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
             pass
     gizli -= set(rol["donem"]) | set(boyutlu)
     return {"kup": True, "kolonlar": kolonlar, "gizli": sorted(gizli), "donem": rol["donem"], "segment": boyutlu, "rol": rol, "ciftler": ciftler,
-            "kor": kor_kolonlari(kolonlar) if kor else []}
+            "kor": kor_kolonlari(kolonlar) if kor else [], "esitlikler": esitlikler}
 
 
 def _hesap_calistir(tablo, istek, sahip):
@@ -1373,12 +1483,13 @@ def _hesap_calistir(tablo, istek, sahip):
                 raise AdimHatasi("Tam veri hesabının sonucu okunamadı.")
             kup = {"surum": KUP_SURUM, "tablo": tablo, "kolonlar": istek["kolonlar"], "rol": istek["rol"], "atlanan_boyut": sonuc.get("atlanan_boyut") or [],
                    "satir": int(sonuc.get("satir") or 0), "donem": sonuc.get("donem") or [], "segment": sonuc.get("segment") or [],
-                   "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}}
+                   "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}, "esit": sonuc.get("esit") or {}}
         else:
             kup = _kup(tablo)
             if not kup:
                 raise AdimHatasi("Tam veri hesabı bulunamadı; hesabı baştan başlatın.")
-            kup = dict(kup, cift=dict(kup.get("cift") or {}, **(sonuc.get("cift") or {})), kor=sonuc.get("kor") or kup.get("kor") or {})
+            kup = dict(kup, cift=dict(kup.get("cift") or {}, **(sonuc.get("cift") or {})), kor=sonuc.get("kor") or kup.get("kor") or {},
+                       esit=dict(kup.get("esit") or {}, **(sonuc.get("esit") or {})))
         _kup_yaz(tablo, kup)
         with ks._KILIT:
             _ISLER[tablo].update(durum="bitti", bit=time.time())
@@ -1388,9 +1499,9 @@ def _hesap_calistir(tablo, istek, sahip):
             _ISLER[tablo].update(durum="durduruldu" if durdu else "hata", hata="" if durdu else (str(e).split("\n\n")[0][:600] or e.__class__.__name__), bit=time.time())
 
 
-def hesap_baslat(durum, tablo, ciftler=(), kor=False, yeniden=False, esli=False, pano_kolonlari=None):
-    """Tam veri hesabini (ya da eksik kolon ciftlerini / korelasyonu) arka planda baslatir. Doner: baslatildi mi."""
-    istek = hesap_istegi(durum, tablo, ciftler, kor, yeniden, pano_kolonlari)
+def hesap_baslat(durum, tablo, ciftler=(), kor=False, yeniden=False, esli=False, pano_kolonlari=None, esitlikler=()):
+    """Tam veri hesabini (ya da eksik kolon ciftlerini / korelasyonu / karsilastirmalari) arka planda baslatir. Doner: baslatildi mi."""
+    istek = hesap_istegi(durum, tablo, ciftler, kor, yeniden, pano_kolonlari, esitlikler)
     if istek is None:
         return False
     with ks._KILIT:
@@ -1462,7 +1573,7 @@ def ac(kimlik, durum=None):
             "kartlar": kartlar, "kolonlar": kolon_bilgisi(h, pano.get("kolonlar"), kup),
             "tablo": {"ozet_var": bool(h), "satir": int(kup["satir"]) if kup else int(h["ozet"].get("satir") or 0) if h else 0,
                       "zaman": (h or {}).get("zaman") or 0},
-            "hesap": hesap_durumu(durum, tablo, kup), "filtre": sec, "eksik": len(ciftler) + (1 if kor else 0),
+            "hesap": hesap_durumu(durum, tablo, kup), "filtre": sec, "eksik": len(ciftler) + (1 if kor else 0) + (len(pano_esitlikleri(pano, kup)) if kup else 0),
             "turler": TURLER, "olculer": OLCULER, "grup_olculer": dict(GRUP_OLCULER), "g_en_cok": G_EN_COK, "y_en_cok": Y_EN_COK,
             # palet: soldaki analiz listesi (gruplar halinde, sirayla). hazir: su anki veriyle cizilebilir mi
             "palet": [{"tur": p["tur"], "ad": p["ad"], "grup": p["grup"], "aciklama": p["aciklama"], "k1": list(p.get("k1") or []), "k2": list(p.get("k2") or []),
@@ -1515,7 +1626,7 @@ def islem(durum, ad, govde):
         if not pano.get("tablo"):
             raise AdimHatasi("Önce panonun tablosunu seçin.")
         ciftler, kor = pano_gerekleri(pano)
-        if not hesap_baslat(durum, pano["tablo"], ciftler, kor, bool(govde.get("yeniden")), pano_kolonlari=pano.get("kolonlar")) \
+        if not hesap_baslat(durum, pano["tablo"], ciftler, kor, bool(govde.get("yeniden")), pano_kolonlari=pano.get("kolonlar"), esitlikler=pano_esitlikleri(pano)) \
                 and (_ISLER.get(pano["tablo"]) or {}).get("durum") != "calisiyor":
             raise AdimHatasi("Tam veri hesabı güncel; yeniden hesaplamak için «Yeniden Hesapla» deyin.")
     elif ad == "hesap_durdur":
