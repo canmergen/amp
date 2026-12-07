@@ -4893,3 +4893,15 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   ve gruplarda eksen başına en çok 20 değer (kalanı «gösterilmeyen» olarak yazar).
 - **Renk:** yalnız `--kirmizi` ve tonları ile siyah, gri, beyaz (korelasyonda pozitif kırmızı, negatif siyah).
 - **Ölçülmedi:** 16,7 milyar satırda bu işin süresi. Tek tarama ama satır başına her kolon için bir kayıt üretir.
+
+## Gösterge Paneli: okuma ilerlemesi, kolon sayısı, pano listesinde silme onayı
+
+- **İlerleme:** Spark işi sürerken klasöre `/ilerleme.json` yazar (`gosterge_spark.ILERLEME_DOSYA`; 10 sn'de bir): aşama,
+  okuma aşamasının biten / toplam görevi (tablonun parçaları), toplam satır, kolon, dosya. Pano şeridinde: aşama, çubuk,
+  «Okunan: %x (biten / toplam parça)», «Yaklaşık okunan / toplam satır» (okunan satır oran × toplam satırdan YAKLAŞIK;
+  toplam kesin), kolon ve dosya sayısı. Toplam satır kolon özetinden biliniyorsa iş ayrıca saymaz.
+- **Kolon sayısı:** pano başlığında «K kolon (N kolondan)»: pano yalnız tabloda SEÇİLİ (kalan) kolonlarla hesaplanır;
+  Spark da yalnız o kolonları okur.
+- **Pano listesi:** karta basınca pano açılır («Aç» düğmesi yok). «Sil» iki adımlı: önce «Bu pano silinsin mi? Geri
+  alınamaz.» sorar; «Evet, Sil» ile siler, «Vazgeç» ile bırakır.
+- Tablo seçimindeki «(kolon özeti yok)» eki kaldırıldı (pano kolon özeti olmadan da hesaplanır).

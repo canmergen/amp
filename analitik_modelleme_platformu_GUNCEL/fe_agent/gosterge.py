@@ -1467,14 +1467,41 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
         except Exception:       # pylint: disable=broad-except
             pass
     gizli -= set(rol["donem"]) | set(boyutlu)
-    return {"kup": True, "kolonlar": kolonlar, "gizli": sorted(gizli), "donem": rol["donem"], "segment": boyutlu, "rol": rol, "ciftler": ciftler,
-            "kor": kor_kolonlari(kolonlar) if kor else [], "esitlikler": esitlikler}
+    istek = {"kup": True, "kolonlar": kolonlar, "gizli": sorted(gizli), "donem": rol["donem"], "segment": boyutlu, "rol": rol, "ciftler": ciftler,
+             "kor": kor_kolonlari(kolonlar) if kor else [], "esitlikler": esitlikler}
+    if h and h["ozet"].get("tam") and h["ozet"].get("satir"):
+        istek["satir_bilinen"] = int(h["ozet"]["satir"])        # (kolon ozetinden: is satirlari ayrica saymaz)
+    return istek
+
+
+def ilerleme(kosu):
+    """Suren Spark isinin ilerlemesi (isin klasore yazdigi dosyadan): {"asama", "gorev": [biten, toplam], "oran", "satir",
+    "okunan_satir" (yaklasik: oran x satir), "kolon", "dosya"}; dosya yoksa / baska kosuya aitse None."""
+    from fe_agent import gosterge_spark, spark_is
+    try:
+        klasor_ad = [ad for ad, tur in spark_is.tanim_al("pano")["ciktilar"] if tur == "KLASOR"][0]
+        d = spark_is.json_oku(spark_is.klasor(klasor_ad), gosterge_spark.ILERLEME_DOSYA)
+    except Exception:           # pylint: disable=broad-except
+        return None
+    if not isinstance(d, dict) or not kosu or d.get("kosu_id") != kosu:
+        return None
+    gorev = d.get("gorev") if isinstance(d.get("gorev"), list) and len(d.get("gorev")) == 2 else [0, 0]
+    biten, toplam = int(gorev[0] or 0), int(gorev[1] or 0)
+    oran = round(float(biten) / toplam, 4) if toplam else None
+    satir = int(d["satir"]) if d.get("satir") else None
+    tam_okuma = str(d.get("asama") or "").startswith("Tablonun tamamı")
+    return {"asama": str(d.get("asama") or ""), "gorev": [biten, toplam], "oran": oran, "satir": satir,
+            "okunan_satir": int(round(oran * satir)) if oran is not None and satir and tam_okuma else None,
+            "kolon": int(d["kolon"]) if d.get("kolon") else None, "dosya": int(d["dosya"]) if d.get("dosya") else None}
 
 
 def _hesap_calistir(tablo, istek, sahip):
     from fe_agent import gosterge_spark, spark_is
     try:
-        kosu = spark_is.calistir("pano", [tablo], istek, sahip)
+        kosu = uuid.uuid4().hex
+        with ks._KILIT:
+            _ISLER[tablo]["kosu"] = kosu                # (ilerleme dosyasi bu kosuya ait mi diye bakilir)
+        kosu = spark_is.calistir("pano", [tablo], istek, sahip, kosu_id=kosu)
         sonuc = spark_is.sonuc_oku("pano", gosterge_spark.SONUC_DOSYA, kosu)
         if sonuc.get("hata"):
             raise AdimHatasi(str(sonuc["hata"]))
@@ -1536,8 +1563,10 @@ def hesap_durumu(durum, tablo, kup):
     t = _calisma_tablosu(durum, tablo)
     k = dict(_ISLER.get(tablo) or {})
     k.pop("dur", None)
+    kosu = k.pop("kosu", None)
     if k.get("durum") == "calisiyor":
         k["gecen"] = int(time.time() - (k.get("bas") or time.time()))
+        k["ilerleme"] = ilerleme(kosu)                  # kacta kaci okundu; toplam satir / kolon (is yazdikca)
     cikti = {"var": bool(kup), "zaman": (kup or {}).get("zaman") or 0, "satir": int((kup or {}).get("satir") or 0), "eski": False,
              "is": k or None, "baslatilabilir": bool(t) and not sunucu_tablo.sunucu_mu(tablo), "neden": "", "boyutlar": boyutlar(kup)}
     if not cikti["baslatilabilir"]:
@@ -1572,7 +1601,10 @@ def ac(kimlik, durum=None):
                      "otomatik_bekliyor": bool(pano.get("otomatik_bekliyor"))},
             "kartlar": kartlar, "kolonlar": kolon_bilgisi(h, pano.get("kolonlar"), kup),
             "tablo": {"ozet_var": bool(h), "satir": int(kup["satir"]) if kup else int(h["ozet"].get("satir") or 0) if h else 0,
-                      "zaman": (h or {}).get("zaman") or 0},
+                      "zaman": (h or {}).get("zaman") or 0,
+                      # kolon: panonun kullandigi (secilen) kolon sayisi; tum_kolon: tablonun butun kolonlari (acik calismadan)
+                      "kolon": len(kup["kolonlar"]) if kup else len(pano.get("kolonlar") or []) or (len(h["ozet"]["kolon"]) if h else 0),
+                      "tum_kolon": len(ks._tum_kolonlar(_calisma_tablosu(durum, tablo))) if _calisma_tablosu(durum, tablo) else 0},
             "hesap": hesap_durumu(durum, tablo, kup), "filtre": sec, "eksik": len(ciftler) + (1 if kor else 0) + (len(pano_esitlikleri(pano, kup)) if kup else 0),
             "turler": TURLER, "olculer": OLCULER, "grup_olculer": dict(GRUP_OLCULER), "g_en_cok": G_EN_COK, "y_en_cok": Y_EN_COK,
             # palet: soldaki analiz listesi (gruplar halinde, sirayla). hazir: su anki veriyle cizilebilir mi

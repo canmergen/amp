@@ -39,6 +39,8 @@ import math
 
 ISTEK_DEGISKENI = "amp_pano_istek"
 SONUC_DOSYA = "/sonuc.json"
+ILERLEME_DOSYA = "/ilerleme.json"       # is surerken: {"kosu_id", "asama", "gorev": [biten, toplam], "satir", "kolon", "dosya", "zaman"}
+ILERLEME_SN = 10
 KOVA = 30                   # histogram aralik sayisi
 CIFT_KOVA = 20              # iki kolonlu analizde sayi kolonunun aralik sayisi
 KOR_EN_COK = 12             # korelasyon matrisinde en cok kolon
@@ -327,19 +329,38 @@ def esitlik(df, a, b, donem, segment):
     return {"gruplar": [[r[0], [r[1 + i] for i in range(n_s)]] for r in satirlar], "h": [[g] + [int(x or 0) for x in r[1 + n_s:]] for g, r in enumerate(satirlar)]}
 
 
-def hesapla(sql, df, istek):
-    """Istege gore kup ve / veya sacilim ciftleri. Doner: sonuc sozlugu (bkz. modul aciklamasi)."""
+def ilerleme_oku(sc, grup):
+    """Spark'in `grup` is grubundaki OKUMA asamasinin (biten, toplam) gorev sayisi. Okuma asamasi, grubun ILK asamasidir
+    (en kucuk asama numarasi: girdinin parcalarini okur; sonraki birlestirme asamalarinin bir kismini Spark atlayabilir):
+    biten / toplam, tablonun ne kadarinin okundugunu verir."""
+    izleyici = sc.statusTracker()
+    ilk = None
+    for jid in izleyici.getJobIdsForGroup(grup) or []:
+        is_ = izleyici.getJobInfo(jid)
+        for sid in (is_.stageIds if is_ else []):
+            asama = izleyici.getStageInfo(sid)
+            if asama and (ilk is None or int(sid) < ilk[0]):
+                ilk = (int(sid), int(asama.numCompletedTasks), int(asama.numTasks))
+    return (ilk[1], ilk[2]) if ilk else (0, 0)
+
+
+def hesapla(sql, df, istek, bildir=None):
+    """Istege gore kup ve / veya sacilim ciftleri. Doner: sonuc sozlugu (bkz. modul aciklamasi). bildir(asama): hangi
+    asamaya gecildigini haber verir (ilerleme dosyasi icin; yoksa haber verilmez)."""
+    bildir = bildir or (lambda asama: None)
     adlar = dict((c.lower(), c) for c in df.columns)
     kolonlar = [adlar[str(k).lower()] for k in (istek.get("kolonlar") or df.columns) if str(k).lower() in adlar]
     sonuc = {}
     if istek.get("kup", True):
         gizli = [adlar[str(k).lower()] for k in (istek.get("gizli") or []) if str(k).lower() in adlar]
+        bildir("Kolonlar tanınıyor")
         plan = tani(sql, df, kolonlar, gizli)
         planlar = dict((p["ad"], p) for p in plan)
         # cok degerli bir kolon BOYUT olamaz (kup donem x boyutlar kadar buyur): atlanir ve sonucta bildirilir
         istenen = [adlar[str(k).lower()] for k in (istek.get("segment") or []) if str(k).lower() in adlar]
         atlanan = [k for k in istenen if (planlar.get(k) or {}).get("tekil", 0) > BOYUT_EN_COK]
         istek = dict(istek, segment=[k for k in istenen if k not in atlanan])
+        bildir("Tablonun tamamı okunuyor")
         sonuc.update(kup(df, plan, istek.get("donem"), istek["segment"]))
         sonuc["atlanan_boyut"] = atlanan
     else:
@@ -350,13 +371,16 @@ def hesapla(sql, df, istek):
         pa, pb = planlar.get(adlar.get(str(a).lower())), planlar.get(adlar.get(str(b).lower()))
         if not pa or not pb or pa.get("tur") not in ("sayisal", "kategorik", "tarih") or pb.get("tur") not in ("sayisal", "kategorik", "tarih") or pa["ad"] == pb["ad"]:
             continue                    # (analize uygun olmayan kolon: cift atlanir; kart nedenini yazar)
+        bildir("İki kolon okunuyor: %s, %s" % (a, b))
         sonuc["cift"][str(a) + CIFT_AYRAC + str(b)] = cift(df, pa, pb, istek.get("donem"), istek.get("segment"))
     sonuc["esit"] = {}
     for a, b in istek.get("esitlikler") or []:
         ka, kb = adlar.get(str(a).lower()), adlar.get(str(b).lower())
         if ka and kb and ka != kb:
+            bildir("İki kolon karşılaştırılıyor: %s, %s" % (a, b))
             sonuc["esit"][str(a) + CIFT_AYRAC + str(b)] = esitlik(df, ka, kb, istek.get("donem"), istek.get("segment"))
     if istek.get("kor"):
+        bildir("Korelasyon için sayısal kolonlar okunuyor")
         sonuc["kor"] = korelasyon(df, planlar, [adlar[str(k).lower()] for k in istek["kor"] if str(k).lower() in adlar], istek.get("donem"), istek.get("segment"))
     return sonuc
 
@@ -383,9 +407,44 @@ def recete_calistir():
     try:
         if not istek.get("kosu_id") or kisa(istek.get("veri_seti") or "") != kisa(girdiler[0]):
             raise RuntimeError("Bu recipe için bekleyen bir istek yok; hesabı Gösterge Paneli sayfasından başlatın.")
-        sql = SQLContext(SparkContext.getOrCreate())
+        sc = SparkContext.getOrCreate()
+        sql = SQLContext(sc)
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(girdiler[0]))
-        sonuc.update(hesapla(sql, df, istek))
+        # ILERLEME: toplam satir / kolon / dosya ve Spark gorevlerinin kacinin bittigi belirli araliklarla klasore yazilir
+        import threading
+        durum = {"asama": "Hazırlanıyor", "grup": "", "satir": istek.get("satir_bilinen"), "kolon": len(istek.get("kolonlar") or df.columns), "dosya": None, "sira": 0}
+        bitti = threading.Event()
+
+        def yaz():
+            try:
+                biten, toplam = ilerleme_oku(sc, durum["grup"]) if durum["grup"] else (0, 0)
+                klasor.upload_stream(ILERLEME_DOSYA, json.dumps({"kosu_id": istek.get("kosu_id"), "asama": durum["asama"], "gorev": [biten, toplam], "satir": durum["satir"],
+                                                                  "kolon": durum["kolon"], "dosya": durum["dosya"], "zaman": datetime.datetime.now().isoformat()},
+                                                                 ensure_ascii=False).encode("utf-8"))
+            except Exception:       # pylint: disable=broad-except
+                pass                # (ilerleme yazilamasa da is surer)
+
+        def bildir(asama):
+            durum["sira"] += 1
+            durum["asama"], durum["grup"] = asama, "amp_pano_%s_%d" % (istek.get("kosu_id"), durum["sira"])
+            sc.setJobGroup(durum["grup"], asama)
+            yaz()
+
+        def izle():
+            while not bitti.wait(ILERLEME_SN):
+                yaz()
+        threading.Thread(target=izle, daemon=True).start()
+        try:
+            try:
+                durum["dosya"] = len(df.inputFiles())
+            except Exception:       # pylint: disable=broad-except
+                pass
+            if not durum["satir"]:
+                bildir("Satırlar sayılıyor")
+                durum["satir"] = int(df.count())
+            sonuc.update(hesapla(sql, df, istek, bildir))
+        finally:
+            bitti.set()
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         sonuc["hata"] = str(e)[:500]

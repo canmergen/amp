@@ -7332,3 +7332,13 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
    «Kullanılıyor» yeşil, «Çıkarıldı» kırmızı */
 .kts-konf-durum-cip { display: inline-block; box-sizing: border-box; width: 112px; max-width: none; padding: 1px 0; text-align: center; border-width: 1px; border-style: solid; line-height: 1.5; text-decoration: none; }
 .kts-konf-durum-cip.kirmizi { color: var(--metin); }
+
+/* Gösterge Paneli: pano listesinde kart tıklanınca açılır; silme iki adımlı; hesap ilerleme çubuğu */
+.gp-pano-kart.gp-tiklanir { cursor: pointer; }
+.gp-pano-kart.gp-tiklanir:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--kenar-guclu); }
+.gp-pano-kart.gp-tiklanir:focus-visible { outline: 3px solid var(--kirmizi); outline-offset: 2px; }
+.gp-pano-dugme { flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.gp-pano-kart.gp-sil-onay { border-color: var(--kirmizi); }
+.gp-sil-soru { flex: 1 1 100%; color: var(--kirmizi); }
+.gp-il-cubuk { display: inline-block; width: 180px; height: 12px; border: 2px solid var(--metin); border-radius: 999px; background: var(--yuzey); overflow: hidden; }
+.gp-il-dolu { display: block; height: 100%; background: var(--kirmizi); }

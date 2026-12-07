@@ -28501,8 +28501,19 @@ function gpCiz() {
         bas.append(elYap("span", "gp-kart-tur", p.tablo || "Tablo seçilmedi"), elYap("span", "gp-kart-tur", ftBinlik(p.kart) + " kart"));
         const g = elYap("div", "gp-pano-govde");
         g.append(elYap("b", "gp-pano-ad", p.ad), elYap("span", "gp-pano-tarih", gpTarih(p.zaman)));
-        const dg = elYap("div", "gp-pano-dugme");
-        dg.append(gpDugme("Aç", "gp-pano-ac", () => gpIstek("ac", { id: p.id })), gpDugme("Sil", "gp-pano-sil", () => gpIstek("sil", { id: p.id }), "«" + p.ad + "» panosunu sil"));
+        /* kartın kendisine basınca pano AÇILIR (ayrı «Aç» düğmesi yok). «Sil» iki adımlıdır: önce sorar, «Evet, Sil» ile siler
+           (native confirm() yok: Dataiku iframe'inde akışı durdurur). */
+        const dg = elYap("div", "gp-pano-dugme"), dur = f => e => { e.stopPropagation(); f(); };
+        if (GP.silOnay === p.id) {
+            k.classList.add("gp-sil-onay");
+            dg.append(elYap("b", "gp-sil-soru", "Bu pano silinsin mi? Geri alınamaz."), gpDugme("Evet, Sil", "gp-pano-sil-evet gp-ana-btn", dur(() => { GP.silOnay = null; gpIstek("sil", { id: p.id }); }), "«" + p.ad + "» panosunu kalıcı olarak sil"),
+                      gpDugme("Vazgeç", "gp-pano-sil-vazgec", dur(() => { GP.silOnay = null; gpCiz(); })));
+        } else {
+            dg.appendChild(gpDugme("Sil", "gp-pano-sil", dur(() => { GP.silOnay = p.id; gpCiz(); }), "«" + p.ad + "» panosunu sil"));
+            k.setAttribute("role", "button"); k.tabIndex = 0; k.title = "«" + p.ad + "» panosunu aç"; k.classList.add("gp-tiklanir");
+            k.onclick = () => { GP.silOnay = null; gpIstek("ac", { id: p.id }); };
+            k.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target === k) { e.preventDefault(); k.onclick(); } };
+        }
         k.append(bas, g, dg);
         izgara.appendChild(k);
     });
@@ -28521,11 +28532,12 @@ function gpPanoCiz(kok) {
     const secenek = (d, m) => { const o = document.createElement("option"); o.value = d; o.textContent = m; sec.appendChild(o); };
     if (!a.pano.tablo) secenek("", GP.tablolar.length ? "Tablo seçin" : "Açık çalışmada tablo yok");
     else if (!GP.tablolar.some(t => t.ad === a.pano.tablo)) secenek(a.pano.tablo, a.pano.tablo_gorunen);
-    GP.tablolar.forEach(t => secenek(t.ad, t.gorunen + (t.ozet_var ? "" : " (kolon özeti yok)")));
+    GP.tablolar.forEach(t => secenek(t.ad, t.gorunen));
     sec.value = a.pano.tablo;
     sec.onchange = () => { if (sec.value !== a.pano.tablo) gpIstek("kaydet", { id: a.pano.id, tablo: sec.value }); };
     ust.appendChild(sec);
     const hs = a.hesap || { var: false, donem: { degerler: [] }, segment: { degerler: [] } }, is_ = hs.is || {}, calisiyor = is_.durum === "calisiyor";
+    if (a.tablo.kolon) { const c = elYap("span", "kts-cip gri gp-tablo-kolon", ftBinlik(a.tablo.kolon) + " kolon" + (a.tablo.tum_kolon && a.tablo.tum_kolon !== a.tablo.kolon ? " (" + ftBinlik(a.tablo.tum_kolon) + " kolondan)" : "")); c.title = "Pano yalnız tabloda seçili (kalan) kolonlarla hesaplanır"; ust.appendChild(c); }
     if (a.tablo.ozet_var || hs.var) ust.append(elYap("span", "kts-cip gri gp-tablo-satir", ftBinlik(a.tablo.satir) + " satır"),
         elYap("span", "kts-cip gri gp-tablo-zaman", hs.var ? "Tam veri: " + gpTarih(hs.zaman) : "Özet: " + gpTarih(a.tablo.zaman)));
     kok.appendChild(ust);
@@ -28535,8 +28547,21 @@ function gpPanoCiz(kok) {
         const serit = elYap("div", "gp-hesap" + (calisiyor ? " calisiyor" : ""));
         const basla = (metin, yeniden) => { const b = gpDugme(metin, "gp-hesap-basla gp-ana-btn", () => gpIstek("hesap", { id: a.pano.id, yeniden: yeniden ? 1 : 0 })); b.disabled = GP.mesgul || !hs.baslatilabilir; if (!hs.baslatilabilir) b.title = hs.neden; return b; };
         if (calisiyor) {
-            serit.append(elYap("b", "gp-hesap-durum", is_.ne === "cift" ? "İki kolonlu analiz tablonun tamamında hesaplanıyor" : "Tablonun tamamı hesaplanıyor"), elYap("span", "kts-cip gri gp-hesap-sure", "Geçen süre: " + gpSure(is_.gecen)),
-                gpDugme("Durdur", "gp-hesap-durdur", () => gpIstek("hesap_durdur", { id: a.pano.id })));
+            serit.append(elYap("b", "gp-hesap-durum", is_.ne === "cift" ? "İki kolonlu analiz tablonun tamamında hesaplanıyor" : "Tablonun tamamı hesaplanıyor"), elYap("span", "kts-cip gri gp-hesap-sure", "Geçen süre: " + gpSure(is_.gecen)));
+            /* İLERLEME: kaçta kaçı okundu (Spark görevleri = tablonun parçaları), toplam satır / kolon / dosya */
+            const il = is_.ilerleme;
+            if (il) {
+                if (il.asama) serit.appendChild(elYap("span", "kts-cip gri gp-il-asama", il.asama));
+                if (il.oran !== null && il.oran !== undefined) {
+                    const cubuk = elYap("span", "gp-il-cubuk"), dolu = elYap("span", "gp-il-dolu");
+                    dolu.style.width = Math.max(0, Math.min(100, il.oran * 100)) + "%"; cubuk.appendChild(dolu);
+                    cubuk.setAttribute("role", "progressbar"); cubuk.setAttribute("aria-valuemin", "0"); cubuk.setAttribute("aria-valuemax", "100"); cubuk.setAttribute("aria-valuenow", String(Math.round(il.oran * 100)));
+                    serit.append(cubuk, elYap("span", "kts-cip gri gp-il-oran", "Okunan: " + ftOran(il.oran) + " (" + ftBinlik(il.gorev[0]) + " / " + ftBinlik(il.gorev[1]) + " parça)"));
+                }
+                if (il.satir) { const c = elYap("span", "kts-cip gri gp-il-satir", (il.okunan_satir !== null && il.okunan_satir !== undefined ? "Yaklaşık " + ftBinlik(il.okunan_satir) + " / " : "Toplam ") + ftBinlik(il.satir) + " satır"); c.title = "Okunan satır, biten parçaların oranından yaklaşık hesaplanır; toplam satır kesindir"; serit.appendChild(c); }
+                if (il.kolon) serit.appendChild(elYap("span", "kts-cip gri gp-il-kolon", ftBinlik(il.kolon) + " kolon" + (il.dosya ? " · " + ftBinlik(il.dosya) + " dosya" : "")));
+            }
+            serit.appendChild(gpDugme("Durdur", "gp-hesap-durdur", () => gpIstek("hesap_durdur", { id: a.pano.id })));
         } else {
             if (is_.durum === "hata") { const h = elYap("div", "gl-olcum-uyari gp-hesap-hata"); h.append(elYap("b", "", "Tam veri hesabı tamamlanamadı"), elYap("span", "", is_.hata)); serit.appendChild(h); }
             if (is_.durum === "durduruldu") serit.appendChild(elYap("span", "kts-cip gri gp-hesap-durdu", "Hesap durduruldu"));
