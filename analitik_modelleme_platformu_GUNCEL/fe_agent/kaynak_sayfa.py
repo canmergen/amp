@@ -193,11 +193,12 @@ def hafiza_esle(veri):
         kayit = {"ad": anahtar, "sozluk": t.get("sozluk") or "", "tablo_aciklama": t.get("tablo_aciklama") or "",
                  "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
                  "tablo_notlar": list(t.get("tablo_notlar") or []), "tablo_surum": TABLO_SURUM,
-                 "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None}
-        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi")
+                 "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None,
+                 "roller": {k: v for k, v in roller(t).items() if v["kolonlar"] or v["yok"]}}     # donem / segment / tekil kimlik / hedef
+        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi", "roller")
         if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
-        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama):
+        if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama or kayit["roller"]):
             continue            # hic bir sey yazilmamis yeni tablo: bos kayit olusturulmaz
         if _hafiza_dosya_yaz(_hafiza_yolu(anahtar), json.dumps(dict(kayit, zaman=time.time()), ensure_ascii=False)):
             with _KILIT:
@@ -287,10 +288,63 @@ def tablo_ekle(durum, ad):
                            if k in kolonlar and isinstance(v, list) and v}
             if isinstance(hafiza.get("sozluk_bilgi"), dict):
                 t["sozluk_bilgi"] = hafiza["sozluk_bilgi"]
+            if isinstance(hafiza.get("roller"), dict) and hafiza["roller"]:
+                t["roller"] = hafiza["roller"]          # (kolonlar okunurken dogrulanir: roller)
             if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"] or t["tablo_notlar"]:
                 t["hafizadan"] = {"kolon": len(t["aciklama"]), "zaman": hafiza.get("zaman") or 0}
     _guncelle(klasor, islev)
     return ad, _onizleme_kur(bas)
+
+
+# TABLONUN ROLLERI: kullanici tablo aciklamasiyla birlikte tablonun DONEM, SEGMENT, TEKIL KIMLIK ve HEDEF kolonlarini
+# soyler (ya da «yok» der: o bilgi sonradan olusturulacak). Kolon ozeti (buyuk tabloda Spark isi ve orneklem) ancak tablo
+# aciklamasi yazildiktan ve dort rol de cevaplandiktan sonra, kullanici baslatinca hesaplanir.
+ROLLER = (("donem", "Dönem"), ("segment", "Segment"), ("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"))
+ROL_KOLON_EN_COK = {"donem": 1, "segment": 6, "kimlik": 6, "hedef": 1}
+
+
+def roller(t):
+    """Tablonun rolleri: {rol: {"kolonlar": [...], "yok": bool}} (tabloda artik olmayan kolon dusurulur)."""
+    ham = t.get("roller") if isinstance(t.get("roller"), dict) else {}
+    kolonlar = set(t.get("kolonlar") or [])
+    cikti = {}
+    for kod, _ad in ROLLER:
+        r = ham.get(kod) if isinstance(ham.get(kod), dict) else {}
+        secili = [k for k in (r.get("kolonlar") or []) if k in kolonlar][:ROL_KOLON_EN_COK[kod]]
+        cikti[kod] = {"kolonlar": secili, "yok": bool(r.get("yok")) and not secili}
+    return cikti
+
+
+def ozet_eksikleri(t):
+    """Kolon ozeti hesaplanmadan once verilmesi gerekenlerden EKSIK olanlarin adlari (bos liste = hazir)."""
+    r = roller(t)
+    return ([] if str(t.get("tablo_aciklama") or "").strip() else ["Tablo Açıklaması"]) \
+        + [ad for kod, ad in ROLLER if not (r[kod]["kolonlar"] or r[kod]["yok"])]
+
+
+def roller_kaydet(durum, tablo, govde):
+    """Rolleri kaydeder. govde: {rol: {"kolonlar": [...], "yok": bool}} (yalniz gonderilen roller degisir)."""
+    klasor = _klasor(durum)
+    govde = govde if isinstance(govde, dict) else {}
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        kolonlar = list(t.get("kolonlar") or [])
+        yeni = roller(t)
+        for kod, ad in ROLLER:
+            if not isinstance(govde.get(kod), dict):
+                continue
+            secili = []
+            for k in govde[kod].get("kolonlar") or []:
+                if str(k) not in kolonlar:
+                    raise AdimHatasi("«%s» kolonu tabloda yok." % str(k)[:60])
+                if str(k) not in secili:
+                    secili.append(str(k))
+            if len(secili) > ROL_KOLON_EN_COK[kod]:
+                raise AdimHatasi("%s için en çok %d kolon seçilebilir." % (ad, ROL_KOLON_EN_COK[kod]))
+            yeni[kod] = {"kolonlar": secili, "yok": bool(govde[kod].get("yok")) and not secili}
+        t["roller"] = yeni
+    _guncelle(klasor, islev)
 
 
 def _tablo_gocur(t):
@@ -802,7 +856,7 @@ def _ozet_calistir(klasor, tablo):
             _OZET_KISMI.pop((klasor, tablo), None)
 
 
-def ozet_baslat(durum, tablo, esli=False, zorla=False, yol=""):
+def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False):
     """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir).
     Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
     kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir.
@@ -815,6 +869,8 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False, yol=""):
             calisiyor = (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor"
         if not calisiyor and _ozet_hafizadan(klasor, tablo):
             return
+    if yalniz_hafiza:           # hesap BASLATILMAZ (tablo aciklamasi ve roller verilince kullanici baslatir)
+        return
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor":
             return
@@ -1497,6 +1553,8 @@ def alan(durum):
                 yer = "Sunucu tablosu"
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
+                          # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
+                          "roller": roller(t), "ozet_eksik": ozet_eksikleri(t),
                           "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
                           "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "sozluk_bilgi": t.get("sozluk_bilgi"),
                           "sozluk_kolon": len(t.get("sozluk_metin") or {}),
@@ -1534,7 +1592,7 @@ def alan(durum):
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
-    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "onizleme_satir": ONIZLEME_SATIR,
+    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "onizleme_satir": ONIZLEME_SATIR,
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
             "tarif_kaynagi": veri.get("tarif_kaynagi") or None,
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
@@ -1551,10 +1609,20 @@ def islem(durum, ad, govde):
     if ad == "tablo_ekle":
         # eklenen tablonun ilk satirlari ayni cevapta; ad sunucu tablosunda "sql:..." olarak doner
         cikti["onizleme_tablo"], cikti["onizleme"] = tablo_ekle(durum, tablo)
-        ozet_baslat(durum, cikti["onizleme_tablo"])           # kolon ozeti arka planda (tablonun tamamindan)
+        # kolon ozeti: baska bir calismada hesaplanmissa hafizadan gelir; HESAP burada baslamaz (once tablo aciklamasi
+        # ve donem / segment / tekil kimlik / hedef bilgisi verilir; sonra kullanici baslatir)
+        ozet_baslat(durum, cikti["onizleme_tablo"], yalniz_hafiza=True)
     elif ad == "ozet":
         # zorla: «Yeniden Hesapla» (hafizadaki kullanilmaz); yol "is": Spark Dataiku isi olarak (kullanici istedi)
-        ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
+        if govde.get("hafiza"):         # sayfanin kendiliginden istegi: yalniz hafizadaki ozet
+            ozet_baslat(durum, tablo, yalniz_hafiza=True)
+        else:
+            eksik = ozet_eksikleri(_tablo(_oku(_klasor(durum)), tablo))
+            if eksik:
+                raise AdimHatasi("Kolon özeti için önce şunları verin: %s." % ", ".join(eksik))
+            ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
+    elif ad == "roller_kaydet":
+        roller_kaydet(durum, tablo, govde.get("roller"))
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":
@@ -1608,7 +1676,7 @@ def islem(durum, ad, govde):
         elif ad == "tarif_yukle":
             cikti["yuklenen"] = baz_tarif.yukle(durum, str(govde.get("id") or ""))
             for t in cikti["yuklenen"].pop("eklenen"):
-                ozet_baslat(durum, t)                           # yeni gelen tablolarin kolon ozeti arka planda
+                ozet_baslat(durum, t, yalniz_hafiza=True)       # yeni gelen tablolarin kolon ozeti (yalniz hafizadan)
         elif ad == "tarif_sil":
             baz_tarif.sil(str(govde.get("id") or ""))
         cikti["tarifler"] = baz_tarif.liste()

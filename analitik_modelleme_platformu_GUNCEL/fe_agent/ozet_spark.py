@@ -243,7 +243,7 @@ def _yayilmis(dosyalar, k):
 
 
 def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None):
-    """Tablonun yaklasik `hedef` satirlik ORNEKLEMI: (orneklem, yontem, okunan dosya, toplam dosya).
+    """Tablonun EN AZ yaklasik `hedef` satirlik ORNEKLEMI: (orneklem, yontem, okunan dosya, toplam dosya).
     yontem "dosya": veri setinin parquet dosyalarindan, sirali listenin TAMAMINA ESIT ARALIKLARLA YAYILMIS olanlar
     okunur (girdi / cikti azalir; cok hizli). Dosyalar listelenemiyorsa, azsa, parquet degilse ya da veri setinin
     kolonlarinin hepsi dosyada yoksa (bolum kolonu yolda duruyorsa) "satir": butun satirlar okunur, her satir
@@ -261,8 +261,8 @@ def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None):
                     parca = parca.select(*[_kolon(dosya_kolon[c.lower()]).alias(c) for c in df.columns])
                     n = int(parca.count())
                     if n > 0:
-                        if n > hedef * 1.5:         # dosyalar beklenenden buyuk: satir duzeyinde de seyreltilir
-                            parca = parca.sample(False, float(hedef) / n, ORNEK_TOHUM)
+                        # secilen dosyalarin TAMAMI orneklemdir: hedef EN AZ satirdir, tam o sayiya seyreltilmez
+                        # (dosyalar beklenenden buyukse orneklem hedeften fazla olur)
                         return parca, "dosya", k, len(dosyalar)
             except Exception:   # pylint: disable=broad-except
                 pass

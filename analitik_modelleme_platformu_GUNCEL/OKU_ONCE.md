@@ -4749,3 +4749,19 @@ açıklamaları, genel açıklama) ve kolon satırındaki «Kaynak açıklama» 
 KAYNAK AÇIKLAMA kuralı ve blokları, `llm.koken_cikar` yok. Daha önce kaydedilmiş kaynak bilgisi taslakta durur ama
 hiçbir yerde kullanılmaz (açıklamalara ve baz tablo önerisine gitmez). Bu belgenin önceki bölümlerinde köken / kaynak
 bilgisi hakkında yazanlar geçersizdir.
+
+## Kaynak Tablolar: bölüm sırası, tablonun rolleri, kolon özetinin kullanıcı başlatınca hesaplanması
+
+- **Sıra:** tablo sekmesinde 01 İlk 20 Satır, 02 Tablo Açıklaması (eskiden tersiydi), 03 Kolon Özeti, 04 Kolon Açıklamaları.
+- **Roller** (`kaynak_sayfa.ROLLER`, `roller`, `roller_kaydet`; istek `roller_kaydet`): tablo açıklamasının altında dört
+  alan: Dönem (tek kolon), Segment, Tekil Kimlik (en çok 6 kolon), Hedef (tek kolon). Her alanda kolon seçilir ya da
+  «Yok (oluşturulacak)» denir; seçim hemen kaydedilir. Roller tabloya aittir: tablo hafızasına yazılır, başka çalışmada
+  geri gelir. Dil modelinin baz tablo önerisine gider («yok» olan «oluşturulacak» diye).
+- **Kolon özeti kendiliğinden hesaplanmaz.** Tablo eklenince (ve tariften yüklenince) yalnız hafızadaki özet gelir
+  (`ozet_baslat(..., yalniz_hafiza=True)`; sayfanın kendi isteği `hafiza: 1`). Hesap, tablo açıklaması yazılıp dört rol
+  cevaplandıktan sonra kullanıcı «Özeti Hesapla»ya basınca başlar; eksik varken düğme kapalıdır ve eksikler yazar
+  (`ozet_eksikleri`; `ozet` isteği eksikle gelirse reddedilir).
+- **Örneklem** (`ozet_spark._ornekle`): seçilen dosyaların tamamı örneklemdir; hedef (100 milyon) en az satırdır, tam o
+  sayıya seyreltilmez (dosyalar büyükse örneklem daha büyük olur).
+- **Yapılmadı:** rollerde «yok» denen bilginin (dönem, segment, tekil kimlik, hedef) oluşturulması; örneklemin dönem /
+  segment kolonlarına göre katmanlanması (roller şimdilik örneklem seçimini etkilemez).

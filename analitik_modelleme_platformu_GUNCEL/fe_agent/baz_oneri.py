@@ -96,6 +96,11 @@ def bilgi_metni(klasor, veri):
         satirlar.append(" | ".join(bas))
         if t.get("tablo_aciklama"):
             satirlar.append("  tablo açıklaması: %s" % str(t["tablo_aciklama"])[:1500])
+        rl = ks.roller(t)
+        rol_metni = ["%s: %s" % (ad_, ", ".join(rl[kod]["kolonlar"]) if rl[kod]["kolonlar"] else "yok (oluşturulacak)")
+                     for kod, ad_ in ks.ROLLER if rl[kod]["kolonlar"] or rl[kod]["yok"]]
+        if rol_metni:
+            satirlar.append("  kullanıcının belirttiği kolonlar: %s" % "; ".join(rol_metni))
         for n_ in (t.get("tablo_notlar") or [])[-3:]:
             satirlar.append("  tablo notu (kullanıcı yazdı): %s" % str(n_)[:1000])
         for k in (t.get("kolonlar") or [])[:KOLON_EN_COK]:

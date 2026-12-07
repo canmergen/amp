@@ -7072,6 +7072,11 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-isk-dugme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .kts-isk-dugme .dg-toplu-btn { height: var(--btn-h); }
 .kts-isk-gerekce[hidden] { display: none; }
+/* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): tablo açıklamasının altında dört alan */
+.kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+.kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }
+.kts-rol-ic select { flex: 1 1 120px; }
+.kts-isk-cip.kts-rol-yok { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--yuzey)); }
 /* DİL MODELİNİN BAZ TABLO ÖNERİSİ: yorum (mavi), önerilen adımlar tablosu (her şey ortalı; alınamayan adımın nedeni
    kırmızı), sorular (sarı: karar kullanıcıda), yazılanlar ve yazma alanı. Tablo sayfa genişliğinde. */
 .kts-oneri-govde { display: flex; flex-direction: column; gap: var(--b-3); }
