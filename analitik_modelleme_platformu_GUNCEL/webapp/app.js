@@ -25655,57 +25655,60 @@ function kaynakSayfasiAc(alan, kart) {
         sekmeSec(BIR);
         setTimeout(() => { const k_ = adimK[id]; if (k_ && k_.kok) k_.kok.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200);
     };
-    /* KOLON SEÇİMİ: «Bütün kolonlar kalsın» / «Yalnız seçtiklerim kalsın» / «Seçtiklerim çıkarılsın». Seçim «Uygula» ile
-       kaydedilir; sonrasında ilk satırlar, kolon özeti, açıklamalar ve adımlar yalnız kalan kolonları görür. Rol olarak
-       seçili kolon çıkarılamaz (sunucu söyler). Kalan kolon sayısı seçimden hesaplanır. */
+    /* KOLON SEÇİMİ: «Bütün kolonlar kalsın» / «Yalnız seçtiklerim kalsın» / «Seçtiklerim çıkarılsın». Kolonlar TIKLANIR
+       çiptir: yeşil = kalıyor, üstü çizili = çıkarıldı. Tıklama HEMEN uygulanır (ayrı bir onay düğmesi yok): sunucu seçimi
+       kaydeder; ilk satırlar, kolon özeti, açıklamalar ve adımlar o andan sonra yalnız kalan kolonları görür. Kaynak tablo
+       DEĞİŞMEZ; seçim her zaman geri alınabilir. Rol olarak seçili kolon çıkarılamaz (sunucu söyler). Ekrandaki durum
+       sunucudaki seçimden çizilir; «Yalnız seçtiklerim kalsın» seçilip henüz kolon seçilmediyse çipler yansızdır. */
     const secimCiz = (t, k) => {
-        const ks_ = t.kolon_secim || { mod: "hepsi", kolonlar: [], tum: [] }, modlar = veri.secim_modlari || {};
-        const sunucuImza = JSON.stringify(ks_);
-        if (k.secimSunucu !== sunucuImza) { k.secimSunucu = sunucuImza; k.secimMod = ks_.mod; k.secimSet = new Set(ks_.kolonlar); k.secimImza = ""; }
-        const imza = JSON.stringify([sunucuImza, k.secimMod, Array.from(k.secimSet), modlar, !!k.secimMesgul]);
+        const ks_ = t.kolon_secim || { mod: "hepsi", kolonlar: [], tum: [] }, modlar = veri.secim_modlari || {}, tum = ks_.tum || [];
+        const secSet = new Set(ks_.kolonlar || []);
+        const kalan = ks_.mod === "tut" ? tum.filter(c => secSet.has(c)) : ks_.mod === "cikar" ? tum.filter(c => !secSet.has(c)) : tum.slice();
+        if (!k.secimMod || (ks_.mod !== "hepsi" && k.secimSunucuMod !== ks_.mod)) k.secimMod = ks_.mod;        /* sunucudaki tür değiştiyse ona uyulur */
+        k.secimSunucuMod = ks_.mod;
+        const mod = k.secimMod, bekleyen = mod === "tut" && ks_.mod === "hepsi";       /* tür seçildi, henüz kolon seçilmedi */
+        const imza = JSON.stringify([ks_, mod, modlar, !!k.secimMesgul]);
         if (k.secimImza === imza) return;
         k.secimImza = imza;
+        const kaydet = (m, kolonlar) => {
+            k.secimMesgul = true; k.secimImza = ""; secimCiz(t, k);
+            istek("kolon_secim_kaydet", { tablo: t.ad, mod: m, kolonlar: kolonlar, kolonlar_tablo: t.ad }).then(j => {
+                k.secimMesgul = false; k.secimImza = ""; k.rolImza = "";
+                if (j && j.tamam) onizlemeIste(t.ad);
+                ciz();
+            });
+        };
+        /* kalan kolon kümesini seçili türün yazımıyla kaydeder (hepsi kalıyorsa seçim kalkar) */
+        const kalaniKaydet = yeni => { if (yeni.length === tum.length) kaydet("hepsi", []); else kaydet(mod === "tut" ? "tut" : "cikar", mod === "tut" ? yeni : tum.filter(c => yeni.indexOf(c) < 0)); };
         const el = k.secimKutu;
         el.textContent = "";
         const alan_ = elYap("div", "kts-isk-alan kts-konf-mod-alan");
         alan_.appendChild(elYap("span", "", "Çalışılacak Kolonlar"));
-        const sec = document.createElement("select");
-        sec.className = "kts-konf-mod"; sec.setAttribute("aria-label", "Kolon seçimi türü"); sec.disabled = !!k.secimMesgul;
-        Object.keys(modlar).forEach(m => { const o_ = document.createElement("option"); o_.value = m; o_.textContent = modlar[m]; sec.appendChild(o_); });
-        sec.value = k.secimMod;
-        sec.onchange = () => { k.secimMod = sec.value; if (k.secimMod === "hepsi") k.secimSet = new Set(); secimCiz(t, k); };
-        alan_.appendChild(sec);
+        const ust = elYap("div", "kts-konf-ust");
+        const sec = iskSec(Object.keys(modlar).map(m => [m, modlar[m]]), mod, v => {
+            k.secimMod = v;
+            if (v === "hepsi") { if (ks_.mod !== "hepsi") kaydet("hepsi", []); else { k.secimImza = ""; secimCiz(t, k); } }
+            else if (ks_.mod !== "hepsi" && ks_.mod !== v) kaydet(v, v === "tut" ? kalan : tum.filter(c => kalan.indexOf(c) < 0));       /* aynı kolonlar, öbür yazımla */
+            else { k.secimImza = ""; secimCiz(t, k); }
+        }, !!k.secimMesgul);
+        sec.classList.add("kts-konf-mod"); sec.setAttribute("aria-label", "Kolon seçimi türü");
+        ust.append(sec, elYap("span", "kts-cip " + (kalan.length < tum.length ? "mavi" : "gri") + " kts-konf-sayi", ftBinlik(kalan.length) + " / " + ftBinlik(tum.length) + " kolon kalıyor"));
+        alan_.appendChild(ust);
         el.appendChild(alan_);
-        const secili = ks_.tum.filter(c => k.secimSet.has(c));
-        const kalan = k.secimMod === "tut" ? secili.length : k.secimMod === "cikar" ? ks_.tum.length - secili.length : ks_.tum.length;
-        if (k.secimMod !== "hepsi") {
-            const liste = elYap("div", "kts-konf-kolonlar");
-            liste.setAttribute("role", "group"); liste.setAttribute("aria-label", k.secimMod === "tut" ? "Kalacak kolonlar" : "Çıkarılacak kolonlar");
-            ks_.tum.forEach(c => {
-                const l_ = elYap("label", "kts-konf-kolon" + (k.secimSet.has(c) ? " secili" : ""));
-                const kutu = document.createElement("input"); kutu.type = "checkbox"; kutu.checked = k.secimSet.has(c); kutu.disabled = !!k.secimMesgul;
-                kutu.onchange = () => { if (kutu.checked) k.secimSet.add(c); else k.secimSet.delete(c); secimCiz(t, k); };
-                l_.append(kutu, elYap("span", "", c));
-                liste.appendChild(l_);
-            });
-            el.appendChild(liste);
-        }
-        const degisti = k.secimMod !== ks_.mod || JSON.stringify(secili) !== JSON.stringify(ks_.kolonlar);
-        const dg = elYap("div", "kts-isk-dugme kts-konf-dugme");
-        const uygula = elYap("button", "secim-onay kts-konf-uygula", "Uygula");
-        uygula.type = "button";
-        uygula.disabled = !!k.secimMesgul || !degisti || (k.secimMod !== "hepsi" && !secili.length) || !kalan;
-        uygula.title = !degisti ? "Seçim değişmedi" : k.secimMod !== "hepsi" && !secili.length ? "En az bir kolon seçin" : !kalan ? "En az bir kolon kalmalı" : "";
-        uygula.onclick = () => {
-            k.secimMesgul = true; secimCiz(t, k);
-            istek("kolon_secim_kaydet", { tablo: t.ad, mod: k.secimMod, kolonlar: secili, kolonlar_tablo: t.ad }).then(j => {
-                k.secimMesgul = false; k.secimImza = "";
-                if (j && j.tamam) { k.rolImza = ""; onizlemeIste(t.ad); }
-                ciz();
-            });
-        };
-        dg.append(uygula, elYap("span", "kts-cip " + (kalan < ks_.tum.length ? "mavi" : "gri") + " kts-konf-sayi", ftBinlik(kalan) + " / " + ftBinlik(ks_.tum.length) + " kolon kalıyor"));
-        el.appendChild(dg);
+        if (mod === "hepsi") return;
+        const cipler = elYap("div", "gl-cipler kts-konf-kolonlar");
+        cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", mod === "tut" ? "Kalacak kolonlar" : "Çıkarılacak kolonlar");
+        tum.forEach(c => {
+            const kaliyor = !bekleyen && kalan.indexOf(c) >= 0, sonKolon = kaliyor && kalan.length === 1;
+            const cp = elYap("button", "gl-cip gl-cip-tik kts-konf-kolon" + (bekleyen ? "" : kaliyor ? " secili" : " gl-cip-kaldirildi"), c);
+            cp.type = "button";
+            cp.disabled = !!k.secimMesgul || sonKolon;
+            cp.setAttribute("aria-pressed", kaliyor ? "true" : "false");
+            cp.title = bekleyen ? "Tıklayın: yalnız seçtiğiniz kolonlar kalır" : sonKolon ? "En az bir kolon kalmalı" : kaliyor ? "Kalıyor. Tıklayın: çıkar" : "Çıkarıldı. Tıklayın: geri al";
+            cp.onclick = () => kalaniKaydet(bekleyen ? [c] : kaliyor ? kalan.filter(x => x !== c) : tum.filter(x => x === c || kalan.indexOf(x) >= 0));
+            cipler.appendChild(cp);
+        });
+        el.appendChild(cipler);
     };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};

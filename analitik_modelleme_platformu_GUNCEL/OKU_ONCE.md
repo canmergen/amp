@@ -4817,5 +4817,9 @@ bilgisi hakkında yazanlar geçersizdir.
   çıkarılamaz. Seçim tabloya aittir: tablo hafızasına yazılır.
 - **Roller** konfigürasyona taşındı; dönem ve hedef dahil her rolde birden çok kolon seçilebilir (en çok 6). Birden çok
   dönem kolonu örneklem seçiminde birlikte tek dönem sayılır.
-- **Yapılmadı:** bir rolde birden çok kolon seçilince bunların tek kolonda birleştirilmesi ve tekilleştirme (ne
-  üretileceği kullanıcıya soruldu).
+- **Birden çok kolonlu rol:** kolonlar birleştirilmez, veri değişmez; işlemler onları birlikte tek kolonmuş gibi
+  kullanır (örneklemde bileşik dönem / segment; hedef birleştirmesinde her kolon ayrı anahtar eşleşmesi).
+- **Seçim biçimi (güncel):** kolonlar tıklanır çiptir (yeşil = kalıyor, üstü çizili = çıkarıldı); «Uygula» düğmesi yok,
+  tıklama hemen kaydedilir ve 01 ve sonrası o anda güncellenir. Tür değiştirilince aynı kolonlar öbür yazımla saklanır.
+  Kalan son kolon çıkarılamaz. Kaynak tablo değişmez.
+- **Rol sırası:** Tekil Kimlik, Hedef, Dönem, Segment (`kaynak_sayfa.ROLLER`).

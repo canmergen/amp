@@ -7078,12 +7078,11 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 /* YENİ KOLONLAR (düzeltme adımı): her yeni kolon kendi kutusunda; kurallar / koşullar alt alta */
 .kts-turet-kutu { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-2); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); }
 .kts-turet-etiket { align-self: center; white-space: nowrap; font-size: var(--fs-kucuk); color: var(--metin-soluk); }
-/* KONFİGÜRASYON: kolon seçimi (tür + işaret kutulu kolon listesi) ve altında dört rol alanı */
+/* KONFİGÜRASYON: kolon seçimi (tür + tıklanır kolon çipleri: yeşil = kalıyor, üstü çizili = çıkarıldı) ve altında roller */
 .kts-konf-secim { display: flex; flex-direction: column; gap: var(--b-2); }
-.kts-konf-mod-alan { max-width: 360px; }
-.kts-konf-kolonlar { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); max-height: 220px; overflow: auto; padding: var(--b-2); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); }
-.kts-konf-kolon { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--kenar-acik); border-radius: 999px; cursor: pointer; }
-.kts-konf-kolon.secili { border-color: var(--mavi); background: var(--mavi-acik); }
+.kts-konf-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
+.kts-konf-ust select { width: auto; min-width: 260px; }
+.kts-konf-kolonlar { margin-top: 0; max-height: 200px; overflow: auto; }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): konfigürasyon bölümünde dört alan */
 .kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
 .kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }

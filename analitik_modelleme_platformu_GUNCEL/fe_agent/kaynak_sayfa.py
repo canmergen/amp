@@ -306,7 +306,7 @@ def tablo_ekle(durum, ad):
 # TABLONUN ROLLERI: kullanici tablo aciklamasiyla birlikte tablonun DONEM, SEGMENT, TEKIL KIMLIK ve HEDEF kolonlarini
 # soyler (ya da «yok» der: o bilgi sonradan olusturulacak). Kolon ozeti (buyuk tabloda Spark isi ve orneklem) ancak tablo
 # aciklamasi yazildiktan ve dort rol de cevaplandiktan sonra, kullanici baslatinca hesaplanir.
-ROLLER = (("donem", "Dönem"), ("segment", "Segment"), ("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"))
+ROLLER = (("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"), ("donem", "Dönem"), ("segment", "Segment"))     # (sira: akistaki gibi)
 ROL_KOLON_EN_COK = {"donem": 6, "segment": 6, "kimlik": 6, "hedef": 6}      # her rolde birden cok kolon secilebilir
 # KOLON SECIMI (tablonun KONFIGURASYONU): tablonun hangi kolonlariyla calisilacagi. "hepsi": butun kolonlar; "tut": yalniz
 # secilenler kalir; "cikar": secilenler cikarilir. Secim t["kolonlar"]i (calisilan kolonlar) belirler: ilk satirlar,
