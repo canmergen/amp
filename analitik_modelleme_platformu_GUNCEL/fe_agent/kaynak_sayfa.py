@@ -194,8 +194,9 @@ def hafiza_esle(veri):
                  "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
                  "tablo_notlar": list(t.get("tablo_notlar") or []), "tablo_surum": TABLO_SURUM,
                  "aciklama": aciklama, "sozluk_metin": sozluk_metin, "notlar": notlar, "sozluk_bilgi": t.get("sozluk_bilgi") or None,
-                 "roller": {k: v for k, v in roller(t).items() if v["kolonlar"] or v["yok"]}}     # donem / segment / tekil kimlik / hedef
-        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi", "roller")
+                 "roller": {k: v for k, v in roller(t).items() if v["kolonlar"] or v["yok"]},     # donem / segment / tekil kimlik / hedef
+                 "kolon_secim": {k: v for k, v in kolon_secim(t).items() if k != "tum"} if kolon_secim(t)["mod"] != "hepsi" else {}}
+        alanlar = ("sozluk", "tablo_aciklama", "tablo_onay", "tablo_notlar", "tablo_surum", "aciklama", "sozluk_metin", "notlar", "sozluk_bilgi", "roller", "kolon_secim")
         if {k: eski.get(k) or (None if k == "sozluk_bilgi" else type(kayit[k])()) for k in alanlar} == {k: kayit[k] for k in alanlar}:
             continue
         if not eski and not (kayit["sozluk"] or kayit["tablo_aciklama"] or kayit["tablo_notlar"] or aciklama or kayit["roller"]):
@@ -290,6 +291,12 @@ def tablo_ekle(durum, ad):
                 t["sozluk_bilgi"] = hafiza["sozluk_bilgi"]
             if isinstance(hafiza.get("roller"), dict) and hafiza["roller"]:
                 t["roller"] = hafiza["roller"]          # (kolonlar okunurken dogrulanir: roller)
+            hs = hafiza.get("kolon_secim") if isinstance(hafiza.get("kolon_secim"), dict) else {}
+            if hs.get("mod") in ("tut", "cikar"):      # kolon secimi tabloya aittir: baska calismada da ayni kolonlarla gelir
+                secim = {"mod": hs["mod"], "kolonlar": [k for k in kolonlar if k in set(hs.get("kolonlar") or [])]}
+                kalan = _etkin_kolonlar(kolonlar, secim)
+                if kalan and secim["kolonlar"]:
+                    t["tum_kolonlar"], t["kolon_secim"], t["kolonlar"] = list(kolonlar), secim, kalan
             if t["aciklama"] or t["sozluk"] or t["tablo_aciklama"] or t["tablo_notlar"]:
                 t["hafizadan"] = {"kolon": len(t["aciklama"]), "zaman": hafiza.get("zaman") or 0}
     _guncelle(klasor, islev)
@@ -300,7 +307,66 @@ def tablo_ekle(durum, ad):
 # soyler (ya da «yok» der: o bilgi sonradan olusturulacak). Kolon ozeti (buyuk tabloda Spark isi ve orneklem) ancak tablo
 # aciklamasi yazildiktan ve dort rol de cevaplandiktan sonra, kullanici baslatinca hesaplanir.
 ROLLER = (("donem", "Dönem"), ("segment", "Segment"), ("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"))
-ROL_KOLON_EN_COK = {"donem": 1, "segment": 6, "kimlik": 6, "hedef": 1}
+ROL_KOLON_EN_COK = {"donem": 6, "segment": 6, "kimlik": 6, "hedef": 6}      # her rolde birden cok kolon secilebilir
+# KOLON SECIMI (tablonun KONFIGURASYONU): tablonun hangi kolonlariyla calisilacagi. "hepsi": butun kolonlar; "tut": yalniz
+# secilenler kalir; "cikar": secilenler cikarilir. Secim t["kolonlar"]i (calisilan kolonlar) belirler: ilk satirlar,
+# kolon ozeti (cikarilan kolon HESAPLANMAZ), kolon aciklamalari, orneklem veri seti ve adimlar yalniz bunlari gorur.
+# Tablonun butun kolonlari t["tum_kolonlar"]da durur (secim sonradan degistirilebilir).
+SECIM_MODLARI = {"hepsi": "Bütün kolonlar kalsın", "tut": "Yalnız seçtiklerim kalsın", "cikar": "Seçtiklerim çıkarılsın"}
+
+
+def _tum_kolonlar(t):
+    return list(t.get("tum_kolonlar") or t.get("kolonlar") or [])
+
+
+def _etkin_kolonlar(tum, secim):
+    """Secime gore kalan kolonlar (tablodaki sirayla)."""
+    secim = secim if isinstance(secim, dict) else {}
+    secili = set(str(k) for k in secim.get("kolonlar") or [])
+    if secim.get("mod") == "tut":
+        return [k for k in tum if k in secili]
+    if secim.get("mod") == "cikar":
+        return [k for k in tum if k not in secili]
+    return list(tum)
+
+
+def kolon_secim(t):
+    """Sayfaya giden secim: {"mod", "kolonlar": secilenler, "tum": butun kolonlar}."""
+    tum = _tum_kolonlar(t)
+    secim = t.get("kolon_secim") if isinstance(t.get("kolon_secim"), dict) else {}
+    mod = secim.get("mod") if secim.get("mod") in SECIM_MODLARI else "hepsi"
+    return {"mod": mod, "kolonlar": [k for k in tum if mod != "hepsi" and k in set(secim.get("kolonlar") or [])], "tum": tum}
+
+
+def kolon_secim_kaydet(durum, tablo, mod, kolonlar):
+    """Kolon secimini kaydeder ve calisilan kolonlari gunceller. Rol olarak secili kolon cikarilamaz."""
+    klasor = _klasor(durum)
+    mod = str(mod or "hepsi")
+    if mod not in SECIM_MODLARI:
+        raise AdimHatasi("Kolon seçimi türü geçersiz.")
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        tum = _tum_kolonlar(t)
+        secili = []
+        for k in (kolonlar or []) if mod != "hepsi" else []:
+            if str(k) not in tum:
+                raise AdimHatasi("«%s» kolonu tabloda yok." % str(k)[:60])
+            if str(k) not in secili:
+                secili.append(str(k))
+        if mod != "hepsi" and not secili:
+            raise AdimHatasi("En az bir kolon seçin ya da «%s» seçeneğini kullanın." % SECIM_MODLARI["hepsi"])
+        secim = {"mod": mod, "kolonlar": [k for k in tum if k in secili]}
+        kalan = _etkin_kolonlar(tum, secim)
+        if not kalan:
+            raise AdimHatasi("En az bir kolon kalmalı.")
+        r = roller(t)
+        for kod, ad in ROLLER:
+            for k in r[kod]["kolonlar"]:
+                if k not in kalan:
+                    raise AdimHatasi("«%s» kolonu %s olarak seçili; çıkarmak için önce oradan kaldırın." % (k, ad))
+        t["tum_kolonlar"], t["kolon_secim"], t["kolonlar"] = tum, secim, kalan
+    _guncelle(klasor, islev)
 
 
 def roller(t):
@@ -502,9 +568,11 @@ def _onizleme_kur(bas):
 def onizleme(durum, tablo):
     """Tablonun ILK SATIRLARI ({"kolonlar", "satirlar", "adet"}). Tablo bastan sona okunmaz; satirlar
     kaydedilmez (her istekte kaynaktan, kisa sure bellekte tutulan okumayla)."""
-    _tablo(_oku(_klasor(durum)), tablo)
+    t = _tablo(_oku(_klasor(durum)), tablo)
     try:
-        return _onizleme_kur(_satir_oku(tablo, ONIZLEME_SATIR))
+        bas = _satir_oku(tablo, ONIZLEME_SATIR)
+        kalan = set(t.get("kolonlar") or [])
+        return _onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas)
     except Exception as e:      # pylint: disable=broad-except
         raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (gorunen_ad(tablo), str(e)[:160]))
 
@@ -828,7 +896,9 @@ def _ozet_calistir(klasor, tablo):
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
                                              kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""),
                                              # orneklem kullanicinin soyledigi DONEM ve SEGMENT kolonlarina gore secilir
-                                             katman={"donem": (roller(t)["donem"]["kolonlar"] or [""])[0], "segment": roller(t)["segment"]["kolonlar"]})
+                                             katman={"donem": roller(t)["donem"]["kolonlar"], "segment": roller(t)["segment"]["kolonlar"]},
+                                             # KOLON SECIMI: cikarilan kolonlarin ozeti HESAPLANMAZ
+                                             kolonlar=list(t.get("kolonlar") or []) if t.get("kolon_secim") else None)
         finally:
             with _KILIT:
                 _OZET_CALISAN.clear()
@@ -891,10 +961,10 @@ def ornek_adi(tablo):
     return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_ORNEK"
 
 
-def _ornek_calistir(klasor, tablo, ad, dosyalar):
+def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None):
     from fe_agent import ornek_spark, spark_is
     try:
-        kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar}, klasor, cikti_adi=ad)
+        kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar}, klasor, cikti_adi=ad)
         sonuc = spark_is.sonuc_oku("ornek", ornek_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
         if sonuc.get("hata"):
             raise AdimHatasi(str(sonuc["hata"]))
@@ -920,10 +990,11 @@ def ornek_olustur(durum, tablo, esli=False):
             return
         _ISLER[(klasor, tablo, "ornek")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
     ad = ornek_adi(tablo)
+    kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None     # orneklem veri seti de yalniz calisilan kolonlarla
     if esli:
-        _ornek_calistir(klasor, tablo, ad, dosyalar)
+        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar)
     else:
-        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar), daemon=True).start()
+        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar), daemon=True).start()
 
 
 def ozet_durdur(durum, tablo):
@@ -1598,7 +1669,7 @@ def alan(durum):
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
-                          "roller": roller(t), "ozet_eksik": ozet_eksikleri(t),
+                          "roller": roller(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           "ornek_veri": {"olur": bool((t.get("ozet") or {}).get("ornek_dosyalar")) and not sunucu_tablo.sunucu_mu(ad),
                                          "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek")},
@@ -1639,7 +1710,7 @@ def alan(durum):
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
-    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "onizleme_satir": ONIZLEME_SATIR,
+    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
             "tarif_kaynagi": veri.get("tarif_kaynagi") or None,
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
@@ -1670,6 +1741,8 @@ def islem(durum, ad, govde):
             ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
     elif ad == "ornek_olustur":
         ornek_olustur(durum, tablo)
+    elif ad == "kolon_secim_kaydet":
+        kolon_secim_kaydet(durum, tablo, govde.get("mod"), govde.get("kolonlar"))
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
     elif ad == "ozet_durdur":

@@ -4804,3 +4804,18 @@ bilgisi hakkında yazanlar geçersizdir.
     kolonla dolar. Eşleşmeler formda değiştirilebilir (yalnız dönem ya da dönem + segment ile birleştirmek mümkün).
 - **Yapılmadı:** adım kaydedilince rolün kendiliğinden üretilen kolona bağlanması (rol «yok» olarak kalır); anahtarda
   tekil kimlik yokken uyarı; tekil kimliğin oluşturulması.
+
+## Kaynak Tablolar: 00 Konfigürasyon (kolon seçimi ve roller)
+
+- **Sıra:** tablo sekmesinde 00 Konfigürasyon, 01 İlk 20 Satır, 02 Tablo Açıklaması (yalnız açıklama), 03 Kolon Özeti,
+  04 Kolon Açıklamaları.
+- **Kolon seçimi** (`kaynak_sayfa.kolon_secim`, `kolon_secim_kaydet`, `_etkin_kolonlar`; istek `kolon_secim_kaydet`):
+  «Bütün kolonlar kalsın» / «Yalnız seçtiklerim kalsın» / «Seçtiklerim çıkarılsın». «Uygula» ile kaydedilir. Seçim
+  tablonun çalışılan kolonlarını (`t["kolonlar"]`) belirler; bütün kolonlar `t["tum_kolonlar"]`da durur. Çıkarılan kolon:
+  ilk satırlarda, kolon açıklamalarında, adımların kaynak kolonlarında ve baz tablo önerisinde görünmez; kolon özetinde
+  **hesaplanmaz** (Spark işi yalnız kalan kolonları okur); örneklem veri setine yazılmaz. Rol olarak seçili kolon
+  çıkarılamaz. Seçim tabloya aittir: tablo hafızasına yazılır.
+- **Roller** konfigürasyona taşındı; dönem ve hedef dahil her rolde birden çok kolon seçilebilir (en çok 6). Birden çok
+  dönem kolonu örneklem seçiminde birlikte tek dönem sayılır.
+- **Yapılmadı:** bir rolde birden çok kolon seçilince bunların tek kolonda birleştirilmesi ve tekilleştirme (ne
+  üretileceği kullanıcıya soruldu).

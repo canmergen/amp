@@ -54,6 +54,9 @@ def recete_calistir():
             raise RuntimeError("Bu recipe için bekleyen bir örneklem isteği yok; örneklem veri setini Kaynak Tablolar sayfasından oluşturun.")
         sql = SQLContext(SparkContext.getOrCreate())
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(girdiler[0]))
+        if istek.get("kolonlar"):       # kolon secimi: orneklem veri seti yalniz calisilan kolonlarla yazilir
+            kalan = set(str(k).lower() for k in istek["kolonlar"])
+            df = df.select(*[df[c] for c in df.columns if c.lower() in kalan])
         dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), oku(sql, df, dosyalar))
         yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
         sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns), "dosya": len(dosyalar)})

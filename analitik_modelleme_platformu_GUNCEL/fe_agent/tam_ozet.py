@@ -1006,7 +1006,7 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None):
     return ozet, dagilim
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None):
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -1061,7 +1061,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
     try:
         # Is kilidi baska bir calismadaysa DEVRALINIR: o calismanin isi durdurulur, ozet burada bastan calisir
         # (o isin sonucu buraya gelemez; beklemek ya da tabloyu webapp'ten okumak yerine).
-        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None,
+        spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None, "kolonlar": list(kolonlar) if kolonlar else None,
                                          "kisisel": [k for k, v in pii.items() if v[0] or v[1]]}, sahip, kosu_id=kosu, devral=True)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
@@ -1148,7 +1148,7 @@ def depo_bilgisi(ad):
     return "; ".join(parca)
 
 
-def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None):
+def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None, kolonlar=None):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
@@ -1159,7 +1159,11 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
     olmayan bir konteynerde) ya da spark_yolu "is" ise Spark DATAIKU ISI olarak calisir (spark_ozet).
     Spark isi calistirilamazsa okuma yoluna gecilir ve nedeni ozete yazilir ("uyari": kisa; "uyari_ayrinti": hatanin
     TAMAMI ve veri setinin depo bilgisi; "uyari_neden": hata TANINAN bir nedense duz Turkce aciklamasi ve cozumu).
-    ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. Doner: (ozet, dagilim)."""
+    ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. kolonlar: verilirse YALNIZ bu kolonlar hesaplanir
+    (tablonun konfigurasyonundaki kolon secimi; her yolda). Doner: (ozet, dagilim)."""
+    kalan_ = set(str(k) for k in kolonlar) if kolonlar else None
+    if kalan_:
+        ornek = ornek[[c for c in ornek.columns if str(c) in kalan_]]
     if sunucu_tablo.sunucu_mu(ad):
         baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
         return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
@@ -1193,7 +1197,7 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         return sonuc
     if spark_mi:
         try:
-            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman)
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman, kolonlar=kolonlar)
             if dur and dur() and not sonuc[0].get("ornek"):
                 raise Durduruldu()      # (durdurulan iste orneklem ozeti tamamlandiysa sonuc odur: atilmaz)
             return sonuc
@@ -1221,7 +1225,10 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
                 kisa = "tablo bu projeyle paylaşılmamış" if bilinen else neden[:420]
                 ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (kisa, m))  # noqa: E731
                 ilerleme("başlıyor")
-    ozet, dagilim = okuma_ozet(_parcalar(ad), ipuclari, ilerleme, dur)
+    parcalar = _parcalar(ad)
+    if kolonlar:
+        parcalar = (p_[[c for c in p_.columns if str(c) in kalan_]] for p_ in parcalar)
+    ozet, dagilim = okuma_ozet(parcalar, ipuclari, ilerleme, dur)
     if uyari:
         ozet["uyari"] = uyari
         ozet["uyari_ayrinti"] = uzun

@@ -270,18 +270,23 @@ def _donem_ifadesi(df, kolon):
 
 
 def _katman_kolonlari(df, katman):
-    """(donem kolonu | None, [segment kolonlari]): yalniz tabloda olanlar (ad buyuk / kucuk harfe duyarsiz eslenir)."""
+    """([donem kolonlari], [segment kolonlari]): yalniz tabloda olanlar (ad buyuk / kucuk harfe duyarsiz eslenir).
+    Donem tek kolon adi ya da liste olabilir (birden cok kolon BIRLIKTE tek donem sayilir)."""
     adlar = dict((c.lower(), c) for c in df.columns)
     katman = katman if isinstance(katman, dict) else {}
-    donem = adlar.get(str(katman.get("donem") or "").lower())
+    ham = katman.get("donem") or []
+    donem = [adlar[str(k).lower()] for k in (ham if isinstance(ham, (list, tuple)) else [ham]) if str(k).lower() in adlar]
     segment = [adlar[str(k).lower()] for k in (katman.get("segment") or []) if str(k).lower() in adlar]
-    return donem, [k for k in segment if k != donem]
+    return donem, [k for k in segment if k not in donem]
 
 
 def _katman_haritasi(df, donem, segment):
     """{dosya: {(donem, segment, ...): satir}}: TEK tarama, yalniz donem ve segment kolonlari. Cok buyukse None."""
     from pyspark.sql import functions as F
-    ifade = [(_donem_ifadesi(df, donem) if donem else F.lit("")).alias("d__")] \
+    bos = lambda i_: F.coalesce(i_, F.lit("(boş)"))          # noqa: E731
+    d_ifade = F.lit("") if not donem else _donem_ifadesi(df, donem[0]) if len(donem) == 1 else \
+        F.concat_ws(" / ", *[bos(_donem_ifadesi(df, k)) for k in donem])       # birden cok donem kolonu: birlikte tek deger
+    ifade = [d_ifade.alias("d__")] \
         + [_kolon(k).cast("string").alias("s%d__" % i) for i, k in enumerate(segment)]
     adlar = ["d__"] + ["s%d__" % i for i in range(len(segment))]
     satirlar = df.select(F.input_file_name().alias("f__"), *ifade).groupBy("f__", *adlar).count().limit(KATMAN_SATIR_EN_COK + 1).collect()
@@ -377,7 +382,7 @@ def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None, kat
                 bilinen = set(dosyalar)
                 harita = dict(((unquote(d) if d not in bilinen and unquote(d) in bilinen else d), h) for d, h in harita.items())
                 secilen, rapor = katman_sec(harita, oran, en_az_dosya, donemli=bool(donem), segmentli=bool(segment))
-                rapor.update(donem_kolon=donem or "", segment_kolon=list(segment))
+                rapor.update(donem_kolon=" / ".join(donem), segment_kolon=list(segment))
                 parca = dosyadan(secilen) if len(secilen) < len(harita) else df
                 if parca is not None:
                     bilgi.update(katman=rapor, dosyalar=list(secilen))
@@ -926,6 +931,9 @@ def recete_calistir():
         asama = "veri seti Spark tablosu olarak okunuyor"
         t1 = time.time()
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(tam_ad))
+        if istek.get("kolonlar"):       # KOLON SECIMI: yalniz calisilan kolonlar okunur ve hesaplanir
+            kalan = set(str(k).lower() for k in istek["kolonlar"])
+            df = df.select(*[_kolon(c) for c in df.columns if c.lower() in kalan])
         on[1].update(durum="bitti", sure=round(time.time() - t1, 1))
         asama = "özet hesaplanıyor"
         sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or (), bildir=bildir,

@@ -25655,6 +25655,58 @@ function kaynakSayfasiAc(alan, kart) {
         sekmeSec(BIR);
         setTimeout(() => { const k_ = adimK[id]; if (k_ && k_.kok) k_.kok.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200);
     };
+    /* KOLON SEÇİMİ: «Bütün kolonlar kalsın» / «Yalnız seçtiklerim kalsın» / «Seçtiklerim çıkarılsın». Seçim «Uygula» ile
+       kaydedilir; sonrasında ilk satırlar, kolon özeti, açıklamalar ve adımlar yalnız kalan kolonları görür. Rol olarak
+       seçili kolon çıkarılamaz (sunucu söyler). Kalan kolon sayısı seçimden hesaplanır. */
+    const secimCiz = (t, k) => {
+        const ks_ = t.kolon_secim || { mod: "hepsi", kolonlar: [], tum: [] }, modlar = veri.secim_modlari || {};
+        const sunucuImza = JSON.stringify(ks_);
+        if (k.secimSunucu !== sunucuImza) { k.secimSunucu = sunucuImza; k.secimMod = ks_.mod; k.secimSet = new Set(ks_.kolonlar); k.secimImza = ""; }
+        const imza = JSON.stringify([sunucuImza, k.secimMod, Array.from(k.secimSet), modlar, !!k.secimMesgul]);
+        if (k.secimImza === imza) return;
+        k.secimImza = imza;
+        const el = k.secimKutu;
+        el.textContent = "";
+        const alan_ = elYap("div", "kts-isk-alan kts-konf-mod-alan");
+        alan_.appendChild(elYap("span", "", "Çalışılacak Kolonlar"));
+        const sec = document.createElement("select");
+        sec.className = "kts-konf-mod"; sec.setAttribute("aria-label", "Kolon seçimi türü"); sec.disabled = !!k.secimMesgul;
+        Object.keys(modlar).forEach(m => { const o_ = document.createElement("option"); o_.value = m; o_.textContent = modlar[m]; sec.appendChild(o_); });
+        sec.value = k.secimMod;
+        sec.onchange = () => { k.secimMod = sec.value; if (k.secimMod === "hepsi") k.secimSet = new Set(); secimCiz(t, k); };
+        alan_.appendChild(sec);
+        el.appendChild(alan_);
+        const secili = ks_.tum.filter(c => k.secimSet.has(c));
+        const kalan = k.secimMod === "tut" ? secili.length : k.secimMod === "cikar" ? ks_.tum.length - secili.length : ks_.tum.length;
+        if (k.secimMod !== "hepsi") {
+            const liste = elYap("div", "kts-konf-kolonlar");
+            liste.setAttribute("role", "group"); liste.setAttribute("aria-label", k.secimMod === "tut" ? "Kalacak kolonlar" : "Çıkarılacak kolonlar");
+            ks_.tum.forEach(c => {
+                const l_ = elYap("label", "kts-konf-kolon" + (k.secimSet.has(c) ? " secili" : ""));
+                const kutu = document.createElement("input"); kutu.type = "checkbox"; kutu.checked = k.secimSet.has(c); kutu.disabled = !!k.secimMesgul;
+                kutu.onchange = () => { if (kutu.checked) k.secimSet.add(c); else k.secimSet.delete(c); secimCiz(t, k); };
+                l_.append(kutu, elYap("span", "", c));
+                liste.appendChild(l_);
+            });
+            el.appendChild(liste);
+        }
+        const degisti = k.secimMod !== ks_.mod || JSON.stringify(secili) !== JSON.stringify(ks_.kolonlar);
+        const dg = elYap("div", "kts-isk-dugme kts-konf-dugme");
+        const uygula = elYap("button", "secim-onay kts-konf-uygula", "Uygula");
+        uygula.type = "button";
+        uygula.disabled = !!k.secimMesgul || !degisti || (k.secimMod !== "hepsi" && !secili.length) || !kalan;
+        uygula.title = !degisti ? "Seçim değişmedi" : k.secimMod !== "hepsi" && !secili.length ? "En az bir kolon seçin" : !kalan ? "En az bir kolon kalmalı" : "";
+        uygula.onclick = () => {
+            k.secimMesgul = true; secimCiz(t, k);
+            istek("kolon_secim_kaydet", { tablo: t.ad, mod: k.secimMod, kolonlar: secili, kolonlar_tablo: t.ad }).then(j => {
+                k.secimMesgul = false; k.secimImza = "";
+                if (j && j.tamam) { k.rolImza = ""; onizlemeIste(t.ad); }
+                ciz();
+            });
+        };
+        dg.append(uygula, elYap("span", "kts-cip " + (kalan < ks_.tum.length ? "mavi" : "gri") + " kts-konf-sayi", ftBinlik(kalan) + " / " + ftBinlik(ks_.tum.length) + " kolon kalıyor"));
+        el.appendChild(dg);
+    };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};
         const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul]);
@@ -25791,9 +25843,16 @@ function kaynakSayfasiAc(alan, kart) {
                 td_.append(k.tacikYazBtn, k.tacikOnayBtn);
                 k.hafizaNot = elYap("div", "gl-olcum-uyari ornek kts-hafiza-not");
                 k.hafizaNot.hidden = true;
+                k.tacik.append(tb_, k.tacikMetin, k.tacikNotlar, k.tacikGiris, td_, k.hafizaNot);
+                /* 00 KONFİGÜRASYON: tablonun hangi kolonlarıyla çalışılacağı (hepsi / yalnız seçilenler kalsın / seçilenler
+                   çıkarılsın) ve dönem, segment, tekil kimlik, hedef kolonları (her birinde birden çok kolon seçilebilir). */
+                k.konf = elYap("div", "kts-bolum kts-konf");
+                const kb_ = bolumBas("00", "Konfigürasyon", kisaAd(t));
+                kb_.appendChild(elYap("span", "kts-ozet-bilgi", "Çalışılacak kolonları ve tablonun dönem, segment, tekil kimlik ve hedef kolonlarını seçin."));
+                k.secimKutu = elYap("div", "kts-konf-secim");
                 k.rolKutu = elYap("div", "kts-isk-form kts-rol-form");
-                k.tacik.append(tb_, k.tacikMetin, k.tacikNotlar, k.tacikGiris, td_, k.rolKutu, k.hafizaNot);
-                k.kok.append(k.bas, k.onz, k.tacik, k.ozet, k.acikBas);
+                k.konf.append(kb_, k.secimKutu, k.rolKutu);
+                k.kok.append(k.bas, k.konf, k.onz, k.tacik, k.ozet, k.acikBas);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
@@ -25804,6 +25863,7 @@ function kaynakSayfasiAc(alan, kart) {
                 + (tamOzet ? "" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? " · satır sayısı hesaplanıyor" : " · satır sayısı henüz hesaplanmadı") + (t.yer ? " · " + t.yer : "");
             k.bilgi.title = tamOzet ? "Satır sayısı tablonun tamamından hesaplandı" : "Satır sayısı kolon özeti hesaplanınca yazılır";
             tacikCiz(t, k);
+            secimCiz(t, k);
             rolCiz(t, k);
             const cipImza = [t.kolon, t.aciklamali, t.onayli, t.sozluk_gorunen, t.ozet ? t.ozet.satir : -1, t.ozet ? !!t.ozet.tam : 0, t.tablo_aciklama ? (t.tablo_onay ? 2 : 1) : 0, t.ozet && t.ozet.kismi ? 1 : 0].join("|");
             if (k.cipImza !== cipImza) {
