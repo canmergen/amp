@@ -7350,3 +7350,8 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-kapsam-dugme { display: flex; gap: var(--b-2); padding-left: calc(120px + var(--b-3)); }
 .gp-kapsam-dugme.yanda { padding-left: var(--b-3); align-items: center; }
 .gp-kapsam-tur .gp-suz-cipler { align-items: center; }
+
+/* hesap süresi çipi (tıklanır) ve aşama süreleri: şeridin altında tam satır */
+.gp-hesap-toplam-sure { cursor: pointer; font-family: inherit; }
+.gp-hesap-toplam-sure:hover, .gp-hesap-toplam-sure.acik { border-color: var(--metin); }
+.gp-hesap-asamalar { flex: 1 1 100%; order: 9; display: flex; flex-wrap: wrap; gap: var(--b-2); }

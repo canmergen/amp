@@ -4921,14 +4921,52 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   yazar. En küçük / en büyük örneklemde görülen değerlerdir.
 - **Ek analizler:** küp örneklemdense sonradan istenen kolon çifti / korelasyon / karşılaştırma da AYNI örneklemden
   (olasılıklar küpte saklanır, isteğe konur).
-- **Okuma biçimi (örneklemde):** «Seçilen Dosyalar (hızlı)» (varsayılan) ya da «Bütün Dosyalar».
+- **Okuma biçimi (örneklemde):** okunacak DOSYA SAYISI seçilir: 12 / 24 (varsayılan) / 48 / 96 dosya ya da «Bütün
+  Dosyalar» (`gosterge.ORNEK_DOSYALAR`). Okuma süresini en çok dosya sayısı belirler (az dosya = hızlı; çok dosya = zamanı
+  ve nadir değerleri daha iyi kapsar).
   Seçilen dosyalar: girdi Parquet dosyalarıysa sıralı dosya listesinden EŞİT ARALIKLA dosya seçilir
-  (`gosterge_spark.dosya_sec`; en az 40 dosya ve hedef satırın en az 3 katı kadar satır) ve YALNIZ ONLAR OKUNUR; satır
+  (`gosterge_spark.dosya_sec`; istenen sayı kadar; toplam satır biliniyorsa hedef satırın en az 3 katı kadar satır) ve YALNIZ ONLAR OKUNUR; satır
   düzeyindeki seçim (rastgele / dönem / hedef × dönem) bu dosyaların içinde yapılır, katmanlar da yalnız bu dosyalarda
   sayılır. Ağırlık = (toplam satır / seçilen dosyaların satırı) / seçilme olasılığı. Dosyalar zamana göre diziliyse
   seçim zamanın tamamına yayılır; ama seçilen dosyalarda HİÇ görünmeyen bir dönem / değer tahminde de görünmez. Dosya
-  sayısı 40'ı aşmıyorsa ya da girdi Parquet değilse bütün dosyalar okunur. Panoda «k / N dosyadan» yazar.
+  sayısı istenen sayıyı aşmıyorsa ya da girdi Parquet değilse bütün dosyalar okunur. Panoda «k / N dosyadan» yazar.
+  Toplam satır bilinmiyorsa (kolon özeti yoksa) tablo SAYILMAZ; dosya katsayısı dosya sayılarının oranıdır (N / k).
   Bütün dosyalar: her satır adaydır (dosya atlanmaz); kazanç yalnız toplama aşamasındadır.
 - **Düğme yeri:** «Hesabı Başlat» Tam Veri seçiliyken kapsam çiplerinin sağında (aynı satırda), Örneklem seçiliyken
   seçeneklerin altındadır.
 - Süre ölçülmedi (canlıda denenmedi).
+
+## Gösterge Paneli: örneklem hesabının hızlandırılması, hesap süresi, kapsamsız hesap başlamaz
+
+- **Sıra değişti (`gosterge_spark.hesapla`):** örneklem kapsamında ÖNCE örneklem seçilir. Hedef en çok
+  `ONBELLEK_EN_COK` (20 milyon) satırsa örneklemin yalnız gereken kolonları BELLEKTE tutulur (`persist`): seçilen dosyalar
+  BİR KEZ okunur; kolonların tanınması, küp, kolon çiftleri, korelasyon ve karşılaştırma bellekteki örneklemden hesaplanır.
+  Önceden tanıma ayrıca 8 dosyanın tamamını okuyordu, küp dosyaları yeniden okuyordu, her ek analiz bir kez daha.
+  Hedef daha büyükse bellekte tutulmaz (tanıma küçük parçada, sayım seçilen dosyalardan).
+- **Tablonun tamamı sayılmaz:** örneklem işinde baştaki «Satırlar sayılıyor» adımı kalktı (yalnız tam veride var).
+- **Karıştırma bölmesi:** örneklem işinde `spark.sql.shuffle.partitions` = `ORNEK_BOLME` (32).
+- **ASIL YAVAŞLIĞIN NEDENİ ve düzeltmesi (`KOD_SINIRI`, `_hizli_kod`):** Spark her işlem için Java kodu üretir; çok kolonlu
+  tabloda üretilen tek yöntem 8.000 bayt kodunu aşınca JVM onu DERLEMEZ (yorumlayarak çalıştırır) ve hesap 10 - 20 kat
+  yavaşlar. Yerelde ölçüldü: 12 sayı kolonunun aralık numarası 0,4 sn, 17 kolonunki 6,9 sn (1 milyon satır). İş artık
+  `spark.sql.codegen.hugeMethodLimit = 8000` ayarını kendisi yapar: Spark büyük yöntemi parçalı koda düşürür.
+- **Küp iki yolla toplanır (`gosterge_spark.kup`, sonuç aynıdır; test iki yolu karşılaştırır):**
+  «arrow» (varsayılan; sürücüde pyarrow + pandas + numpy varsa): değer ifadeleri (aralık no, ay, metin) önce düz kolon
+  olarak hesaplanır (`_duz`), satırlar bölme içinde 100.000'lik parçalar halinde kolon dizileri olarak Python'a verilir
+  (`mapInArrow`, `_parca_toplayici`) ve numpy ile toplanır; her bölme küçük bir ara sonuç döndürür, Spark bunları
+  birleştirir. Satır çoğaltılmaz. «spark»: her satır kolon sayısı kadar satıra açılır (explode) ve gruplanır; arrow
+  yolu kurulamazsa / çalışmazsa (yürütücülerde pyarrow yok, Python çalışanı açılamadı) kendiliğinden buna düşülür.
+  Hangi yolun kullanıldığı küpte saklanır (`sure.toplama`) ve «Hesap süresi» çipinin açtığı satırda «Toplama yolu:
+  Vektörel / Spark» diye yazar.
+- **Yerel ölçüm (4 çekirdek, uydurma 30 milyon satır × 29 kolon, 120 Parquet dosyası; yalnız süre karşılaştırması):**
+  1 milyon satırlık örneklemin sayımlarının toplanması 30,6 sn → 4,1 sn; 30 milyon satırın tamamı arrow yoluyla 57,6 sn,
+  spark yoluyla 222,5 sn (eski kodla ölçülmedi; 1 milyonluk oran ~7 kat). Canlıda süre ölçülmedi.
+- **Hesap süresi:** iş aşama sürelerini sonuca yazar (`sureler`); küpte `sure = {toplam, asamalar}` saklanır. Panoda
+  «Hesap süresi» çipi; çipe basınca aşamalar açılır. «Başlatma» = toplam eksi Spark aşamaları (Dataiku işinin kurulması ve
+  Spark'ın açılması; koddan kısaltılamaz).
+- **Örneklem işinde ekranda «Tablonun tamamı» yazmaz:** başlık «Örneklem hesaplanıyor» (ek analizde «İki kolonlu analiz
+  örneklemde hesaplanıyor»); satır çipi «Tabloda N satır». Önceden örneklem işinde de «Tablonun tamamı hesaplanıyor»
+  yazıyordu ve iş başta tablonun bütün dosyalarını sayıyordu (tam veri okunuyor gibi görünüyordu).
+- **Kapsam seçilmeden ilk hesap başlamaz (`gosterge.islem`):** hesap yokken kapsamsız gelen «hesap» isteği (karttaki
+  «Hesapla», «Eksikleri Hesapla») reddedilir: «Önce hesap kapsamını seçin…». Otomatik pano da yalnız kapsam açıkça
+  verildiyse hesabı başlatır. Hesap varken kapsamsız istek mevcut kapsamı korur (örneklem örneklem kalır).
+- Eski kayıtlarda «dosya» alanı True / False idi: True varsayılan dosya sayısına (24), False 0'a (bütün dosyalar) çevrilir.

@@ -13,8 +13,10 @@ IKI ADIM
        kategorik : en cok KATEGORI_EN_COK farkli degerli metin / en cok SAYI_KATEGORI farkli degerli sayi
        tarih     : tarih kolonu, "YYYY-AA-GG" metni ya da YYYYAAGG / YYYYAA tam sayisi -> AY
        diger     : kimlik benzeri, kisisel veri, serbest metin ... -> yalniz dolu satir sayisi
-  2) KUP (tablonun TAMAMI, tek tarama): satir basina her kolon icin (kolon, deger / aralik no) uretilir ve
-     (donem, segment, kolon, deger) basina satir sayisi (sayi kolonunda ayrica toplam, en kucuk, en buyuk) toplanir.
+  2) KUP (tablonun TAMAMI, tek tarama): (donem, segment, kolon, deger / aralik no) basina satir sayisi (sayi kolonunda
+     ayrica toplam, en kucuk, en buyuk, kuvvet toplamlari) toplanir. Iki yol vardir (sonuc aynidir; bkz. kup): "arrow"
+     (satirlar parca parca, kolon dizileri olarak numpy ile toplanir; hizli) ve "spark" (her satir kolon sayisi kadar
+     satira acilir; arrow calismazsa).
   KOLON CIFTLERI (iki kolonlu analizler: sacilim, isi haritasi, gruplara gore olcu, capraz tablo ...): istenen her cift
   icin ayrica (donem, segment, birinci kolonun degeri, ikinci kolonun degeri) basina satir sayisi ve sayi kolonlarinin
   toplamlari (yalniz o iki kolon okunur). Sayi kolonu CIFT_KOVA araliga, tarih AY'a iner; kategorik deger oldugu gibi.
@@ -50,7 +52,13 @@ KATEGORI_EN_COK = 250
 SAYI_KATEGORI = 20
 KIMLIK_ORAN = 0.85
 ORNEK_YONTEM = ("rastgele", "donem", "hedef_donem")     # orneklem kapsami: rastgele / her donemden esit / hedef x donem katmanli
-DOSYA_EN_AZ = 40            # dosya duzeyinde orneklemde en az bu kadar dosya okunur (zaman boyunca esit aralikla secilir)
+DOSYA_EN_AZ = 24            # dosya duzeyinde orneklemde okunacak dosya sayisi (varsayilan; istekte verilebilir; esit aralikla secilir)
+ONBELLEK_EN_COK = 20000000  # orneklemin hedefi en cok bu kadar satirsa orneklem BELLEKTE tutulur (tanima, kup ve ek analizler tek okumadan)
+KOD_SINIRI = 8000           # spark.sql.codegen.hugeMethodLimit: Spark'in urettigi tek bir yontem bundan buyukse (bayt kodu) o islem
+                            # parcali koda dusurulur. Varsayilan 65535'tir; ama JVM 8000 baytin ustundeki yontemi DERLEMEZ
+                            # (yorumlayarak calistirir): cok kolonlu tabloda hesap 10 - 20 kat yavaslar (olculdu).
+ARROW_PARCA = 100000        # vektorel toplamada (kup, "arrow" yolu) Python'a bir seferde verilen satir sayisi
+ORNEK_BOLME = 32            # orneklem kapsaminda karistirma (shuffle) bolme sayisi (sonuc kucuk: az bolme = az bekleme)
 DOSYA_KAT = 3               # secilen dosyalarin satiri, hedef satirin en az bu kati olur (icinden satir duzeyinde secilir)
 KATMAN_EN_COK = 5000        # orneklemde en cok katman (donem ya da hedef x donem bilesimi)
 AGIRLIK = "w__"             # orneklemde satirin AGIRLIGI (1 / secilme olasiligi): sayimlar ve toplamlar bununla tablonun tamamina olceklenir
@@ -84,12 +92,14 @@ def dosya_sec(dosyalar, adet, tohum):
 
 
 def ornekle(df, istek, bildir=None, sql=None):
-    """ORNEKLEM KAPSAMI: istek["ornek"] = {"yontem", "hedef": hedef satir, "tohum", ("dosya": bool), ("hedef_kolon": [...]),
-    ("oranlar", "dosyalar", "kat": ayni orneklemi yeniden kurmak icin)}.
-    DOSYA DUZEYI ("dosya": True; girdi Parquet dosyalariysa): once dosyalarin bir bolumu secilir (esit aralikla; en az
-    DOSYA_EN_AZ dosya ve hedefin DOSYA_KAT kati satir) ve YALNIZ ONLAR OKUNUR; asagidaki satir duzeyi secim bu dosyalarin
-    icinde yapilir. Agirliga dosya katsayisi (toplam satir / secilen dosyalarin satiri) carpilir. Hizlidir; ama secilen
-    dosyalarda hic gorunmeyen bir donem / deger tahminde de gorunmez.
+    """ORNEKLEM KAPSAMI: istek["ornek"] = {"yontem", "hedef": hedef satir, "tohum", ("dosya": okunacak dosya sayisi; True =
+    DOSYA_EN_AZ; 0 / yok = butun dosyalar), ("hedef_kolon": [...]), ("oranlar", "dosyalar", "kat": ayni orneklemi yeniden
+    kurmak icin)}.
+    DOSYA DUZEYI (girdi Parquet dosyalariysa): once dosyalarin bir bolumu secilir (esit aralikla; istenen sayi kadar; toplam
+    satir biliniyorsa hedefin en az DOSYA_KAT kati satir) ve YALNIZ ONLAR OKUNUR; asagidaki satir duzeyi secim bu dosyalarin
+    icinde yapilir. Agirliga dosya katsayisi carpilir (toplam satir / secilen dosyalarin satiri; toplam satir bilinmiyorsa
+    TABLO SAYILMAZ: dosya sayilarinin orani). Hizlidir; ama secilen dosyalarda hic gorunmeyen bir donem / deger tahminde
+    de gorunmez.
       rastgele    : her satir ayni olasilikla (hedef / toplam satir)
       donem       : HER DONEMDEN yaklasik esit sayida satir (hedef / donem sayisi; kucuk donem tamamen alinir)
       hedef_donem : her (donem, hedef degeri) hucresinden yaklasik esit sayida satir (az gorulen hedef degeri korunur)
@@ -115,18 +125,18 @@ def ornekle(df, istek, bildir=None, sql=None):
             hepsi = sorted(d for d in df.inputFiles() if d)
         except Exception:       # pylint: disable=broad-except
             hepsi = []
-        if len(hepsi) > DOSYA_EN_AZ and all(".parquet" in d.lower() for d in hepsi):
+        istenen_adet = DOSYA_EN_AZ if o["dosya"] is True else max(1, int(o["dosya"]))
+        if len(hepsi) > istenen_adet and all(".parquet" in d.lower() for d in hepsi):
             from fe_agent import ornek_spark
-            if not istek.get("satir_bilinen"):
-                bildir("Satırlar sayılıyor")
-            toplam = max(1, int(istek.get("satir_bilinen") or df.count()))
-            adet = max(DOSYA_EN_AZ, int(math.ceil(DOSYA_KAT * hedef / (toplam / float(len(hepsi))))))
+            toplam = int(istek.get("satir_bilinen") or 0)       # (bilinmiyorsa SAYILMAZ: tablonun tamamini dolasmak gerekir)
+            adet = max(istenen_adet, int(math.ceil(DOSYA_KAT * hedef / (toplam / float(len(hepsi))))) if toplam else 0)
             if adet < len(hepsi):
                 dosyalar = dosya_sec(hepsi, adet, tohum)
                 bildir("Seçilen dosyaların satırları sayılıyor")
                 df = ornek_spark.oku(sql, df, dosyalar)
                 alt_satir = max(1, int(df.count()))
-                kat, dosya_bilgi = toplam / float(alt_satir), [len(dosyalar), len(hepsi)]
+                # dosya katsayisi: toplam satir biliniyorsa toplam / secilenlerin satiri; bilinmiyorsa dosya sayilarinin orani
+                kat, dosya_bilgi = (toplam / float(alt_satir) if toplam else len(hepsi) / float(len(dosyalar))), [len(dosyalar), len(hepsi)]
     bilgi = lambda oran: {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oran, "dosyalar": dosyalar, "kat": kat, "dosya_sayisi": dosya_bilgi}     # noqa: E731
     if yontem == "rastgele":
         if oranlar is None:
@@ -227,11 +237,12 @@ def _ornek(sql, df):
     return df.limit(ORNEK_SATIR), 0
 
 
-def tani(sql, df, kolonlar, gizli=()):
-    """Kolonlarin turu ve sayi kolonlarinin araligi: [{"ad", "tur", ...}] (bkz. modul aciklamasi)."""
+def tani(sql, df, kolonlar, gizli=(), hazir=None):
+    """Kolonlarin turu ve sayi kolonlarinin araligi: [{"ad", "tur", ...}] (bkz. modul aciklamasi). hazir: tanimanin
+    yapilacagi veri (orneklem kapsaminda orneklemin KENDISI: ayrica dosya okunmaz); yoksa kucuk bir parca okunur."""
     from pyspark.sql import functions as F
     from fe_agent import ozet_spark as oz
-    ornek, _dosya = _ornek(sql, df)
+    ornek = hazir if hazir is not None else _ornek(sql, df)[0]
     gizli = set(gizli or ())
     tipler = dict((k, df.schema[k].dataType.typeName()) for k in kolonlar)
     ifade = [F.count(F.lit(1)).alias("n__")]
@@ -290,32 +301,218 @@ def _boyutlar(df, donem, segment):
     return d_if.alias("d__"), [bos(oz._kolon(k).cast("string")).alias("s%d__" % i) for i, k in enumerate(s)], d, s
 
 
-def kup(df, plan, donem, segment):
-    """Tablonun TAMAMINDAN kup (tek tarama). Doner: {"satir", "donem", "segment", "gruplar", "kolon"}."""
+def _hizli_kod(df):
+    """Uretilen kod JVM'in derleme sinirini asmasin (bkz. KOD_SINIRI). Ayar yapilamazsa hesap yine calisir (yavas)."""
+    try:
+        df.sparkSession.conf.set("spark.sql.codegen.hugeMethodLimit", str(KOD_SINIRI))
+    except Exception:           # pylint: disable=broad-except
+        pass
+
+
+def _arrow_var():
+    """Vektorel toplama icin gerekenler (pyarrow, pandas, numpy) surucude var mi."""
+    try:
+        import numpy            # noqa: F401
+        import pandas           # noqa: F401
+        import pyarrow          # noqa: F401
+        return True
+    except Exception:           # pylint: disable=broad-except
+        return False
+
+
+def _parca_toplayici(meta, n_s):
+    """mapInArrow islevi: bir bolmenin (partition) butun satirlarini PARCA PARCA (kolon dizileri olarak) toplar ve bolme
+    basina KUCUK bir ara sonuc verir: (d__, s0__.., k__, v__, n__, t__, a__, b__, t2__, t3__, t4__, c__). Satirlar tek tek
+    cogaltilmaz (explode yok): sayi kolonlari numpy ile (kova basina agirlikli sayim ve toplamlar), metin degerleri sozluk
+    kodlariyla sayilir. meta: [(kolon sirasi, "s" | "m", kova sayisi + 2)]. Girdi kolonlari: d__, s{i}__, w__, sayisal
+    kolon icin b{k} (kova no) ve x{k} (deger), digerleri icin v{k} (metin deger)."""
+    def topla(parcalar):
+        import numpy as np
+        import pandas as pd
+        import pyarrow as pa
+        boyut_adlari = ["d__"] + ["s%d__" % i for i in range(n_s)]
+        gruplar, g_n, g_c = {}, [], []          # (d, s..) -> sira; grup basina agirlikli / agirliksiz satir
+        sayisal, metin = {}, dict((k, {}) for k, t, _nb in meta if t == "m")
+
+        def kodlar(dizi):
+            e = dizi.dictionary_encode()
+            degerler = e.dictionary.to_pylist()
+            return np.asarray(e.indices.fill_null(len(degerler)).to_numpy(zero_copy_only=False), dtype=np.int64), degerler
+
+        for rb in parcalar:
+            n = rb.num_rows
+            if not n:
+                continue
+            yer = dict((ad, i) for i, ad in enumerate(rb.schema.names))
+            kol = lambda ad: rb.column(yer[ad])      # noqa: E731
+            # ---- grup (donem x boyutlar): parcadaki yerel sira -> bolmedeki genel sira ----
+            kod, sozlukler = np.zeros(n, dtype=np.int64), []
+            for ad in boyut_adlari:
+                ki, degerler = kodlar(kol(ad))
+                kod = kod * (len(degerler) + 1) + ki
+                sozlukler.append(degerler + [None])
+            tekil, yerel = np.unique(kod, return_inverse=True)
+            yerel = np.asarray(yerel, dtype=np.int64).reshape(-1)
+            G = len(tekil)
+            genel = np.empty(G, dtype=np.int64)
+            for j, t in enumerate(tekil.tolist()):
+                parca = []
+                for sz in reversed(sozlukler):
+                    t, r = divmod(t, len(sz))
+                    parca.append(sz[r])
+                anahtar = tuple(reversed(parca))
+                if anahtar not in gruplar:
+                    gruplar[anahtar] = len(gruplar)
+                    g_n.append(0.0)
+                    g_c.append(0)
+                genel[j] = gruplar[anahtar]
+            w = np.asarray(kol("w__").to_numpy(zero_copy_only=False), dtype=np.float64)
+            for j, (a, b) in enumerate(zip(np.bincount(yerel, weights=w, minlength=G).tolist(), np.bincount(yerel, minlength=G).tolist())):
+                g_n[genel[j]] += a
+                g_c[genel[j]] += b
+            for k, tur, nb in meta:
+                if tur == "s":
+                    # ---- sayi kolonu: kova basina agirlikli sayim, toplamlar (x, x^2, x^3, x^4), en kucuk, en buyuk ----
+                    bi = np.asarray(kol("b%d" % k).fill_null(nb).to_numpy(zero_copy_only=False), dtype=np.int64)
+                    xv = np.asarray(kol("x%d" % k).to_numpy(zero_copy_only=False), dtype=np.float64)
+                    dolu = ~np.isnan(xv)
+                    x0 = np.where(dolu, xv, 0.0)
+                    idx, boy = yerel * (nb + 1) + bi, G * (nb + 1)
+                    x2 = x0 * x0
+                    P = np.empty((G, nb + 1, 7))
+                    for j, agirlik in enumerate((w, w * x0, w * x2, w * x2 * x0, w * x2 * x2)):
+                        P[:, :, j] = np.bincount(idx, weights=agirlik, minlength=boy).reshape(G, nb + 1)
+                    mn, mx = np.full(boy, np.inf), np.full(boy, -np.inf)
+                    if dolu.any():
+                        uc = pd.Series(xv[dolu]).groupby(idx[dolu], sort=False).agg(["min", "max"])
+                        mn[uc.index.values], mx[uc.index.values] = uc["min"].values, uc["max"].values
+                    P[:, :, 5], P[:, :, 6] = mn.reshape(G, nb + 1), mx.reshape(G, nb + 1)
+                    A = sayisal.get(k)
+                    if A is None or A.shape[0] < len(gruplar):
+                        B = np.zeros((max(64, 2 * len(gruplar)), nb + 1, 7))
+                        B[:, :, 5], B[:, :, 6] = np.inf, -np.inf
+                        if A is not None:
+                            B[:A.shape[0]] = A
+                        A = sayisal[k] = B
+                    A[genel, :, :5] += P[:, :, :5]
+                    A[genel, :, 5] = np.minimum(A[genel, :, 5], P[:, :, 5])
+                    A[genel, :, 6] = np.maximum(A[genel, :, 6], P[:, :, 6])
+                else:
+                    # ---- metin degeri (kategorik / ay / dolu mu): deger basina agirlikli sayim ----
+                    ki, degerler = kodlar(kol("v%d" % k))
+                    L = len(degerler) + 1
+                    sayim = np.bincount(yerel * L + ki, weights=w, minlength=G * L)
+                    hedef = metin[k]
+                    for i in np.nonzero(sayim)[0].tolist():
+                        lg, c = divmod(i, L)
+                        anahtar = (int(genel[lg]), degerler[c] if c < L - 1 else None)
+                        hedef[anahtar] = hedef.get(anahtar, 0.0) + float(sayim[i])
+        if not gruplar:
+            return
+        # ---- bolmenin ara sonucu ----
+        sirali = sorted(gruplar.items(), key=lambda kv: kv[1])
+        cikti = dict((ad, []) for ad in boyut_adlari + ["k__", "v__", "n__", "t__", "a__", "b__", "t2__", "t3__", "t4__", "c__"])
+
+        def satir(gi, k, v, n, t=None, a=None, b=None, t2=None, t3=None, t4=None, c=0):
+            for ad, deger in zip(boyut_adlari, sirali[gi][0]):
+                cikti[ad].append(deger)
+            for ad, deger in (("k__", k), ("v__", v), ("n__", n), ("t__", t), ("a__", a), ("b__", b), ("t2__", t2), ("t3__", t3), ("t4__", t4), ("c__", c)):
+                cikti[ad].append(deger)
+        for gi in range(len(sirali)):
+            satir(gi, -1, "1", g_n[gi], c=g_c[gi])
+        for k, tur, nb in meta:
+            if tur == "s":
+                A = sayisal.get(k)
+                if A is None:
+                    continue
+                for gi, bi in np.argwhere(A[:len(sirali), :, 0] > 0).tolist():
+                    h = A[gi, bi]
+                    if bi == nb:                    # (bos deger: yalniz sayim)
+                        satir(gi, k, None, float(h[0]))
+                    else:
+                        satir(gi, k, str(bi), float(h[0]), float(h[1]), float(h[5]) if np.isfinite(h[5]) else None, float(h[6]) if np.isfinite(h[6]) else None,
+                              float(h[2]), float(h[3]), float(h[4]))
+            else:
+                for (gi, v), n in metin[k].items():
+                    satir(gi, k, v, n)
+        tip = dict((ad, pa.string()) for ad in boyut_adlari + ["v__"])
+        tip.update(k__=pa.int32(), c__=pa.int64())
+        adlar_ = boyut_adlari + ["k__", "v__", "n__", "t__", "a__", "b__", "t2__", "t3__", "t4__", "c__"]
+        yield pa.RecordBatch.from_arrays([pa.array(cikti[ad], type=tip.get(ad, pa.float64())) for ad in adlar_], names=adlar_)
+    return topla
+
+
+def _duz(df, plan, donem, segment):
+    """Kupun DUZ kolonlari: boyutlar (d__, s{i}__), agirlik, her kolonun degeri (sayisal: b{i} kova no + x{i} deger;
+    digerleri: v{i} metin). Doner: (df, meta [(kolon sirasi, "s" | "m", kova sayisi + 2)], s adlari, donem ve segment kolonlari)."""
     from pyspark.sql import functions as F
     from fe_agent import ozet_spark as oz
     d_if, s_if, d_kol, s_kol = _boyutlar(df, donem, segment)
     s_ad = ["s%d__" % i for i in range(len(s_kol))]
-    bos_x = F.lit(None).cast("double")
-    oge = lambda k, v, x: F.struct(F.lit(k).alias("k"), v.cast("string").alias("v"), x.alias("x"))        # noqa: E731
-    ogeler = [oge(-1, F.lit("1"), bos_x)]                   # (-1: grubun satir sayisi)
+    # ---- 1) duz kolonlar: boyutlar, agirlik, her kolonun degeri (sayisal: kova no + deger; digerleri: metin) ----
+    duz_kolonlar, meta = [d_if] + s_if + [_agirlik(df).alias(AGIRLIK)], []
     for i, p in enumerate(plan):
         c = oz._kolon(p["ad"])
         if p["tur"] == "sayisal":
             x = _sayi(c)
-            ogeler.append(oge(i, _kova_ifadesi(x, p), x))
-        elif p["tur"] == "kategorik":
-            ogeler.append(oge(i, c.cast("double") if p.get("sayi") else c, bos_x))
-        elif p["tur"] == "tarih":
-            ogeler.append(oge(i, _ay_ifadesi(df, p["ad"]), bos_x))
+            duz_kolonlar += [_kova_ifadesi(x, p).alias("b%d" % i), x.alias("x%d" % i)]
+            meta.append((i, "s", int(p["kova"]) + 2))
         else:
-            ogeler.append(oge(i, F.when(c.isNotNull(), F.lit("1")), bos_x))
-    w, x_ = F.col(AGIRLIK), F.col("e__.x")
-    uzun = df.select(d_if, *(s_if + [_agirlik(df).alias(AGIRLIK), F.explode(F.array(*ogeler)).alias("e__")]))
-    satirlar = uzun.groupBy("d__", *(s_ad + [F.col("e__.k").alias("k__"), F.col("e__.v").alias("v__")])) \
-        .agg(F.sum(w).alias("n__"), F.sum(x_ * w).alias("t__"), F.min("e__.x").alias("a__"), F.max("e__.x").alias("b__"),
-             F.sum(F.pow(x_, 2) * w).alias("t2__"), F.sum(F.pow(x_, 3) * w).alias("t3__"), F.sum(F.pow(x_, 4) * w).alias("t4__"), F.count(F.lit(1)).alias("c__")) \
-        .limit(SATIR_EN_COK + 1).collect()
+            v = (c.cast("double") if p.get("sayi") else c).cast("string") if p["tur"] == "kategorik" else _ay_ifadesi(df, p["ad"]) if p["tur"] == "tarih" \
+                else F.when(c.isNotNull(), F.lit("1"))
+            duz_kolonlar.append(v.alias("v%d" % i))
+            meta.append((i, "m", 0))
+    return df.select(*duz_kolonlar), meta, s_ad, d_kol, s_kol
+
+
+def kup(df, plan, donem, segment, yol=None):
+    """Tablonun TAMAMINDAN kup (tek tarama). Doner: {"satir", "donem", "segment", "gruplar", "kolon", "toplama"}.
+    TOPLAMA IKI YOLLA yapilabilir (sonuc aynidir):
+      "arrow" (varsayilan; pyarrow + pandas + numpy varsa): satirlar bolme icinde PARCA PARCA, kolon dizileri olarak
+               toplanir (bkz. _parca_toplayici); satir cogaltilmaz. Cok daha hizlidir.
+      "spark": her satir kolon sayisi kadar satira acilir (explode) ve (donem, boyutlar, kolon, deger) basina toplanir.
+               Arrow yolu kurulamazsa / calismazsa buna dusulur.
+    Her iki yolda da deger ifadeleri (kova no, ay, metin) ONCE duz kolon olarak hesaplanir (uretilen kod kucuk kalir)."""
+    from pyspark.sql import functions as F
+    _hizli_kod(df)
+    duz, meta, s_ad, d_kol, s_kol = _duz(df, plan, donem, segment)
+    anahtar = ["d__"] + s_ad + ["k__", "v__"]
+
+    def arrow_yolu():
+        try:
+            df.sparkSession.conf.set("spark.sql.execution.arrow.maxRecordsPerBatch", str(ARROW_PARCA))
+        except Exception:       # pylint: disable=broad-except
+            pass
+        sema = ", ".join(["d__ string"] + ["%s string" % a for a in s_ad] + ["k__ int", "v__ string", "n__ double", "t__ double", "a__ double", "b__ double",
+                                                                         "t2__ double", "t3__ double", "t4__ double", "c__ long"])
+        ara = duz.mapInArrow(_parca_toplayici(meta, len(s_ad)), sema)
+        return ara.groupBy(*anahtar).agg(F.sum("n__").alias("n__"), F.sum("t__").alias("t__"), F.min("a__").alias("a__"), F.max("b__").alias("b__"),
+                                         F.sum("t2__").alias("t2__"), F.sum("t3__").alias("t3__"), F.sum("t4__").alias("t4__"), F.sum("c__").alias("c__")) \
+            .limit(SATIR_EN_COK + 1).collect()
+
+    def spark_yolu():
+        bos_x = F.lit(None).cast("double")
+        ogeler = [F.struct(F.lit(-1).alias("k"), F.lit("1").alias("v"), bos_x.alias("x"))]            # (-1: grubun satir sayisi)
+        for i, tur, _nb in meta:
+            ogeler.append(F.struct(F.lit(i).alias("k"), (F.col("b%d" % i).cast("string") if tur == "s" else F.col("v%d" % i)).alias("v"),
+                                   (F.col("x%d" % i) if tur == "s" else bos_x).alias("x")))
+        w, x_ = F.col(AGIRLIK), F.col("e__.x")
+        uzun = duz.select("d__", *(s_ad + [AGIRLIK, F.explode(F.array(*ogeler)).alias("e__")]))
+        return uzun.groupBy("d__", *(s_ad + [F.col("e__.k").alias("k__"), F.col("e__.v").alias("v__")])) \
+            .agg(F.sum(w).alias("n__"), F.sum(x_ * w).alias("t__"), F.min("e__.x").alias("a__"), F.max("e__.x").alias("b__"),
+                 F.sum(x_ * x_ * w).alias("t2__"), F.sum(x_ * x_ * x_ * w).alias("t3__"), F.sum(x_ * x_ * x_ * x_ * w).alias("t4__"), F.count(F.lit(1)).alias("c__")) \
+            .limit(SATIR_EN_COK + 1).collect()
+
+    toplama = yol or ("arrow" if _arrow_var() and hasattr(duz, "mapInArrow") else "spark")
+    if toplama == "arrow":
+        try:
+            satirlar = arrow_yolu()
+        except Exception:       # pylint: disable=broad-except
+            if yol == "arrow":
+                raise
+            toplama, satirlar = "spark", spark_yolu()       # (yurutuculerde pyarrow yok / Python calisani acilamadi ...)
+    else:
+        satirlar = spark_yolu()
     if len(satirlar) > SATIR_EN_COK:
         raise RuntimeError("Dönem ve segment bileşimi çok ayrıntılı (sonuç %d satırı aşıyor). Segment için daha az sayıda ya da daha "
                            "az değerli kolon seçip yeniden hesaplayın." % SATIR_EN_COK)
@@ -337,7 +534,7 @@ def kup(df, plan, donem, segment):
             kolon[plan[k]["ad"]]["h"].append([g, None if r["v__"] is None else int(r["v__"]), n, r["t__"], r["a__"], r["b__"], r["t2__"], r["t3__"], r["t4__"]])
         else:
             kolon[plan[k]["ad"]]["h"].append([g, r["v__"], n])
-    return {"satir": int(sum(g[2] for g in gruplar)), "donem": d_kol, "segment": s_kol, "gruplar": gruplar, "kolon": kolon, "okunan_satir": okunan}
+    return {"satir": int(sum(g[2] for g in gruplar)), "donem": d_kol, "segment": s_kol, "gruplar": gruplar, "kolon": kolon, "okunan_satir": okunan, "toplama": toplama}
 
 
 def _yan(df, p):
@@ -451,20 +648,40 @@ def hesapla(sql, df, istek, bildir=None):
     """Istege gore kup ve / veya sacilim ciftleri. Doner: sonuc sozlugu (bkz. modul aciklamasi). bildir(asama): hangi
     asamaya gecildigini haber verir (ilerleme dosyasi icin; yoksa haber verilmez)."""
     bildir = bildir or (lambda asama: None)
+    _hizli_kod(df)
     adlar = dict((c.lower(), c) for c in df.columns)
     kolonlar = [adlar[str(k).lower()] for k in (istek.get("kolonlar") or df.columns) if str(k).lower() in adlar]
-    sonuc = {}
+    sonuc, bellekte = {}, []
     if istek.get("kup", True):
         gizli = [adlar[str(k).lower()] for k in (istek.get("gizli") or []) if str(k).lower() in adlar]
+        ham, ornek, hazir = df, None, None
+        if istek.get("ornek"):
+            # ORNEKLEM: once secilir ve (hedef kucukse) BELLEKTE tutulur: tablo / secilen dosyalar BIR KEZ okunur; tanima,
+            # kup ve ek analizler bellekteki orneklemden beslenir (buyuk hedefte bellekte tutulmaz: eski akis)
+            df, ornek = ornekle(df, istek, bildir, sql)
+            if ornek and int(ornek.get("hedef") or 0) <= ONBELLEK_EN_COK:
+                from pyspark import StorageLevel
+                # (yalniz gereken kolonlar bellege alinir: panonun kolonlari, donem, boyutlar, ek analizlerin kolonlari, agirlik)
+                gerek = set(k.lower() for k in kolonlar)
+                donemler = istek.get("donem") or []
+                for ek in (list(donemler) if isinstance(donemler, (list, tuple)) else [donemler]) + list(istek.get("segment") or []) + list(istek.get("kor") or []) + \
+                        [x for c_ in (istek.get("ciftler") or []) + (istek.get("esitlikler") or []) for x in c_]:
+                    if ek and str(ek).lower() in adlar:
+                        gerek.add(str(ek).lower())
+                df = df.select(*([c for c in df.columns if c.lower() in gerek] + [AGIRLIK])).persist(StorageLevel.MEMORY_AND_DISK)
+                bellekte.append(df)
+                bildir("Seçilen dosyalar okunuyor: %d / %d" % tuple(ornek["dosya_sayisi"]) if ornek.get("dosya_sayisi") else "Tablonun tamamı okunuyor")
+                df.count()                                  # (tek okuma: orneklem bellege alinir)
+                hazir = df
         bildir("Kolonlar tanınıyor")
-        plan = tani(sql, df, kolonlar, gizli)
+        plan = tani(sql, ham, kolonlar, gizli, hazir=hazir)
         planlar = dict((p["ad"], p) for p in plan)
         # cok degerli bir kolon BOYUT olamaz (kup donem x boyutlar kadar buyur): atlanir ve sonucta bildirilir
         istenen = [adlar[str(k).lower()] for k in (istek.get("segment") or []) if str(k).lower() in adlar]
         atlanan = [k for k in istenen if (planlar.get(k) or {}).get("tekil", 0) > BOYUT_EN_COK]
         istek = dict(istek, segment=[k for k in istenen if k not in atlanan])
-        df, ornek = ornekle(df, istek, bildir, sql)       # (orneklem kapsami secildiyse: agirlikli satirlar; degilse df ayni)
-        bildir("Seçilen dosyalar okunuyor: %d / %d" % tuple(ornek["dosya_sayisi"]) if ornek and ornek.get("dosya_sayisi") else "Tablonun tamamı okunuyor")
+        bildir("Sayımlar toplanıyor" if hazir is not None else "Seçilen dosyalar okunuyor: %d / %d" % tuple(ornek["dosya_sayisi"]) if ornek and ornek.get("dosya_sayisi")
+               else "Tablonun tamamı okunuyor")
         sonuc.update(kup(df, plan, istek.get("donem"), istek["segment"]))
         sonuc["atlanan_boyut"] = atlanan
         sonuc["ornek"] = dict(ornek, satir=sonuc.get("okunan_satir")) if ornek else None
@@ -488,6 +705,11 @@ def hesapla(sql, df, istek, bildir=None):
     if istek.get("kor"):
         bildir("Korelasyon için sayısal kolonlar okunuyor")
         sonuc["kor"] = korelasyon(df, planlar, [adlar[str(k).lower()] for k in istek["kor"] if str(k).lower() in adlar], istek.get("donem"), istek.get("segment"))
+    for b_ in bellekte:
+        try:
+            b_.unpersist()
+        except Exception:       # pylint: disable=broad-except
+            pass
     return sonuc
 
 
@@ -530,7 +752,10 @@ def recete_calistir():
             except Exception:       # pylint: disable=broad-except
                 pass                # (ilerleme yazilamasa da is surer)
 
+        sureler = []            # [[asama, baslangic zamani]]: is bitince asama sureleri sonuca yazilir
+
         def bildir(asama):
+            sureler.append([asama, datetime.datetime.now()])
             durum["sira"] += 1
             durum["asama"], durum["grup"] = asama, "amp_pano_%s_%d" % (istek.get("kosu_id"), durum["sira"])
             sc.setJobGroup(durum["grup"], asama)
@@ -545,12 +770,16 @@ def recete_calistir():
                 durum["dosya"] = len(df.inputFiles())
             except Exception:       # pylint: disable=broad-except
                 pass
-            if not durum["satir"]:
-                bildir("Satırlar sayılıyor")
+            if istek.get("ornek"):
+                sql.setConf("spark.sql.shuffle.partitions", str(ORNEK_BOLME))
+            elif not durum["satir"]:
+                bildir("Satırlar sayılıyor")            # (yalniz TAM VERIDE: orneklemde tablonun tamami sayilmaz)
                 durum["satir"] = int(df.count())
             sonuc.update(hesapla(sql, df, dict(istek, satir_bilinen=durum["satir"]), bildir))
         finally:
             bitti.set()
+            son = datetime.datetime.now()
+            sonuc["sureler"] = [[a, round(((sureler[i + 1][1] if i + 1 < len(sureler) else son) - z).total_seconds(), 1)] for i, (a, z) in enumerate(sureler)]
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         sonuc["hata"] = str(e)[:500]
