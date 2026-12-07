@@ -28568,35 +28568,41 @@ function gpPanoCiz(kok) {
             /* KAPSAM SEÇİMİ: tam veri ya da örneklem (yöntem ve hedef satır); seçenekler tıklanabilir çip. Örneklemde sonuçlar
                ağırlıkla tablonun tamamına ölçeklenir (tahmin). */
             const kapsamSecici = yeniden => {
-                const k = GP.kapsam || (GP.kapsam = { tur: "tam", yontem: "rastgele", hedef: (hs.ornek_hedefler || [])[1] || 10000000 }), kutu = elYap("div", "gp-kapsam");
+                const k = GP.kapsam || (GP.kapsam = { tur: "tam", yontem: "rastgele", hedef: (hs.ornek_hedefler || [])[1] || 10000000, dosya: true }), kutu = elYap("div", "gp-kapsam");
+                if (k.dosya === undefined) k.dosya = true;
                 const satir = (ad, sinif, secenekler, secili, sec, neden) => {
                     const r = elYap("div", "gp-kapsam-satir " + sinif); r.appendChild(elYap("b", "gp-kapsam-ad", ad));
                     const cipler = elYap("div", "gp-suz-cipler");
                     secenekler.forEach(o => { const n = neden ? neden(o[0]) : "", c = elYap("button", "gp-suz-cip" + (o[0] === secili ? " secili" : ""), o[1]); c.type = "button"; c.setAttribute("aria-pressed", o[0] === secili ? "true" : "false"); c.disabled = !!n || GP.mesgul; if (n) c.title = n; c.onclick = () => { sec(o[0]); gpCiz(); }; cipler.appendChild(c); });
                     r.appendChild(cipler); kutu.appendChild(r);
+                    return cipler;
                 };
-                satir("Kapsam", "gp-kapsam-tur", [["tam", "Tam Veri"], ["ornek", "Örneklem"]], k.tur, v => { k.tur = v; });
+                const turCipleri = satir("Kapsam", "gp-kapsam-tur", [["tam", "Tam Veri"], ["ornek", "Örneklem"]], k.tur, v => { k.tur = v; });
                 if (k.tur === "ornek") {
                     const rl = hs.roller || {};
                     satir("Yöntem", "gp-kapsam-yontem", hs.ornek_yontemler || [], k.yontem, v => { k.yontem = v; }, kod => kod !== "rastgele" && !rl.donem ? "Tablonun dönem kolonu seçilmedi (Kaynak Tablolar > 04)" : kod === "hedef_donem" && !rl.hedef ? "Tablonun hedef kolonu seçilmedi (Kaynak Tablolar > 04)" : "");
                     satir("Hedef Satır", "gp-kapsam-hedef", (hs.ornek_hedefler || []).map(h => [h, ftBinlik(h)]), k.hedef, v => { k.hedef = v; });
+                    /* okuma: yalnız seçilen dosyalar (hızlı; zamana yayılmış dosyalar) ya da bütün dosyalar (her satır aday) */
+                    satir("Okuma", "gp-kapsam-okuma", [[true, "Seçilen Dosyalar (hızlı)"], [false, "Bütün Dosyalar"]], k.dosya, v => { k.dosya = v; });
                 }
                 const dg = elYap("div", "gp-kapsam-dugme");
-                const b = gpDugme("Hesabı Başlat", "gp-hesap-basla gp-ana-btn", () => { GP.kapsamAcik = false; gpIstek("hesap", { id: a.pano.id, yeniden: yeniden ? 1 : 0, kapsam: k.tur === "ornek" ? { tur: "ornek", yontem: k.yontem, hedef: k.hedef } : { tur: "tam" } }); });
+                const b = gpDugme("Hesabı Başlat", "gp-hesap-basla gp-ana-btn", () => { GP.kapsamAcik = false; gpIstek("hesap", { id: a.pano.id, yeniden: yeniden ? 1 : 0, kapsam: k.tur === "ornek" ? { tur: "ornek", yontem: k.yontem, hedef: k.hedef, dosya: k.dosya } : { tur: "tam" } }); });
                 b.disabled = GP.mesgul || !hs.baslatilabilir; if (!hs.baslatilabilir) b.title = hs.neden;
                 dg.appendChild(b);
                 if (yeniden) dg.appendChild(gpDugme("Vazgeç", "gp-kapsam-vazgec", () => { GP.kapsamAcik = false; gpCiz(); }));
-                kutu.appendChild(dg);
+                /* düğmeler: TAM VERİ seçiliyken kapsam çiplerinin SAĞINDA (aynı satırda); ÖRNEKLEM seçiliyken seçeneklerin altında */
+                if (k.tur === "ornek") kutu.appendChild(dg);
+                else { dg.classList.add("yanda"); turCipleri.appendChild(dg); }
                 return kutu;
             };
             if (!hs.var) serit.append(elYap("b", "gp-hesap-durum", "Hesap yok: kapsamı seçip başlatın"), kapsamSecici(false));
             else if (GP.kapsamAcik) serit.appendChild(kapsamSecici(true));
             else {
-                if (hs.ornek) { const c = elYap("span", "kts-cip sari gp-hesap-ornek", "Örneklemden tahmin: " + hs.ornek.yontem_ad + (hs.ornek.satir ? ", " + ftBinlik(hs.ornek.satir) + " satır okundu" : "")); c.title = "Sayılar örneklemden, ağırlıkla tablonun tamamına ölçeklenmiş TAHMİNdir; tam veri için «Yeniden Hesapla» ile kapsamı değiştirin"; serit.appendChild(c); }
+                if (hs.ornek) { const c = elYap("span", "kts-cip sari gp-hesap-ornek", "Örneklemden tahmin: " + hs.ornek.yontem_ad + (hs.ornek.dosya_sayisi ? ", " + ftBinlik(hs.ornek.dosya_sayisi[0]) + " / " + ftBinlik(hs.ornek.dosya_sayisi[1]) + " dosyadan" : "") + (hs.ornek.satir ? ", " + ftBinlik(hs.ornek.satir) + " satır okundu" : "")); c.title = "Sayılar örneklemden, ağırlıkla tablonun tamamına ölçeklenmiş TAHMİNdir; tam veri için «Yeniden Hesapla» ile kapsamı değiştirin"; serit.appendChild(c); }
                 if ((hs.atlanan_boyut || []).length) { const c = elYap("span", "kts-cip sari gp-hesap-atlanan", "Çok değerli olduğu için süzülemiyor: " + hs.atlanan_boyut.join(", ")); c.title = "Bu kolonlar segment / hedef rolünde ama farklı değeri çok fazla; süzme ve kırılım boyutu yapılmadı"; serit.appendChild(c); }
                 if (hs.eski) { const c = elYap("span", "kts-cip sari gp-hesap-eski", "Kolon seçimi ya da roller değişti"); c.title = "Hesap, tablonun önceki kolon seçimi ve dönem / segment rolleriyle yapıldı"; serit.appendChild(c); }
                 if (a.eksik) serit.appendChild(basla("Eksikleri Hesapla", false));
-                serit.appendChild(gpDugme("Yeniden Hesapla", "gp-hesap-yenile", () => { GP.kapsam = hs.ornek ? { tur: "ornek", yontem: hs.ornek.yontem, hedef: hs.ornek.hedef } : { tur: "tam", yontem: "rastgele", hedef: (hs.ornek_hedefler || [])[1] || 10000000 }; GP.kapsamAcik = true; gpCiz(); }, "Kapsamı (tam veri / örneklem) seçip yeniden hesapla"));
+                serit.appendChild(gpDugme("Yeniden Hesapla", "gp-hesap-yenile", () => { GP.kapsam = hs.ornek ? { tur: "ornek", yontem: hs.ornek.yontem, hedef: hs.ornek.hedef, dosya: hs.ornek.dosya } : { tur: "tam", yontem: "rastgele", hedef: (hs.ornek_hedefler || [])[1] || 10000000, dosya: true }; GP.kapsamAcik = true; gpCiz(); }, "Kapsamı (tam veri / örneklem) seçip yeniden hesapla"));
                 serit.lastChild.disabled = GP.mesgul || !hs.baslatilabilir;
             }
             if (!hs.baslatilabilir && hs.neden) serit.appendChild(elYap("span", "gp-hesap-neden", hs.neden));

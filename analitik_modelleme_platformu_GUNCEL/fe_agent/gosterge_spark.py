@@ -50,6 +50,8 @@ KATEGORI_EN_COK = 250
 SAYI_KATEGORI = 20
 KIMLIK_ORAN = 0.85
 ORNEK_YONTEM = ("rastgele", "donem", "hedef_donem")     # orneklem kapsami: rastgele / her donemden esit / hedef x donem katmanli
+DOSYA_EN_AZ = 40            # dosya duzeyinde orneklemde en az bu kadar dosya okunur (zaman boyunca esit aralikla secilir)
+DOSYA_KAT = 3               # secilen dosyalarin satiri, hedef satirin en az bu kati olur (icinden satir duzeyinde secilir)
 KATMAN_EN_COK = 5000        # orneklemde en cok katman (donem ya da hedef x donem bilesimi)
 AGIRLIK = "w__"             # orneklemde satirin AGIRLIGI (1 / secilme olasiligi): sayimlar ve toplamlar bununla tablonun tamamina olceklenir
 BOYUT_EN_COK = 50           # donem disindaki bir boyutun (segment / hedef kolonu) en cok farkli degeri (tanimada)
@@ -69,8 +71,25 @@ def _agirlik(df):
     return F.col(AGIRLIK) if AGIRLIK in df.columns else F.lit(1.0)
 
 
-def ornekle(df, istek, bildir=None):
-    """ORNEKLEM KAPSAMI: istek["ornek"] = {"yontem", "hedef": hedef satir, "tohum", ("hedef_kolon": [...]), ("oranlar")}.
+def dosya_sec(dosyalar, adet, tohum):
+    """Sirali dosya listesinden ESIT ARALIKLA `adet` dosya (baslangic tohumla rastgele): dosyalar zamana gore diziliyse
+    secim zamanin tamamina yayilir."""
+    import random
+    n = len(dosyalar)
+    if adet >= n:
+        return list(dosyalar)
+    adim = n / float(adet)
+    bas = random.Random(int(tohum)).random() * adim
+    return sorted(set(dosyalar[min(n - 1, int(bas + i * adim))] for i in range(adet)))
+
+
+def ornekle(df, istek, bildir=None, sql=None):
+    """ORNEKLEM KAPSAMI: istek["ornek"] = {"yontem", "hedef": hedef satir, "tohum", ("dosya": bool), ("hedef_kolon": [...]),
+    ("oranlar", "dosyalar", "kat": ayni orneklemi yeniden kurmak icin)}.
+    DOSYA DUZEYI ("dosya": True; girdi Parquet dosyalariysa): once dosyalarin bir bolumu secilir (esit aralikla; en az
+    DOSYA_EN_AZ dosya ve hedefin DOSYA_KAT kati satir) ve YALNIZ ONLAR OKUNUR; asagidaki satir duzeyi secim bu dosyalarin
+    icinde yapilir. Agirliga dosya katsayisi (toplam satir / secilen dosyalarin satiri) carpilir. Hizlidir; ama secilen
+    dosyalarda hic gorunmeyen bir donem / deger tahminde de gorunmez.
       rastgele    : her satir ayni olasilikla (hedef / toplam satir)
       donem       : HER DONEMDEN yaklasik esit sayida satir (hedef / donem sayisi; kucuk donem tamamen alinir)
       hedef_donem : her (donem, hedef degeri) hucresinden yaklasik esit sayida satir (az gorulen hedef degeri korunur)
@@ -85,13 +104,37 @@ def ornekle(df, istek, bildir=None):
     bildir = bildir or (lambda asama: None)
     yontem, hedef, tohum = o["yontem"], max(1, int(o.get("hedef") or 1)), int(o.get("tohum") or 42)
     oranlar = dict(o["oranlar"]) if isinstance(o.get("oranlar"), dict) and o["oranlar"] else None
-    if yontem == "rastgele":
-        if oranlar is None:
+    # ---- dosya duzeyi: yalniz secilen dosyalar okunur ----
+    kat, dosyalar, dosya_bilgi, alt_satir = 1.0, None, None, None
+    if sql is not None and o.get("dosyalar"):               # (ayni orneklem yeniden kuruluyor: dosyalar ve katsayi istekte)
+        from fe_agent import ornek_spark
+        dosyalar, kat, dosya_bilgi = [str(d) for d in o["dosyalar"]], float(o.get("kat") or 1.0), o.get("dosya_sayisi")
+        df = ornek_spark.oku(sql, df, dosyalar)
+    elif sql is not None and o.get("dosya"):
+        try:
+            hepsi = sorted(d for d in df.inputFiles() if d)
+        except Exception:       # pylint: disable=broad-except
+            hepsi = []
+        if len(hepsi) > DOSYA_EN_AZ and all(".parquet" in d.lower() for d in hepsi):
+            from fe_agent import ornek_spark
             if not istek.get("satir_bilinen"):
                 bildir("Satırlar sayılıyor")
-            oranlar = {"": min(1.0, float(hedef) / max(1, int(istek.get("satir_bilinen") or df.count())))}
+            toplam = max(1, int(istek.get("satir_bilinen") or df.count()))
+            adet = max(DOSYA_EN_AZ, int(math.ceil(DOSYA_KAT * hedef / (toplam / float(len(hepsi))))))
+            if adet < len(hepsi):
+                dosyalar = dosya_sec(hepsi, adet, tohum)
+                bildir("Seçilen dosyaların satırları sayılıyor")
+                df = ornek_spark.oku(sql, df, dosyalar)
+                alt_satir = max(1, int(df.count()))
+                kat, dosya_bilgi = toplam / float(alt_satir), [len(dosyalar), len(hepsi)]
+    bilgi = lambda oran: {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oran, "dosyalar": dosyalar, "kat": kat, "dosya_sayisi": dosya_bilgi}     # noqa: E731
+    if yontem == "rastgele":
+        if oranlar is None:
+            if alt_satir is None and not istek.get("satir_bilinen"):
+                bildir("Satırlar sayılıyor")
+            oranlar = {"": min(1.0, float(hedef) / max(1, int(alt_satir or istek.get("satir_bilinen") or df.count())))}
         f = float(oranlar[""])
-        return df.where(F.rand(tohum) < f).withColumn(AGIRLIK, F.lit(1.0 / f)), {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oranlar}
+        return df.where(F.rand(tohum) < f).withColumn(AGIRLIK, F.lit(kat / f)), bilgi(oranlar)
     d_if, _s, d_kol, _sk = _boyutlar(df, istek.get("donem"), [])
     if not d_kol:
         raise RuntimeError("Bu örnekleme yöntemi için tablonun dönem kolonu seçilmiş olmalı.")
@@ -111,8 +154,8 @@ def ornekle(df, istek, bildir=None):
         pay = float(hedef) / max(1, len(sayim))
         oranlar = dict((r["k__"], min(1.0, pay / r["count"])) for r in sayim if r["count"])
     harita = F.create_map(*[x for k, f in oranlar.items() for x in (F.lit(k), F.lit(float(f)))])
-    secilen = df.withColumn("f__", F.coalesce(harita[anahtar], F.lit(1.0))).where(F.rand(tohum) < F.col("f__")).withColumn(AGIRLIK, F.lit(1.0) / F.col("f__")).drop("f__")
-    return secilen, {"yontem": yontem, "hedef": hedef, "tohum": tohum, "oranlar": oranlar}
+    secilen = df.withColumn("f__", F.coalesce(harita[anahtar], F.lit(1.0))).where(F.rand(tohum) < F.col("f__")).withColumn(AGIRLIK, F.lit(kat) / F.col("f__")).drop("f__")
+    return secilen, bilgi(oranlar)
 
 
 def _yuvarlak_genislik(ham, tam):
@@ -420,15 +463,15 @@ def hesapla(sql, df, istek, bildir=None):
         istenen = [adlar[str(k).lower()] for k in (istek.get("segment") or []) if str(k).lower() in adlar]
         atlanan = [k for k in istenen if (planlar.get(k) or {}).get("tekil", 0) > BOYUT_EN_COK]
         istek = dict(istek, segment=[k for k in istenen if k not in atlanan])
-        df, ornek = ornekle(df, istek, bildir)            # (orneklem kapsami secildiyse: agirlikli satirlar; degilse df ayni)
-        bildir("Tablonun tamamı okunuyor")
+        df, ornek = ornekle(df, istek, bildir, sql)       # (orneklem kapsami secildiyse: agirlikli satirlar; degilse df ayni)
+        bildir("Seçilen dosyalar okunuyor: %d / %d" % tuple(ornek["dosya_sayisi"]) if ornek and ornek.get("dosya_sayisi") else "Tablonun tamamı okunuyor")
         sonuc.update(kup(df, plan, istek.get("donem"), istek["segment"]))
         sonuc["atlanan_boyut"] = atlanan
         sonuc["ornek"] = dict(ornek, satir=sonuc.get("okunan_satir")) if ornek else None
     else:
         planlar = dict((adlar[str(k).lower()], dict(p, ad=adlar[str(k).lower()])) for k, p in (istek.get("plan") or {}).items()
                        if str(k).lower() in adlar)
-        df, _ornek_ = ornekle(df, istek, bildir)          # (kup orneklemdense ek analizler de AYNI orneklemden: oranlar istekte)
+        df, _ornek_ = ornekle(df, istek, bildir, sql)     # (kup orneklemdense ek analizler de AYNI orneklemden: oranlar ve dosyalar istekte)
     sonuc["cift"] = {}
     for a, b in istek.get("ciftler") or []:
         pa, pb = planlar.get(adlar.get(str(a).lower())), planlar.get(adlar.get(str(b).lower()))

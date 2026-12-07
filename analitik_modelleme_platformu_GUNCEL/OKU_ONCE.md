@@ -4921,6 +4921,14 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   yazar. En küçük / en büyük örneklemde görülen değerlerdir.
 - **Ek analizler:** küp örneklemdense sonradan istenen kolon çifti / korelasyon / karşılaştırma da AYNI örneklemden
   (olasılıklar küpte saklanır, isteğe konur).
-- **Hız notu:** örneklemde de satırlar tablonun tamamından OKUNUR (dosya atlanmaz); kazanç toplama aşamasındadır
-  (satır başına her kolon için üretilen kayıtlar yalnız seçilen satırlar için üretilir). Katmanlı yöntemlerde önce
-  katmanlar sayılır (yalnız dönem / hedef kolonları okunan ek bir geçiş). Süre ölçülmedi.
+- **Okuma biçimi (örneklemde):** «Seçilen Dosyalar (hızlı)» (varsayılan) ya da «Bütün Dosyalar».
+  Seçilen dosyalar: girdi Parquet dosyalarıysa sıralı dosya listesinden EŞİT ARALIKLA dosya seçilir
+  (`gosterge_spark.dosya_sec`; en az 40 dosya ve hedef satırın en az 3 katı kadar satır) ve YALNIZ ONLAR OKUNUR; satır
+  düzeyindeki seçim (rastgele / dönem / hedef × dönem) bu dosyaların içinde yapılır, katmanlar da yalnız bu dosyalarda
+  sayılır. Ağırlık = (toplam satır / seçilen dosyaların satırı) / seçilme olasılığı. Dosyalar zamana göre diziliyse
+  seçim zamanın tamamına yayılır; ama seçilen dosyalarda HİÇ görünmeyen bir dönem / değer tahminde de görünmez. Dosya
+  sayısı 40'ı aşmıyorsa ya da girdi Parquet değilse bütün dosyalar okunur. Panoda «k / N dosyadan» yazar.
+  Bütün dosyalar: her satır adaydır (dosya atlanmaz); kazanç yalnız toplama aşamasındadır.
+- **Düğme yeri:** «Hesabı Başlat» Tam Veri seçiliyken kapsam çiplerinin sağında (aynı satırda), Örneklem seçiliyken
+  seçeneklerin altındadır.
+- Süre ölçülmedi (canlıda denenmedi).

@@ -7348,3 +7348,5 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-kapsam-satir { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: var(--b-3); }
 .gp-kapsam-ad { font-size: var(--fs-kucuk); letter-spacing: .1em; text-transform: uppercase; }
 .gp-kapsam-dugme { display: flex; gap: var(--b-2); padding-left: calc(120px + var(--b-3)); }
+.gp-kapsam-dugme.yanda { padding-left: var(--b-3); align-items: center; }
+.gp-kapsam-tur .gp-suz-cipler { align-items: center; }

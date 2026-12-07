@@ -1450,7 +1450,7 @@ def kapsam_dogrula(kapsam, rol):
         raise AdimHatasi("«%s» için tablonun dönem kolonu seçilmiş olmalı (Kaynak Tablolar > 04)." % dict(ORNEK_YONTEMLER)[yontem])
     if yontem == "hedef_donem" and not rol["hedef"]:
         raise AdimHatasi("«%s» için tablonun hedef kolonu seçilmiş olmalı (Kaynak Tablolar > 04)." % dict(ORNEK_YONTEMLER)[yontem])
-    return {"yontem": yontem, "hedef": hedef}
+    return {"yontem": yontem, "hedef": hedef, "dosya": bool(kapsam.get("dosya", True))}      # dosya: yalniz secilen dosyalar okunsun (hizli)
 
 
 def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonlari=None, esitlikler=(), kapsam=None):
@@ -1470,7 +1470,7 @@ def hesap_istegi(durum, tablo, ciftler=(), kor=False, yeniden=False, pano_kolonl
     r = ks.roller(t)
     rol = _roller(t)
     kup = _kup(tablo)
-    mevcut = dict((k, kup["ornek"].get(k)) for k in ("yontem", "hedef")) if kup and kup.get("ornek") else None
+    mevcut = dict(dict((k, kup["ornek"].get(k)) for k in ("yontem", "hedef")), dosya=bool(kup["ornek"].get("dosya"))) if kup and kup.get("ornek") else None
     istenen = mevcut if kapsam is None else kapsam_dogrula(kapsam, rol)
     guncel = bool(kup) and list(kup.get("kolonlar") or []) == kolonlar and (kup.get("rol") or {}) == rol and istenen == mevcut
     boyutlu = _boyut_kolonlari(rol)         # kupun boyutlari: segment kolonlari ve HEDEF kolonlari (her biri ayri suzulur / kirilir)
@@ -1546,7 +1546,8 @@ def _hesap_calistir(tablo, istek, sahip):
             kup = {"surum": KUP_SURUM, "tablo": tablo, "kolonlar": istek["kolonlar"], "rol": istek["rol"], "atlanan_boyut": sonuc.get("atlanan_boyut") or [],
                    "satir": int(sonuc.get("satir") or 0), "donem": sonuc.get("donem") or [], "segment": sonuc.get("segment") or [],
                    "gruplar": sonuc["gruplar"], "kolon": sonuc["kolon"], "cift": sonuc.get("cift") or {}, "kor": sonuc.get("kor") or {}, "esit": sonuc.get("esit") or {},
-                   "ornek": sonuc.get("ornek") or None}         # (orneklem kapsami: yontem, hedef, tohum, olasiliklar, okunan satir; tam veride None)
+                   # orneklem kapsami: yontem, hedef, tohum, olasiliklar, (dosyalar, kat, dosya_sayisi), okunan satir; "dosya": istenen okuma bicimi
+                   "ornek": dict(sonuc["ornek"], dosya=bool((istek.get("ornek") or {}).get("dosya"))) if sonuc.get("ornek") else None}
         else:
             kup = _kup(tablo)
             if not kup:
@@ -1612,7 +1613,8 @@ def hesap_durumu(durum, tablo, kup):
     cikti["ornek_yontemler"], cikti["ornek_hedefler"] = [list(x) for x in ORNEK_YONTEMLER], list(ORNEK_HEDEFLER)
     cikti["roller"] = dict((k, bool(v)) for k, v in _roller(t).items()) if t else {}       # (yontemin istedigi rol secili mi)
     o = (kup or {}).get("ornek")
-    cikti["ornek"] = {"yontem": o.get("yontem"), "yontem_ad": dict(ORNEK_YONTEMLER).get(o.get("yontem"), ""), "hedef": o.get("hedef"), "satir": o.get("satir")} if o else None
+    cikti["ornek"] = {"yontem": o.get("yontem"), "yontem_ad": dict(ORNEK_YONTEMLER).get(o.get("yontem"), ""), "hedef": o.get("hedef"), "satir": o.get("satir"),
+                      "dosya": bool(o.get("dosya")), "dosya_sayisi": o.get("dosya_sayisi")} if o else None
     if kup:
         cikti["atlanan_boyut"] = list(kup.get("atlanan_boyut") or [])       # (cok degerli oldugu icin boyut olamayan segment / hedef kolonlari)
         cikti["hedef"] = [k for k in ((kup.get("rol") or {}).get("hedef") or []) if k in (kup.get("segment") or [])]
