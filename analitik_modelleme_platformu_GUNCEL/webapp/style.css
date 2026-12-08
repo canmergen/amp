@@ -6988,8 +6988,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-onz-sar { max-height: min(46vh, 420px); overflow: auto; border: 1px solid var(--kenar); border-radius: var(--r-kucuk); }
 .kts-onz-sar:focus-visible { outline: 2px solid var(--mavi); outline-offset: 1px; }
 .dg-tablo.kts-onz-tablo { width: max-content; min-width: 100%; margin: 0; table-layout: auto; }
-.kts-onz-tablo th, .kts-onz-tablo td { text-align: center; vertical-align: middle; white-space: nowrap; width: auto;
-  max-width: 320px; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; }
+/* hücre değeri TAM yazar (kırpma ve «…» yok); çok uzun değer hücrenin içinde alt satıra iner */
+.kts-onz-tablo th, .kts-onz-tablo td { text-align: center; vertical-align: middle; white-space: nowrap; width: auto; padding: 4px 10px; }
+.kts-onz-tablo td.kts-onz-uzun { white-space: normal; overflow-wrap: anywhere; min-width: 640px; max-width: 640px; }
+.kts-onz-tablo th.kts-onz-bas { cursor: pointer; }
+.kts-onz-tablo th.kts-onz-bas:hover { color: var(--kirmizi); }
+.kts-onz-tablo th.kts-onz-bas:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: -2px; }
+.kts-onz-bas-ic { display: inline-flex; align-items: center; gap: 4px; }
+/* ilk satırların araç satırı: satır sayısı çipleri, değer araması, kolon araması (iki arama eşit genişlikte) */
+.kts-onz-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); margin-bottom: var(--b-2); }
+.kts-onz-arac .ft-ara { flex: 1 1 220px; width: auto; margin: 0; }
+.kts-onz-kutu .sz-ciplar { margin-bottom: var(--b-2); }
+.kts-onz-sar .ft-bos { padding: var(--b-3); text-align: center; }
 .kts-onz-tablo thead th { position: sticky; top: 0; z-index: 1; background: var(--yuzey-alt); }
 .kts-onz-tablo td.kts-onz-bos { background: var(--yuzey-alt); }
 .kts-sozluk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }

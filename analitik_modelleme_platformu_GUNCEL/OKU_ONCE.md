@@ -4970,3 +4970,20 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   «Hesapla», «Eksikleri Hesapla») reddedilir: «Önce hesap kapsamını seçin…». Otomatik pano da yalnız kapsam açıkça
   verildiyse hesabı başlatır. Hesap varken kapsamsız istek mevcut kapsamı korur (örneklem örneklem kalır).
 - Eski kayıtlarda «dosya» alanı True / False idi: True varsayılan dosya sayısına (24), False 0'a (bütün dosyalar) çevrilir.
+
+## Kaynak Tablolar: ilk satırlarda tam değer, satır sayısı, arama, kolon süzgeci ve sıralama
+
+- **Değer TAM yazar:** hücre artık 80 karakterde ve 320 pikselde kesilmez («…» yok). Sunucu (`kaynak_sayfa._hucre`) sayıyı
+  üstel gösterim olmadan yazar (1.2e+17 → bütün basamaklar; 1e-07 → 0.0000001); yalnız 2.000 karakterden uzun metin
+  kısalır (`ONIZLEME_HUCRE_EN_UZUN`). Ekranda 120 karakterden uzun değer hücrenin içinde alt satıra iner
+  (`kts-onz-uzun`); kısaları tek satırda kalır, tablo yatay kayar. Adım çıktısının ilk satırları da aynı stili kullanır.
+- **Satır sayısı:** «20 / 100 / 500 / 1.000 Satır» çipleri (`ONIZLEME_SECENEK`; tıklanınca hemen istenir:
+  `islem("onizleme", {tablo, satir})`). Tablo yine baştan sona okunmaz; yalnız ilk N satır çekilir. Varsayılan 20;
+  20'den büyük okuma bellekte tutulmaz.
+- **Arama ve süzgeç (Model Değişkenleri'ndeki veri seti görünümüyle aynı bileşenler: `sz*`):** «Değerlerde ara» (satırı
+  herhangi bir hücresinde geçen metne göre süzer), «Kolon adında ara», her kolon başlığında Excel tarzı süzgeç menüsü
+  (değer listesi ve satır sayıları; sayı kolonunda sayı koşulu) ve sıralama (başlığa tık: artan / azalan; sayı gibi okunan
+  kolon sayı olarak sıralanır). Etkin süzgeçler çip olarak yazar («×» ile tek tek, «Filtreleri Temizle» ile hepsi kalkar);
+  sayaç «k / N satır, m / M kolon gösteriliyor» diye güncellenir. Durum tabloya göre saklanır (`onzGor`).
+- **Sınır:** arama, süzgeç ve sıralama ÇEKİLEN satırlarda çalışır (en çok ilk 1.000 satır); tablonun tamamında satır
+  arama / süzme bu bölümde yoktur (tam veri için Gösterge Paneli'nin süzme kartları kullanılır).

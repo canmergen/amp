@@ -60,7 +60,8 @@ SURUM = 1
 ACIKLAMA_EN_UZUN = 600
 
 ONIZLEME_SATIR = 20          # tablo eklenince gosterilen satir
-ONIZLEME_HUCRE_EN_UZUN = 80  # uzun deger kisaltilir (tamami ipucunda degil; yalniz gosterim)
+ONIZLEME_SECENEK = (20, 100, 500, 1000)     # «İlk N Satır»da secilebilen satir sayilari (tablo yine bastan sona okunmaz)
+ONIZLEME_HUCRE_EN_UZUN = 2000   # hucre degeri TAM gosterilir; yalniz bundan uzun metin (cok buyuk serbest metin) kisalir
 # KOLON OZETI: TABLONUN TAMAMINDAN hesaplanir (fe_agent/tam_ozet.py): sunucu tablosunda ve SQL tablosuna dayanan veri
 # setinde toplamlar veritabaninda; diger veri setlerinde tablo parca parca okunarak. Kolonlar turune gore ozetlenir:
 # surekli sayisal, KATEGORIK (en cok 250 farkli deger; tam sayi kodlari dahil; butun degerleri ve satir sayilari
@@ -555,8 +556,15 @@ def _hucre(v):
             return ""
     except Exception:           # pylint: disable=broad-except
         pass
-    if isinstance(v, float) and v == int(v) and abs(v) < 1e15:
-        m = str(int(v))
+    # SAYI TAM yazilir: ustel gosterim (1.2e+17, 1e-07) yok, basamak kirpma yok
+    if isinstance(v, float) and v == v and v not in (float("inf"), float("-inf")):
+        if v == int(v):
+            m = str(int(v))
+        else:
+            m = repr(float(v))
+            if "e" in m or "E" in m:
+                from decimal import Decimal
+                m = format(Decimal(m), "f")
     else:
         m = str(v)
     if m.endswith(" 00:00:00"):
@@ -564,21 +572,33 @@ def _hucre(v):
     return m if len(m) <= ONIZLEME_HUCRE_EN_UZUN else m[:ONIZLEME_HUCRE_EN_UZUN - 1] + "…"
 
 
-def _onizleme_kur(bas):
-    bas = bas.head(ONIZLEME_SATIR)
+def _onizleme_kur(bas, satir=None):
+    satir = int(satir or ONIZLEME_SATIR)
+    bas = bas.head(satir)
     return {"kolonlar": [str(c) for c in bas.columns],
             "satirlar": [[_hucre(v) for v in r] for r in bas.itertuples(index=False, name=None)],
-            "adet": int(len(bas))}
+            "adet": int(len(bas)), "istenen": satir}
 
 
-def onizleme(durum, tablo):
-    """Tablonun ILK SATIRLARI ({"kolonlar", "satirlar", "adet"}). Tablo bastan sona okunmaz; satirlar
-    kaydedilmez (her istekte kaynaktan, kisa sure bellekte tutulan okumayla)."""
-    t = _tablo(_oku(_klasor(durum)), tablo)
+def onizleme_satiri(satir):
+    """Istenen satir sayisi: yalniz ONIZLEME_SECENEK'teki degerler; verilmediyse / gecersizse ONIZLEME_SATIR."""
     try:
-        bas = _satir_oku(tablo, ONIZLEME_SATIR)
+        satir = int(satir)
+    except (TypeError, ValueError):
+        return ONIZLEME_SATIR
+    return satir if satir in ONIZLEME_SECENEK else ONIZLEME_SATIR
+
+
+def onizleme(durum, tablo, satir=None):
+    """Tablonun ILK SATIRLARI ({"kolonlar", "satirlar", "adet", "istenen"}). satir: kac satir (ONIZLEME_SECENEK).
+    Tablo bastan sona okunmaz; satirlar kaydedilmez (her istekte kaynaktan; yalniz varsayilan sayidaki okuma kisa sure
+    bellekte tutulur)."""
+    t = _tablo(_oku(_klasor(durum)), tablo)
+    satir = onizleme_satiri(satir)
+    try:
+        bas = _satir_oku(tablo, satir, onbellek=satir == ONIZLEME_SATIR)
         kalan = set(t.get("kolonlar") or [])
-        return _onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas)
+        return _onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas, satir)
     except Exception as e:      # pylint: disable=broad-except
         raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (gorunen_ad(tablo), str(e)[:160]))
 
@@ -1717,6 +1737,7 @@ def alan(durum):
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
+            "onizleme_secenek": list(ONIZLEME_SECENEK),
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
             "tarif_kaynagi": veri.get("tarif_kaynagi") or None,
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
@@ -1814,7 +1835,7 @@ def islem(durum, ad, govde):
     elif ad == "katalog_yenile":
         sunucu_tablo.katalog_hazirla(tazele=True)             # «Listeyi Yenile»: sunucudaki tablo listesi de tazelenir
     elif ad == "onizleme":
-        cikti["onizleme"] = onizleme(durum, tablo)
+        cikti["onizleme"] = onizleme(durum, tablo, govde.get("satir"))
         cikti["onizleme_tablo"] = tablo
     elif ad == "tablo_cikar":
         tablo_cikar(durum, tablo)
