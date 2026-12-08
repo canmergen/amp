@@ -23811,7 +23811,7 @@ function kaynakSayfasiAc(alan, kart) {
                 const yb = elYap("button", "kts-onz-yorum");
                 yb.type = "button";
                 k.yorumAd01 = elYap("span", "kts-onz-yorum-ad", "Dil Modeline Yorumlat");
-                yb.append(elYap("span", "kts-onz-yorum-kutu", "≡"), k.yorumAd01);
+                yb.append(elYap("span", "kts-onz-yorum-kutu", "✦"), k.yorumAd01);
                 yb.onclick = () => yorumIste(ad);
                 k.yorumBtn01 = yb;
                 bas.appendChild(yb);

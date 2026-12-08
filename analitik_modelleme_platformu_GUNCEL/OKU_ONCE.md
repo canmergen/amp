@@ -5049,3 +5049,6 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   düzenlenebilir: düzenlenen yorum «Elle düzenlendi» olur ve dil modeli artık ona dokunmaz; metni boşaltılırsa sonraki
   yorumlatmada dil modelininki gelir. Yorum her yenilendiğinde elle düzenlenmemiş kolon yorumları da yenilenir.
 - **Kendiliğinden yenileme yalnız tablo açıklaması değişince** tetiklenir (kolon açıklaması onayı gibi sık işlemlerde değil).
+- **Düğmenin görünümü:** «Dil Modeline Yorumlat», «Gösterge Paneli Oluştur» ile aynı biçimdedir (çerçeve, gölge, çizgili
+  zemin, kutu) ama AÇIK KIRMIZI zeminlidir (yazı koyu, kutu kırmızı; üç çizgi simgesi yok). Yorum bloğunun ve 03'teki
+  yorum kutusunun vurgu rengi de kırmızıdır.
