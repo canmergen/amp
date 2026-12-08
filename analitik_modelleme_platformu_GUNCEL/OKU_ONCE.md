@@ -5022,3 +5022,30 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 - **Sıra (`OLCU_SIRASI`):** satır, kolon, dolu satır, boş oranı, farklı değer, ortalama, medyan, standart sapma, en küçük,
   en büyük, toplam. Çipler, kutucuklar ve tablonun sütunları hep bu sırada (tıklama sırasına göre değil).
 - **Eksik seçim:** form açıkken gereken kolon seçili değilse başlığı kırmızı «Kolon seçin» olur.
+
+## Kaynak Tablolar: «Dil Modeline Yorumlat» (01 İlk Satırlar ve 03 Kolon Açıklamaları)
+
+- **Düğme:** 01'de «Gösterge Paneli Oluştur»un hemen solunda ve 03'te «Onaylanmamışları Dil Modeli Yazsın»ın yanında.
+  İkisi aynı işi başlatır (`islem("yorumla", {tablo, satir})`; arka planda, `fe_agent/tablo_yorum.py`). Yorum EKRANDA
+  GÖRÜLEN satır sayısından yapılır: 20 seçiliyse 20, 1.000 seçiliyse 1.000 satır.
+- **İki adım:** (1) `tablo_yorum.bulgular`: yalnız Python. Kolon profili (dolu / boş / farklı değer, sayı dağılımı, en sık
+  değerler, tarih aralığı, özel değerler) ve KOLONLAR ARASI İLİŞKİLER: aynı değer, «ikisinden biri» (yöne göre değişen
+  kolon), tarihten türeme (yıl-ay, yıl-ay-gün), tarihle başlayan kod, içerme, birebir eşleşen kodlar, biri diğerini
+  belirliyor mu, toplam / fark, iki tarihin sırası ve gün farkı, tekrar eden satırlar. (2) Dil modeli
+  (`llm.tablo_yorumla`, `SISTEM_TABLO_YORUM`): bulguları yorumlar ve yazar: özet, her kolon, kolonlar arası ilişkiler,
+  hassas bilgiler, veri kalitesi, modele girecek veri için üretilebilecekler.
+- **Sayı kuralı:** dil modeli sayı hesaplamaz. Yazdığı her sayı kendisine giden metinde TAM sayı olarak geçmelidir;
+  geçmeyen sayıyı taşıyan cümle atılır (bir kez uyarılarak yeniden sorulur). Pencere önerileri platformdaki seçeneklerden
+  (`baz_oneri.GUN_SECENEK`, `AY_SECENEK`).
+- **Kişisel veri:** kişisel veri / kimlik benzeri / uzun metin kolonlarının hiçbir gerçek değeri dil modeline gitmez
+  (karar: `sozluk._ornek_guvenli_mi`; kolon açıklamalarındaki aynı kural). O kolonlar için yalnız şekil bilgisi gider
+  (uzunluk, karakter türü, kelime sayısı). İlişki satırlarında yalnız kolon adları ve satır sayıları vardır.
+- **02 Tablo Açıklaması:** varsa dil modeline gider (onaylıysa kesin bilgi olarak); yoksa yorum yalnız satırlardan yapılır.
+  Yorum alındıktan sonra tablo açıklaması yazılır / değişirse yorum aynı satır sayısıyla KENDİLİĞİNDEN yenilenir
+  (`tablo_yorum.aciklama_degisti`). Önceki yorum dil modeline verilir; yeni yorum «Öncekine Göre Değişen» bölümünü taşır.
+- **Öncesi / sonrası:** son 6 yorum saklanır (`t["yorumlar"]`); yorum bloğundaki çiplerden («Son: …», «Önceki: …»; tarih,
+  satır sayısı, tablo açıklamasıyla / yokken) seçilip okunur.
+- **03'te kolon yorumu:** yorum alınınca tabloya «Dil Modelinin Yorumu» sütunu gelir (`t["kolon_yorum"]`). Kutu
+  düzenlenebilir: düzenlenen yorum «Elle düzenlendi» olur ve dil modeli artık ona dokunmaz; metni boşaltılırsa sonraki
+  yorumlatmada dil modelininki gelir. Yorum her yenilendiğinde elle düzenlenmemiş kolon yorumları da yenilenir.
+- **Kendiliğinden yenileme yalnız tablo açıklaması değişince** tetiklenir (kolon açıklaması onayı gibi sık işlemlerde değil).

@@ -1141,6 +1141,93 @@ def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=No
 
 
 # ===========================================================================
+# TABLO YORUMU («Kaynak Tablolar»: 01 Ilk Satirlar ve 03 Kolon Aciklamalari; bkz. tablo_yorum.py)
+# ===========================================================================
+SISTEM_TABLO_YORUM = """Sen bankacılık modelleme verisi hazırlayan deneyimli bir veri bilimcisin.
+Görevin: bir kaynak tablonun GÖRÜLEN İLK SATIRLARINA bakıp tabloyu YORUMLAMAK. Kullanıcı bu
+tablodan modele girecek veri (değişken) üretecek; yorumun ona tablonun ne olduğunu, kolonların
+birbiriyle ilişkisini ve bu veriden neler üretilebileceğini anlatmalı.
+
+GİRDİ (VERİ bloğunda)
+  - GENEL: kaç satır görüldü (tablonun TAMAMI DEĞİL, yalnız ilk satırları), kopya satır bilgisi.
+  - TABLO AÇIKLAMASI (02): varsa kullanıcının / dil modelinin yazdığı açıklama. «ONAYLADI» yazıyorsa
+    kesin bilgidir; yorumunu ona göre kur. Yoksa yalnız görülen satırlardan yorumla.
+  - KOLONLAR: her kolonun adı, türü, doluluğu, farklı değer sayısı ve veri bilgisi (sayı dağılımı,
+    en sık değerler, tarih aralığı, özel değerler). «DEĞERLER PAYLAŞILMADI» yazan kolonlarda yalnız
+    şekil bilgisi vardır (uzunluk, karakter türü): bunlar kişisel veri / kimlik / serbest metindir.
+  - KOLON AÇIKLAMALARI (03): varsa; kesin bilgi say.
+  - KOLONLAR ARASI BULGULAR: Python ile hesaplanmış KESİN ilişkiler (aynı değer, tarihten türeme,
+    içerme, birebir eşleşme, belirleme, toplam / fark, iki tarihin sırası).
+  - PENCERE SEÇENEKLERİ: değişken önerirken kullanabileceğin gün / ay pencereleri.
+  - ÖNCEKİ YORUMUN: varsa daha önce yazdığın yorumun özeti.
+
+KURALLAR
+  1. SAYI HESAPLAMA, SAYI UYDURMA. Yazdığın her sayı girdide AYNEN geçmeli (satır sayıları, pencere
+     seçenekleri, tarihler). Girdide olmayan oran, yüzde, toplam, adet YAZMA. Emin değilsen sayı
+     yerine «çoğunda», «bir kısmında», «görülen satırların hepsinde» de.
+  2. Yalnız GÖRÜLEN satırlar hakkında konuş: «görülen satırlarda» de; tablonun tamamı için kesin
+     hüküm verme. Çıkarımını «olası», «görünüyor», «olabilir» diyerek belirt.
+  3. BOŞ CÜMLE YAZMA. «Bu kolon önemli bilgiler içerir», «analiz için kullanılabilir» gibi her tabloya
+     yazılabilecek cümle yasak. Her cümle bu tablonun bir kolon adına ya da bir bulgusuna dayansın.
+  4. Kolon adlarını AYNEN yaz (büyük harf, alt çizgi). Girdide olmayan kolon adı yazma.
+  5. Kişisel veri değerlerini bilmiyorsun; uydurma. O kolonların NE olduğunu adından ve şeklinden yorumla.
+  6. «geleneksel değişken üretimi» deme; «kural tabanlı değişken üretimi» de. «birim» sözcüğünü kullanma.
+     Model adı, araç adı yazma. Kullanıcıya hitap etme, soru sorma.
+  7. Türkçe, düz ve kısa cümleler. Uzun olabilir ama her cümle bilgi taşımalı.
+
+YAZACAKLARIN
+  ozet        : 3 - 8 cümle. Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
+                aynı kayıt birden çok satırda tekrar ediyor mu (GENEL'deki kopya bilgisine bak), hangi
+                bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
+                çelişkiyi söyle.
+  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 3 cümle: kolon ne tutuyor (olası anlamı),
+                veride ne görünüyor (değerleri, aralığı, doluluğu, özel değeri) ve varsa başka kolonla
+                ilişkisi. Kod kolonlarında görülen değerlerin olası anlamını söyle.
+  iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir ilişki: hangi kolonlar, bulgu ne diyor,
+                bu ne anlama gelir (biri diğerinden türemiş, biri diğerinin kopyası, işlemin yönüne göre
+                değişiyor, biri diğerlerinin birleşimi olabilir ...) ve modelleme için sonucu (hangisi
+                gereksiz, hangisi anahtar, hangisi bilgi sızdırabilir). Bulgularda olmayan ama adlardan
+                ve şekilden akla gelen ilişkiyi «olabilir» diyerek ekleyebilirsin (sayı vermeden).
+  hassas      : kişisel veri / kimlik kolonları: hangileri, neden hassas, modele doğrudan girmemeli;
+                yerine ne türetilebilir (ör. alıcı ile gönderenin aynı kişi olup olmadığı bayrağı,
+                karşı taraf sayısı). Hassas kolon yoksa boş liste.
+  kalite      : veri kalitesi gözlemleri: hepsi boş / sabit kolonlar, özel değerler (ör. -999 gibi «bilinmiyor»
+                kodu), kopya satırlar, beklenmedik doluluk, tür uyumsuzluğu. Sorun yoksa boş liste.
+  uretilebilir: MODELE GİRECEK VERİ İÇİN SOMUT DEĞİŞKEN FİKİRLERİ; en az 8 madde (veri elveriyorsa daha
+                çok). Her madde: hangi kolon(lar)dan, nasıl (toplam, ortalama, adet, farklı değer sayısı,
+                oran, en son değer, iki tarih arası gün, bayrak, pencere karşılaştırması ...), hangi
+                pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Gözlemi tanımlayan
+                anahtar ve referans tarihi olarak hangi kolonların uygun göründüğünü de söyle.
+  degisim     : ÖNCEKİ YORUMUN verilmişse: şimdiki bilgilerle (özellikle tablo açıklaması eklendiyse /
+                değiştiyse, satır sayısı değiştiyse) önceki yorumunun NERESİ değişti, neresi doğrulandı,
+                neresi yanlış çıktı; madde madde. Önceki yorum yoksa BOŞ LİSTE.
+
+ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
+{"ozet": "...", "kolonlar": [{"ad": "KOLON_ADI", "yorum": "..."}], "iliskiler": ["..."], "hassas": ["..."],
+ "kalite": ["..."], "uretilebilir": ["..."], "degisim": ["..."]}""" + SINIRLAYICI_KURALI
+
+TABLO_YORUM_MODELLER = ("qwen_thinking", "llama", "qwen_flash")     # dusunen model once; cevap veremezse siradaki
+TABLO_YORUM_BUTCE = 60000
+
+
+def tablo_yorumla(veri_metni, model=None, zaman_asimi=None):
+    """Tablonun yorumu (bkz. tablo_yorum.py). veri_metni: bulgular + tablo aciklamasi + onceki yorum.
+    Doner: (ham yorum sozlugu, hata); cevabin HER alani cagiranda kodla dogrulanir (tablo_yorum.temizle)."""
+    son_hata = "dil modeli okunabilir bir yorum döndürmedi"
+    for m in ([model] if model else [MODELLER[a] for a in TABLO_YORUM_MODELLER]):
+        try:
+            ham = _cagir(SISTEM_TABLO_YORUM, _veri_blogu("TABLO", str(veri_metni)[:TABLO_YORUM_BUTCE]), model=m, sicaklik=0.2,
+                         zaman_asimi=zaman_asimi, deneme=1)
+            veri = _json_ayristir(ham, {}, dict)
+        except Exception as e:      # pylint: disable=broad-except
+            son_hata = _hata_metni(e)
+            continue
+        if isinstance(veri, dict) and (veri.get("ozet") or veri.get("kolonlar") or veri.get("uretilebilir")):
+            return veri, None
+    return None, son_hata
+
+
+# ===========================================================================
 # ISKELET ONERISI («Kaynak Tablolar» sayfasi, Birlestirme 1. bolum)
 # ===========================================================================
 SISTEM_ISKELET = """Sen bir bankacılık modelleme veri uzmanısın. Görevin: verilen

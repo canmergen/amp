@@ -53,6 +53,7 @@ import threading
 import time
 
 from fe_agent import sunucu_tablo
+from fe_agent import tablo_yorum
 from fe_agent.akis_durum import AdimHatasi, _dataset_var_mi, _df_oku, metin_yaz
 
 DOSYA = "kaynak_sayfa.json"
@@ -614,6 +615,7 @@ def tablo_cikar(durum, ad):
     _guncelle(klasor, islev)
     with _KILIT:
         _ISLER.pop((klasor, ad, "oneri"), None)
+        _ISLER.pop((klasor, ad, "yorum"), None)
         k = _ISLER.pop((klasor, ad, "ozet"), None)
         if k:
             k["dur"] = True                 # tablo cikarildi: calisan ozet isi de birakilir
@@ -1418,6 +1420,9 @@ def kolonlar(durum, tablo):
         cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
                       "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
                       "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
+                      # yorum: dil modelinin veriye bakarak yazdigi kolon yorumu (tablo_yorum); yorum_elle: kullanici duzenledi
+                      "yorum": ((t.get("kolon_yorum") or {}).get(k) or {}).get("metin") or "",
+                      "yorum_elle": bool(((t.get("kolon_yorum") or {}).get(k) or {}).get("elle")),
                       "ozet": o})
     return cikti
 
@@ -1709,6 +1714,8 @@ def alan(durum):
                           "tablo_notlar": list(t.get("tablo_notlar") or []), "hafizadan": t.get("hafizadan"),
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
+                          # dil modelinin tablo yorumu (01 / 03): isin durumu ve saklanan yorumlar (eskiden yeniye)
+                          "yorum_is": _is_durumu(klasor, ad, "yorum"), "yorumlar": tablo_yorum.alan_kaydi(t),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
@@ -1743,7 +1750,7 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -1850,6 +1857,13 @@ def islem(durum, ad, govde):
                 pass
     elif ad == "tablo_yaz":
         cikti["yazilan"] = tablo_yaz(durum, tablo, govde.get("not"))
+        tablo_yorum.aciklama_degisti(durum, tablo)          # (yorum alinmissa: yeni aciklamayla kendiliginden yenilenir)
+    elif ad == "yorumla":
+        # DIL MODELINE YORUMLAT: gorulen ilk N satirdan (govde "satir") tablo ve kolon yorumu; arka planda
+        if not tablo_yorum.baslat(durum, tablo, govde.get("satir")):
+            raise AdimHatasi("Dil modeli bu tabloyu şu anda yorumluyor; bitmesini bekleyin.")
+    elif ad == "kolon_yorum_yaz":
+        tablo_yorum.kolon_yorum_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
     elif ad == "tablo_onayla":
         tablo_onayla(durum, tablo, govde.get("onay", True))
     elif ad == "tablo_not_sil":
