@@ -5011,3 +5011,14 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   kutusunda ortalama, medyan, toplam, en küçük, en büyük, standart sapma değer sayımlarından KESİN hesaplanır
   (`_deger_olcusu`); örneğin 0 / 1 hedefin ortalaması hedef oranıdır.
 - Kodla kurulan ad: «Histogram: TUTAR, BAKIYE», «Sayı Kutusu: A, B, C ve 2 kolon daha».
+
+## Gösterge Paneli: sayı kutusunda «Bütün Kolonlar», ölçülerin sabit sırası, eksik seçim uyarısı
+
+- **Sorun:** sayı kutusunda kolon isteyen ölçüler (boş oranı, ortalama ...) seçilip kolon seçilmeyince kutuda yalnız tablo
+  geneli ölçüler görünüyor, neden görünmediği yazmıyordu; ölçü çipleri de alfabetik anahtar sırasıyla karışık geliyordu.
+- **«Bütün Kolonlar» (`hepsi`):** kolon çiplerinin başındaki çip. Kolon isteyen ilk ölçü eklenirken kolon seçili değilse
+  kendiliğinden seçilir: ölçü kutuda HEMEN görünür (panonun bütün kolonları için tablo; en çok `OLCU_HEPSI_EN_COK` = 300
+  kolon). Tek bir kolona tıklanınca «Bütün Kolonlar» kalkar ve yalnız seçilen kolonlar kalır.
+- **Sıra (`OLCU_SIRASI`):** satır, kolon, dolu satır, boş oranı, farklı değer, ortalama, medyan, standart sapma, en küçük,
+  en büyük, toplam. Çipler, kutucuklar ve tablonun sütunları hep bu sırada (tıklama sırasına göre değil).
+- **Eksik seçim:** form açıkken gereken kolon seçili değilse başlığı kırmızı «Kolon seçin» olur.

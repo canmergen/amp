@@ -28072,7 +28072,7 @@ function gostergeTablodanOlustur(tablo, gorunen, kolonlar) {
 const gpTarih = z => { try { return new Date(Number(z) * 1000).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
 const gpSayi = v => (v === null || v === undefined ? BOS_SIMGE : Number.isInteger(Number(v)) ? ftBinlik(v) : ftOndalik(v, 2));
 const gpDugme = (metin, sinif, tikla, baslik) => { const b = elYap("button", "dg-toplu-btn " + sinif, metin); b.type = "button"; if (baslik) { b.title = baslik; b.setAttribute("aria-label", baslik); } b.onclick = tikla; return b; };
-const gpKaydet = () => gpIstek("kaydet", { id: GP.acik.pano.id, kartlar: GP.acik.kartlar.map(k => ({ id: k.id, tur: k.tur, kolon: k.kolon, kolon2: k.kolon2, olcu: k.olcu, kolonlar: k.kolonlar, kolonlar2: k.kolonlar2, olculer: k.olculer, boyut: k.boyut, kova: k.kova, deger: k.deger, metin: k.metin, ad: k.ad, adsiz: k.adsiz, g: k.g, y: k.y })) });
+const gpKaydet = () => gpIstek("kaydet", { id: GP.acik.pano.id, kartlar: GP.acik.kartlar.map(k => ({ id: k.id, tur: k.tur, kolon: k.kolon, kolon2: k.kolon2, olcu: k.olcu, kolonlar: k.kolonlar, kolonlar2: k.kolonlar2, olculer: k.olculer, hepsi: k.hepsi, boyut: k.boyut, kova: k.kova, deger: k.deger, metin: k.metin, ad: k.ad, adsiz: k.adsiz, g: k.g, y: k.y })) });
 /* değerin yazımı: v.bicim "oran" ise yüzde; değilse sayı ve (varsa) birimi (varsayılan " satır") */
 const gpDeger = (v, x) => v.bicim === "oran" ? ftOran(x) : gpSayi(x) + (v.birim !== undefined ? v.birim : " satır");
 
@@ -28568,15 +28568,17 @@ function gpVeriFormu(a, k) {
     const liste = (alan, tek) => Array.isArray(k[alan]) && k[alan].length ? k[alan].slice() : (k[tek] ? [k[tek]] : []);
     const yaz = (alan, tek, l) => { k[alan] = l; k[tek] = l[0] || ""; };
     const k2Gerek = () => pl.k2.length > 0 && !(k.tur === "kirilim" && k.olcu === "satir");
-    const tam = () => k.tur === "olcu" ? (liste("olculer", "olcu").every(o => o === "satir" || o === "kolon") || !!k.kolon) : k.tur === "suzme" ? !!k.boyut : !pl.k1.length || (!!k.kolon && (!k2Gerek() || !!k.kolon2));
+    const tam = () => k.tur === "olcu" ? (liste("olculer", "olcu").every(o => o === "satir" || o === "kolon") || !!k.kolon || !!k.hepsi) : k.tur === "suzme" ? !!k.boyut : !pl.k1.length || (!!k.kolon && (!k2Gerek() || !!k.kolon2));
     /* seçim çoğalınca kart KENDİLİĞİNDEN büyür (içerik sığsın; kullanıcı sonra yine istediği boyuta çeker): sayı kutusu
        çok kolonda en az 2 × 2 (tablo), çok ölçüde en az 2 genişlik; diğer kartlarda grafik sayısı kadar genişlik (en çok ızgara) */
     const buyut = () => {
         const kl = liste("kolonlar", "kolon").length;
         if (k.tur === "olcu") {
             const ol = liste("olculer", "olcu");
+            const kolonOlcusu = ol.some(o => o !== "satir" && o !== "kolon");
             if (ol.length > 2 || kl > 1) k.g = Math.max(k.g || 1, 2);
-            if (kl > 1 && ol.some(o => o !== "satir" && o !== "kolon")) k.y = Math.max(k.y || 1, 2);
+            if (kl > 1 && kolonOlcusu) k.y = Math.max(k.y || 1, 2);
+            if (k.hepsi && kolonOlcusu) { k.g = Math.max(k.g || 1, Math.min(a.g_en_cok || 4, ol.length > 4 ? 4 : 2)); k.y = Math.max(k.y || 1, a.y_en_cok || 3); }      /* bütün kolonlar: tablo */
         } else {
             const n = kl * (k2Gerek() ? Math.max(1, liste("kolonlar2", "kolon2").length) : 1);
             if (n > 1) k.g = Math.max(k.g || 2, Math.min(a.g_en_cok || 4, n));
@@ -28591,8 +28593,9 @@ function gpVeriFormu(a, k) {
         l.appendChild(s); form.appendChild(l);
     };
     /* tıklanabilir çipler (birden çok seçilebilir; tıklayınca hemen uygulanır). ogeler: [{deger, ad, secili, kapali, ipucu}] */
-    const cipler = (etiket, sinif, ogeler, tikla) => {
-        const l = elYap("div", "kts-isk-alan gp-veri-cok " + sinif); l.appendChild(elYap("span", "", etiket));
+    const cipler = (etiket, sinif, ogeler, tikla, eksik) => {
+        /* eksik: bu seçim yapılmadan kart çizilemez -> başlık kırmızı ve «seçin» der (kutuda neden bir şey görünmediği belli olsun) */
+        const l = elYap("div", "kts-isk-alan gp-veri-cok " + sinif + (eksik ? " gp-veri-eksik" : "")); l.appendChild(elYap("span", "", etiket + (eksik ? " seçin" : "")));
         const kap = elYap("div", "gp-suz-cipler"); kap.setAttribute("role", "group"); kap.setAttribute("aria-label", etiket);
         if (!ogeler.length) kap.appendChild(elYap("span", "gl-not", "Kolon yok"));
         ogeler.forEach(o => {
@@ -28605,7 +28608,7 @@ function gpVeriFormu(a, k) {
     };
     const SINIF_AD = { sayisal: "sayısal", kategorik: "kategorik", tarih: "tarih", diger: "diğer" };
     /* KOLON ÇİPLERİ: tablonun BÜTÜN kolonları görünür; bu analize uymayan kolon kapalıdır ve nedenini söyler (uygunlar önde) */
-    const kolonCipleri = (etiket, sinif, uygunMu, neden, alan, tek, diger, sonra, sinir) => {
+    const kolonCipleri = (etiket, sinif, uygunMu, neden, alan, tek, diger, sonra, sinir, hepsi) => {
         const enCok_ = sinir || enCok, secili = liste(alan, tek), dolu = secili.length >= enCok_;
         const ogeler = a.kolonlar.map(c => {
             const u = uygunMu(c), ayni = diger.length === 1 && diger[0] === c.ad, sec = secili.indexOf(c.ad) >= 0;
@@ -28613,7 +28616,14 @@ function gpVeriFormu(a, k) {
                      ipucu: !u ? neden(c) : ayni ? "Diğer seçimle aynı kolon olamaz" : dolu && !sec ? "Bir kartta en çok " + enCok_ + " kolon seçilir" : "" };
         });
         ogeler.sort((x, y) => x.sira - y.sira);
-        cipler(etiket, sinif, ogeler, v => { const l = liste(alan, tek), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); yaz(alan, tek, l); if (sonra) sonra(); bitir(); });
+        /* hepsi (yalnız sayı kutusu): en başta «Bütün Kolonlar» çipi; seçiliyken ölçüler bütün kolonlar için tablo olur */
+        if (hepsi) ogeler.unshift({ deger: "\u0000hepsi", ad: "Bütün Kolonlar", secili: !!k.hepsi, ipucu: "Seçili ölçüler tablonun bütün kolonları için" });
+        cipler(etiket, sinif, ogeler, v => {
+            if (v === "\u0000hepsi") { k.hepsi = !k.hepsi; if (k.hepsi) yaz(alan, tek, []); bitir(); return; }
+            const l = liste(alan, tek), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v);
+            if (hepsi) k.hepsi = false;
+            yaz(alan, tek, l); if (sonra) sonra(); bitir();
+        }, hepsi ? !tam() : acikca && !secili.length);
     };
     const sinifli = siniflar => [c => (c.siniflar || []).some(x => siniflar.indexOf(x) >= 0),
         c => "Bu analiz " + siniflar.map(x => SINIF_AD[x] || x).join(" ya da ") + " kolon ister; bu kolonun türü: " + (c.tur || "diğer")];
@@ -28629,13 +28639,19 @@ function gpVeriFormu(a, k) {
     if (k.tur === "olcu") {
         /* SAYI KUTUSU: birden çok ölçü ve birden çok kolon seçilebilir (tek kolonda ölçüler kutucuk, çok kolonda tablo) */
         const ol = liste("olculer", "olcu"), kolonOlcu = ol.filter(o => o !== "satir" && o !== "kolon");
-        cipler("Ölçü", "gp-veri-olcu", Object.keys(a.olculer).map(o => ({ deger: o, ad: a.olculer[o], secili: ol.indexOf(o) >= 0 })), v => {
+        /* ölçüler HEP AYNI sırada (sunucudan: olcu_sirasi); kolon isteyen ilk ölçü eklenirken kolon seçili değilse «Bütün
+           Kolonlar» kendiliğinden seçilir (seçilen ölçü kutuda hemen görünsün) */
+        const sira = (a.olcu_sirasi || []).filter(o => a.olculer[o]).concat(Object.keys(a.olculer).filter(o => (a.olcu_sirasi || []).indexOf(o) < 0));
+        cipler("Ölçü", "gp-veri-olcu", sira.map(o => ({ deger: o, ad: a.olculer[o], secili: ol.indexOf(o) >= 0 })), v => {
             const l = liste("olculer", "olcu"), i = l.indexOf(v);
             if (i >= 0) { if (l.length === 1) return; l.splice(i, 1); } else l.push(v);
-            yaz("olculer", "olcu", l); bitir();
+            l.sort((x, y) => sira.indexOf(x) - sira.indexOf(y));
+            yaz("olculer", "olcu", l);
+            if (v !== "satir" && v !== "kolon" && i < 0 && !k.kolon && !k.hepsi) k.hepsi = true;
+            bitir();
         });
         if (kolonOlcu.length) kolonCipleri("Kolon", "gp-veri-kolon", c => kolonOlcu.some(o => (c.olculer || []).indexOf(o) >= 0),
-            c => "Seçili ölçüler bu kolonda hesaplanamıyor (türü: " + (c.tur || "diğer") + ")", "kolonlar", "kolon", [], null, a.olcu_kolon_en_cok || 30);
+            c => "Seçili ölçüler bu kolonda hesaplanamıyor (türü: " + (c.tur || "diğer") + ")", "kolonlar", "kolon", [], null, a.olcu_kolon_en_cok || 30, true);
         tamamDugmesi();
         return form;
     }

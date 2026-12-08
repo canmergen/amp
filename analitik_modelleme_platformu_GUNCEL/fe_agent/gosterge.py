@@ -55,7 +55,8 @@ CAPRAZ_SUTUN = 8
 AY_EN_COK = 60
 KOR_EN_COK = 12
 COKLU_EN_COK = 12               # bir kartta yan yana en cok grafik (secilen kolonlar / kolon ciftleri)
-OLCU_KOLON_EN_COK = 30          # sayi kutusunda en cok kolon
+OLCU_KOLON_EN_COK = 30          # sayi kutusunda TEK TEK secilen en cok kolon
+OLCU_HEPSI_EN_COK = 300         # sayi kutusunda «Bütün Kolonlar» seciliyken tabloya giren en cok kolon
 # HESAP KAPSAMI: tablonun tamami ya da ORNEKLEM (satir duzeyinde rastgele secim; sonuclar agirlikla tablonun tamamina
 # olceklenir: bkz. gosterge_spark.ornekle). Yontemler ve hedef satir secenekleri:
 ORNEK_YONTEMLER = (("rastgele", "Rastgele"), ("donem", "Her Dönemden Eşit"), ("hedef_donem", "Hedef × Dönem Katmanlı"))
@@ -152,6 +153,8 @@ _KUP_BELLEK = {}                # tablo -> (zaman, kup): kup dosyasi her istekte
 OLCULER = {"satir": "Satır Sayısı", "kolon": "Kolon Sayısı", "tekil": "Farklı Değer Sayısı", "dolu": "Dolu Satır Sayısı", "bos": "Boş Oranı", "ort": "Ortalama",
            "medyan": "Medyan", "min": "En Küçük", "max": "En Büyük", "toplam": "Toplam", "std": "Standart Sapma"}
 SAYISAL_OLCULER = ("ort", "medyan", "min", "max")
+# olculerin EKRANDAKI sirasi (secim cipleri, kutucuklar ve tablonun sutunlari hep bu sirada; tiklama sirasina gore degil)
+OLCU_SIRASI = ("satir", "kolon", "dolu", "bos", "tekil", "ort", "medyan", "std", "min", "max", "toplam")
 KUTU_ALANLARI = (("min", "En Küçük"), ("p1", "%1"), ("p5", "%5"), ("medyan", "Medyan"), ("ort", "Ortalama"), ("p95", "%95"), ("p99", "%99"),
                  ("max", "En Büyük"))
 
@@ -334,14 +337,15 @@ def _secim_listesi(k, alan, tek, en_cok):
     return cikti[:en_cok]
 
 
-def alt_kartlar(kart):
+def alt_kartlar(kart, tum=None):
     """COKLU SECIMLI karti TEK SECIMLI kartlara acar (her biri ayri hesaplanir ve ayni kutuda yan yana cizilir):
-    sayi kutusu: her (olcu, kolon); diger kartlar: her (birinci kolon, ikinci kolon) cifti. Tek secimli kart kendisidir."""
+    sayi kutusu: her (olcu, kolon); diger kartlar: her (birinci kolon, ikinci kolon) cifti. Tek secimli kart kendisidir.
+    tum: panonun butun kolonlari (sayi kutusunda «Bütün Kolonlar» seciliyse kolonlar bunlardir)."""
     tur = kart["tur"]
-    temel = dict((a, v) for a, v in kart.items() if a not in ("kolonlar", "kolonlar2", "olculer"))
+    temel = dict((a, v) for a, v in kart.items() if a not in ("kolonlar", "kolonlar2", "olculer", "hepsi"))
     if tur == "olcu":
         cikti = []
-        kolonlar = kart.get("kolonlar") or ([kart["kolon"]] if kart.get("kolon") else [])
+        kolonlar = list(tum or [])[:OLCU_HEPSI_EN_COK] if kart.get("hepsi") else kart.get("kolonlar") or ([kart["kolon"]] if kart.get("kolon") else [])
         for o in kart.get("olculer") or [kart["olcu"]]:
             if o in ("satir", "kolon"):
                 cikti.append(dict((a, v) for a, v in dict(temel, olcu=o).items() if a != "kolon"))
@@ -373,7 +377,7 @@ def _eksik(kart):
     """Kartin secimi tamam degil mi (kolonu / boyutu henuz secilmedi: kartin icinden secilir)."""
     tur = kart["tur"]
     if tur == "olcu":
-        return any(o not in ("satir", "kolon") for o in (kart.get("olculer") or [kart.get("olcu")])) and not kart.get("kolon")
+        return any(o not in ("satir", "kolon") for o in (kart.get("olculer") or [kart.get("olcu")])) and not kart.get("kolon") and not kart.get("hepsi")
     if tur == "suzme":
         return not kart.get("boyut")
     return bool(PALET_SOZLUK[tur].get("k1")) and (not kart.get("kolon") or (_k2_gerek(kart) and not kart.get("kolon2")))
@@ -407,10 +411,13 @@ def _kart_dogrula(k, bilgi, veri_var):
         olculer = _secim_listesi(k, "olculer", "olcu", len(OLCULER))
         if not olculer or any(o not in OLCULER for o in olculer):
             raise AdimHatasi("Sayı kutusunun ölçüsü geçersiz.")
+        olculer = sorted(olculer, key=lambda o: OLCU_SIRASI.index(o) if o in OLCU_SIRASI else len(OLCU_SIRASI))       # (hep ayni sirada)
         kart["olcu"] = olcu = olculer[0]
         if len(olculer) > 1:
             kart["olculer"] = olculer
-        if any(o not in ("satir", "kolon") for o in olculer) and kolonlar:        # (kolon henuz secilmediyse kart «bekliyor» olarak saklanir)
+        if k.get("hepsi") and any(o not in ("satir", "kolon") for o in olculer):
+            kart["hepsi"] = True            # «Bütün Kolonlar»: olculer panonun BUTUN kolonlari icin (tek tek kolon secimi saklanmaz)
+        elif any(o not in ("satir", "kolon") for o in olculer) and kolonlar:        # (kolon henuz secilmediyse kart «bekliyor» olarak saklanir)
             tek = len(olculer) == 1 and len(kolonlar) == 1
             for c in kolonlar:
                 bc = bilgi.get(c)
@@ -1389,6 +1396,8 @@ def varsayilan_baslik(kart, kup=None):
     tur, a, b = kart["tur"], kart.get("kolon"), kart.get("kolon2")
     k1, k2, ol = kart.get("kolonlar") or [], kart.get("kolonlar2") or [], kart.get("olculer") or []
     adlar = lambda l: ", ".join(l[:3]) + (" ve %d kolon daha" % (len(l) - 3) if len(l) > 3 else "")       # noqa: E731
+    if tur == "olcu" and kart.get("hepsi"):
+        return TURLER[tur] + ": Bütün Kolonlar"
     if tur == "olcu" and (len(ol) > 1 or len(k1) > 1):          # (coklu sayi kutusu: tek kolonsa kolonun adi)
         return TURLER[tur] + ": " + adlar(k1) if len(k1) > 1 else (a if a and any(o not in ("satir", "kolon") for o in ol or [kart["olcu"]]) else TURLER[tur])
     if len(k1) > 1 or len(k2) > 1:                              # (coklu kart: kartin turu ve kolonlari)
@@ -1757,13 +1766,15 @@ def ac(kimlik, durum=None):
     kartli = set(k.get("boyut") for k in pano.get("kartlar") or [] if k.get("tur") == "suzme")
     sec = dict((kod, v) for kod, v in secim(kup, pano.get("filtre")).items() if kod in kartli)
     bellek = {}
+    bilgi = kolon_bilgisi(h, pano.get("kolonlar"), kup)
+    tum = [b["ad"] for b in bilgi]
 
     def veri(k):
         """Kartin verisi. COKLU secimde her alt kart ayri hesaplanir: sayi kutusunda {"olcumler": [...]}, diger kartlarda
         {"coklu": [{"baslik", "veri"}]} (ayni kutuda yan yana cizilir)."""
         hesapla = lambda x: kart_verisi(x, h, pano.get("kolonlar"), kup, sec, bellek)        # noqa: E731
-        alt = alt_kartlar(k)
-        if len(alt) <= 1:
+        alt = alt_kartlar(k, tum)
+        if len(alt) <= 1 and not (k["tur"] == "olcu" and k.get("hepsi") and alt and alt[0].get("kolon")):
             return hesapla(alt[0])
         if k["tur"] == "olcu":
             return {"olcumler": [{"olcu": x["olcu"], "olcu_ad": OLCULER[x["olcu"]], "kolon": x.get("kolon") or "", "veri": hesapla(x)} for x in alt]}
@@ -1773,7 +1784,7 @@ def ac(kimlik, durum=None):
     ciftler, kor = pano_gerekleri(pano, kup) if kup else ([], False)
     return {"pano": {"id": pano["id"], "ad": pano["ad"], "tablo": tablo or "", "tablo_gorunen": ks.gorunen_ad(tablo) if tablo else "",
                      "otomatik_bekliyor": bool(pano.get("otomatik_bekliyor"))},
-            "kartlar": kartlar, "kolonlar": kolon_bilgisi(h, pano.get("kolonlar"), kup),
+            "kartlar": kartlar, "kolonlar": bilgi,
             "tablo": {"ozet_var": bool(h), "satir": int(kup["satir"]) if kup else int(h["ozet"].get("satir") or 0) if h else 0,
                       "zaman": (h or {}).get("zaman") or 0,
                       # kolon: panonun kullandigi (secilen) kolon sayisi; tum_kolon: tablonun butun kolonlari (acik calismadan)
@@ -1786,7 +1797,8 @@ def ac(kimlik, durum=None):
                        "k1_ad": p.get("k1_ad") or "Kolon", "k2_ad": p.get("k2_ad") or "İkinci Kolon", "olculer": list(p.get("olculer") or []),
                        "kolonlu": bool(p.get("k1")) or p["tur"] in ("olcu", "suzme", "metin"), "hazir": bool(kup) or not p.get("kup"),
                        "aralikli": bool(p.get("aralikli")), "degerli": bool(p.get("degerli")), "hedefli": bool(p.get("hedefli"))} for p in PALET],
-            "aralik_secenek": list(ARALIK_SECENEK), "aralik_varsayilan": ARALIK_VARSAYILAN, "coklu_en_cok": COKLU_EN_COK, "olcu_kolon_en_cok": OLCU_KOLON_EN_COK}
+            "aralik_secenek": list(ARALIK_SECENEK), "aralik_varsayilan": ARALIK_VARSAYILAN, "coklu_en_cok": COKLU_EN_COK, "olcu_kolon_en_cok": OLCU_KOLON_EN_COK,
+            "olcu_sirasi": [o for o in OLCU_SIRASI if o in OLCULER]}
 
 
 def tablolar(durum):
