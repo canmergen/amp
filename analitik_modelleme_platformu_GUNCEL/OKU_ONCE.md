@@ -4987,3 +4987,27 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   sayaç «k / N satır, m / M kolon gösteriliyor» diye güncellenir. Durum tabloya göre saklanır (`onzGor`).
 - **Sınır:** arama, süzgeç ve sıralama ÇEKİLEN satırlarda çalışır (en çok ilk 1.000 satır); tablonun tamamında satır
   arama / süzme bu bölümde yoktur (tam veri için Gösterge Paneli'nin süzme kartları kullanılır).
+
+## Gösterge Paneli: kartlarda çoklu seçim (birden çok ölçü, birden çok kolon), bütün kolonların görünmesi
+
+- **Seçim çiplerle:** kartın «Veri» formunda ölçü ve kolonlar tıklanabilir çiptir (birden çok seçilir; tıklayınca hemen
+  kaydedilir, yeniden tıklayınca çıkar). Tablonun BÜTÜN kolonları görünür: bu analize uymayan kolon kapalıdır ve ipucunda
+  nedenini söyler («Bu analiz sayısal kolon ister; bu kolonun türü: kategorik»); uygun kolonlar önde. Tek seçimli alanlar
+  (aralık sayısı, sayılan değer, süzülecek kolon, kartın tek ölçüsü) seçim kutusu olarak kaldı.
+- **Formun yeri:** kolonu henüz seçilmemiş kartta form kartın içindedir ve seçim tamamlanınca kapanır. «Veri» ile
+  açılınca kartın ALTINDA açılır (`gp-veri-acilir`), kart görünmeye devam eder; «Tamam» ya da «Veri» kapatır.
+- **Sayı Kutusu (`olcu`):** `olculer` (birden çok ölçü) ve `kolonlar` (en çok `OLCU_KOLON_EN_COK` = 30). Tek kolonda her ölçü
+  aynı kutuda bir kutucuk; birden çok kolonda TABLO (satır = kolon, sütun = ölçü), tablo geneli ölçüler (satır, kolon
+  sayısı) üstte kutucuk. Bir ölçü bir kolonda hesaplanamıyorsa o hücre «Yok» yazar (nedeni ipucunda); kart reddedilmez.
+- **Diğer kartlar:** `kolonlar` (birinci kolon) ve `kolonlar2` (ikinci kolon) listeleri; her (birinci, ikinci) çifti için
+  AYNI analiz ayrı hesaplanır ve aynı kutuda yan yana, eşit boyda çizilir (en çok `COKLU_EN_COK` = 12 grafik; aynı kolon
+  kendisiyle eşlenmez). Kolon çiftleri ve karşılaştırmalar her çift için ayrı aranır (`_acik_kartlar`).
+- **Kayıt biçimi:** tek seçimde eskisi gibi yalnız `kolon` / `kolon2` / `olcu`; birden çok seçimde ayrıca liste
+  (`kolonlar` / `kolonlar2` / `olculer`), ilk öğe tek alanlarda da durur. `gosterge.alt_kartlar` çoklu kartı tek seçimli
+  kartlara açar; `ac` sayı kutusunda `veri.olcumler`, diğerlerinde `veri.coklu` döndürür.
+- **Kart kendiliğinden büyür:** seçim çoğalınca (çok kolonlu sayı kutusu en az 2 × 2; diğerlerinde grafik sayısı kadar
+  genişlik) içerik sığsın diye; sonra yine elle küçültülebilir.
+- **Sayı değerli kategorik kolon:** az sayıda farklı sayı taşıyan kolon (0 / 1, taksit sayısı; küpte kategorik) için sayı
+  kutusunda ortalama, medyan, toplam, en küçük, en büyük, standart sapma değer sayımlarından KESİN hesaplanır
+  (`_deger_olcusu`); örneğin 0 / 1 hedefin ortalaması hedef oranıdır.
+- Kodla kurulan ad: «Histogram: TUTAR, BAKIYE», «Sayı Kutusu: A, B, C ve 2 kolon daha».

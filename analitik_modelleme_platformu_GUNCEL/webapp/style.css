@@ -7365,3 +7365,22 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-hesap-toplam-sure { cursor: pointer; font-family: inherit; }
 .gp-hesap-toplam-sure:hover, .gp-hesap-toplam-sure.acik { border-color: var(--metin); }
 .gp-hesap-asamalar { flex: 1 1 100%; order: 9; display: flex; flex-wrap: wrap; gap: var(--b-2); }
+
+/* ---- gösterge paneli: çoklu seçim (sayı kutusunda birden çok ölçü / kolon; kartta yan yana grafikler) ---- */
+.gp-kart.gp-duzenleniyor { overflow: visible; z-index: 20; }
+.gp-veri-form.gp-veri-acilir { position: absolute; top: calc(100% + 6px); left: -2px; width: max(100%, 460px); max-height: 60vh; flex: none; box-sizing: border-box;
+  background: var(--yuzey); border: 2px solid var(--metin); border-radius: 12px; box-shadow: 6px 6px 0 #111; z-index: 21; }
+.gp-veri-form.gp-veri-acilir.gp-veri-sola { left: auto; right: -2px; }
+.gp-veri-cok > .gp-suz-cipler { align-content: flex-start; }
+.gp-veri-form .gp-suz-cip:disabled { opacity: .45; border-style: dashed; }
+.gp-veri-tamam { align-self: flex-end; }
+.gp-olcum-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--b-2); }
+.gp-olcum { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: var(--b-2);
+  border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); text-align: center; }
+.gp-olcum-ad { font-size: var(--fs-kucuk); color: var(--metin-soluk); }
+.gp-olcum-deger { font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.gp-olcum-deger.gp-yok { color: var(--metin-soluk); font-weight: 600; }
+.gp-kart-govde.gp-coklu { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: var(--b-3); }
+.gp-coklu-oge { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; padding: var(--b-2); border: 1px solid var(--kenar-acik); border-radius: var(--r-kucuk); }
+.gp-coklu-ad { font-size: var(--fs-kucuk); text-align: center; overflow-wrap: anywhere; }
+.gp-coklu-oge > .gp-kart-govde { padding: 0; }

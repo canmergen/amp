@@ -28072,7 +28072,7 @@ function gostergeTablodanOlustur(tablo, gorunen, kolonlar) {
 const gpTarih = z => { try { return new Date(Number(z) * 1000).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
 const gpSayi = v => (v === null || v === undefined ? BOS_SIMGE : Number.isInteger(Number(v)) ? ftBinlik(v) : ftOndalik(v, 2));
 const gpDugme = (metin, sinif, tikla, baslik) => { const b = elYap("button", "dg-toplu-btn " + sinif, metin); b.type = "button"; if (baslik) { b.title = baslik; b.setAttribute("aria-label", baslik); } b.onclick = tikla; return b; };
-const gpKaydet = () => gpIstek("kaydet", { id: GP.acik.pano.id, kartlar: GP.acik.kartlar.map(k => ({ id: k.id, tur: k.tur, kolon: k.kolon, kolon2: k.kolon2, olcu: k.olcu, boyut: k.boyut, kova: k.kova, deger: k.deger, metin: k.metin, ad: k.ad, adsiz: k.adsiz, g: k.g, y: k.y })) });
+const gpKaydet = () => gpIstek("kaydet", { id: GP.acik.pano.id, kartlar: GP.acik.kartlar.map(k => ({ id: k.id, tur: k.tur, kolon: k.kolon, kolon2: k.kolon2, olcu: k.olcu, kolonlar: k.kolonlar, kolonlar2: k.kolonlar2, olculer: k.olculer, boyut: k.boyut, kova: k.kova, deger: k.deger, metin: k.metin, ad: k.ad, adsiz: k.adsiz, g: k.g, y: k.y })) });
 /* değerin yazımı: v.bicim "oran" ise yüzde; değilse sayı ve (varsa) birimi (varsayılan " satır") */
 const gpDeger = (v, x) => v.bicim === "oran" ? ftOran(x) : gpSayi(x) + (v.birim !== undefined ? v.birim : " satır");
 
@@ -28483,8 +28483,46 @@ function gpKucuk(tur) {
     else tablo();
     return s;
 }
+/* SAYI KUTUSUNDA BİRDEN ÇOK ÖLÇÜ / KOLON: tek kolonda (ya da kolonsuz) her ölçü bir kutucuk; birden çok kolonda TABLO
+   (satır = kolon, sütun = ölçü). Hesaplanamayan hücre «Yok» yazar, nedeni ipucunda. */
+function gpOlcumler(v) {
+    const g = elYap("div", "gp-kart-govde gp-olcumler");
+    const metin = x => !x || x.veri.sorun || x.veri.deger === null || x.veri.deger === undefined ? null : (x.veri.bicim === "oran" ? ftOran(x.veri.deger) : gpSayi(x.veri.deger));
+    const kolonlar = [], olculer = [];
+    v.olcumler.forEach(x => { if (x.kolon && kolonlar.indexOf(x.kolon) < 0) kolonlar.push(x.kolon); if (x.kolon && !olculer.some(o => o[0] === x.olcu)) olculer.push([x.olcu, x.olcu_ad]); });
+    const kutular = l => {
+        const iz = elYap("div", "gp-olcum-izgara");
+        l.forEach(x => { const d = elYap("div", "gp-olcum"), m = metin(x), b = elYap("b", "gp-olcum-deger" + (m === null ? " gp-yok" : ""), m === null ? "Yok" : m);
+            if (m === null && x.veri.sorun) b.title = x.veri.sorun;
+            d.append(elYap("span", "gp-olcum-ad", x.olcu_ad), b); iz.appendChild(d); });
+        g.appendChild(iz);
+    };
+    if (kolonlar.length <= 1) { kutular(v.olcumler); return g; }
+    if (v.olcumler.some(x => !x.kolon)) kutular(v.olcumler.filter(x => !x.kolon));          /* tablo geneli ölçüler (satır, kolon sayısı) */
+    const sar = elYap("div", "gp-tablo-sar"), tb = elYap("table", "dg-tablo gp-tablo gp-olcum-tablo"), hr = elYap("tr");
+    ["Kolon"].concat(olculer.map(o => o[1])).forEach(b => hr.appendChild(elYap("th", "", b)));
+    const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+    const gv = elYap("tbody");
+    kolonlar.forEach(c => {
+        const tr = elYap("tr"); tr.appendChild(elYap("td", "gl-dg-kolon", c));
+        olculer.forEach(o => { const x = v.olcumler.find(y => y.kolon === c && y.olcu === o[0]), m = metin(x), td = elYap("td", m === null ? "gp-yok" : "", m === null ? "Yok" : m);
+            if (m === null && x && x.veri.sorun) td.title = x.veri.sorun; tr.appendChild(td); });
+        gv.appendChild(tr);
+    });
+    tb.appendChild(gv); sar.appendChild(tb); g.appendChild(sar);
+    return g;
+}
+/* BİRDEN ÇOK KOLONLU KART: seçilen her kolon (ya da kolon çifti) için AYNI analiz, aynı kutuda yan yana, eşit boyda */
+function gpCoklu(k, v) {
+    const g = elYap("div", "gp-kart-govde gp-coklu");
+    v.coklu.forEach(x => { const o = elYap("div", "gp-coklu-oge"); o.append(elYap("b", "gp-coklu-ad", x.baslik), gpKartIcerik({ id: k.id, tur: k.tur, veri: x.veri })); g.appendChild(o); });
+    return g;
+}
 function gpKartIcerik(k) {
     const v = k.veri || {}, g = elYap("div", "gp-kart-govde");
+    if (v.olcumler) return gpOlcumler(v);
+    if (v.coklu) return gpCoklu(k, v);
+    if (v.bekliyor) { g.appendChild(elYap("div", "gl-not gp-sorun", "Kolon seçilmedi.")); return g; }
     if (v.sorun) {
         g.appendChild(elYap("div", "gl-not gp-sorun", v.sorun));
         /* hesaplanmamış kolon çifti / korelasyon: yalnız o kolonlar tablonun tamamında taranır */
@@ -28524,8 +28562,27 @@ function gpKartIcerik(k) {
    yalnız o karta UYGUN kolonlar çıkar. Seçim tamamlanınca hemen kaydedilir. Süzme kartında süzülecek boyut seçilir. */
 function gpVeriFormu(a, k) {
     const form = elYap("div", "gp-veri-form"), pl = (a.palet || []).find(x => x.tur === k.tur) || { k1: [], k2: [], olculer: [] };
+    /* «Veri» ile açıldıysa seçimler eklenip çıkarılırken form AÇIK kalır; kolonu henüz seçilmemiş kartta seçim tamamlanınca kapanır */
+    const acikca = GP.duzenle === k.id, enCok = a.coklu_en_cok || 12;
+    /* ÇOKLU SEÇİM: k.kolonlar / k.kolonlar2 / k.olculer listeleri; ilk öğe tek alanlarda da durur (k.kolon, k.kolon2, k.olcu) */
+    const liste = (alan, tek) => Array.isArray(k[alan]) && k[alan].length ? k[alan].slice() : (k[tek] ? [k[tek]] : []);
+    const yaz = (alan, tek, l) => { k[alan] = l; k[tek] = l[0] || ""; };
     const k2Gerek = () => pl.k2.length > 0 && !(k.tur === "kirilim" && k.olcu === "satir");
-    const tam = () => k.tur === "olcu" ? (k.olcu === "satir" || k.olcu === "kolon" || !!k.kolon) : k.tur === "suzme" ? !!k.boyut : !pl.k1.length || (!!k.kolon && (!k2Gerek() || !!k.kolon2));
+    const tam = () => k.tur === "olcu" ? (liste("olculer", "olcu").every(o => o === "satir" || o === "kolon") || !!k.kolon) : k.tur === "suzme" ? !!k.boyut : !pl.k1.length || (!!k.kolon && (!k2Gerek() || !!k.kolon2));
+    /* seçim çoğalınca kart KENDİLİĞİNDEN büyür (içerik sığsın; kullanıcı sonra yine istediği boyuta çeker): sayı kutusu
+       çok kolonda en az 2 × 2 (tablo), çok ölçüde en az 2 genişlik; diğer kartlarda grafik sayısı kadar genişlik (en çok ızgara) */
+    const buyut = () => {
+        const kl = liste("kolonlar", "kolon").length;
+        if (k.tur === "olcu") {
+            const ol = liste("olculer", "olcu");
+            if (ol.length > 2 || kl > 1) k.g = Math.max(k.g || 1, 2);
+            if (kl > 1 && ol.some(o => o !== "satir" && o !== "kolon")) k.y = Math.max(k.y || 1, 2);
+        } else {
+            const n = kl * (k2Gerek() ? Math.max(1, liste("kolonlar2", "kolon2").length) : 1);
+            if (n > 1) k.g = Math.max(k.g || 2, Math.min(a.g_en_cok || 4, n));
+        }
+    };
+    const bitir = () => { buyut(); if (tam()) { if (!acikca) GP.duzenle = null; gpKaydet(); } else gpCiz(); };
     const secim = (etiket, sinif, secenekler, deger, degisince) => {
         const l = elYap("label", "kts-isk-alan " + sinif); l.appendChild(elYap("span", "", etiket));
         const s = document.createElement("select");
@@ -28533,7 +28590,34 @@ function gpVeriFormu(a, k) {
         s.value = deger || ""; s.onchange = () => { degisince(s.value); if (tam()) { GP.duzenle = null; gpKaydet(); } else gpCiz(); };
         l.appendChild(s); form.appendChild(l);
     };
-    const kolonlar = (siniflar, dis) => { const u = a.kolonlar.filter(c => c.ad !== dis && (c.siniflar || []).some(x => siniflar.indexOf(x) >= 0)); return [["", u.length ? "Kolon seçin" : "Uygun kolon yok"]].concat(u.map(c => [c.ad, c.ad])); };
+    /* tıklanabilir çipler (birden çok seçilebilir; tıklayınca hemen uygulanır). ogeler: [{deger, ad, secili, kapali, ipucu}] */
+    const cipler = (etiket, sinif, ogeler, tikla) => {
+        const l = elYap("div", "kts-isk-alan gp-veri-cok " + sinif); l.appendChild(elYap("span", "", etiket));
+        const kap = elYap("div", "gp-suz-cipler"); kap.setAttribute("role", "group"); kap.setAttribute("aria-label", etiket);
+        if (!ogeler.length) kap.appendChild(elYap("span", "gl-not", "Kolon yok"));
+        ogeler.forEach(o => {
+            const b = elYap("button", "gp-suz-cip" + (o.secili ? " secili" : ""), o.ad);
+            b.type = "button"; b.disabled = !!o.kapali; b.setAttribute("aria-pressed", o.secili ? "true" : "false"); if (o.ipucu) b.title = o.ipucu;
+            b.onclick = () => tikla(o.deger);
+            kap.appendChild(b);
+        });
+        l.appendChild(kap); form.appendChild(l);
+    };
+    const SINIF_AD = { sayisal: "sayısal", kategorik: "kategorik", tarih: "tarih", diger: "diğer" };
+    /* KOLON ÇİPLERİ: tablonun BÜTÜN kolonları görünür; bu analize uymayan kolon kapalıdır ve nedenini söyler (uygunlar önde) */
+    const kolonCipleri = (etiket, sinif, uygunMu, neden, alan, tek, diger, sonra, sinir) => {
+        const enCok_ = sinir || enCok, secili = liste(alan, tek), dolu = secili.length >= enCok_;
+        const ogeler = a.kolonlar.map(c => {
+            const u = uygunMu(c), ayni = diger.length === 1 && diger[0] === c.ad, sec = secili.indexOf(c.ad) >= 0;
+            return { deger: c.ad, ad: c.ad, secili: sec, kapali: !u || ayni || (dolu && !sec), sira: u ? 0 : 1,
+                     ipucu: !u ? neden(c) : ayni ? "Diğer seçimle aynı kolon olamaz" : dolu && !sec ? "Bir kartta en çok " + enCok_ + " kolon seçilir" : "" };
+        });
+        ogeler.sort((x, y) => x.sira - y.sira);
+        cipler(etiket, sinif, ogeler, v => { const l = liste(alan, tek), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); else l.push(v); yaz(alan, tek, l); if (sonra) sonra(); bitir(); });
+    };
+    const sinifli = siniflar => [c => (c.siniflar || []).some(x => siniflar.indexOf(x) >= 0),
+        c => "Bu analiz " + siniflar.map(x => SINIF_AD[x] || x).join(" ya da ") + " kolon ister; bu kolonun türü: " + (c.tur || "diğer")];
+    const tamamDugmesi = () => { if (acikca) form.appendChild(gpDugme("Tamam", "gp-veri-tamam gp-ana-btn", () => { GP.duzenle = null; gpCiz(); }, "Seçimi kapat")); };
     if (k.tur === "suzme") { const b = (a.hesap && a.hesap.boyutlar) || []; secim("Süzülecek Kolon", "gp-veri-boyut", [["", b.length ? "Kolon seçin" : "Dönem ya da segment kolonu yok"]].concat(b.map(x => [x.kod, x.ad])), k.boyut, v => { k.boyut = v; }); return form; }
     if (k.tur === "metin") {
         const l = elYap("label", "kts-isk-alan gp-veri-metin"); l.appendChild(elYap("span", "", "Metin"));
@@ -28543,19 +28627,28 @@ function gpVeriFormu(a, k) {
         return form;
     }
     if (k.tur === "olcu") {
-        secim("Ölçü", "gp-veri-olcu", Object.keys(a.olculer).map(o => [o, a.olculer[o]]), k.olcu, v => { k.olcu = v; k.kolon = ""; });
-        if (k.olcu !== "satir" && k.olcu !== "kolon") { const u = a.kolonlar.filter(c => c.olculer.indexOf(k.olcu) >= 0); secim("Kolon", "gp-veri-kolon", [["", u.length ? "Kolon seçin" : "Uygun kolon yok"]].concat(u.map(c => [c.ad, c.ad])), k.kolon, v => { k.kolon = v; }); }
+        /* SAYI KUTUSU: birden çok ölçü ve birden çok kolon seçilebilir (tek kolonda ölçüler kutucuk, çok kolonda tablo) */
+        const ol = liste("olculer", "olcu"), kolonOlcu = ol.filter(o => o !== "satir" && o !== "kolon");
+        cipler("Ölçü", "gp-veri-olcu", Object.keys(a.olculer).map(o => ({ deger: o, ad: a.olculer[o], secili: ol.indexOf(o) >= 0 })), v => {
+            const l = liste("olculer", "olcu"), i = l.indexOf(v);
+            if (i >= 0) { if (l.length === 1) return; l.splice(i, 1); } else l.push(v);
+            yaz("olculer", "olcu", l); bitir();
+        });
+        if (kolonOlcu.length) kolonCipleri("Kolon", "gp-veri-kolon", c => kolonOlcu.some(o => (c.olculer || []).indexOf(o) >= 0),
+            c => "Seçili ölçüler bu kolonda hesaplanamıyor (türü: " + (c.tur || "diğer") + ")", "kolonlar", "kolon", [], null, a.olcu_kolon_en_cok || 30);
+        tamamDugmesi();
         return form;
     }
     if (pl.olculer.length) { if (!k.olcu) k.olcu = pl.olculer[0]; secim("Ölçü", "gp-veri-olcu", pl.olculer.map(o => [o, (a.grup_olculer || {})[o] || o]), k.olcu, v => { k.olcu = v; }); }
-    if (pl.k1.length) secim(pl.k1_ad, "gp-veri-kolon", kolonlar(pl.k1, k.kolon2), k.kolon, v => { k.kolon = v; });
-    if (k2Gerek()) secim(pl.k2_ad, "gp-veri-kolon2", kolonlar(pl.k2, k.kolon), k.kolon2, v => { k.kolon2 = v; if (pl.degerli) k.deger = ""; });
+    if (pl.k1.length) kolonCipleri(pl.k1_ad, "gp-veri-kolon", sinifli(pl.k1)[0], sinifli(pl.k1)[1], "kolonlar", "kolon", k2Gerek() ? liste("kolonlar2", "kolon2") : []);
+    if (k2Gerek()) kolonCipleri(pl.k2_ad, "gp-veri-kolon2", sinifli(pl.k2)[0], sinifli(pl.k2)[1], "kolonlar2", "kolon2", liste("kolonlar", "kolon"), () => { if (pl.degerli) k.deger = ""; });
     const kolonu = ad => a.kolonlar.find(c => c.ad === ad) || {};
     /* aralıklanan kolon sayısalsa: kaç aralığa bölüneceği (sınırlar yuvarlak sayılara oturur) */
     if (pl.aralikli && (kolonu(k.kolon).siniflar || []).indexOf("sayisal") >= 0)
         secim("Aralık Sayısı", "gp-veri-kova", (a.aralik_secenek || [5, 10, 20]).map(x => [String(x), "En çok " + x + " aralık"]), String(k.kova || a.aralik_varsayilan || 10), v => { k.kova = Number(v); });
     /* oran: ikinci kolonun hangi değeri sayılacak (seçilmezse «1», o da yoksa en az görülen değer) */
     if (pl.degerli && k.kolon2) secim("Sayılan Değer", "gp-veri-deger", [["", "Kendiliğinden (1 ya da en az görülen)"]].concat((kolonu(k.kolon2).degerler || []).map(d => [d[0], d[1]])), k.deger || "", v => { k.deger = v; });
+    tamamDugmesi();
     return form;
 }
 
@@ -28796,7 +28889,16 @@ function gpPanoCiz(kok) {
             satir.append(elYap("b", "gp-kart-baslik", k.baslik), kaldir);
             kart.appendChild(satir);
         }
-        if ((k.veri && k.veri.bekliyor) || GP.duzenle === k.id) kart.appendChild(gpVeriFormu(a, k)); else kart.appendChild(gpKartIcerik(k));
+        /* kolonu henüz seçilmemiş kartta form kartın İÇİNDE; «Veri» ile açılınca kartın ALTINDA açılır (kart görünmeye devam
+           eder: seçim eklenip çıkarıldıkça sonuç hemen görülür) */
+        if (k.veri && k.veri.bekliyor) kart.appendChild(gpVeriFormu(a, k));
+        else {
+            kart.appendChild(gpKartIcerik(k));
+            if (GP.duzenle === k.id) {
+                const f = gpVeriFormu(a, k); f.classList.add("gp-veri-acilir"); kart.classList.add("gp-duzenleniyor"); kart.appendChild(f);
+                requestAnimationFrame(() => { if (f.isConnected && f.getBoundingClientRect().right > document.documentElement.clientWidth - 8) f.classList.add("gp-veri-sola"); });
+            }
+        }
         /* BOYUT: sağ alt köşe çekilir; ızgaranın sütun ve satır birimine oturur (bırakınca kaydedilir) */
         const boyut = elYap("span", "gp-boyut");
         boyut.title = "Çekerek kartın boyutunu değiştirin"; boyut.setAttribute("role", "slider"); boyut.setAttribute("aria-label", "«" + kAd + "» kartının boyutu"); boyut.tabIndex = 0;
