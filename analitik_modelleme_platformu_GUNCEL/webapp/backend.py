@@ -150,9 +150,14 @@ def _hata_govdesi(nerede, e, metin=None):
     # iz icermez; onsuz kullanici ne yapacagini bilemez.
     if isinstance(e, akis_durum.hafiza_duzeni.DuzenHatasi):
         metin = "%s %s" % (metin or "", str(e)[:700])
+    # Yer: hatanin turu ve kodda gectigi yerler (dosya:satir). Hata metni ve iz DEGIL; gunluge bakmadan teshis icin.
+    try:
+        yer = akis_durum.hafiza_duzeni.yer_ozeti(e)
+    except Exception:
+        yer = type(e).__name__
     cevap = "HATA: %s\n\nHata kodu: %s, bu kodu ilettiğinizde kayıtlardan " \
-            "ayrıntıya ulaşılabilir." % (
-                (metin or "İşlem tamamlanamadı.").strip(), kod)
+            "ayrıntıya ulaşılabilir.\nYer: %s" % (
+                (metin or "İşlem tamamlanamadı.").strip(), kod, yer)
     return {"cevap": cevap, "metin": cevap, "hata": True, "hata_kodu": kod}
 
 

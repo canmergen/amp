@@ -5118,6 +5118,11 @@ AMP_KAYITLAR/
 - **`PROJE_HAFIZASI` adı değiştirilirse** platform onu bulamaz: yeni klasör ilk açılışta BOŞ başlar ve bunu
   `klasor_duzeni.json` içine `eski_klasor: null` diye yazar. Düzeltmek için eski klasörün adı geri alınır ve
   `AMP_KAYITLAR` silinir (platform yeniden kurup kopyalar).
+- **Hata kutusunda «Yer» satırı.** Her hatada hatanın türü ve platform kodunda geçtiği yerler yazar
+  (`KeyError @ backend:1434 karsilama_endpoint > akis_durum.py:229 _yaz`; `hafiza_duzeni.yer_ozeti`). Hata metni ve iz
+  yazmaz (yol, bağlantı bilgisi taşıyabilir); onlar yine yalnız günlükte.
+- **Dosya listesi her seferinde depodan alınır** (`hafiza_duzeni.taze_liste`): `dataiku.Folder` listeyi nesnenin içinde
+  sakladığı için aynı nesneyle ikinci liste, arada yazılan / silinen dosyaları göstermiyordu.
 - **Klasör kullanılamıyorsa neden ekranda yazar.** Klasör açılamadı, listelenemedi, yazılamadı ya da aktarım bitmedi
   ise kırmızı hata kutusu hangi aşamada ne olduğunu söyler (hatanın türü, metni ve `dosya:satır`;
   `hafiza_duzeni.DuzenHatasi`, `backend._hata_govdesi`). Bu durumda çalışma durumu «boş» sayılıp kaydın üstüne

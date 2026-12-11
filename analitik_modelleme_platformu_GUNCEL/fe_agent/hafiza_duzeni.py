@@ -382,6 +382,33 @@ def _calisma_klasorleri(yollar):
     return bulunan
 
 
+def taze_liste(klasor, *a, **k):
+    """Klasorun dosya listesi, HER SEFERINDE depodan. dataiku.Folder listeyi nesnenin icinde saklar (partition_infos):
+    ayni nesneyle ikinci kez sorulunca ilk liste doner; yazma / silme sonrasi bayat kalir."""
+    try:
+        if isinstance(getattr(klasor, "partition_infos", None), dict):
+            klasor.partition_infos.clear()
+    except Exception:           # pylint: disable=broad-except
+        pass
+    return klasor.list_paths_in_partition(*a, **k)
+
+
+def yer_ozeti(e, en_cok=4):
+    """Hatanin TURU ve platform kodunda gectigi yerler (dosya:satir islev). Hata metni ve iz ICERMEZ (yol, baglanti
+    bilgisi tasiyabilir); ekranda gosterilebilir."""
+    import os
+    import traceback
+    try:
+        adimlar = []
+        for f in traceback.extract_tb(e.__traceback__):
+            dosya = "backend" if f.filename == "<string>" or f.filename.endswith("backend.py") else os.path.basename(f.filename)
+            if dosya == "backend" or "fe_agent" in f.filename.replace("\\", "/"):
+                adimlar.append("%s:%s %s" % (dosya, f.lineno, f.name))
+        return "%s @ %s" % (type(e).__name__, " > ".join(adimlar[-en_cok:]) or "?")
+    except Exception:           # pylint: disable=broad-except
+        return type(e).__name__
+
+
 def _json_oku(klasor, yol):
     try:
         with klasor.get_download_stream(yol) as s:
@@ -403,7 +430,7 @@ def calisma_klasoru(klasor, v):
         if k and simdi - k[1] < (C_SURE_VAR if k[2] else C_SURE_YOK):
             return k[0]
     try:
-        bulunan = _calisma_klasorleri(klasor.list_paths_in_partition())
+        bulunan = _calisma_klasorleri(taze_liste(klasor))
     except Exception:           # pylint: disable=broad-except
         if k:
             return k[0]         # liste alinamadi: bilinen ad
@@ -497,7 +524,7 @@ class Duzen(object):
 
     def liste(self, *a, **k):
         gorulen, cikti = set(), []
-        for y in self.klasor.list_paths_in_partition(*a, **k) or []:
+        for y in taze_liste(self.klasor, *a, **k) or []:
             m = mantiksal(y)
             if m not in gorulen:
                 gorulen.add(m)
@@ -564,13 +591,13 @@ def aktar(eski, yeni):
     klasorde zaten duran dosyanin ustune yazmaz (yarim kalan aktarim kaldigi yerden surer). Doner: rapor ya da
     (yeni klasorde aktarim isareti varsa) None."""
     try:
-        yeni_var = {_duz(y) for y in yeni.list_paths_in_partition() or []}
+        yeni_var = {_duz(y) for y in taze_liste(yeni) or []}
     except Exception as e:      # pylint: disable=broad-except
         raise DuzenHatasi("%s klasörünün dosya listesi alınamadı (%s)." % (YENI_AD, hata_ozeti(e)))
     if ISARET in yeni_var:
         return None
     try:
-        eski_yollar = sorted({_duz(y) for y in eski.list_paths_in_partition() or []})
+        eski_yollar = sorted({_duz(y) for y in taze_liste(eski) or []})
     except Exception as e:      # pylint: disable=broad-except
         raise DuzenHatasi("%s klasörünün dosya listesi alınamadı (%s); kayıtlar aktarılmadan %s kullanılmaz."
                           % (ESKI_AD, hata_ozeti(e), YENI_AD))
