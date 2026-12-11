@@ -765,6 +765,17 @@ _DENEME = [0]
 DENEME_EN_COK = 2               # bu kadar denemede aktarilamayan dosya kalirsa platform yine de acilir (rapora yazilir)
 
 
+def sifirla():
+    """Kayit klasoru degisti (elle silindi, yeniden acildi): hazirlik ve bellekteki klasor adlari unutulur; sonraki
+    kullanimda klasor bastan hazirlanir."""
+    global _HAZIR               # pylint: disable=global-statement
+    with _HAZIR_KILIT:
+        _HAZIR = False
+        _DENEME[0] = 0
+    with _C_KILIT:
+        _C_BELLEK.clear()
+
+
 def hazirla(yeni, eski_ac):
     """Yeni klasor kullanilmadan once BIR KEZ: aktarim isareti yoksa eski klasordeki dosyalari aktarir ve isareti
     yazar. eski_ac(): eski klasor (ham) ya da projede yoksa None. Aktarim bitmeden klasor kullanilmaz (yarim

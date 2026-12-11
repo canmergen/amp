@@ -252,7 +252,8 @@ class KorunanKlasor(object):
 
 
 _KLASOR_KILIT = threading.Lock()
-_KAYIT_KIMLIK = [None]          # AMP_KAYITLAR'in Dataiku kimligi (surec basina bir kez cozulur)
+_KAYIT_KIMLIK = [None, 0.0]     # AMP_KAYITLAR'in Dataiku kimligi ve en son ne zaman dogrulandigi
+KLASOR_DENETIM_SN = 30.0        # klasorun hala yerinde oldugu bu aralikla dogrulanir (elle silinirse yeniden kurulur)
 
 
 def _klasor_tanimlari(proje):
@@ -271,18 +272,25 @@ def _klasor_yeri(proje, tanim):
 def _kayit_klasoru_kimligi():
     """AMP_KAYITLAR'in kimligi. Klasor projede YOKSA OLUSTURUR (elle is yok): onceki klasorle (PROJE_HAFIZASI) ayni
     baglantida ve ayni turde; o da yoksa projedeki baska bir klasorunkiyle, hic klasor yoksa Dataiku'nun varsayilan
-    yerinde. Klasor listesi alinamazsa None (klasor adiyla acilir). Olusturulamazsa DuzenHatasi (nedeniyle)."""
-    if _KAYIT_KIMLIK[0]:
+    yerinde. Klasor listesi alinamazsa bilinen kimlik (yoksa None: klasor adiyla acilir). Olusturulamazsa DuzenHatasi.
+
+    ELLE SILINEN KLASOR: kimlik KLASOR_DENETIM_SN araligiyla yeniden dogrulanir. Klasor silinmisse (ya da silinip
+    yeniden acilmissa) yenisi olusturulur ve eski klasordeki kayitlar bastan aktarilir; backend'i yeniden baslatmak
+    gerekmez."""
+    if _KAYIT_KIMLIK[0] and time.time() - _KAYIT_KIMLIK[1] < KLASOR_DENETIM_SN:
         return _KAYIT_KIMLIK[0]
     with _KLASOR_KILIT:
-        if _KAYIT_KIMLIK[0]:
+        if _KAYIT_KIMLIK[0] and time.time() - _KAYIT_KIMLIK[1] < KLASOR_DENETIM_SN:
             return _KAYIT_KIMLIK[0]
         try:
             proje = dataiku.api_client().get_default_project()
             tanimlar = _klasor_tanimlari(proje)
         except Exception:       # pylint: disable=broad-except
-            return None
+            return _KAYIT_KIMLIK[0]
         kimlik = next((f.get("id") for f in tanimlar if f.get("name") == HAFIZA_FOLDER and f.get("id")), None)
+        if _KAYIT_KIMLIK[0] and kimlik != _KAYIT_KIMLIK[0]:
+            _KAYIT_KIMLIK[0] = None
+            hafiza_duzeni.sifirla()         # bilinen klasor artik yok: yeni klasor bastan hazirlanir (aktarim yinelenir)
         if not kimlik:
             ornek = next((f for f in tanimlar if f.get("name") == ESKI_HAFIZA_FOLDER), None) or (tanimlar[0] if tanimlar else None)
             yer = {}
@@ -300,7 +308,7 @@ def _kayit_klasoru_kimligi():
                     "%s klasörü projede yok ve oluşturulamadı (%s; istenen yer: %s). Dataiku'da Flow ekranından bu "
                     "adla boş bir klasör (Folder) açıp sayfayı yenileyin."
                     % (HAFIZA_FOLDER, hafiza_duzeni.hata_ozeti(e), ("%s / %s" % (yer.get("connection_name"), yer.get("folder_type"))) if yer else "varsayılan"))
-        _KAYIT_KIMLIK[0] = kimlik
+        _KAYIT_KIMLIK[0], _KAYIT_KIMLIK[1] = kimlik, time.time()
         return kimlik
 
 
