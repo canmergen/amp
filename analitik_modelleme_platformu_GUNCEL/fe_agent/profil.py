@@ -20,7 +20,7 @@ import uuid
 
 from fe_agent import motor
 from fe_agent import spark_is
-from fe_agent.akis_durum import AdimHatasi, _df_oku, _folder, metin_yaz
+from fe_agent.akis_durum import AdimHatasi, _df_oku, _folder, hafiza_goster, metin_yaz
 
 PROFIL_ADI = "profil.json"
 
@@ -70,8 +70,8 @@ def profil_cikar(veri_seti, klasor, sahip):
     profil["dosya_boyutu"] = toplam
     yol = profil_yolu(klasor)
     if not metin_yaz(yol, json.dumps(profil, ensure_ascii=False, default=str)):
-        raise AdimHatasi("Profil çalışma klasörüne yazılamadı (PROJE_HAFIZASI%s)."
-                         % yol)
+        raise AdimHatasi("Profil çalışma klasörüne yazılamadı (%s)."
+                         % hafiza_goster(yol))
     _ONBELLEK[yol] = (profil.get("kosu_id"), profil)
     return profil
 

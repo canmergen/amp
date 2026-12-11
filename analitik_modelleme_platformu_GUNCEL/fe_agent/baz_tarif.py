@@ -17,7 +17,7 @@ UC IS:
        spark      : buyuk Dataiku veri setleri; PySpark recipe'i (fe_agent/tarif_spark.py) sorguyu Spark SQL ile
                     calistirir. Recipe Flow'da kalir ve yeniden calistirilabilir.
        pandas     : kucuk Dataiku veri setleri; webapp'te ayni adimlar pandas ile
-  2) SAKLAMA (`kaydet`, `liste`, `sil`): tarif kalici hafizaya (/_baz_tarifleri) adiyla yazilir. Baz tablo her
+  2) SAKLAMA (`kaydet`, `liste`, `sil`): tarif kalici hafizaya (/ortak_bilgiler/baz_tablo_tarifleri) adiyla yazilir. Baz tablo her
      olusturuldugunda tarifi de kendiliginden saklanir.
   3) YENIDEN KULLANMA (`yukle`): sakli tarif baska bir calismanin sayfasina yuklenir: tablolar, iskelet ve adimlar
      ayni secimlerle gelir; «Baz Tabloyu Oluştur» ayni veriyi yeniden uretir.
@@ -34,13 +34,14 @@ import pandas as pd
 
 from fe_agent import adim_birlestirme as B
 from fe_agent import adim_donusum as donusum
+from fe_agent import hafiza_duzeni
 from fe_agent import kaynak_sayfa as ks
 from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi
 
 SURUM = 1
-KLASOR = "/_baz_tarifleri"
-DIZIN = KLASOR + "/dizin.json"
+KLASOR = hafiza_duzeni.TARIF_KLASORU            # her tarif kendi adiyla bir dosya: /ortak_bilgiler/baz_tablo_tarifleri/<TARIF>.json
+DIZIN = KLASOR + "/" + hafiza_duzeni.TARIF_DIZINI    # tariflerin listesi: [{"id", "ad", "dosya", ...}]
 AD_EN_UZUN = 60
 TARIF_EN_COK = 200
 # Veritabani yolunda sonuc webapp bellegine TEK SEFERDE alinir; satir x kolon bu siniri asarsa satir satir akitilir.
@@ -314,7 +315,6 @@ def olustur(durum, ad):
             satir = int(len(baz))
     ozet = {"satir": satir, "kolon": kolon, "yol": yol}
     kayit = dict(tarif, veri_seti=ad, ozet=ozet, zaman=time.time())
-    ks.metin_yaz("/%s/baz_tarif.json" % klasor, json.dumps(kayit, ensure_ascii=False, default=str))
     try:
         kaydet_tarif(kayit, ad)             # calismanin tarifi kalici hafizaya da (veri setinin adiyla)
     except AdimHatasi:
@@ -365,8 +365,10 @@ def _kimlik(ad):
     return hashlib.sha1(ad.strip().upper().encode("utf-8")).hexdigest()[:16]
 
 
-def _yol(kimlik):
-    return "%s/%s.json" % (KLASOR, kimlik)
+def _yol(kimlik, dizin=None):
+    """Tarifin dosyasi (adi tarifin adidir; listede "dosya" alaninda yazar). Listede yoksa None."""
+    dosya = next((x.get("dosya") for x in (_dizin() if dizin is None else dizin) if x["id"] == str(kimlik) and x.get("dosya")), None)
+    return "%s/%s" % (KLASOR, dosya) if dosya and "/" not in dosya else None
 
 
 def _dizin():
@@ -386,15 +388,20 @@ def kaydet_tarif(tarif, ad):
     kimlik = _kimlik(ad)
     kayit = dict(tarif, ad=ad, zaman=time.time())
     with ks._KILIT:
-        dizin = [x for x in _dizin() if x["id"] != kimlik]
+        tum = _dizin()
+        dizin = [x for x in tum if x["id"] != kimlik]
         if len(dizin) >= TARIF_EN_COK:
             raise AdimHatasi("En çok %d tarif saklanır; kullanmadığınız bir tarifi silin." % TARIF_EN_COK)
-        if not ks._hafiza_dosya_yaz(_yol(kimlik), json.dumps(kayit, ensure_ascii=False, default=str)):
-            raise AdimHatasi("Tarif saklanamadı (hafıza klasörüne yazılamadı).")
-        dizin.append({"id": kimlik, "ad": ad, "zaman": kayit["zaman"], "tablo": len(tarif["tablolar"]),
+        eski = next((x.get("dosya") for x in tum if x["id"] == kimlik), None)
+        dosya = hafiza_duzeni.dizin_dosyasi(tum, kimlik, ad, ayrilan=(hafiza_duzeni.TARIF_DIZINI,))
+        if not ks._hafiza_dosya_yaz("%s/%s" % (KLASOR, dosya), json.dumps(kayit, ensure_ascii=False, default=str)):
+            raise AdimHatasi("Tarif saklanamadı (kayıt klasörüne yazılamadı).")
+        dizin.append({"id": kimlik, "ad": ad, "dosya": dosya, "zaman": kayit["zaman"], "tablo": len(tarif["tablolar"]),
                       "adim": len(tarif["adimlar"]), "kolon": len(tarif["kolonlar"]), "ozellik": len(tarif["ozellikler"]),
                       "tablolar": [t["gorunen"] for t in tarif["tablolar"]]})
         ks._hafiza_dosya_yaz(DIZIN, json.dumps(dizin, ensure_ascii=False))
+        if eski and eski.lower() != dosya.lower() and "/" not in eski:
+            ks._hafiza_dosya_sil("%s/%s" % (KLASOR, eski))
     return kimlik
 
 
@@ -404,7 +411,8 @@ def kaydet(durum, ad):
 
 
 def oku(kimlik):
-    t = ks._hafiza_dosya_oku(_yol(str(kimlik)))
+    yol = _yol(kimlik)
+    t = ks._hafiza_dosya_oku(yol) if yol else None
     if not isinstance(t, dict) or not isinstance(t.get("tablolar"), list):
         raise AdimHatasi("Tarif bulunamadı; silinmiş olabilir.")
     return t
@@ -412,9 +420,11 @@ def oku(kimlik):
 
 def sil(kimlik):
     with ks._KILIT:
-        dizin = [x for x in _dizin() if x["id"] != str(kimlik)]
-        ks._hafiza_dosya_yaz(DIZIN, json.dumps(dizin, ensure_ascii=False))
-        ks._hafiza_dosya_yaz(_yol(str(kimlik)), "{}")
+        tum = _dizin()
+        yol = _yol(kimlik, tum)
+        ks._hafiza_dosya_yaz(DIZIN, json.dumps([x for x in tum if x["id"] != str(kimlik)], ensure_ascii=False))
+        if yol:
+            ks._hafiza_dosya_sil(yol)       # tarifin dosyasi da silinir (bos dosya birakilmaz)
 
 
 def yukle(durum, kimlik):

@@ -8,6 +8,14 @@ from fe_agent import validasyon
 from fe_agent import akis_atif
 
 from fe_agent.akis_metin import BIRLESTIREN_MODLAR, model_tipi
+from fe_agent.akis_durum import hafiza_goster
+
+
+def _uretim_kodu_yolu(durum):
+    from fe_agent.akis_faz03 import uretim_kodu_yolu
+    return uretim_kodu_yolu(durum)
+
+
 from fe_agent.akis_durum import (
     BAZ_ADI, LINEAGE_ADI, _dataset_okunur_mu, _df_oku, _ond, _sayi, _yaz,
     GECERSIZ_BIRLESIM, bolme_ayarlari, bolme_uyarilari, katlar,
@@ -879,12 +887,12 @@ def katalog_uygula(durum):
             "  Veri seti      : %s\n  Hedef          : %s\n"
             "  Üretilen       : %s değişken\n  Sızıntıyı geçen: %s\n"
             "  Seçilen        : %s\n  Model katkısı  : Δ ROC-AUC %s\n\n"
-            "ÇIKTILAR\n  %s\n  PROJE_HAFIZASI/uretim_kodu.py%s%s\n\n"
+            "ÇIKTILAR\n  %s\n  %s%s%s\n\n"
             "Çalışma tamamlandı."
             % (_sayi(len(tablo)), _sayi(secilen),
                durum["veri_seti"], (durum.get("meta") or {}).get("target"),
                _sayi(len(durum.get("uretilen") or [])),
                _sayi(len((durum.get("kalite") or {}).get("gecti") or [])),
                _sayi(secilen), katki,
-               ("%s veri seti" % yazildi) if yazildi else "PROJE_HAFIZASI%s" % yedek,
-               ek, atlanan_not))
+               ("%s veri seti" % yazildi) if yazildi else hafiza_goster(yedek),
+               hafiza_goster(_uretim_kodu_yolu(durum)), ek, atlanan_not))

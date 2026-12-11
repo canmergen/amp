@@ -314,8 +314,8 @@ def _sayili_mi(calisma):
 
 def _hafiza():
     # Silinen calismanin klasorune yazma burada da reddedilir.
-    return akis_durum.KorunanKlasor(
-        dataiku.Folder(getattr(akis, "HAFIZA_FOLDER", "PROJE_HAFIZASI")))
+    # Yollar duzenli yerlerine cevrilir; ilk kullanimda eski klasordeki kayitlar aktarilir (akis_durum._folder).
+    return akis_durum._folder()
 
 
 def _calisma_kaydi_oku(kati=False):
@@ -2301,10 +2301,11 @@ def calisma_sil_endpoint():
 
         govde = {"tamam": True, "silinen": hedef}
         if _v_mi(hedef) and _klasor_duruyor_mu(hafiza, hedef):
-            govde["not"] = ("%s klasörünün içi boşaltıldı ama Dataiku "
-                            "klasörün kendisini silmedi. Dataiku'da PROJE_HAFIZASI "
-                            "ekranından silebilirsiniz; boş klasör yeni "
-                            "çalışmalara engel olmaz." % hedef)
+            govde["not"] = ("%s çalışmasının klasörü boşaltıldı ama Dataiku "
+                            "klasörün kendisini silmedi. Dataiku'da %s "
+                            "ekranından silebilirsiniz (%s); boş klasör yeni "
+                            "çalışmalara engel olmaz."
+                            % (hedef, akis_durum.HAFIZA_FOLDER, akis_durum.hafiza_goster("/%s" % hedef)))
         if hedef == mevcut:
             govde["sonraki"] = _son_calisma_id()
         return jsonify(govde)
@@ -3236,6 +3237,10 @@ def veri_onizleme_excel_endpoint():
 def calismalar_endpoint():
     """Çalışmalarım listesi. Hicbir calismayi DEGISTIRMEZ; secilen
     calisma istemci tarafinda /karsilama?oturum_id=<sira> ile acilir."""
+    try:
+        akis_durum._folder()    # kayit klasoru hazir mi (ilk kullanimda eski klasordeki kayitlar aktarilir)
+    except Exception as e:      # klasor yok / aktarim bitmedi: bos liste yerine NEDEN gosterilir
+        return jsonify(_hata_govdesi("calismalar:klasor", e, str(e)[:600]))
     try:
         aktif = _temiz(request.args.get("oturum_id"))
         liste = _calismalar(aktif=aktif)

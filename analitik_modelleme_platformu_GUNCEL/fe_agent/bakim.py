@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""fe_agent/bakim.py — PROJE_HAFIZASI klasoru icin bakim araclari.
+"""fe_agent/bakim.py — kayit klasoru (AMP_KAYITLAR) icin bakim araclari.
 
 NEDEN GEREKLI
     Klasorde iki tur dosya BIRIKIR ve hicbiri kendiliginden silinmez:
@@ -30,7 +30,6 @@ GUVENLIK
 import datetime
 import re
 
-import dataiku
 
 from fe_agent.akis_durum import HAFIZA_FOLDER
 
@@ -64,7 +63,8 @@ VARSAYILAN_GUN = 30
 
 
 def _folder():
-    return dataiku.Folder(HAFIZA_FOLDER)
+    from fe_agent.akis_durum import _folder as _kayit_klasoru     # yollar modullerin bildigi (mantiksal) adlarla doner
+    return _kayit_klasoru()
 
 
 def _ayrinti(klasor, yol):
@@ -113,7 +113,7 @@ def dosyalar():
     try:
         yollar = klasor.list_paths_in_partition() or []
     except Exception as e:
-        raise RuntimeError("PROJE_HAFIZASI okunamadi: %s" % e)
+        raise RuntimeError("%s okunamadi: %s" % (HAFIZA_FOLDER, e))
 
     simdi = datetime.datetime.now()
     kayitlar = []
@@ -129,7 +129,7 @@ def rapor():
     """Klasorun ozetini ve en buyuk/eski dosyalari yazdirir."""
     kayitlar = dosyalar()
     if not kayitlar:
-        print("PROJE_HAFIZASI bos.")
+        print("%s bos." % HAFIZA_FOLDER)
         return kayitlar
 
     ozet = {}
@@ -138,7 +138,7 @@ def rapor():
         d["adet"] += 1
         d["boyut"] += (k["boyut"] or 0)
 
-    print("PROJE_HAFIZASI: %d dosya" % len(kayitlar))
+    print("%s: %d dosya" % (HAFIZA_FOLDER, len(kayitlar)))
     print("%-10s %6s  %10s" % ("tur", "adet", "boyut"))
     for tur in sorted(ozet):
         d = ozet[tur]

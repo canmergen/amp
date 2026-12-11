@@ -50,9 +50,11 @@ except ImportError:
         return sorted({str(d) for d in degerler if d is not None})
 from fe_agent.akis_metin import MOD_SECENEKLERI, SECIM_KALIP
 from fe_agent import akis_atif
+from fe_agent import hafiza_duzeni
 
 
-HAFIZA_FOLDER = "PROJE_HAFIZASI"
+HAFIZA_FOLDER = hafiza_duzeni.YENI_AD            # "AMP_KAYITLAR": platformun butun kayitlari (duzeni: hafiza_duzeni.py)
+ESKI_HAFIZA_FOLDER = hafiza_duzeni.ESKI_AD      # "PROJE_HAFIZASI": onceki klasor; yalniz okunur, ilk kullanimda aktarilir
 
 OKUMA_LIMITI = None          # None = tam tablo
 
@@ -208,28 +210,70 @@ def silinen_yol_mu(yol):
 
 
 class KorunanKlasor(object):
-    """PROJE_HAFIZASI: okuma ve silme oldugu gibi; silinen calismanin
-    klasorune yazma CalismaSilindi atar (cagiran is hatayla biter)."""
+    """Kayit klasoru (AMP_KAYITLAR). Iki is yapar:
+    1) Modullerin yazdigi yolu klasordeki yerine cevirir (hafiza_duzeni.Duzen): "/v7/calisma.json" ->
+       "/calismalar/calisma_07__2026-12-11/calisma_durumu.json". Dosya listesi modullerin bekledigi yollarla doner.
+    2) Silinen calismanin klasorune yazma CalismaSilindi atar (cagiran is hatayla biter)."""
 
     def __init__(self, klasor):
         self._klasor = klasor
+        self._duzen = hafiza_duzeni.Duzen(klasor)
 
     def __getattr__(self, ad):
         return getattr(self._klasor, ad)
 
-    def upload_stream(self, yol, veri):
-        if silinen_yol_mu(yol):
+    def _yaz(self, islev, yol, veri):
+        if silinen_yol_mu(self._duzen.mantiksal(yol)):
             raise CalismaSilindi("%s silindi; yazılmadı." % yol)
-        return self._klasor.upload_stream(yol, veri)
+        return self._duzen.yaz(yol, veri, islev)
+
+    def upload_stream(self, yol, veri):
+        return self._yaz("upload_stream", yol, veri)
 
     def upload_data(self, yol, veri):
-        if silinen_yol_mu(yol):
-            raise CalismaSilindi("%s silindi; yazılmadı." % yol)
-        return self._klasor.upload_data(yol, veri)
+        return self._yaz("upload_data", yol, veri)
+
+    def get_download_stream(self, yol):
+        return self._duzen.oku(yol)
+
+    def delete_path(self, yol):
+        return self._duzen.sil(yol)
+
+    def get_path_details(self, yol="/"):
+        return self._duzen.ayrinti(yol)
+
+    def list_paths_in_partition(self, *a, **k):
+        return self._duzen.liste(*a, **k)
+
+    def fiziksel(self, yol):
+        """Dosyanin klasorde durdugu yer (ekranda gosterilecek yol)."""
+        return self._duzen.fiziksel(yol)
+
+
+def _eski_klasor():
+    """Onceki kayit klasoru (yalniz okunur); projede boyle bir klasor yoksa None."""
+    try:
+        adlar = {(f or {}).get("name") for f in dataiku.api_client().get_default_project().list_managed_folders()}
+    except Exception:           # pylint: disable=broad-except
+        adlar = None            # liste alinamadi: klasor varmis gibi acilir (yoksa okurken hata verir)
+    if adlar is not None and ESKI_HAFIZA_FOLDER not in adlar:
+        return None
+    return dataiku.Folder(ESKI_HAFIZA_FOLDER)
 
 
 def _folder():
-    return KorunanKlasor(dataiku.Folder(HAFIZA_FOLDER))
+    ham = dataiku.Folder(HAFIZA_FOLDER)
+    hafiza_duzeni.hazirla(ham, _eski_klasor)        # ilk kullanimda eski klasordeki kayitlar aktarilir (bir kez)
+    return KorunanKlasor(ham)
+
+
+def hafiza_goster(yol):
+    """Ekranda gosterilecek tam yol: AMP_KAYITLAR/calismalar/calisma_07__.../... (yol cozulemezse verilen yol)."""
+    try:
+        return HAFIZA_FOLDER + _folder().fiziksel(yol)
+    except Exception:           # pylint: disable=broad-except
+        return HAFIZA_FOLDER + (yol if str(yol).startswith("/") else "/" + str(yol))
+
 
 def _yol(oturum_id):
     """Kayit dosyasi. Calismalar (v1, v2 ...) kendi klasorunde:
@@ -934,7 +978,7 @@ def _yaz(dataset_adi, tablo, yedek_dosya):
 
 def _nerede(yazildi, yedek):
     return ("%s veri setinde" % yazildi) if yazildi \
-        else ("PROJE_HAFIZASI%s dosyasında" % yedek)
+        else ("%s dosyasında" % hafiza_goster(yedek))
 
 
 def metin_yaz(yol, metin):
@@ -2071,9 +2115,9 @@ def _split_dosyasi_oku(durum, b, df):
         etiket = _dosya_oku(b["split_dosya"])[SPLIT_KOLON]
     except Exception:
         raise AdimHatasi(
-            "Bölme etiketleri çalışma klasöründe okunamadı (PROJE_HAFIZASI%s). "
+            "Bölme etiketleri çalışma klasöründe okunamadı (%s). "
             "%s adımını yeniden çalıştırın."
-            % (b["split_dosya"], akis_atif.adim("bolme", durum)))
+            % (hafiza_goster(b["split_dosya"]), akis_atif.adim("bolme", durum)))
     n = len(df)
     if n != len(etiket):
         raise AdimHatasi(
@@ -2250,8 +2294,8 @@ def bolme_hazirla(durum, df, yazici=None, yedek_dosya=None):
             b["split_dosya"] = yedek_dosya
             b["split_satir"] = int(len(df))
             notlar.append("Bölme etiketleri çalışma klasörüne kaydedildi "
-                          "(PROJE_HAFIZASI%s); girdi tablonuza dokunulmadı."
-                          % yedek_dosya)
+                          "(%s); girdi tablonuza dokunulmadı."
+                          % hafiza_goster(yedek_dosya))
     if not yazilan and not b.get("split_dosya"):
         raise AdimHatasi(
             "Bölmeyi kalıcı hale getiremedim: kimlik kolonu yok ve bölme "

@@ -44,6 +44,14 @@ from fe_agent import secim as secim_mod
 from fe_agent import sfa as sfa_mod
 from fe_agent import validasyon as validasyon_mod
 from fe_agent.akis_metin import MOD_ADLARI, model_tipi_adi
+from fe_agent.akis_durum import hafiza_goster
+
+
+def _uretim_kodu_goster(durum):
+    from fe_agent.akis_faz03 import uretim_kodu_yolu
+    return hafiza_goster(uretim_kodu_yolu(durum))
+
+
 from fe_agent.akis_durum import (
     sozluk_gorunen,
     LINEAGE_ADI, TRAIN_KULLANIMI_BASLIK, _ond, _sayi,
@@ -962,7 +970,7 @@ def _uretim(durum):
     if durum.get("kod_bloklari"):
         bloklar.append(_p(
             "Üretilen değişkenlerin formülleri çalışma hafızasındaki "
-            "üretim kodunda durur (PROJE_HAFIZASI/uretim_kodu.py); "
+            "üretim kodunda durur (%s); " % _uretim_kodu_goster(durum) +
             "üretim ortamında aynı kod çalıştırılmalıdır."))
     return bloklar
 
@@ -1356,7 +1364,7 @@ def _tekrar(durum):
          if md.get("kullanilan_kolonlar") else None),
         ("Öğrenilen dönüşüm parametreleri",
          ", ".join(sorted(str(k) for k in ogrenilen)) or None),
-        ("Üretim kodu", "PROJE_HAFIZASI/uretim_kodu.py"
+        ("Üretim kodu", _uretim_kodu_goster(durum)
                         if durum.get("kod_bloklari") else None),
     ]
     return _bloklar(_alan_tablosu(satirlar))

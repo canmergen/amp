@@ -7,6 +7,7 @@ from fe_agent import akis_atif, sozluk_calisma
 from fe_agent import motor as motor_mod
 from fe_agent.akis_metin import (
     BIRLESTIREN_MODLAR, MOD_ADLARI, SOZLUK_URETEN_MODLAR, model_tipi_adi)
+from fe_agent.akis_durum import hafiza_goster
 from fe_agent.akis_durum import (
     sozluk_gorunen, cikarilan_kolonlar,
     AMP_SOZLUK_ADI, AMP_VERI_ADI, BOLME_ALAN_ACIKLAMA, BOLME_ALAN_BASLIK,
@@ -2085,7 +2086,7 @@ def sfa_paneli(durum):
     olculen = _tam(s.get("analiz_edilen"), 0)
     b = s.get("iv_bantlari") or {}
     tam = s.get("tablo_dataset") or (
-        "PROJE_HAFIZASI%s" % s["tablo_yedek"] if s.get("tablo_yedek") else None)
+        hafiza_goster(s["tablo_yedek"]) if s.get("tablo_yedek") else None)
     ko = s.get("kararlar_ozet") or {}
     satirlar = [
         ("Ölçüm Seti", "Train (MS) · %s satır" % _sayi(s["train_satir"])

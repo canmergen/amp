@@ -21,7 +21,8 @@ import uuid
 import dataiku
 
 # Varsayilan adlar — proje degiskeni tanimliysa o kazanir (asagi bak).
-HAFIZA_FOLDER = "PROJE_HAFIZASI"
+HAFIZA_FOLDER = "AMP_KAYITLAR"
+ESKI_HAFIZA_FOLDER = "PROJE_HAFIZASI"     # onceki klasor: artik yazilmaz (degiskende bu ad kaldiysa yenisi kullanilir)
 
 # Senaryo adlari — Dataiku'da olusturdugun senaryolarla AYNI olmali
 SENARYO_ALGORITMA = "ALGORITMA_SECIMI"
@@ -59,7 +60,8 @@ def _degisken(anahtar, varsayilan):
 
 
 def hafiza_folder_adi():
-    return _degisken(DEGISKEN_FOLDER, HAFIZA_FOLDER)
+    ad = _degisken(DEGISKEN_FOLDER, HAFIZA_FOLDER)
+    return HAFIZA_FOLDER if ad == ESKI_HAFIZA_FOLDER else ad
 
 
 def senaryo_algoritma_adi():
@@ -98,7 +100,11 @@ def sonuc_yolu(is_adi, oturum_id=None):
 def _folder():
     ad = hafiza_folder_adi()
     try:
-        return dataiku.Folder(ad)
+        klasor = dataiku.Folder(ad)
+        if ad == HAFIZA_FOLDER:             # platformun kayit klasoru: dosyalar duzenli yerlerine yazilir
+            from fe_agent import hafiza_duzeni
+            return hafiza_duzeni.DuzenliKlasor(klasor)
+        return klasor
     except Exception as e:
         raise HafizaHatasi("Proje hafızası klasörü '%s' açılamadı: %s" % (ad, e))
 

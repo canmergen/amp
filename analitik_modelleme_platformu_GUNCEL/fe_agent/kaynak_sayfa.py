@@ -36,7 +36,7 @@ kisisel veri kolonlarinin ornek degerleri gitmez (sozluk.profil_cikar).
 
 TABLO HAFIZASI (calismalar arasi, kalici)
   Bir tablonun ACIKLAMASI, SOZLUK SECIMI ve KOLON ACIKLAMALARI (en son haliyle)
-  calismadan bagimsiz olarak da saklanir: /_kaynak_tablo_hafizasi/<anahtar>.json
+  calismadan bagimsiz olarak da saklanir: /kaynak_tablolar/<TABLO>/aciklamalar_ve_roller.json
   Ayni tablo BASKA bir calismada (yeni oturumda) eklenince bunlar kendiliginden
   gelir. Her degisiklikte guncellenir; tablo sayfadan cikarilinca SILINMEZ.
   Anahtar: Dataiku veri setinde adi, sunucu tablosunda SEMA.TABLO (baglantidan bagimsiz).
@@ -46,12 +46,12 @@ kaldigi yerden surer). Dil modeli isi arka planda calisir; sayfa durumu yoklar.
 """
 
 import copy
-import hashlib
 import json
 import re
 import threading
 import time
 
+from fe_agent import hafiza_duzeni
 from fe_agent import sunucu_tablo
 from fe_agent import tablo_yorum
 from fe_agent.akis_durum import AdimHatasi, _dataset_var_mi, _df_oku, metin_yaz
@@ -136,7 +136,6 @@ def _yaz(klasor, veri):
 # ===========================================================================
 # TABLO HAFIZASI (calismalar arasi)
 # ===========================================================================
-HAFIZA_KLASORU = "/_kaynak_tablo_hafizasi"
 _HAFIZA_YAZILAN = {}        # anahtar -> son yazilan kayit (degismediyse yeniden yazilmaz)
 
 
@@ -146,7 +145,8 @@ def hafiza_anahtari(ad):
 
 
 def _hafiza_yolu(anahtar):
-    return "%s/%s.json" % (HAFIZA_KLASORU, hashlib.sha1(anahtar.encode("utf-8")).hexdigest()[:20])
+    """Tablonun aciklamalari ve rolleri: /kaynak_tablolar/<TABLO>/aciklamalar_ve_roller.json."""
+    return hafiza_duzeni.tablo_dosyasi(anahtar, hafiza_duzeni.TABLO_ACIKLAMA)
 
 
 def _hafiza_dosya_oku(yol):
@@ -160,6 +160,15 @@ def _hafiza_dosya_oku(yol):
 
 def _hafiza_dosya_yaz(yol, metin):
     return bool(metin_yaz(yol, metin))
+
+
+def _hafiza_dosya_sil(yol):
+    try:
+        from fe_agent.akis_durum import _folder
+        _folder().delete_path(yol)
+        return True
+    except Exception:           # pylint: disable=broad-except
+        return False
 
 
 def hafiza_oku(ad):
@@ -713,7 +722,8 @@ _OZET_SIRA = threading.Lock()   # ozet isleri SIRAYLA calisir (veritabanina ayni
 
 
 def _dagilim_yolu(klasor, tablo):
-    return "/%s/kaynak_dagilim_%s.json" % (klasor, hashlib.sha1(str(tablo).encode("utf-8")).hexdigest()[:16])
+    """Calismanin icinde tablonun deger dagilimlari: /<calisma>/kaynak_tablolar/<TABLO>/deger_dagilimlari.json."""
+    return hafiza_duzeni.dagilim_yolu(klasor, tablo)
 
 
 def _dagilim_oku(klasor, tablo):
@@ -762,7 +772,8 @@ _OZET_CALISAN = {}          # sirayi tutan is: {"klasor", "tablo", "kayit", "bas
 
 
 def _ozet_hafiza_yolu(ad):
-    return "%s/%s_ozet.json" % (HAFIZA_KLASORU, hashlib.sha1(hafiza_anahtari(ad).encode("utf-8")).hexdigest()[:20])
+    """Tablonun tamamindan hesaplanmis kolon ozeti: /kaynak_tablolar/<TABLO>/kolon_ozeti.json."""
+    return hafiza_duzeni.tablo_dosyasi(hafiza_anahtari(ad), hafiza_duzeni.TABLO_OZET)
 
 
 def _ozet_hafiza_oku(ad, kolonlar):
@@ -1044,11 +1055,11 @@ def _temiz_metin(metin):
 def _proje_klasorleri():
     """Projedeki klasorler: [(ad, kimlik)]. Platformun kendi calisma klasoru haric."""
     import dataiku
-    from fe_agent.akis_durum import HAFIZA_FOLDER
+    from fe_agent.akis_durum import ESKI_HAFIZA_FOLDER, HAFIZA_FOLDER
     cikti = []
     for f in dataiku.api_client().get_default_project().list_managed_folders():
         ad, kimlik = str(f.get("name") or f.get("id") or ""), str(f.get("id") or "")
-        if kimlik and HAFIZA_FOLDER not in (ad, kimlik):
+        if kimlik and not {HAFIZA_FOLDER, ESKI_HAFIZA_FOLDER} & {ad, kimlik}:
             cikti.append((ad, kimlik))
     return cikti
 

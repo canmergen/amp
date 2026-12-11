@@ -20,6 +20,7 @@ from fe_agent import sfa as sfa_mod
 from fe_agent import sfa_karar
 from fe_agent import akis_atif
 
+from fe_agent.akis_durum import hafiza_goster
 from fe_agent.akis_durum import (
     SPLIT_KOLON, _dataset_okunur_mu, _df_oku, _liste, _nerede, _ond, _sayi, _yaz,
     bolme_ayarlari, kolon_ozeti_cikar, kolon_ozeti_tamamla, maskeler,
@@ -3102,7 +3103,7 @@ def analiz_adaylari(durum):
 # FAZ 02-05 — her modda ayni
 # ===========================================================================
 def _kayit_metni(yazildi, yedek):
-    return ("%s veri seti" % yazildi) if yazildi else ("PROJE_HAFIZASI%s" % yedek)
+    return ("%s veri seti" % yazildi) if yazildi else hafiza_goster(yedek)
 
 
 # 02.1 KARAR GEREKTIREN KONTROLLER: neredeyse sabit ve donemde bos ya da
@@ -6283,7 +6284,7 @@ def profil_karti(durum, karar=False):
     m = durum.get("meta") or {}
     kayit = p.get("profil_kayit") or (
         ("%s veri seti" % p["profil_dataset"]) if p.get("profil_dataset")
-        else "PROJE_HAFIZASI/veri_profili.parquet")
+        else hafiza_goster("/veri_profili.parquet"))
     n = p.get("null_ozet") or {}
     return {
         "tip": "profil",
@@ -7141,7 +7142,7 @@ def baz_uygula(durum):
     if not yazildi:
         durum["baz"]["hata"] = ("'%s' veri setine yazılamadı" % baz_ds)
         return ("Analitik baz set hesaplandı ama %s veri setine yazılamadı.\n"
-                "  Yedek : PROJE_HAFIZASI%s\n"
+                "  Yedek : %s\n"
                 "  Düşürülen : %s kolon\n"
                 "  Doldurulan : %s kolon\n"
                 "Sonraki adımlar kaynak veri setiyle devam eder; bu temizlik "

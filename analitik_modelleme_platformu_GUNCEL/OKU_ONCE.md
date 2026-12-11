@@ -44,8 +44,9 @@ ikonlarının yeri görsel gelene kadar boş durur (HTML'deki çizgi ikon
 görünmez, yalnız görselle aynı boyda yer tutar); görsel gelince aynı yere
 oturur, yazılar kaymaz; bulunamazsa yer boş kalır, sembol görünmez.
 
-**`PROJE_HAFIZASI` (managed folder):** çalışma kayıtları (Arşiv), onaylı tanım
-hafızası ve veri seti sahipliği.
+**`AMP_KAYITLAR` (managed folder):** platformun bütün kayıtları (çalışmalar, sözlükler, tablo açıklamaları,
+panolar). Bu adla BOŞ bir klasör açılır; içini platform kurar. Önceki klasör `PROJE_HAFIZASI` olduğu gibi kalır:
+ilk açılışta işe yarayan kayıtları yeni klasöre kopyalanır, kendisine dokunulmaz (bkz. «Kayıt klasörü: AMP_KAYITLAR»).
 
 **Spark işleri:** tam veriye dokunan işler PySpark recipe'leriyle kümede çalışır.
 Gereken Flow nesnelerini webapp kendisi kurar; Flow'a elle bir şey eklenmez.
@@ -375,7 +376,7 @@ sistemin serifsiz fontu (Segoe UI, Arial) kullanılır.
     doldurup okunmaz yapıyor. Kilitli satırların çizimleri gri ve soluk.
 - **Arşiv:** kayıtlı çalışmalar; birine basınca kaldığı yerden açılır.
   Her satırın sağında çöp kutusu (onaylı, kalıcı silme). Altta "Diğer
-  Klasörler": PROJE_HAFIZASI'nda olup listede olmayan kendi v-klasörleriniz
+  Klasörler": AMP_KAYITLAR'da olup listede olmayan kendi v-klasörleriniz
   (çalışma dosyası silinmiş, başlanmamış çalışma ya da silinmiş bir
   çalışmadan kalmış boş klasör), her biri silinebilir. Dataiku boş
   klasörün kendisini silmezse listede bunu söyleyen not çıkar; klasör
@@ -386,7 +387,7 @@ sistemin serifsiz fontu (Segoe UI, Arial) kullanılır.
   çalışan Spark işleri yazarsa klasör silmeden 20 sn, 1, 5 ve 15 dk sonra
   yeniden kontrol edilir ve yeniden silinir. Silinen numara backend yeniden
   başlatılana kadar yeni çalışmaya verilmez (geç yazma yeni çalışmaya
-  düşmesin). Silmenin bittiği, klasörün ayrıntısı ve PROJE_HAFIZASI'nın
+  düşmesin). Silmenin bittiği, klasörün ayrıntısı ve AMP_KAYITLAR'ın
   dosya listesi birlikte kontrol edilerek söylenir; biri bayat dönerse
   kalan dosyalar yine silinir.
 - **Çalışma özeti:** her çalışmanın klasöründe `ozet.json` (Arşiv listesi
@@ -576,7 +577,7 @@ tanıtır; sayfalar sol bardan açılır.
     artık olmayan tablo seçilmez. Sözlüksüz onay eşleşmeyi değiştirmez.
     Başlangıç B'nin kaynak sözlükleri buna girmez.
 - **Tablonun önceki seçimleri** (`fe_agent/veri_gecmisi.py`,
-  `PROJE_HAFIZASI/VERI_SETI_GECMISI.json`): her tablo için yalnız en son
+  `AMP_KAYITLAR/ortak_bilgiler/veri_seti_gecmisi/son_secimler.json`): her tablo için yalnız en son
   onaylanan Baz Sözlük ve kolon rolleri durur (çalışma bilgisi ve sayım
   yok; Arşiv'den silme etkilemez). 01.2.1 ve 01.2.2 onaylanınca o
   tablonun kaydı yenisiyle değişir. Her dosyanın işi ayrı: dönem
@@ -719,7 +720,7 @@ tanıtır; sayfalar sol bardan açılır.
   çalışma Ad Parçaları'nda yeniden açılır, eski kısaltma kararları
   silinir).
 - **Önceki onaylı kontrol** (`fe_agent/kontrol_gecmisi.py`,
-  `PROJE_HAFIZASI/KONTROL_GECMISI.json`, TEK DOSYA; anahtar okunur: "VERI
+  `AMP_KAYITLAR/ortak_bilgiler/kontrol_gecmisi/onayli_kontrol_sonuclari.json`, TEK DOSYA; anahtar okunur: "VERI
   SETI | SÖZLÜK + SÖZLÜK" (sözlükler sıralı), sözlüksüz "... | sözlüksüz";
   yalnız A ve C, B'de tutulmaz). Yalnız onaylı kararlar durur; çalışma
   Arşiv'den silinse de kalır:
@@ -2213,7 +2214,7 @@ tanıtır; sayfalar sol bardan açılır.
   `{"dogrulama": {"adim": "veri_profili", ..., "cozum": {kolon: kod}}}`.
   Kilitli halde seçilen çözüm, yeni kolon(lar) ve tek satır özet; grup
   üyeleri, sözcükler ve konular i balonunda.
-- Bilinen eksik: çözüm kolonları `PROJE_HAFIZASI/uretim_kodu.py`
+- Bilinen eksik: çözüm kolonları çalışmanın `ciktilar/uretim_kodu.py`
   dosyasına yazılmaz; platform içinde (analiz, model) hesaplanır.
 
 **02.1 bilgi bulgularının karşılığı (düzeltme, karar)**
@@ -2736,7 +2737,7 @@ tanıtır; sayfalar sol bardan açılır.
   `akis_faz03.sohbet_hafiza_sil` ile klasördeki hafıza dosyasını siler
   (silinemezse boş yazar). Kararlar değişmez.
 - HAFIZA: her konuşma turu çalışmanın klasöründe
-  `PROJE_HAFIZASI/<çalışma>/geleneksel_sohbet_hafizasi.json` dosyasına
+  `AMP_KAYITLAR/calismalar/<çalışma>/kural_tabanli_degisken_uretimi/sohbet_gecmisi.json` dosyasına
   kodla özetlenir (`akis_faz03.sohbet_hafiza_ekle`): zaman, kullanıcının
   mesajı (240 karakter), cevabın başı (240), öneriler ("Uç kırpma: 80
   birimden çıkar"), onayla uygulanan öneri sayısı. En çok 40 kayıt;
@@ -3597,7 +3598,7 @@ Başlık konuyu, kural adı o konudaki bulguyu söyler; ikisi aynı sözle yazı
 
 > **Sürüm 2 (aşağıda "Değişken defteri sürüm 2" bölümü):** üst anahtarlar `kalan` / `cikarilan` yerine `onaylanan` / `reddedilen` / `rol`; kayıtta `anlam` yerine `aciklama`; 02.1.2 aşamaları onaylandıkça `kararlar`. Bu bölümdeki kalıcı kayıt (`durum["defter"]`) ve 02.2 / 02.3 davranışı aynıdır.
 
-- **Dosya.** `PROJE_HAFIZASI/<çalışma>/degisken_defteri.json` (`fe_agent/degisken_defteri.py`). Baz veri profili oluştuğu andan itibaren HER ADIM SONUNDA yeniden yazılır (`akis_sohbet._tamamlandi_yaz` → `guncelle`; içerik değişmediyse yazılmaz).
+- **Dosya.** `AMP_KAYITLAR/calismalar/<çalışma>/ciktilar/degisken_defteri.json` (`fe_agent/degisken_defteri.py`). Baz veri profili oluştuğu andan itibaren HER ADIM SONUNDA yeniden yazılır (`akis_sohbet._tamamlandi_yaz` → `guncelle`; içerik değişmediyse yazılmaz).
 - **İçerik.**
   - `kalan`: o an veri setinde duran her değişken (ham + üretilen): `ad`, `eski_ad`, `rol`, `kaynak` (ham / cozum / kural / kesif), `anlam`, `ifade`, `kaynak_kolonlar`, `ozet`.
   - `cikarilan`: çıkarılan ham kolonlar (01.2.3.1, 01.3 süreç dışı, 02.1), üretilip reddedilenler ve sonraki adımlarda elenenler (03 kalite, 04 seçim): aynı alanlar + `adim`, `neden`.
@@ -3843,7 +3844,7 @@ Sorun: kartta birçok satırda "Dil modeli bu karar için gerekçe yazmadı." ya
 
 ## Değişken defteri sürüm 2: onaylanan / reddedilen / rol
 
-Dosya aynı: `PROJE_HAFIZASI/<çalışma>/degisken_defteri.json` (`fe_agent/degisken_defteri.py`, `DEFTER_SURUMU = 2`). Veri seti profili (01.2.3.1) oluştuğu andan itibaren her adım sonunda ve 02.1.2'nin HER AŞAMASI onaylandıkça yeniden yazılır (`/profil_asama` → `guncelle`); içerik değişmediyse yazılmaz.
+Dosya aynı: `AMP_KAYITLAR/calismalar/<çalışma>/ciktilar/degisken_defteri.json` (`fe_agent/degisken_defteri.py`, `DEFTER_SURUMU = 2`). Veri seti profili (01.2.3.1) oluştuğu andan itibaren her adım sonunda ve 02.1.2'nin HER AŞAMASI onaylandıkça yeniden yazılır (`/profil_asama` → `guncelle`); içerik değişmediyse yazılmaz.
 
 - **Üst anahtarlar.**
   - `onaylanan`: o an veri setinde duran değişkenler (ham ve üretilen).
@@ -5052,3 +5053,62 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 - **Düğmenin görünümü:** «Dil Modeline Yorumlat», «Gösterge Paneli Oluştur» ile aynı biçimdedir (çerçeve, gölge, çizgili
   zemin, kutu) ama AÇIK KIRMIZI zeminlidir (yazı koyu; yalnız yazı: kutu ve simge yok). Yorum bloğunun ve 03'teki
   yorum kutusunun vurgu rengi de kırmızıdır.
+
+## Kayıt klasörü: AMP_KAYITLAR (yeni düzen; `fe_agent/hafiza_duzeni.py`)
+
+**Kurulum (bir kez):** Dataiku'da `AMP_KAYITLAR` adıyla boş bir managed folder açın, dosyaları yükleyin, webapp
+backend'ini yeniden başlatın. İlk açılışta `PROJE_HAFIZASI` içindeki işe yarayan kayıtlar yeni klasöre yeni adlarıyla
+kopyalanır. `PROJE_HAFIZASI` YALNIZ OKUNUR: hiçbir dosyası silinmez, değiştirilmez; platform ona bir daha yazmaz.
+Kopyalama bitmeden platform açılmaz (yarım kayıtla çalışılmasın); klasör yoksa ya da okunamıyorsa «Çalışmalarım»
+nedenini yazar. Ne kopyalandı, ne neden kopyalanmadı: `AMP_KAYITLAR/sistem/klasor_duzeni.json`.
+
+**Ağaç** (klasörün kökündeki `OKU_BENI.md` aynı şeyi dosya dosya anlatır):
+
+```
+AMP_KAYITLAR/
+├─ OKU_BENI.md
+├─ calismalar/
+│   ├─ calisma_listesi.json
+│   ├─ calisma_01__2026-12-11/           numara + oluşturma tarihi
+│   │   ├─ calisma_durumu.json, calisma_ozeti.json
+│   │   ├─ kaynak_tablolar/              sayfa_taslagi.json, <TABLO>/deger_dagilimlari.json
+│   │   ├─ sozluk/                       calisma_sozlugu, onayli_sozluk, birlesik_sozluk, onayli_tanimlar, degisiklik_kaydi ...
+│   │   ├─ veri_profili/, tek_degisken_analizi/, kural_tabanli_degisken_uretimi/, degisken_defteri/
+│   │   └─ ciktilar/                     uretim_kodu.py, degisken_defteri.json, onerilen_sozluk.xlsx
+│   └─ eski_bicim_calismalar/            numaralı çalışmalardan önceki kayıtlar
+├─ ortak_bilgiler/                       kisaltma_sozlugu/, kontrol_gecmisi/, veri_seti_gecmisi/, baz_tablo_tarifleri/
+├─ kaynak_tablolar/<TABLO>/              aciklamalar_ve_roller.json, kolon_ozeti.json
+├─ gosterge_paneli/
+│   ├─ panolar/                          pano_listesi.json, <PANO ADI>.json
+│   └─ tablolar/<TABLO>/                 hesap_bilgisi, donem_segment_gruplari, kolon_sayimlari, kolon_ciftleri, korelasyon,
+│                                        kolon_karsilastirmalari
+└─ sistem/                               klasor_duzeni.json, is_kilitleri/, sunucu_tablo_listesi/, senaryo_aktarimi/
+```
+
+- **Tek yer.** Modüller kendi (mantıksal) yollarını kullanmaya devam eder (`/v7/calisma.json`); klasördeki yere
+  `akis_durum.KorunanKlasor` çevirir (`hafiza_duzeni.KURALLAR`). Dosya listesi modüllere mantıksal yollarla döner; çalışma
+  durumunun içinde saklı yollar değişmedi. Düzeni değiştirmek için yalnız `KURALLAR` değişir.
+- **Çalışma klasörünün adı** `calisma_<numara>__<oluşturma tarihi>`: ekrandaki numara aynı (v7 = calisma_07). Silinen
+  numara yeniden kullanılınca yeni klasör yeni tarihle açılır. Ad klasörün kendisinden okunur (bellekte tutulur).
+- **Okunur adlar.** Tablo, pano ve tarif dosyaları artık özet (hash) değil kendi adlarıyla durur. Adda dosya adına
+  uymayan karakter varsa sadeleşir (ş→s, boşluk→_); sadeleşme adı değiştirdiyse sona 6 haneli ek gelir (iki ayrı ad aynı
+  klasöre düşmesin). Aynı adlı ikinci pano `_2` alır. Alt çizgiyle başlayan klasör / dosya yoktur.
+- **Gösterge Paneli hesabı altı dosyada** durur (pano her istekte yalnız küçük `hesap_bilgisi.json` dosyasını okur); `hesap_bilgisi.json` en son yazılır ve hesabın zamanını taşır, her bölüm
+  aynı zamanı taşır (yarım yazılmış hesap okunmaz). Ayrı «zaman» dosyası kalktı.
+- **Pano / tarif silinince dosyası da silinir** (eskiden boş dosya kalıyordu); pano yeniden adlandırılınca dosyası yeni
+  adıyla yazılır, eskisi silinir.
+- **Üretim kodu** artık çalışmanın kendi `ciktilar/uretim_kodu.py` dosyasına yazılır (eskiden bütün çalışmalar kökteki
+  tek dosyanın üstüne yazıyordu). Ekrandaki ve dokümandaki yol gerçek yoldur (`akis_durum.hafiza_goster`).
+- **Artık yazılmayan:** çalışma klasöründeki `baz_tarif.json` (tarif zaten `ortak_bilgiler/baz_tablo_tarifleri` altında).
+- **Yeni klasöre KOPYALANMAYANLAR** (hiçbiri platform tarafından okunmuyordu; `PROJE_HAFIZASI` içinde durmaya devam
+  eder): kökteki `uretim_kodu.py`, kökteki `*.parquet` / `*.csv` tablo yedekleri, `baz_tarif.json` kopyaları,
+  `DONEM_BILGISI.json`, kökteki `ONERI_ONBELLEGI.*`, eski `KONTROL_GECMISI/` klasörü, iş kilitleri ve senaryo aktarım
+  dosyaları (geçici), silinmiş panolardan kalan boş dosyalar, silinmiş ya da çalışma kaydı olmayan çalışma klasörleri,
+  sayfadan çıkarılmış tabloların değer dağılımları, tanınmayan dosyalar. Her biri nedeniyle `klasor_duzeni.json`
+  içinde `aktarilmayan` listesinde yazar.
+- **Kopyalamayı yinelemek** gerekirse `sistem/klasor_duzeni.json` silinir ve backend yeniden başlatılır: yalnız yeni
+  klasörde OLMAYAN dosyalar kopyalanır. DİKKAT: yeni klasörde sonradan sildiğiniz çalışma / pano eski klasörde duruyorsa
+  geri gelir.
+- **Senaryolar:** `fe_hafiza_folder` proje değişkeni `PROJE_HAFIZASI` olarak kaldıysa `AMP_KAYITLAR` kullanılır.
+- **Canlıda doğrulanmadı.** Aktarım ve yol çevirisi sahte klasörle sınandı (eski klasörün değişmediği dahil); gerçek
+  Dataiku klasöründe ilk açılışı siz göreceksiniz.

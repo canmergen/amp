@@ -21,9 +21,9 @@ VERI NEREDEN
 KART TURLERI: PALET (ekranin solundaki analiz listesi; gruplar halinde). Her kaydin istedigi kolonlar ve olculer
   PALET'te yazar; kart kolonlari secilmeden de saklanir ("bekliyor") ve kolonlari kartin icinden secilir.
 
-KAYIT: kalici klasorde /_gosterge_panelleri/dizin.json ve /_gosterge_panelleri/<id>.json.
+KAYIT: kalici klasorde /gosterge_paneli/panolar/pano_listesi.json ve /gosterge_paneli/panolar/<PANO ADI>.json;
+tablonun hesabi /gosterge_paneli/tablolar/<TABLO>/ altinda ayri dosyalarda (hafiza_duzeni.KUP_BOLUM).
 """
-import hashlib
 import json
 import math
 import re
@@ -31,11 +31,12 @@ import threading
 import time
 import uuid
 
+from fe_agent import hafiza_duzeni
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
-KLASOR = "/_gosterge_panelleri"
-DIZIN = KLASOR + "/dizin.json"
+KLASOR = hafiza_duzeni.PANO_KLASORU             # her pano kendi adiyla bir dosya: /gosterge_paneli/panolar/<PANO>.json
+DIZIN = KLASOR + "/" + hafiza_duzeni.PANO_DIZINI # panolarin listesi: [{"id", "ad", "dosya", ...}]
 PANO_EN_COK = 100
 KART_EN_COK = 60
 AD_EN_UZUN = 60
@@ -162,10 +163,14 @@ KUTU_ALANLARI = (("min", "En Küçük"), ("p1", "%1"), ("p5", "%5"), ("medyan", 
 # ===========================================================================
 # KAYIT
 # ===========================================================================
-def _yol(kimlik):
+def _yol(kimlik, dizin=None):
+    """Panonun dosyasi (adi panonun adidir; listede "dosya" alaninda yazar)."""
     if not re.match(r"^[a-f0-9]{8,32}$", str(kimlik or "")):
         raise AdimHatasi("Pano bulunamadı.")
-    return "%s/%s.json" % (KLASOR, kimlik)
+    dosya = next((x.get("dosya") for x in (_dizin() if dizin is None else dizin) if x["id"] == str(kimlik) and x.get("dosya")), None)
+    if not dosya or "/" in dosya:
+        raise AdimHatasi("Pano bulunamadı; silinmiş olabilir.")
+    return "%s/%s" % (KLASOR, dosya)
 
 
 def _dizin():
@@ -188,21 +193,33 @@ def _oku(kimlik):
 def _yaz(pano):
     pano["zaman"] = time.time()
     with ks._KILIT:
-        dizin = [x for x in _dizin() if x["id"] != pano["id"]]
+        tum = _dizin()
+        dizin = [x for x in tum if x["id"] != pano["id"]]
         if len(dizin) >= PANO_EN_COK:
             raise AdimHatasi("En çok %d pano saklanır; kullanmadığınız bir panoyu silin." % PANO_EN_COK)
-        if not ks._hafiza_dosya_yaz(_yol(pano["id"]), json.dumps(pano, ensure_ascii=False, default=str)):
-            raise AdimHatasi("Pano saklanamadı (hafıza klasörüne yazılamadı).")
-        dizin.append({"id": pano["id"], "ad": pano["ad"], "tablo": ks.gorunen_ad(pano["tablo"]) if pano.get("tablo") else "",
+        eski = next((x.get("dosya") for x in tum if x["id"] == pano["id"]), None)
+        # dosyanin adi panonun adidir; pano yeniden adlandirildiysa dosya da yeni adiyla yazilir, eskisi silinir
+        dosya = hafiza_duzeni.dizin_dosyasi(tum, pano["id"], pano.get("ad") or "pano", ayrilan=(hafiza_duzeni.PANO_DIZINI,))
+        if not ks._hafiza_dosya_yaz("%s/%s" % (KLASOR, dosya), json.dumps(pano, ensure_ascii=False, default=str)):
+            raise AdimHatasi("Pano saklanamadı (kayıt klasörüne yazılamadı).")
+        dizin.append({"id": pano["id"], "ad": pano["ad"], "dosya": dosya, "tablo": ks.gorunen_ad(pano["tablo"]) if pano.get("tablo") else "",
                       "kart": len(pano.get("kartlar") or []), "zaman": pano["zaman"]})
         ks._hafiza_dosya_yaz(DIZIN, json.dumps(dizin, ensure_ascii=False))
+        if eski and eski.lower() != dosya.lower() and "/" not in eski:
+            ks._hafiza_dosya_sil("%s/%s" % (KLASOR, eski))
     return pano
 
 
 def sil(kimlik):
     with ks._KILIT:
-        ks._hafiza_dosya_yaz(DIZIN, json.dumps([x for x in _dizin() if x["id"] != str(kimlik)], ensure_ascii=False))
-        ks._hafiza_dosya_yaz(_yol(kimlik), "{}")
+        tum = _dizin()
+        try:
+            yol = _yol(kimlik, tum)
+        except AdimHatasi:
+            yol = None
+        ks._hafiza_dosya_yaz(DIZIN, json.dumps([x for x in tum if x["id"] != str(kimlik)], ensure_ascii=False))
+        if yol:
+            ks._hafiza_dosya_sil(yol)       # panonun dosyasi da silinir (bos dosya birakilmaz)
 
 
 # ===========================================================================
@@ -220,22 +237,24 @@ def _gizli(o):
     return bool((o or {}).get("kimlik")) or (o or {}).get("metin_turu") in ("kimlik", "kisisel")
 
 
-def _kup_yolu(tablo, ek=""):
-    return "%s/%s_kup%s.json" % (ks.HAFIZA_KLASORU, hashlib.sha1(ks.hafiza_anahtari(tablo).encode("utf-8")).hexdigest()[:20], ek)
+def _kup_yolu(tablo, dosya=hafiza_duzeni.KUP_HESAP):
+    """Tablonun hesabinin dosyasi: /gosterge_paneli/tablolar/<TABLO>/<dosya>.json (dosyalar: hafiza_duzeni.KUP_BOLUM)."""
+    return hafiza_duzeni.kup_dosyasi(ks.hafiza_anahtari(tablo), dosya)
 
 
 def _kup(tablo):
-    """Tablonun tam veri hesabi (kup); yoksa None. Kucuk "zaman" dosyasi degismedikce bellekteki kup kullanilir."""
+    """Tablonun tam veri hesabi (kup); yoksa None. Hesap ayri dosyalarda durur: kucuk hesap_bilgisi.json her
+    istekte okunur; zamani degismedikce bolumler (gruplar, kolon sayimlari, kolon ciftleri ...) yeniden okunmaz."""
     if not tablo:
         return None
-    z = ks._hafiza_dosya_oku(_kup_yolu(tablo, "_zaman"))
-    zaman = z.get("zaman") if isinstance(z, dict) else None
+    hesap = ks._hafiza_dosya_oku(_kup_yolu(tablo))
+    zaman = hesap.get("zaman") if isinstance(hesap, dict) else None
     if not zaman:
         return None
     b = _KUP_BELLEK.get(tablo)
     if b and b[0] == zaman:
         return b[1]
-    k = ks._hafiza_dosya_oku(_kup_yolu(tablo))
+    k = hafiza_duzeni.kup_birlestir(hesap, lambda dosya: ks._hafiza_dosya_oku(_kup_yolu(tablo, dosya)))
     if not isinstance(k, dict) or k.get("surum") != KUP_SURUM or not isinstance(k.get("kolon"), dict) or not isinstance(k.get("gruplar"), list):
         return None
     _KUP_BELLEK[tablo] = (zaman, k)
@@ -244,9 +263,9 @@ def _kup(tablo):
 
 def _kup_yaz(tablo, kup):
     kup["zaman"] = time.time()
-    if not ks._hafiza_dosya_yaz(_kup_yolu(tablo), json.dumps(kup, ensure_ascii=False, default=str)):
-        raise AdimHatasi("Tam veri hesabı saklanamadı (hafıza klasörüne yazılamadı).")
-    ks._hafiza_dosya_yaz(_kup_yolu(tablo, "_zaman"), json.dumps({"zaman": kup["zaman"]}))
+    for dosya, icerik in hafiza_duzeni.kup_parcala(kup):       # hesap bilgisi en sonda: o yazilinca hesap gecerli
+        if not ks._hafiza_dosya_yaz(_kup_yolu(tablo, dosya), json.dumps(icerik, ensure_ascii=False, default=str)):
+            raise AdimHatasi("Tam veri hesabı saklanamadı (kayıt klasörüne yazılamadı).")
     _KUP_BELLEK[tablo] = (kup["zaman"], kup)
 
 

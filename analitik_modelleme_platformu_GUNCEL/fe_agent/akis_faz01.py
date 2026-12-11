@@ -40,6 +40,7 @@ from fe_agent.akis_metin import (
     MODEL_TIPI_GORUNUR, model_tipi,
     MOD_SIRA, KONTROL_SECENEKLERI, KONTROL_SORUSU, KONTROL_ONCEKI_BASLIK,
     KONTROL_SORUSU_ONCEKI, KONTROL_ADIM_ADIM_BASLIK)
+from fe_agent.akis_durum import hafiza_goster
 from fe_agent.akis_durum import (
     cikarilan_kolonlar, secili_sozlukler, sozluk_gorunen, sozluk_kimligi,
     BAZ_ADI, LINEAGE_ADI, SOZLUK_ADI, SPLIT_KOLON, TEST_KIMLIK_LIMITI,
@@ -693,8 +694,8 @@ def birlestirme_uygula(durum):
     else:
         baslik = "Birleştirme tamamlandı. %s\n" % ozet.get("durum", "")
 
-    kopya_satiri = ("  Çalışma kopyası   : PROJE_HAFIZASI%s\n"
-                    % durum["birlestirme"]["dosya"]
+    kopya_satiri = ("  Çalışma kopyası   : %s\n"
+                    % hafiza_goster(durum["birlestirme"]["dosya"])
                     if durum["birlestirme"].get("dosya") else "")
     return ("%s\n"
             "  Modelleme tablosu : %s\n"
@@ -9780,7 +9781,7 @@ def amp_nerede(kayit):
     if kayit.get("dataset"):
         return "%s veri seti" % kayit["dataset"]
     if kayit.get("dosya"):
-        return "PROJE_HAFIZASI%s" % kayit["dosya"]
+        return hafiza_goster(kayit["dosya"])
     return "yazılamadı (%s)" % (kayit.get("hata") or "bilinmeyen hata")
 
 

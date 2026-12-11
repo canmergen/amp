@@ -75,7 +75,7 @@ let sonYanitMetni = null;
 
 /* Calismanin nerede saklandigi ve sifirlama dugmesinin adi: metinlerde
    tek kaynaktan kullanilir (backend: fe_agent.akis_durum.HAFIZA_FOLDER). */
-const HAFIZA_KLASORU = "PROJE_HAFIZASI";
+const HAFIZA_KLASORU = "AMP_KAYITLAR";
 
 const YENI_CALISMA_ETIKETI = "⟳ Yeni Çalışma";
 const CALISMALARIM_ETIKETI = "Arşiv";

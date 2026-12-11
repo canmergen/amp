@@ -17,6 +17,7 @@ from fe_agent import llm as llm_mod
 from fe_agent import ifade as ifade_mod
 from fe_agent import akis_atif
 
+from fe_agent.akis_durum import hafiza_goster
 from fe_agent.akis_durum import (
     sozluk_oku,
     _dataset_var_mi, _df_oku, _folder, _liste, _sayi, maskeler,
@@ -129,6 +130,13 @@ def _secimi_uygula(ogeler, secim):
     return [o for i, o in enumerate(ogeler) if i in istenen]
 
 
+def uretim_kodu_yolu(durum):
+    """Uretim kodu calismanin KENDI klasorune yazilir (ciktilar/uretim_kodu.py): calismalar birbirinin kodunun
+    ustune yazmaz."""
+    from fe_agent.akis_faz01 import amp_klasor_adi
+    return "/%s/uretim_kodu.py" % str(amp_klasor_adi(durum)).strip("/")
+
+
 def _uretim_kodu_yaz(durum, hedef):
     """Biriken TUM bloklarla uretim_kodu.py dosyasini yeniden yazar.
 
@@ -146,7 +154,7 @@ def _uretim_kodu_yaz(durum, hedef):
             hedef_dataset=hedef, doldurma=None,
             # script_olustur 2'li blok bekliyor; kaynak alani atilir.
             bloklar=_profil_blogu(durum) + [(b[0], b[1]) for b in bloklar])
-        _folder().upload_stream("/uretim_kodu.py", script.encode("utf-8"))
+        _folder().upload_stream(uretim_kodu_yolu(durum), script.encode("utf-8"))
         return True, None
     except Exception as e:
         return False, str(e)[:120]
@@ -1462,7 +1470,7 @@ def kural_uygula(durum, secim=None):
         notlar.append(_liste("Geçersiz ad nedeniyle elenen %s kolon:" % _sayi(len(elenen)),
                              ["%s: %s" % e for e in elenen], 6))
     notlar.append(("Üretim kodu dosyası yazılamadı: %s" % kod_hata) if kod_hata else
-                  "Tüm üretimin Python kodu PROJE_HAFIZASI/uretim_kodu.py dosyasında.")
+                  "Tüm üretimin Python kodu %s dosyasında." % hafiza_goster(uretim_kodu_yolu(durum)))
     return ("%s grupta %s yeni kolon üretildi ve %s veri setine yazıldı. Öğrenilen her şey "
             "(kırpma sınırları, sıra ızgarası, ortalama ve standart sapma, dilim sınırları, "
             "frekans, WoE ve hedef ortalaması) yalnız geliştirme satırlarından öğrenildi; WoE ve "
@@ -2075,7 +2083,7 @@ def kesif_uygula(durum, secim=None):
                    % _sayi(len(silinen))) if silinen else ""
     kod_not = ("\n\nÜretim kodu dosyası yazılamadı: %s" % kod_hata) if kod_hata \
         else ("\n\nTüm üretimin (kural + keşif) Python kodu "
-              "PROJE_HAFIZASI/uretim_kodu.py dosyasında.")
+              "%s dosyasında." % hafiza_goster(uretim_kodu_yolu(durum)))
 
     return ("%s hipotez üretildi ve %s veri setine yazıldı.%s%s%s"
             % (_sayi(len(uretilen)), hedef, hata_not, yeniden_not, kod_not))
