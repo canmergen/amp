@@ -223,10 +223,23 @@ class KorunanKlasor(object):
     def __getattr__(self, ad):
         return getattr(self._klasor, ad)
 
+    def _cagir(self, islem):
+        """islem(duzen) calistirilir. Klasor ELLE SILINMISSE (Dataiku «Managed folder ... not found» der) klasor
+        yeniden kurulur, kayitlar aktarilir ve islem yeni klasorde BIR KEZ yinelenir; backend'i yeniden baslatmak
+        ya da beklemek gerekmez."""
+        try:
+            return islem(self._duzen)
+        except Exception as e:      # pylint: disable=broad-except
+            if isinstance(e, (CalismaSilindi, hafiza_duzeni.DuzenHatasi)) or not _klasor_kayboldu(e):
+                raise
+            yeni = _folder()
+            self._klasor, self._duzen = yeni._klasor, yeni._duzen
+            return islem(self._duzen)
+
     def _yaz(self, islev, yol, veri):
         if silinen_yol_mu(self._duzen.mantiksal(yol)):
             raise CalismaSilindi("%s silindi; yazılmadı." % yol)
-        return self._duzen.yaz(yol, veri, islev)
+        return self._cagir(lambda d: d.yaz(yol, veri, islev))
 
     def upload_stream(self, yol, veri):
         return self._yaz("upload_stream", yol, veri)
@@ -235,16 +248,16 @@ class KorunanKlasor(object):
         return self._yaz("upload_data", yol, veri)
 
     def get_download_stream(self, yol):
-        return self._duzen.oku(yol)
+        return self._cagir(lambda d: d.oku(yol))
 
     def delete_path(self, yol):
-        return self._duzen.sil(yol)
+        return self._cagir(lambda d: d.sil(yol))
 
     def get_path_details(self, yol="/"):
-        return self._duzen.ayrinti(yol)
+        return self._cagir(lambda d: d.ayrinti(yol))
 
     def list_paths_in_partition(self, *a, **k):
-        return self._duzen.liste(*a, **k)
+        return self._cagir(lambda d: d.liste(*a, **k))
 
     def fiziksel(self, yol):
         """Dosyanin klasorde durdugu yer (ekranda gosterilecek yol)."""
@@ -254,6 +267,31 @@ class KorunanKlasor(object):
 _KLASOR_KILIT = threading.Lock()
 _KAYIT_KIMLIK = [None, 0.0]     # AMP_KAYITLAR'in Dataiku kimligi ve en son ne zaman dogrulandigi
 KLASOR_DENETIM_SN = 30.0        # klasorun hala yerinde oldugu bu aralikla dogrulanir (elle silinirse yeniden kurulur)
+
+
+_KAYBOLMA_DENETIMI = [0.0]
+KAYBOLMA_DENETIM_SN = 5.0       # «klasor bulunamadi» hatasinda klasor listesi en cok bu siklikla yeniden alinir
+
+
+def _klasor_kayboldu(e):
+    """Hata, kayit klasorunun Dataiku'dan silinmis olmasindan mi: hata metni klasorun bulunamadigini soyluyorsa
+    klasor listesi yeniden alinir. Bilinen kimlik artik yoksa True (ve bellekteki kimlik unutulur: sonraki
+    _folder() klasoru yeniden kurar)."""
+    m = str(e).lower()
+    if "not found" not in m or "folder" not in m or not _KAYIT_KIMLIK[0]:
+        return False
+    with _KLASOR_KILIT:
+        if time.time() - _KAYBOLMA_DENETIMI[0] < KAYBOLMA_DENETIM_SN:
+            return False
+        _KAYBOLMA_DENETIMI[0] = time.time()
+        eski = _KAYIT_KIMLIK[0]
+        _KAYIT_KIMLIK[1] = 0.0      # bir sonraki cagri klasor listesini yeniden alir
+    try:
+        return _kayit_klasoru_kimligi() != eski
+    except hafiza_duzeni.DuzenHatasi:
+        raise
+    except Exception:           # pylint: disable=broad-except
+        return False
 
 
 def _klasor_tanimlari(proje):

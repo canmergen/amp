@@ -5111,8 +5111,9 @@ AMP_KAYITLAR/
 - **Kopyalamayı yinelemek** gerekirse `sistem/klasor_duzeni.json` silinir ve backend yeniden başlatılır: yalnız yeni
   klasörde OLMAYAN dosyalar kopyalanır. DİKKAT: yeni klasörde sonradan sildiğiniz çalışma / pano eski klasörde duruyorsa
   geri gelir.
-- **Klasör elle silinirse** platform bunu en geç 30 saniyede fark eder (`akis_durum.KLASOR_DENETIM_SN`), klasörü yeniden
-  açar ve `PROJE_HAFIZASI`'ndaki kayıtları baştan kopyalar; backend'i yeniden başlatmak gerekmez. Silinen klasörde
+- **Klasör elle silinirse** platform bunu silinmiş klasöre yaptığı İLK işlemde fark eder (Dataiku «Managed folder …
+  not found» der; `akis_durum._klasor_kayboldu`), klasörü yeniden açar, `PROJE_HAFIZASI`'ndaki kayıtları baştan kopyalar
+  ve işlemi yineler; ayrıca kimlik 30 saniyede bir doğrulanır. Backend'i yeniden başlatmak gerekmez. Silinen klasörde
   yapılmış yeni işler geri gelmez (yalnız eski klasördekiler gelir).
 - **`PROJE_HAFIZASI` adı değiştirilirse** platform onu bulamaz: yeni klasör ilk açılışta BOŞ başlar ve bunu
   `klasor_duzeni.json` içine `eski_klasor: null` diye yazar. Düzeltmek için eski klasörün adı geri alınır ve
