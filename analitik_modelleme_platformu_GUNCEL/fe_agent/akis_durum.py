@@ -297,8 +297,9 @@ def _kayit_klasoru_kimligi():
                 kimlik = proje.create_managed_folder(HAFIZA_FOLDER, **yer).id
             except Exception as e:          # pylint: disable=broad-except
                 raise hafiza_duzeni.DuzenHatasi(
-                    "%s klasörü projede yok ve oluşturulamadı: %s. Dataiku'da Flow ekranından bu adla boş bir klasör "
-                    "(Folder) açıp sayfayı yenileyin." % (HAFIZA_FOLDER, str(e)[:300]))
+                    "%s klasörü projede yok ve oluşturulamadı (%s; istenen yer: %s). Dataiku'da Flow ekranından bu "
+                    "adla boş bir klasör (Folder) açıp sayfayı yenileyin."
+                    % (HAFIZA_FOLDER, hafiza_duzeni.hata_ozeti(e), ("%s / %s" % (yer.get("connection_name"), yer.get("folder_type"))) if yer else "varsayılan"))
         _KAYIT_KIMLIK[0] = kimlik
         return kimlik
 
@@ -618,8 +619,9 @@ def durum_yukle(oturum_id):
     istisna yakalamak istemedigi yerlerde durum_yukle_guvenli() var.
     """
     yol = _yol(oturum_id)
+    klasor = _folder()          # kayit klasoru hazir degilse HATA: bos durumla devam edilip kaydin ustune yazilmaz
     try:
-        akis = _folder().get_download_stream(yol)
+        akis = klasor.get_download_stream(yol)
     except Exception:
         # Dosya yok (ya da klasore hic yazilmamis): temiz baslangic.
         durum = yeni_durum()

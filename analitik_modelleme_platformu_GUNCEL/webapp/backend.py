@@ -146,9 +146,13 @@ def _hata_govdesi(nerede, e, metin=None):
 
     JS "HATA:" onekine bakarak hata balonu ciziyor; onek korunuyor."""
     kod = _hata_kaydet(nerede, e)
+    # Kayit klasoru kullanilamiyorsa (yok, acilamadi, aktarim bitmedi) NEDENI ekranda yazar: metni platform kurar,
+    # iz icermez; onsuz kullanici ne yapacagini bilemez.
+    if isinstance(e, akis_durum.hafiza_duzeni.DuzenHatasi):
+        metin = "%s %s" % (metin or "", str(e)[:700])
     cevap = "HATA: %s\n\nHata kodu: %s, bu kodu ilettiğinizde kayıtlardan " \
             "ayrıntıya ulaşılabilir." % (
-                metin or "İşlem tamamlanamadı.", kod)
+                (metin or "İşlem tamamlanamadı.").strip(), kod)
     return {"cevap": cevap, "metin": cevap, "hata": True, "hata_kodu": kod}
 
 

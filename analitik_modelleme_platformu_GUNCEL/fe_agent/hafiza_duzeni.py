@@ -174,7 +174,21 @@ Platformun kendi işleyişi için tuttuğu dosyalar.
 
 
 class DuzenHatasi(RuntimeError):
-    pass
+    """Kayit klasoru kullanilamiyor (yok, acilamadi, aktarim bitmedi). Metni EKRANDA gosterilir: hangi asamada ne
+    oldugunu soyler."""
+
+
+def hata_ozeti(e):
+    """Hatanin kisa ozeti: turu, metni ve olustugu yer (dosya:satir). Ekranda gosterilecek kadar kisa."""
+    import os
+    import traceback
+    yer = ""
+    try:
+        son = traceback.extract_tb(e.__traceback__)[-1]
+        yer = " [%s:%s]" % (os.path.basename(son.filename), son.lineno)
+    except Exception:           # pylint: disable=broad-except
+        pass
+    return "%s: %s%s" % (type(e).__name__, str(e)[:300], yer)
 
 
 # ===========================================================================
@@ -549,10 +563,17 @@ def aktar(eski, yeni):
     """ESKI klasordeki ise yarayan dosyalari YENI klasore yeni adlariyla kopyalar. Eski klasore DOKUNMAZ. Yeni
     klasorde zaten duran dosyanin ustune yazmaz (yarim kalan aktarim kaldigi yerden surer). Doner: rapor ya da
     (yeni klasorde aktarim isareti varsa) None."""
-    yeni_var = {_duz(y) for y in yeni.list_paths_in_partition() or []}
+    try:
+        yeni_var = {_duz(y) for y in yeni.list_paths_in_partition() or []}
+    except Exception as e:      # pylint: disable=broad-except
+        raise DuzenHatasi("%s klasörünün dosya listesi alınamadı (%s)." % (YENI_AD, hata_ozeti(e)))
     if ISARET in yeni_var:
         return None
-    eski_yollar = sorted({_duz(y) for y in eski.list_paths_in_partition() or []})
+    try:
+        eski_yollar = sorted({_duz(y) for y in eski.list_paths_in_partition() or []})
+    except Exception as e:      # pylint: disable=broad-except
+        raise DuzenHatasi("%s klasörünün dosya listesi alınamadı (%s); kayıtlar aktarılmadan %s kullanılmaz."
+                          % (ESKI_AD, hata_ozeti(e), YENI_AD))
     eski_var = set(eski_yollar)
     duzen = Duzen(yeni)
     rapor = {"aktarilan": [], "atlanan": [], "hata": [], "zaten_var": 0}
@@ -594,7 +615,7 @@ def aktar(eski, yeni):
             rapor["aktarilan"].append([kaynak, f])
             return True
         except Exception as e:  # pylint: disable=broad-except
-            rapor["hata"].append([kaynak, str(e)[:200]])
+            rapor["hata"].append([kaynak, hata_ozeti(e)])
             return False
 
     def atla(yol, neden):
@@ -738,13 +759,6 @@ def aktar(eski, yeni):
     return rapor
 
 
-def oku_beni_yaz(klasor):
-    try:
-        klasor.upload_stream(OKU_BENI, OKU_BENI_METNI.encode("utf-8"))
-    except Exception:           # pylint: disable=broad-except
-        pass
-
-
 _HAZIR = False
 _HAZIR_KILIT = threading.Lock()
 _DENEME = [0]
@@ -764,19 +778,28 @@ def hazirla(yeni, eski_ac):
         if isinstance(_json_oku(yeni, ISARET), dict):
             _HAZIR = True
             return
+        try:                    # yazilabiliyor mu: klasorun kendisi de (depoda henuz yoksa) boylece olusur
+            yeni.upload_stream(OKU_BENI, OKU_BENI_METNI.encode("utf-8"))
+        except Exception as e:  # pylint: disable=broad-except
+            raise DuzenHatasi("%s klasörüne yazılamadı (%s)." % (YENI_AD, hata_ozeti(e)))
         try:
             eski = eski_ac()
-            rapor = aktar(eski, yeni) if eski is not None else {"aktarilan": [], "atlanan": [], "hata": [], "zaten_var": 0}
         except Exception as e:  # pylint: disable=broad-except
-            raise DuzenHatasi("%s klasörü hazırlanamadı: %s. Dataiku'da %s ve %s klasörlerinin okunabildiğini "
-                              "kontrol edin." % (YENI_AD, str(e)[:300], YENI_AD, ESKI_AD))
+            raise DuzenHatasi("%s klasörü açılamadı (%s)." % (ESKI_AD, hata_ozeti(e)))
+        try:
+            rapor = aktar(eski, yeni) if eski is not None else {"aktarilan": [], "atlanan": [], "hata": [], "zaten_var": 0}
+        except DuzenHatasi:
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            raise DuzenHatasi("%s klasöründeki kayıtlar %s klasörüne aktarılırken beklenmeyen hata (%s)."
+                              % (ESKI_AD, YENI_AD, hata_ozeti(e)))
         if rapor is None:       # isaret dosya listesinde gorunuyor (okunamadi ama var): aktarim yapilmis
             _HAZIR = True
             return
         if rapor["hata"] and _DENEME[0] < DENEME_EN_COK:
             _DENEME[0] += 1
-            raise DuzenHatasi("%s klasöründen %d dosya aktarılamadı (ilk hata: %s). Yeniden denenecek."
-                              % (ESKI_AD, len(rapor["hata"]), rapor["hata"][0][1]))
+            raise DuzenHatasi("%s klasöründen %d dosya aktarılamadı (ilk: %s -> %s). Yeniden denenecek."
+                              % (ESKI_AD, len(rapor["hata"]), rapor["hata"][0][0], rapor["hata"][0][1]))
         isaret = {"surum": SURUM, "zaman": datetime.datetime.now().isoformat(timespec="seconds"),
                   "eski_klasor": ESKI_AD if eski is not None else None,
                   "aciklama": "Eski klasorden bu klasore aktarilan ve aktarilmayan dosyalar. Eski klasor degistirilmedi.",
@@ -785,6 +808,5 @@ def hazirla(yeni, eski_ac):
         try:
             yeni.upload_stream(ISARET, json.dumps(isaret, ensure_ascii=False, indent=1).encode("utf-8"))
         except Exception as e:  # pylint: disable=broad-except
-            raise DuzenHatasi("%s klasörüne yazılamadı: %s" % (YENI_AD, str(e)[:300]))
-        oku_beni_yaz(yeni)
+            raise DuzenHatasi("%s klasörüne aktarım kaydı yazılamadı (%s)." % (YENI_AD, hata_ozeti(e)))
         _HAZIR = True

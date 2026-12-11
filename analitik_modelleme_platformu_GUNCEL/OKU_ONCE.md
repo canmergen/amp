@@ -5111,6 +5111,10 @@ AMP_KAYITLAR/
 - **Kopyalamayı yinelemek** gerekirse `sistem/klasor_duzeni.json` silinir ve backend yeniden başlatılır: yalnız yeni
   klasörde OLMAYAN dosyalar kopyalanır. DİKKAT: yeni klasörde sonradan sildiğiniz çalışma / pano eski klasörde duruyorsa
   geri gelir.
+- **Klasör kullanılamıyorsa neden ekranda yazar.** Klasör açılamadı, listelenemedi, yazılamadı ya da aktarım bitmedi
+  ise kırmızı hata kutusu hangi aşamada ne olduğunu söyler (hatanın türü, metni ve `dosya:satır`;
+  `hafiza_duzeni.DuzenHatasi`, `backend._hata_govdesi`). Bu durumda çalışma durumu «boş» sayılıp kaydın üstüne
+  yazılmaz (`akis_durum.durum_yukle` hatayı yukarı taşır).
 - **Senaryolar:** `fe_hafiza_folder` proje değişkeni `PROJE_HAFIZASI` olarak kaldıysa `AMP_KAYITLAR` kullanılır.
 - **Canlıda doğrulanmadı.** Aktarım ve yol çevirisi sahte klasörle sınandı (eski klasörün değişmediği dahil); gerçek
   Dataiku klasöründe ilk açılışı siz göreceksiniz.
