@@ -7387,11 +7387,10 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .gp-veri-eksik > span:first-child { color: var(--kirmizi); }
 
 /* ---- Kaynak Tablolar: dil modelinin tablo yorumu (01 ve 03). Açık kırmızı = dil modelinin yorumu ---- */
-/* «Dil Modeline Yorumlat»: «Gösterge Paneli Oluştur» ile aynı biçim (çerçeve, gölge, çizgili zemin, kutu), AÇIK KIRMIZI zeminle ayrışır */
-.kts-onz-yorum { display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; border: 2px solid #111; border-radius: 10px; color: #111; cursor: pointer; font: inherit; white-space: nowrap; box-shadow: 3px 3px 0 #111;
+/* «Dil Modeline Yorumlat»: «Gösterge Paneli Oluştur» ile aynı biçim (çerçeve, gölge, çizgili zemin, kutu), AÇIK KIRMIZI zeminle ayrışır; yalnız yazı (kutu ve simge yok) */
+.kts-onz-yorum { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 6px 18px; border: 2px solid #111; border-radius: 10px; color: #111; cursor: pointer; font: inherit; white-space: nowrap; box-shadow: 3px 3px 0 #111;
     background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--kirmizi) 16%, #fff) 0 16px, color-mix(in srgb, var(--kirmizi) 28%, #fff) 16px 18px); }
 .kts-onz-yorum-ad { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: #111; }
-.kts-onz-yorum-kutu { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid #111; border-radius: 7px; background: var(--kirmizi); color: #fff; font-size: 16px; line-height: 1; }
 .kts-onz-yorum:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #111; }
 .kts-onz-yorum:disabled { cursor: default; opacity: .6; }
 .kts-yorum { margin-top: var(--b-3); padding: var(--b-3); border: 1px solid var(--kenar); border-left: 4px solid var(--kirmizi); border-radius: var(--r-kucuk); background: var(--yuzey); display: flex; flex-direction: column; gap: var(--b-3); }
