@@ -6,6 +6,7 @@ import io
 import json
 import math
 import re
+import threading
 import time
 import dataiku
 
@@ -250,10 +251,62 @@ class KorunanKlasor(object):
         return self._duzen.fiziksel(yol)
 
 
+_KLASOR_KILIT = threading.Lock()
+_KAYIT_KIMLIK = [None]          # AMP_KAYITLAR'in Dataiku kimligi (surec basina bir kez cozulur)
+
+
+def _klasor_tanimlari(proje):
+    return [f for f in proje.list_managed_folders() if isinstance(f, dict)]
+
+
+def _klasor_yeri(proje, tanim):
+    """Bir klasorun (baglanti, tur)'u: yeni klasor ayni yerde acilsin diye."""
+    baglanti, tur = (tanim.get("params") or {}).get("connection"), tanim.get("type")
+    if not baglanti or not tur:
+        tam = proje.get_managed_folder(tanim.get("id")).get_definition() or {}
+        baglanti, tur = baglanti or (tam.get("params") or {}).get("connection"), tur or tam.get("type")
+    return baglanti, tur
+
+
+def _kayit_klasoru_kimligi():
+    """AMP_KAYITLAR'in kimligi. Klasor projede YOKSA OLUSTURUR (elle is yok): onceki klasorle (PROJE_HAFIZASI) ayni
+    baglantida ve ayni turde; o da yoksa projedeki baska bir klasorunkiyle, hic klasor yoksa Dataiku'nun varsayilan
+    yerinde. Klasor listesi alinamazsa None (klasor adiyla acilir). Olusturulamazsa DuzenHatasi (nedeniyle)."""
+    if _KAYIT_KIMLIK[0]:
+        return _KAYIT_KIMLIK[0]
+    with _KLASOR_KILIT:
+        if _KAYIT_KIMLIK[0]:
+            return _KAYIT_KIMLIK[0]
+        try:
+            proje = dataiku.api_client().get_default_project()
+            tanimlar = _klasor_tanimlari(proje)
+        except Exception:       # pylint: disable=broad-except
+            return None
+        kimlik = next((f.get("id") for f in tanimlar if f.get("name") == HAFIZA_FOLDER and f.get("id")), None)
+        if not kimlik:
+            ornek = next((f for f in tanimlar if f.get("name") == ESKI_HAFIZA_FOLDER), None) or (tanimlar[0] if tanimlar else None)
+            yer = {}
+            if ornek:
+                try:
+                    baglanti, tur = _klasor_yeri(proje, ornek)
+                    if baglanti and tur:
+                        yer = {"folder_type": tur, "connection_name": baglanti}
+                except Exception:           # pylint: disable=broad-except
+                    yer = {}
+            try:
+                kimlik = proje.create_managed_folder(HAFIZA_FOLDER, **yer).id
+            except Exception as e:          # pylint: disable=broad-except
+                raise hafiza_duzeni.DuzenHatasi(
+                    "%s klasörü projede yok ve oluşturulamadı: %s. Dataiku'da Flow ekranından bu adla boş bir klasör "
+                    "(Folder) açıp sayfayı yenileyin." % (HAFIZA_FOLDER, str(e)[:300]))
+        _KAYIT_KIMLIK[0] = kimlik
+        return kimlik
+
+
 def _eski_klasor():
     """Onceki kayit klasoru (yalniz okunur); projede boyle bir klasor yoksa None."""
     try:
-        adlar = {(f or {}).get("name") for f in dataiku.api_client().get_default_project().list_managed_folders()}
+        adlar = {f.get("name") for f in _klasor_tanimlari(dataiku.api_client().get_default_project())}
     except Exception:           # pylint: disable=broad-except
         adlar = None            # liste alinamadi: klasor varmis gibi acilir (yoksa okurken hata verir)
     if adlar is not None and ESKI_HAFIZA_FOLDER not in adlar:
@@ -262,7 +315,7 @@ def _eski_klasor():
 
 
 def _folder():
-    ham = dataiku.Folder(HAFIZA_FOLDER)
+    ham = dataiku.Folder(_kayit_klasoru_kimligi() or HAFIZA_FOLDER)     # klasor yoksa olusturulur
     hafiza_duzeni.hazirla(ham, _eski_klasor)        # ilk kullanimda eski klasordeki kayitlar aktarilir (bir kez)
     return KorunanKlasor(ham)
 

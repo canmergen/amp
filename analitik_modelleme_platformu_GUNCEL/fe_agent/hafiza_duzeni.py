@@ -768,8 +768,8 @@ def hazirla(yeni, eski_ac):
             eski = eski_ac()
             rapor = aktar(eski, yeni) if eski is not None else {"aktarilan": [], "atlanan": [], "hata": [], "zaten_var": 0}
         except Exception as e:  # pylint: disable=broad-except
-            raise DuzenHatasi("%s klasörü hazırlanamadı: %s. Dataiku'da %s adlı klasörün açıldığını ve %s klasörünün "
-                              "okunabildiğini kontrol edin." % (YENI_AD, str(e)[:300], YENI_AD, ESKI_AD))
+            raise DuzenHatasi("%s klasörü hazırlanamadı: %s. Dataiku'da %s ve %s klasörlerinin okunabildiğini "
+                              "kontrol edin." % (YENI_AD, str(e)[:300], YENI_AD, ESKI_AD))
         if rapor is None:       # isaret dosya listesinde gorunuyor (okunamadi ama var): aktarim yapilmis
             _HAZIR = True
             return

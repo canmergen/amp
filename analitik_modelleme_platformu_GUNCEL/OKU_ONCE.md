@@ -45,7 +45,7 @@ görünmez, yalnız görselle aynı boyda yer tutar); görsel gelince aynı yere
 oturur, yazılar kaymaz; bulunamazsa yer boş kalır, sembol görünmez.
 
 **`AMP_KAYITLAR` (managed folder):** platformun bütün kayıtları (çalışmalar, sözlükler, tablo açıklamaları,
-panolar). Bu adla BOŞ bir klasör açılır; içini platform kurar. Önceki klasör `PROJE_HAFIZASI` olduğu gibi kalır:
+panolar). Elle açılmaz: projede yoksa platform ilk açılışta kendisi açar ve içini kurar. Önceki klasör `PROJE_HAFIZASI` olduğu gibi kalır:
 ilk açılışta işe yarayan kayıtları yeni klasöre kopyalanır, kendisine dokunulmaz (bkz. «Kayıt klasörü: AMP_KAYITLAR»).
 
 **Spark işleri:** tam veriye dokunan işler PySpark recipe'leriyle kümede çalışır.
@@ -5056,8 +5056,10 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 
 ## Kayıt klasörü: AMP_KAYITLAR (yeni düzen; `fe_agent/hafiza_duzeni.py`)
 
-**Kurulum (bir kez):** Dataiku'da `AMP_KAYITLAR` adıyla boş bir managed folder açın, dosyaları yükleyin, webapp
-backend'ini yeniden başlatın. İlk açılışta `PROJE_HAFIZASI` içindeki işe yarayan kayıtlar yeni klasöre yeni adlarıyla
+**Kurulum:** dosyaları yükleyin, webapp backend'ini yeniden başlatın; elle yapılacak iş yok. `AMP_KAYITLAR` klasörü
+projede yoksa platform kendisi açar (`akis_durum._kayit_klasoru_kimligi`): `PROJE_HAFIZASI` ile aynı bağlantıda ve aynı
+türde; o da yoksa projedeki başka bir klasörün yerinde. Açamazsa (yetki yok) «Çalışmalarım» nedenini yazar; o zaman
+Flow'dan bu adla boş bir klasör açmak yeter. İlk açılışta `PROJE_HAFIZASI` içindeki işe yarayan kayıtlar yeni klasöre yeni adlarıyla
 kopyalanır. `PROJE_HAFIZASI` YALNIZ OKUNUR: hiçbir dosyası silinmez, değiştirilmez; platform ona bir daha yazmaz.
 Kopyalama bitmeden platform açılmaz (yarım kayıtla çalışılmasın); klasör yoksa ya da okunamıyorsa «Çalışmalarım»
 nedenini yazar. Ne kopyalandı, ne neden kopyalanmadı: `AMP_KAYITLAR/sistem/klasor_duzeni.json`.
