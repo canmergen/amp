@@ -5179,9 +5179,18 @@ sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «�
 ## Özetleme adımı: geniş tarif (`fe_agent/degisken_uretim.py`), her değişkenin SQL'i ve sözlüğü
 
 Ham işlem tablosundan (anahtar × işlem) yüzlerce değişkeni TEK özetleme adımıyla üretmek için. Hesabın tamamı Python /
-SQL / Spark'tadır; dil modeli hesap yapmaz, sayı yazmaz. **Ekranda bu tarifin formu henüz YOK** (sıradaki iş): tarif
-şimdilik yalnız sunucuya `tarif` alanıyla gönderilen özetleme adımında çalışır. Eski özetleme adımları (tek kolon
-kırılımı, ay / gün pencereleri) olduğu gibi çalışır; `tarif` alanı yoksa hiçbir şey değişmez.
+SQL / Spark'tadır; dil modeli hesap yapmaz, sayı yazmaz. Eski özetleme adımları (tek kolon kırılımı, ay / gün
+pencereleri) olduğu gibi çalışır; `tarif` alanı yoksa hiçbir şey değişmez.
+
+- **Ekrandaki yeri:** Birleştirme sekmesi → özetleme adımının formu → en alttaki «Süzgeç Boyutları, Gün Aralıkları,
+  Oran ve Fark» bölümü. Kutu işaretlenince açılır (kapalıyken adım eski biçimde kaydedilir): ad ön eki, süzgeç
+  boyutları (her biri bir kutu: tür, kolon, dilimler; dilimin kodu, koşulu ve açıklamadaki adı), «birlikte süzülen»
+  seçimi (iki ve daha çok boyutta), gün aralıkları (`3-6, 7-13`), oran / fark satırları. Açıkken ölçü listesine yeni
+  ölçüler eklenir; «Değer Bazında Değişkenler» kutusu yerine notu görünür (değer kırılımı «Kolonun değeri» türünde
+  boyuttur). Ön ek ve dilim kodu YAZILIRKEN sadeleşir (Türkçe harf, küçük harf, işaret girmez): ekranda görünen ile
+  kaydedilen aynıdır. Üretilecek değişken sayısı seçimlerle birlikte güncellenir (sunucudaki sayımla aynı kural);
+  eksik ya da hatalı seçimde «Kaydet ve Denetle» kapalıdır ve nedeni düğmenin üzerinde yazar. Formun bildiği bütün
+  sabitler (ölçüler, dilim türleri, sınırlar) sunucudan gelir (`degisken_uretim.alan_bilgisi`, alan: `birlestirme.tarif`).
 
 - **Tarif** (`adim["tarif"]`): `on_ek` (2-6 karakter, harfle başlar), `boyutlar` (en çok 4), `capraz`, `araliklar`,
   `turevler`. Anahtar, ölçüler ve zaman (olay tarihi + referans) adımın kendi alanlarıdır.
@@ -5209,8 +5218,10 @@ kırılımı, ay / gün pencereleri) olduğu gibi çalışır; `tarif` alanı yo
 - **Nerede görünür.** Özetleme adımının kartındaki «Üretilen Değişkenler» tablosunda iki yeni sütun: «Dayandığı
   Kolonlar» ve «Hesap (Oracle SQL)». Baz tablonun sözlüğünde (`baz_tarif.sozluk`): `KAYNAK` = dayandığı bütün kolonlar
   (kökendeki tablo adıyla), `URETIM` = hangi adımda üretildiği + «Hesap (Oracle SQL): …» + yardımcı kolonların anlamı.
-- **pandas = SQL.** Aynı tarif pandas'ta ve SQL'de satır satır aynı sonucu verir (test: sqlite ile). Gerçek Oracle'da
-  ve Spark'ta ÇALIŞTIRILARAK doğrulanmadı.
-- **Henüz yok:** ekrandaki form; dil modelinin tarif önermesi; «en çok işlem yapılan karşı tarafın adedi ve payı» (iki
+- **pandas = SQL = Spark SQL.** Aynı tarif pandas'ta, SQL'de (test: sqlite) ve gerçek yerel Spark'ta (test: 477
+  değişkenli tarif; beş dilim türü, yeni ölçüler, oran / fark) satır satır aynı sonucu verir. Spark lehçesinde bölmenin
+  payı `CAST(... AS DOUBLE)` ile çevrilir (`_ondalik`): «* 1.0» Spark'ta sonucu DECIMAL yapıyordu. Gerçek Oracle'da
+  ÇALIŞTIRILARAK doğrulanmadı.
+- **Henüz yok:** dil modelinin tarif önermesi; «en çok işlem yapılan karşı tarafın adedi ve payı» (iki
   aşamalı toplama); referans tarihi olmayan tabloda dayanak seçimi; pencere sınırlarının var olan bir veri setiyle
   karşılaştırılarak doğrulanması.

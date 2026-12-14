@@ -59,6 +59,7 @@ import threading
 import time
 
 from fe_agent import adim_donusum as donusum
+from fe_agent import degisken_uretim
 from fe_agent import kaynak_sayfa as ks
 from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi
@@ -832,6 +833,8 @@ def alan(klasor, veri):
             "turler": TURLER, "tipler": TIPLER, "ek": EK, "islemler": donusum.ISLEMLER, "islevler": donusum.ISLEV_ADI,
             "bicimler": donusum.BICIMLER, "deger_tipleri": list(donusum.DEGER_TIPLERI),
             "ozellik_en_cok": donusum.OZELLIK_EN_COK, "deger_en_cok": donusum.DEGER_EN_COK,
+            # GENIS TARIF (ozetleme): formun bildigi sabitler
+            "tarif": degisken_uretim.alan_bilgisi(),
             # BAZ TABLO: hangi kaynaktan kurulacagi (ref) ya da neden kurulamadigi
             "baz": {"ref": ref, "ad": ref_adi(veri, ref) if ref else "", "neden": neden},
             "calisan": any((a["is"] or {}).get("durum") == "calisiyor" for a in adimlar)}

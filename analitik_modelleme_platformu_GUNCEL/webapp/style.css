@@ -7428,3 +7428,6 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-yorum-hucre { display: table-cell; }
 .kts-yorum-giris { min-height: 64px; border-left: 3px solid var(--kirmizi); }
 .kts-yorum-elle { display: inline-block; margin-top: 4px; }
+/* özetleme: geniş tarif. Dilim kodu kutusu etiket sütunuyla AYNI genişlikte (140px): satırlar aynı hizada başlar */
+.kts-oz-tarif .kts-oz-boyut { width: 100%; max-width: 980px; box-sizing: border-box; }
+.kts-adim-cift input.kts-oz-dilim-kod { flex: 0 0 140px; }

@@ -75,6 +75,14 @@ TUREV_TABANI = {"adet": "adet", "toplam": "toplam"}                         # or
 TUREV_KODU = {"oran": "ORN", "fark": "FRK"}
 
 
+def alan_bilgisi():
+    """Ekrandaki formun bildigi sabitler (hepsi buradan; arayuz kendi listesini tutmaz)."""
+    return {"islevler": dict((k, ISLEV_ADI(k)) for k in YENI_ISLEVLER), "kolonsuz": list(KOLONSUZ), "dilim_turleri": DILIM_TURLERI,
+            "turevler": {"oran": "Oran", "fark": "Fark"}, "turev_tabani": list(TUREV_TABANI), "gunluk": list(PENCERE_ISTEYEN),
+            "pay": ["pay_adet", "pay_toplam"], "ozellik_en_cok": OZELLIK_EN_COK, "boyut_en_cok": BOYUT_EN_COK,
+            "dilim_en_cok": DILIM_EN_COK, "aralik_en_cok": ARALIK_EN_COK, "turev_en_cok": TUREV_EN_COK, "ad_en_uzun": D.AD_EN_UZUN}
+
+
 def tarifli(adim):
     return isinstance((adim or {}).get("tarif"), dict)
 
@@ -463,7 +471,7 @@ def _pencere_sql(adim, p, vt):
     return "K.%s BETWEEN %d AND %d" % (D.GUN_FARK_KOLONU, p["bas"], p["bit"])
 
 
-def _toplama_sql(islev, kolon, kosul):
+def _toplama_sql(islev, kolon, kosul, vt=None):
     """Temel toplamanin SQL ifadesi (kosul: satir kosulu ya da "")."""
     c = ("K.%s" % D._guvenli(kolon)) if kolon else ""
     ici = lambda deger: ("CASE WHEN %s THEN %s END" % (kosul, deger)) if kosul else deger
@@ -474,7 +482,7 @@ def _toplama_sql(islev, kolon, kosul):
     if islev == "toplam":
         return "COALESCE(SUM(%s), 0)" % ici(c)
     if islev == "ortalama":
-        return "AVG(%s)" % ici("%s * 1.0" % c)
+        return "AVG(%s)" % ici(_ondalik(c, vt))
     if islev == "tekil":
         return "COUNT(DISTINCT %s)" % ici(c)
     if islev == "gun":
@@ -482,6 +490,12 @@ def _toplama_sql(islev, kolon, kosul):
     if islev in ("son", "ilk"):
         return "%s(%s)" % ("MIN" if islev == "son" else "MAX", ici("K.%s" % D.GUN_FARK_KOLONU))
     return "%s(%s)" % ("MIN" if islev == "enk" else "MAX", ici(c))
+
+
+def _ondalik(ifade_, vt):
+    """Bolmenin payini ondalikli sayiya cevirir (tam sayi bolmesi olmasin). Spark'ta «* 1.0» sonucu DECIMAL yapar
+    (kolon tipi ve duyarlik degisir); orada DOUBLE'a cevrilir. Diger lehcelerde «* 1.0»."""
+    return ("CAST(%s AS DOUBLE)" % ifade_) if vt == "Spark" else "%s * 1.0" % ifade_
 
 
 def _kosul_sql(adim, secim, p, vt):
@@ -495,14 +509,14 @@ def ifade(adim, o, vt):
     if o.get("turev"):
         a = _toplama_sql(TUREV_TABANI[islev], kolon, _kosul_sql(adim, o["dilimler"], _pencere_bul(adim, o["turev"]["a"]), vt))
         b = _toplama_sql(TUREV_TABANI[islev], kolon, _kosul_sql(adim, o["dilimler"], _pencere_bul(adim, o["turev"]["b"]), vt))
-        return ("%s * 1.0 / NULLIF(%s, 0)" % (a, b)) if o["turev"]["tur"] == "oran" else "%s - %s" % (a, b)
+        return ("%s / NULLIF(%s, 0)" % (_ondalik(a, vt), b)) if o["turev"]["tur"] == "oran" else "%s - %s" % (a, b)
     kosul = _kosul_sql(adim, o["dilimler"], o["p"], vt)
     if islev in ("gunluk_adet", "gunluk_toplam"):
-        return "%s * 1.0 / %d" % (_toplama_sql("adet" if islev == "gunluk_adet" else "toplam", kolon, kosul), o["p"]["bit"] - o["p"]["bas"] + 1)
+        return "%s / %d" % (_ondalik(_toplama_sql("adet" if islev == "gunluk_adet" else "toplam", kolon, kosul), vt), o["p"]["bit"] - o["p"]["bas"] + 1)
     if islev in ("pay_adet", "pay_toplam"):
         taban = "adet" if islev == "pay_adet" else "toplam"
-        return "%s * 1.0 / NULLIF(%s, 0)" % (_toplama_sql(taban, kolon, kosul), _toplama_sql(taban, kolon, _kosul_sql(adim, [], o["p"], vt)))
-    return _toplama_sql(islev, kolon, kosul)
+        return "%s / NULLIF(%s, 0)" % (_ondalik(_toplama_sql(taban, kolon, kosul), vt), _toplama_sql(taban, kolon, _kosul_sql(adim, [], o["p"], vt)))
+    return _toplama_sql(islev, kolon, kosul, vt)
 
 
 def sql(adim, kaynak_sql, vt, girinti=0):
