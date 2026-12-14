@@ -7393,6 +7393,8 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-onz-yorum-ad { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: #111; }
 .kts-onz-yorum:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #111; }
 .kts-onz-yorum:disabled { cursor: default; opacity: .6; }
+/* kolon özeti yokken yorum düğmeleri görünmez (01 ve 03) */
+.kts-onz-yorum[hidden], .kts-yorum-btn[hidden] { display: none; }
 .kts-yorum { margin-top: var(--b-3); padding: var(--b-3); border: 1px solid var(--kenar); border-left: 4px solid var(--kirmizi); border-radius: var(--r-kucuk); background: var(--yuzey); display: flex; flex-direction: column; gap: var(--b-3); }
 .kts-yorum[hidden] { display: none; }
 .kts-yorum-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }

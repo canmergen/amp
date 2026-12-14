@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""fe_agent/tablo_yorum.py - KAYNAK TABLONUN DIL MODELI YORUMU («Kaynak Tablolar», 01 Ilk Satirlar ve 03 Kolon Aciklamalari).
+"""fe_agent/tablo_yorum.py - KAYNAK TABLONUN DIL MODELI YORUMU («Kaynak Tablolar», 01 Ilk Satirlar + Kolon Ozeti ve 03).
+
+IKI DAYANAK (ikisi de olmadan yorum BASLAMAZ)
+  - ILK SATIRLAR: ornek degerler ve kolonlar arasi iliskiler (yalniz gorulen satirlar icin gecerli).
+  - KOLON OZETI (tablonun tamami): her kolonun bos orani, farkli deger sayisi, araligi. «Her satirda farkli (benzersiz)»,
+    «tek degerli», «tamami bos» HUKUMLERI YALNIZ BURADAN verilir (ozet_bulgulari): ilk 20 satirda benzersiz gorunen
+    kolon tablonun tamaminda tekrar ediyor olabilir.
 
 NE YAPAR
   Kullanici «Dil Modeline Yorumlat» deyince tablonun EKRANDA GORULEN ilk N satiri (20 / 100 / 500 / 1.000) okunur ve
@@ -52,6 +58,7 @@ METIN_EN_UZUN = 700         # yorumdaki bir madde / kolon yorumu
 OZET_EN_UZUN = 1800
 MADDE_EN_COK = 30
 ZAMAN_ASIMI = 240.0
+OZET_GEREK = "Önce kolon özetini hesaplayın: yorum ilk satırlarla birlikte kolon özetine dayanır."
 ONCEKI_BUTCE = 5000
 ACIKLAMA_BUTCE = 3000
 BOLUMLER = (("iliskiler", "Kolonlar Arası İlişkiler"), ("hassas", "Hassas Bilgiler"), ("kalite", "Veri Kalitesi"),
@@ -340,8 +347,8 @@ def bulgular(df):
         if tekil_kolon and len(tekil_kolon) < len(kolonlar):
             kalan = [k for k in kolonlar if k not in tekil_kolon]
             f2 = len(set(zip(*[M[k] for k in kalan])))
-            genel.append("Her satırda farklı olan kolonlar: %s. Bu kolonlar DIŞINDAKİ kolonlara göre %d satırın %d tanesi birbirinden farklı (kalan %d satır, başka bir satırla aynı içeriği taşıyor)."
-                         % (", ".join(tekil_kolon[:12]), n, f2, n - f2))
+            genel.append("GÖRÜLEN %d satırda her satırı farklı olan kolonlar (tablonun tamamında benzersiz olup olmadıkları için KOLON ÖZETİ'ne bak): %s. Bu kolonlar DIŞINDAKİ kolonlara göre %d satırın %d tanesi birbirinden farklı (kalan %d satır, başka bir satırla aynı içeriği taşıyor)."
+                         % (n, ", ".join(tekil_kolon[:12]), n, f2, n - f2))
         bos = [k for k in kolonlar if not bilgi[k]["dolu"]]
         if bos:
             genel.append("Hepsi boş kolonlar: %s." % ", ".join(bos[:30]))
@@ -357,15 +364,76 @@ def bulgular(df):
 # ===========================================================================
 # 2) DIL MODELINE GIDEN METIN ve CEVABIN TEMIZLENMESI
 # ===========================================================================
-def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, onceki=None):
-    """Dil modeline giden veri metni (bulgular + tablo aciklamasi + kolon aciklamalari + onceki yorum)."""
+def ozet_var(t):
+    """Tablonun kolon ozeti var mi (en az bir kolonun olculeri gelmis): yorum ancak o zaman baslar."""
+    o = t.get("ozet") if isinstance(t, dict) else None
+    return isinstance(o, dict) and isinstance(o.get("kolon"), dict) \
+        and any(isinstance(v, dict) and not v.get("bekliyor") for v in o["kolon"].values())
+
+
+def _binlik(n):
+    return ("%d" % int(n)).replace(",", ".") if abs(int(n)) < 1000 else "{:,}".format(int(n)).replace(",", ".")
+
+
+def _yuzde(oran):
+    return ("%.2f" % (float(oran) * 100.0)).rstrip("0").rstrip(".").replace(".", ",")
+
+
+def ozet_dayanagi(ozet):
+    """Yorumun dayandigi kolon ozeti: {"satir", "tam", "ornek", "kismi"} (yorumla birlikte saklanir, ekranda yazar)."""
+    orn = ozet.get("ornek") if isinstance(ozet.get("ornek"), dict) else None
+    return {"satir": int(ozet.get("satir") or 0), "tam": bool(ozet.get("tam")), "ornek": bool(orn and orn.get("kolon")),
+            "kismi": bool(ozet.get("kismi"))}
+
+
+def ozet_bulgulari(ozet, kolonlar):
+    """KOLON OZETINDEN dil modeline giden satirlar (butun sayilar ozetten; burada hesap yok, yalniz karsilastirma).
+    Her kolon icin hukum: HER SATIRDA FARKLI / TEKRAR EDIYOR / TEK DEGERLI / TAMAMI BOS; olcu kesin degilse (yaklasik,
+    orneklemden, alt sinir) hukum «KESIN DEGIL» diye yazilir."""
+    satir = int(ozet.get("satir") or 0)
+    d = ozet_dayanagi(ozet)
+    kapsam = ("tablonun TAMAMI" if d["tam"] else "tablonun yalnız İLK satırları") + ": %s satır" % _binlik(satir)
+    s = ["KOLON ÖZETİ (%s). «Her satırda farklı (benzersiz)», «tek değerli», «boş» hükümlerini YALNIZ buradan ver:" % kapsam]
+    if d["kismi"]:
+        s.append("  (Özetin hesabı sürüyor: ölçüsü henüz gelmemiş kolon «ölçüsü yok» yazar.)")
+    if d["ornek"]:
+        s.append("  («örneklemden» yazan ölçü tablonun tamamından değil, bir örneklemden: kesin hüküm verme.)")
+    kol = ozet.get("kolon") or {}
+    for ad in kolonlar:
+        k = kol.get(ad)
+        if not isinstance(k, dict) or k.get("bekliyor") or k.get("bos") is None:
+            s.append("  %s | ölçüsü yok" % ad)
+            continue
+        bos, tekil = float(k.get("bos") or 0.0), int(k.get("tekil") or 0)
+        nitelik = "örneklemden" if k.get("ornekten") else "en az" if k.get("tekil_alt") else "yaklaşık" if k.get("tekil_yaklasik") else "kesin"
+        parca = ["%s | %s | boş: yüzde %s" % (ad, k.get("tur") or "?", _yuzde(bos)), "farklı değer: %s (%s)" % (_binlik(tekil), nitelik)]
+        if k.get("tur") == "tarih" and k.get("min") and k.get("max"):
+            parca.append("aralık: %s ile %s" % (k["min"], k["max"]))
+        if bos >= 1.0 or not tekil:
+            hukum = "TAMAMI BOŞ"
+        elif tekil == 1 and nitelik == "kesin":
+            hukum = "TEK DEĞERLİ (dolu satırların hepsinde aynı değer)"
+        elif nitelik != "kesin":
+            hukum = "her satırda farklı olup olmadığı KESİN DEĞİL (farklı değer sayısı %s)" % nitelik
+        elif bos == 0.0 and tekil == satir:
+            hukum = "HER SATIRDA FARKLI (benzersiz)"
+        else:
+            hukum = "TEKRAR EDİYOR (benzersiz DEĞİL): %s satırda %s farklı değer" % (_binlik(satir), _binlik(tekil))
+        s.append("  " + " | ".join(parca + [hukum]))
+    return s
+
+
+def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, onceki=None, ozet_satirlar=None):
+    """Dil modeline giden veri metni (ilk satirlarin bulgulari + kolon ozeti + tablo aciklamasi + kolon aciklamalari +
+    onceki yorum)."""
     from fe_agent import baz_oneri
     s = ["TABLO: %s" % ad, "GENEL:"] + ["  " + x for x in bulgu["genel"]]
+    s += list(ozet_satirlar or ["KOLON ÖZETİ: YOK. Benzersizlik ve tek değer hükmü verme."])
     if aciklama:
         s.append("TABLO AÇIKLAMASI (02; %s): %s" % ("kullanıcı ONAYLADI: kesin bilgi" if aciklama_onay else "henüz onaylanmadı", str(aciklama)[:ACIKLAMA_BUTCE]))
     else:
-        s.append("TABLO AÇIKLAMASI (02): YOK. Yalnız görülen satırlardan yorumla.")
-    s.append("KOLONLAR (her satır: ad | tür | doluluk | farklı değer | veri bilgisi):")
+        s.append("TABLO AÇIKLAMASI (02): YOK. Görülen satırlardan ve kolon özetinden yorumla.")
+    s.append("GÖRÜLEN SATIRLARDA KOLONLAR (her satır: ad | tür | doluluk | farklı değer | veri bilgisi; sayılar YALNIZ görülen satırlar için):")
     s += ["  " + x for x in bulgu["kolonlar"]]
     ka = [(k, v) for k, v in (kolon_aciklama or {}).items() if v]
     if ka:
@@ -465,6 +533,9 @@ def _calistir(klasor, durum, tablo, satir):
     ks._is_yaz(klasor, tablo, "yorum", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="Satırlar okunuyor")
     try:
         t = ks._tablo(ks._oku(klasor), tablo)
+        if not ozet_var(t):
+            raise AdimHatasi(OZET_GEREK)
+        ozet = t["ozet"]
         df = ks._satir_oku(tablo, satir, onbellek=satir == ks.ONIZLEME_SATIR).head(satir)
         if t.get("kolon_secim"):
             kalan = set(t.get("kolonlar") or [])
@@ -478,7 +549,7 @@ def _calistir(klasor, durum, tablo, satir):
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
         kolon_aciklama = dict((k, ((t.get("aciklama") or {}).get(k) or {}).get("metin") or "") for k in kolonlar)
         onceki = (t.get("yorumlar") or [None])[-1]
-        veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, onceki)
+        veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, onceki, ozet_bulgulari(ozet, kolonlar))
         kaynak = veri_metni + " " + " ".join(kolonlar)
         ks._is_yaz(klasor, tablo, "yorum", asama="Dil modeli yorumluyor")
         yorum, hata, uyari = None, None, ""
@@ -493,7 +564,8 @@ def _calistir(klasor, durum, tablo, satir):
             uyari = "\nUYARI: önceki denemende girdide olmayan sayılar yazdın (%s). Girdide geçmeyen HİÇBİR sayı yazma." % ", ".join(sorted(set(fazla))[:8])
         if yorum is None or bos_mu(yorum):
             raise AdimHatasi("Dil modeli yorumu yazamadı%s. Yeniden deneyebilirsiniz." % ((": " + str(hata)[:200]) if hata else ""))
-        kayit = {"zaman": time.time(), "satir": int(bulgu["satir"]), "aciklama": aciklama, "aciklama_onay": onay, "yorum": yorum}
+        kayit = {"zaman": time.time(), "satir": int(bulgu["satir"]), "aciklama": aciklama, "aciklama_onay": onay, "yorum": yorum,
+                 "ozet": ozet_dayanagi(ozet)}           # yorumun dayandigi kolon ozeti (ekranda yazar)
 
         def islev(veri):
             t2 = (veri.get("tablo") or {}).get(tablo)
@@ -519,7 +591,8 @@ def baslat(durum, tablo, satir=None, esli=False):
     """Yorum isini baslatir (arka planda). satir: gorulen satir sayisi (ONIZLEME_SECENEK'ten; gecersizse 20)."""
     from fe_agent import kaynak_sayfa as ks
     klasor = ks._klasor(durum)
-    ks._tablo(ks._oku(klasor), tablo)
+    if not ozet_var(ks._tablo(ks._oku(klasor), tablo)):
+        raise AdimHatasi(OZET_GEREK)
     satir = ks.onizleme_satiri(satir)
     with ks._KILIT:
         if (ks._ISLER.get((klasor, tablo, "yorum")) or {}).get("durum") == "calisiyor":
@@ -542,7 +615,7 @@ def aciklama_degisti(durum, tablo, esli=False):
         return False
     son = (t.get("yorumlar") or [None])[-1]
     simdiki = _aciklama(t)
-    if not son or not simdiki or simdiki == (son.get("aciklama") or ""):
+    if not son or not simdiki or simdiki == (son.get("aciklama") or "") or not ozet_var(t):
         return False
     return baslat(durum, tablo, son.get("satir"), esli=esli)
 
@@ -566,6 +639,7 @@ def kolon_yorum_yaz(durum, tablo, kolon, metin):
 
 
 def alan_kaydi(t):
-    """Sayfaya giden yorumlar (eskiden yeniye): [{"zaman", "satir", "aciklamali", "yorum"}]."""
-    return [{"zaman": y.get("zaman") or 0, "satir": int(y.get("satir") or 0), "aciklamali": bool(y.get("aciklama")), "yorum": y.get("yorum") or {}}
+    """Sayfaya giden yorumlar (eskiden yeniye): [{"zaman", "satir", "aciklamali", "ozet": dayanagi | None, "yorum"}]."""
+    return [{"zaman": y.get("zaman") or 0, "satir": int(y.get("satir") or 0), "aciklamali": bool(y.get("aciklama")),
+             "ozet": y.get("ozet") if isinstance(y.get("ozet"), dict) else None, "yorum": y.get("yorum") or {}}
             for y in (t.get("yorumlar") or [])]

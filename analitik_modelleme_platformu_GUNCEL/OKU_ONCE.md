@@ -5130,3 +5130,29 @@ AMP_KAYITLAR/
 - **Senaryolar:** `fe_hafiza_folder` proje değişkeni `PROJE_HAFIZASI` olarak kaldıysa `AMP_KAYITLAR` kullanılır.
 - **Canlıda doğrulanmadı.** Aktarım ve yol çevirisi sahte klasörle sınandı (eski klasörün değişmediği dahil); gerçek
   Dataiku klasöründe ilk açılışı siz göreceksiniz.
+
+## Kaynak Tablolar: ilk satırlar ve kolon özeti birlikte; yorum ikisinden sonra
+
+**Yeni sıra (tablo sekmesi):** 00 Konfigürasyon → 01 İlk N Satır → 01 Kolon Özeti → Dil Modelinin Yorumu →
+02 Tablo Açıklaması → 03 Kolon Açıklamaları → 04 Tekil Kimlik, Hedef, Dönem ve Segment. (Önceki sıra: kolon özeti en
+sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «özetten önce roller» ifadeleri eski sıradır.)
+
+- **Neden.** Dil modeli ilk 20 satıra bakıp «BASVURU_NO her satırda benzersizdir» diyebiliyordu; tablonun tamamında
+  aynı başvuru birçok satırda tekrar ediyor olabilir. Benzersizlik, tek değer ve boşluk hükmü 20 satırdan verilemez.
+- **Kolon özetinin ön koşulu kalktı.** Eskiden özet için önce tablo açıklaması ve dört rol isteniyordu
+  (`ozet_eksikleri`); artık özet tablo eklenir eklenmez hesaplanabilir. Kendiliğinden BAŞLAMAZ (tablo çok büyük olabilir):
+  ilk satırların hemen altındaki «Özeti Hesapla» ile başlar. Dönem ve segment önceden seçildiyse özetin örneklemi yine
+  onlara göre alınır; sonradan seçilirse özet kendiliğinden yeniden hesaplanmaz («Yeniden Hesapla» durur).
+- **Yorum iki dayanakla istenir.** «Dil Modeline Yorumlat» düğmeleri (01 ve 03) kolon özeti YOKKEN görünmez
+  (`yorum_hazir`); istek yine gelirse sunucu reddeder (`tablo_yorum.OZET_GEREK`). Özetin hesabı sürerken de (ölçüleri
+  gelmiş kolonlarla) yorum istenebilir.
+- **Hükümler kolon özetinden** (`tablo_yorum.ozet_bulgulari`; yalnız karşılaştırma, hesap yok): her kolon için
+  `HER SATIRDA FARKLI` (boş yok ve farklı değer sayısı = satır sayısı), `TEKRAR EDİYOR`, `TEK DEĞERLİ`, `TAMAMI BOŞ`;
+  farklı değer sayısı yaklaşık / örneklemden / alt sınırsa `KESİN DEĞİL`. Dil modeli benzersizlik hükmünü yalnız bu
+  satırdan verir ve «tablonun tamamında» der; ilk satırlardan gelen her şey için «görülen satırlarda» der
+  (`llm.SISTEM_TABLO_YORUM`, kural 2).
+- **Yorumun dayanağı saklanır** (`yorum["ozet"]`: satır, tam / örneklem / hesap sürerken). Yorum çipinde
+  «20 satır + kolon özeti» yazar; ayrıntı üzerine gelince. Kolon özeti olmadan yazılmış eski yorumlar durur, çipinde
+  yalnız satır sayısı yazar.
+- **Bilinen eksik.** Kolon özeti yeniden hesaplanınca yorum kendiliğinden yenilenmez (yalnız tablo açıklaması değişince
+  yenilenir); düğmeyle yeniden istenir.

@@ -23739,7 +23739,9 @@ function kaynakSayfasiAc(alan, kart) {
     };
     const yorumCiz = (t, k) => {
         const is_ = t.yorum_is || {}, liste = t.yorumlar || [], calisiyor = is_.durum === "calisiyor";
-        [k.yorumBtn01, k.yorumBtn03].forEach(b => { if (b) { b.disabled = calisiyor; b.title = calisiyor ? "Dil modeli yorumluyor" : "Dil modeli, görülen ilk satırlardan tabloyu ve kolonları yorumlar; tablo açıklaması varsa onu da okur"; } });
+        /* YORUM İKİ DAYANAKLA istenir: ilk satırlar VE kolon özeti. Kolon özeti yokken düğmeler görünmez (20 satıra
+           bakıp «benzersiz» demesin: o hüküm tablonun tamamından hesaplanan özetten gelir). */
+        [k.yorumBtn01, k.yorumBtn03].forEach(b => { if (b) { b.hidden = !t.yorum_hazir && !calisiyor; b.disabled = calisiyor; b.title = calisiyor ? "Dil modeli yorumluyor" : "Dil modeli, görülen ilk satırlardan ve kolon özetinden tabloyu ve kolonları yorumlar; tablo açıklaması varsa onu da okur"; } });
         if (k.yorumAd01) k.yorumAd01.textContent = calisiyor ? "Yorumlanıyor" : "Dil Modeline Yorumlat";
         if (k.yorumBtn03) k.yorumBtn03.textContent = calisiyor ? "Yorumlanıyor" : "Dil Modeline Yorumlat";
         /* iş bitti: kolon yorumları 03'e HEMEN yansısın; en yeni yorum seçilsin */
@@ -23765,7 +23767,9 @@ function kaynakSayfasiAc(alan, kart) {
         cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", "Gösterilecek yorum");
         liste.slice().reverse().forEach(x => {
             const b = elYap("button", "gp-suz-cip" + (x.zaman === sec ? " secili" : ""),
-                (x.zaman === son ? "Son: " : "Önceki: ") + gpTarih(x.zaman) + " · " + ftBinlik(x.satir) + " satır · " + (x.aciklamali ? "tablo açıklamasıyla" : "tablo açıklaması yokken"));
+                (x.zaman === son ? "Son: " : "Önceki: ") + gpTarih(x.zaman) + " · " + ftBinlik(x.satir) + " satır" + (x.ozet ? " + kolon özeti" : "") + " · " + (x.aciklamali ? "tablo açıklamasıyla" : "tablo açıklaması yokken"));
+            if (x.ozet) b.title = "Kolon özeti: " + (x.ozet.tam ? "tablonun tamamı, " : "tablonun ilk satırları, ") + ftBinlik(x.ozet.satir) + " satır" + (x.ozet.ornek ? "; bir bölüm ölçü örneklemden" : "") + (x.ozet.kismi ? "; hesap sürerken alındı" : "");
+            else b.title = "Bu yorum kolon özeti olmadan, yalnız ilk satırlardan yazılmıştı";
             b.type = "button"; b.setAttribute("aria-pressed", x.zaman === sec ? "true" : "false");
             b.onclick = () => { k.yorumSecili = x.zaman; yorumCiz(t, k); };
             cipler.appendChild(b);
@@ -23837,10 +23841,8 @@ function kaynakSayfasiAc(alan, kart) {
         if (!o.veri) { el.appendChild(elYap("div", "gl-not kts-is", "İlk satırlar getiriliyor.")); return; }
         if (!o.veri.adet) { el.appendChild(elYap("div", "gl-not", "Tabloda satır yok.")); return; }
         el.appendChild(onizlemeTablosu(ad, o.veri, bilgiEl));
-        /* dil modelinin yorumu: ilk satırların ALTINDA (kutu kalıcıdır; içeriği yorumCiz çizer) */
-        if (!k.yorumKutu) k.yorumKutu = elYap("div", "kts-yorum");
-        el.appendChild(k.yorumKutu);
-        k.yorumImza = "";
+        /* dil modelinin yorumu ilk satırların değil KOLON ÖZETİNİN altındadır (ikisine birden dayanır); düğmeleri
+           yeniden kurulduğu için durumu yenilenir */
         const ty_ = veri && veri.tablolar.find(x => x.ad === ad);
         if (ty_) yorumCiz(ty_, k);
     };
@@ -24005,7 +24007,7 @@ function kaynakSayfasiAc(alan, kart) {
         g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {}; g_.takvim = g_.takvim || {}; g_.takvimAcik = g_.takvimAcik || {};
         el.textContent = "";
         k.ozetIsNot = null;
-        const bas = bolumBas("05", "Kolon Özeti", kisaAd(t));
+        const bas = bolumBas("01", "Kolon Özeti", kisaAd(t));
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
@@ -26010,7 +26012,7 @@ function kaynakSayfasiAc(alan, kart) {
             let k = kartlar[t.ad];
             if (!k) {
                 k = kartlar[t.ad] = { kok: elYap("section", "kts-tablo"), bas: elYap("div", "kts-tablo-bas"), onz: elYap("div", "kts-bolum kts-onz"),
-                                      ozet: elYap("div", "kts-bolum kts-ozet"), tacik: elYap("div", "kts-bolum kts-tacik"),
+                                      ozet: elYap("div", "kts-bolum kts-ozet"), yorumKutu: elYap("div", "kts-yorum"), tacik: elYap("div", "kts-bolum kts-tacik"),
                                       acikBas: elYap("div", "kts-bolum kts-acik"), acikGovde: elYap("div", "kts-acik-govde") };
                 k.kok.setAttribute("role", "tabpanel");
                 k.ad = elYap("b", "kts-tablo-ad", gorunenAd(t));
@@ -26070,13 +26072,14 @@ function kaynakSayfasiAc(alan, kart) {
                 k.secimKutu = elYap("div", "kts-konf-secim");
                 k.rolKutu = elYap("div", "kts-isk-form kts-rol-form");
                 k.konf.append(kb_, k.secimKutu);
-                /* 04 TEKİL KİMLİK, HEDEF, DÖNEM VE SEGMENT: tablo ve kolonlar tanındıktan SONRA (ilk satırlar, tablo ve kolon
-                   açıklamaları), kolon özetinden ÖNCE seçilir: kolon özeti ve örneklem bu seçimlere göre hesaplanır. */
+                /* SIRA: 00 konfigürasyon, 01 ilk satırlar VE kolon özeti (veriye bakış), dil modelinin yorumu (ikisine
+                   dayanır), 02 tablo açıklaması, 03 kolon açıklamaları, 04 tekil kimlik / hedef / dönem / segment
+                   (tablo ve kolonlar tanındıktan SONRA). */
                 k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
                 const rb_ = bolumBas("04", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
-                rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin. Kolon özeti ve örneklem bu seçimlere göre hesaplanır."));
+                rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin."));
                 k.rolBolum.append(rb_, k.rolKutu);
-                k.kok.append(k.bas, k.konf, k.onz, k.tacik, k.acikBas, k.rolBolum, k.ozet);
+                k.kok.append(k.bas, k.konf, k.onz, k.ozet, k.yorumKutu, k.tacik, k.acikBas, k.rolBolum);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }

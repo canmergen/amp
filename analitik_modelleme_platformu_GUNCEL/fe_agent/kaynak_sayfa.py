@@ -398,11 +398,11 @@ def roller(t):
     return cikti
 
 
-def ozet_eksikleri(t):
-    """Kolon ozeti hesaplanmadan once verilmesi gerekenlerden EKSIK olanlarin adlari (bos liste = hazir)."""
-    r = roller(t)
-    return ([] if str(t.get("tablo_aciklama") or "").strip() else ["Tablo Açıklaması"]) \
-        + [ad for kod, ad in ROLLER if not (r[kod]["kolonlar"] or r[kod]["yok"])]
+def ozet_eksikleri(t):         # pylint: disable=unused-argument
+    """Kolon ozetinden once verilmesi gerekenler: ARTIK YOK. Kolon ozeti ilk satirlarla birlikte, tablo eklenir
+    eklenmez hesaplanabilir; dil modelinin yorumu, tablo aciklamasi ve roller ondan SONRA gelir (yorum ozete dayanir).
+    Donem ve segment onceden secildiyse ozetin orneklemi yine onlara gore alinir."""
+    return []
 
 
 def roller_kaydet(durum, tablo, govde):
@@ -1726,7 +1726,9 @@ def alan(durum):
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           # dil modelinin tablo yorumu (01 / 03): isin durumu ve saklanan yorumlar (eskiden yeniye)
+                          # yorum_hazir: kolon ozeti var (yorum ancak o zaman istenebilir)
                           "yorum_is": _is_durumu(klasor, ad, "yorum"), "yorumlar": tablo_yorum.alan_kaydi(t),
+                          "yorum_hazir": tablo_yorum.ozet_var(t),
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
@@ -1772,17 +1774,14 @@ def islem(durum, ad, govde):
     if ad == "tablo_ekle":
         # eklenen tablonun ilk satirlari ayni cevapta; ad sunucu tablosunda "sql:..." olarak doner
         cikti["onizleme_tablo"], cikti["onizleme"] = tablo_ekle(durum, tablo)
-        # kolon ozeti: baska bir calismada hesaplanmissa hafizadan gelir; HESAP burada baslamaz (once tablo aciklamasi
-        # ve donem / segment / tekil kimlik / hedef bilgisi verilir; sonra kullanici baslatir)
+        # kolon ozeti: baska bir calismada hesaplanmissa hafizadan gelir; HESAP burada baslamaz (tablo cok buyuk
+        # olabilir): kullanici ilk satirlarin hemen altindaki «Özeti Hesapla» ile baslatir
         ozet_baslat(durum, cikti["onizleme_tablo"], yalniz_hafiza=True)
     elif ad == "ozet":
         # zorla: «Yeniden Hesapla» (hafizadaki kullanilmaz); yol "is": Spark Dataiku isi olarak (kullanici istedi)
         if govde.get("hafiza"):         # sayfanin kendiliginden istegi: yalniz hafizadaki ozet
             ozet_baslat(durum, tablo, yalniz_hafiza=True)
         else:
-            eksik = ozet_eksikleri(_tablo(_oku(_klasor(durum)), tablo))
-            if eksik:
-                raise AdimHatasi("Kolon özeti için önce şunları verin: %s." % ", ".join(eksik))
             ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
     elif ad == "ornek_olustur":
         ornek_olustur(durum, tablo)
