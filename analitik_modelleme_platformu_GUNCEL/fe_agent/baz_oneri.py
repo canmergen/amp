@@ -36,7 +36,12 @@ from fe_agent import adim_donusum as donusum
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
-GUN_SECENEK = (3, 7, 10, 14, 30, 60, 90)     # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
+GUN_SECENEK = (1, 2, 3, 7, 14, 28, 30, 60, 90)   # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
+# GENIS TARIF (fe_agent/degisken_uretim.py): dil modeli SAYI yazmaz; saat dilimini ADIYLA, gun araliklarini YONTEMIYLE secer
+SAAT_DILIMLERI = {"gece": (0, 6, "GECE", "gece (00:00 - 05:59) yapılan"), "sabah": (6, 12, "SABAH", "sabah (06:00 - 11:59) yapılan"),
+                  "ogle": (12, 18, "OGLE", "öğle (12:00 - 17:59) yapılan"), "aksam": (18, 24, "AKSAM", "akşam (18:00 - 23:59) yapılan")}
+BANTLAR = {"es": "her «son N gün» penceresinin hemen öncesindeki aynı uzunlukta pencere", "ardisik": "ardışık pencerelerin arası"}
+BIRLIKTE_VARSAYILAN = 2
 AY_SECENEK = (1, 2, 3, 6, 12)                # ay pencereleri
 NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
@@ -129,6 +134,21 @@ def bilgi_metni(klasor, veri):
     return "\n".join(satirlar)
 
 
+def denetim_metni(dn):
+    """Adimin denetim sayilari, dil modeline (Python'un veride saydiklari; dil modeli yalniz okur)."""
+    if not isinstance(dn, dict):
+        return ""
+    ad = {"girdi_satir": "kaynak satır", "cikti_satir": "çıktı satır", "bos_anahtar": "anahtarı boş satır", "tarih_bos": "tarihi boş satır",
+          "pencere_ici": "en geniş pencereye giren satır", "suzulen": "süzülen satır", "tekrar": "tekrar eden satır", "eslesen": "eşleşen satır",
+          "eslesmeyen": "eşleşmeyen satır", "sag_tekrar": "sağda anahtarı tekrar eden satır"}
+    parca = ["%s %d" % (ad[k], int(dn[k])) for k in ad if isinstance(dn.get(k), (int, float))]
+    for s in dn.get("suzgec_satir") or []:
+        parca.append("%s «%s» (%s) %d satır" % ("dilim" if s["tur"] == "dilim" else "pencere", s["kod"], s["metin"], int(s["satir"])))
+    if not (dn.get("kapsam") or {}).get("tam", True):
+        parca.append("sayılar tablonun ilk satırlarından")
+    return "; ".join(parca)
+
+
 def mevcut_metni(veri):
     """Sayfada SIMDI tanimli iskelet ve adimlar (dil modeli bunlari bilerek onerir)."""
     from fe_agent import baz_tarif
@@ -137,11 +157,15 @@ def mevcut_metni(veri):
     if plan.get("tablo"):
         satirlar.append("İSKELET: tablo %s; anahtar %s; gözlem tarihi %s" % (ks.gorunen_ad(plan["tablo"]), ", ".join(plan.get("anahtar") or []) or "yok",
                                                                              plan.get("tarih") or "yok"))
+    denetimler = veri.get("adim_denetim") or {}
     for i, a in enumerate(B._adimlar(veri)):
         try:
             satirlar.append("ADIM " + baz_tarif._adim_metni(veri, a, i + 1))
         except Exception:       # pylint: disable=broad-except
             satirlar.append("ADIM %d. %s" % (i + 1, a.get("ad") or ""))
+        dm = denetim_metni(denetimler.get(a.get("id")))
+        if dm:
+            satirlar.append("  DENETİM (sistem veride saydı): " + dm)
     return "\n".join(satirlar) or "Henüz iskelet ya da adım tanımlanmadı."
 
 
@@ -214,6 +238,74 @@ def _pencereler(ham, secenek, notlar_metni, birim):
         if int(p) not in cikti:
             cikti.append(int(p))
     return cikti
+
+
+def bant_araliklari(gunler, yontem):
+    """Gun pencerelerinden CAKISMAYAN gun araliklari (kodla; dil modeli sayi yazmaz).
+      "es"      : her N icin [N + 1, 2N]   (son 3 gun -> 4 - 6; son 7 gun -> 8 - 14): ayni uzunlukta onceki pencere
+      "ardisik" : ardisik pencerelerin arasi [N_i + 1, N_(i+1)]   (3 ve 7 -> 4 - 7; 7 ve 14 -> 8 - 14)"""
+    g = sorted(set(int(x) for x in gunler or []))
+    if yontem == "es":
+        return [[n + 1, 2 * n] for n in g]
+    if yontem == "ardisik":
+        return [[a + 1, b] for a, b in zip(g, g[1:])]
+    return []
+
+
+def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
+    """Dil modelinin yazdigi suzgecler / bantlar / on ek -> genis tarif govdesi (yoksa None). Kodlari kod yazar."""
+    from fe_agent import degisken_uretim as U
+    suzgecler = [s for s in _liste(x.get("suzgecler")) if isinstance(s, dict)]
+    yontem = str(x.get("bantlar") or "").strip().lower()
+    yeni_olcu = any(o["islev"] in U.YENI_ISLEVLER for o in govde["olculer"])
+    if not suzgecler and yontem not in BANTLAR and not yeni_olcu:
+        return None
+    boyutlar = []
+    kr = govde.pop("kirilim", None)
+    if kr:              # deger kirilimi genis tarifte «kolonun degeri» boyutudur: her deger bir dilim
+        boyutlar.append({"tur": "deger", "kolon": kr["kolon"], "tip": kr["tip"], "dilimler": [{"etiket": "", "degerler": [d]} for d in kr["degerler"]]})
+    for s in suzgecler:
+        tur = str(s.get("tur") or "").strip().lower()
+        if tur not in U.DILIM_TURLERI:
+            raise AdimHatasi("Dil modeli bilinmeyen bir süzgeç türü yazdı (%s)." % tur[:30])
+        if tur == "haftasonu":
+            boyutlar.append({"tur": tur})
+            continue
+        b = {"tur": tur, "ad": str(s.get("ad") or "")[:60], "dilimler": []}
+        o = None
+        if tur != "esit":
+            b["kolon"] = str(s.get("kolon") or "")
+            _kk, o = _kolon_ozeti(veri, ref, b["kolon"])
+            if _gizli(o):
+                raise AdimHatasi("«%s» kimlik benzeri / kişisel veri kolonu; süzgeç olarak kullanılmaz." % b["kolon"])
+        if tur == "deger":
+            b["tip"] = "sayı" if _deger_tipi(o) == "sayı" else "metin"
+        for d in _liste(s.get("dilimler")):
+            if tur == "saat":
+                ad = str((d.get("ad") if isinstance(d, dict) else d) or "").strip().lower().translate(donusum._TR)
+                if ad not in SAAT_DILIMLERI:
+                    raise AdimHatasi("Saat dilimi şunlardan biri olmalı: %s (dil modeli «%s» yazdı)." % (", ".join(SAAT_DILIMLERI), ad[:20]))
+                bas, bit, kod, etiket = SAAT_DILIMLERI[ad]
+                b["dilimler"].append({"kod": kod, "etiket": etiket, "bas": bas, "bit": bit})
+                continue
+            if not isinstance(d, dict):
+                continue
+            dilim = {"kod": "", "etiket": str(d.get("etiket") or "")[:60]}
+            if tur == "esit":
+                dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or "")})
+            elif tur == "deger":
+                degerler = [str(v) for v in _liste(d.get("degerler")) if str(v).strip() != ""]
+                _deger_denetle(veri, ref, b["kolon"], degerler, gorulen, notlar_metni)
+                dilim["degerler"] = degerler
+            else:
+                dilim["sozcukler"] = [str(v) for v in _liste(d.get("sozcukler")) if str(v).strip() != ""]
+            b["dilimler"].append(dilim)
+        boyutlar.append(b)
+    birlikte = str(x.get("birlikte") or "").strip()
+    gunler = (govde.get("zaman") or {}).get("gun_pencereler") or []
+    return {"on_ek": str(x.get("on_ek") or ""), "boyutlar": boyutlar,
+            "capraz": int(birlikte) if birlikte in ("1", "2", "3") else BIRLIKTE_VARSAYILAN,
+            "araliklar": bant_araliklari(gunler, yontem)}
 
 
 def referans_tarihi(o):
@@ -299,6 +391,9 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
         govde["zaman"] = {"kolon": kolon, "bicim": bicim, "referans": referans,
                           "pencereler": _pencereler(z.get("ay"), AY_SECENEK, notlar_metni, "ay"),
                           "gun_pencereler": _pencereler(z.get("gun"), GUN_SECENEK, notlar_metni, "gün")}
+    tarif = _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni)
+    if tarif:
+        govde["tarif"] = tarif
     return govde, ek
 
 
@@ -327,8 +422,19 @@ def ne_yapar(veri, adim, ek=None):
             parca.append("Yeni kolon %s." % donusum.turet_metni(t_))
         return " ".join(parca)
     parca.append("%s başına tek satır." % ", ".join(adim["anahtar"]))
-    parca.append("Ölçüler: %s." % "; ".join("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], donusum.ISLEVLER[o["islev"]][1])
-                                            for o in adim["olculer"]))
+    if adim.get("tarif"):
+        from fe_agent import degisken_uretim as U
+        parca.append("Ölçüler: %s." % "; ".join(U._olcu_metni(o) for o in U._olculer(adim)))
+        t = adim["tarif"]
+        for b in t["boyutlar"]:
+            parca.append("Süzgeç %s: %s." % (b["ad"] + ((" (%s)" % b["kolon"]) if b.get("kolon") else ""), "; ".join(U._dilim_metni(b, d) for d in b["dilimler"])))
+        if len(t["boyutlar"]) > 1:
+            parca.append("Bir değişkende en çok %d süzgeç boyutu birlikte." % t["capraz"])
+        if t["araliklar"]:
+            parca.append("Gün aralıkları: %s gün önce." % ", ".join("%d - %d" % (a[0], a[1]) for a in t["araliklar"]))
+    else:
+        parca.append("Ölçüler: %s." % "; ".join("satır sayısı" if o["islev"] == "adet" else "%s %s" % (o["kolon"], donusum.ISLEVLER[o["islev"]][1])
+                                                for o in adim["olculer"]))
     kr, z = adim.get("kirilim"), adim.get("zaman")
     if kr:
         parca.append("Değer kırılımı: %s (%s)." % (kr["kolon"], ", ".join(str(d) for d in kr["degerler"])))
@@ -361,7 +467,7 @@ def isle(klasor, veri, ham, notlar, kaynak):
             onerilen[adim["ad"].upper()] = adim["id"]
             kayit.update({"gecerli": True, "ad": adim["ad"], "tip": B._tip(adim), "metin": ne_yapar(kopya, adim, ek), "govde": govde,
                           "kaynak": " + ".join(B.ref_adi(kopya, g) for g in B._girdiler(adim)),
-                          "degisken": len(donusum.ozellikler(adim)) if B._tip(adim) == "ozetle" else 0})
+                          "degisken": donusum.ozellik_sayisi(adim) if B._tip(adim) == "ozetle" else 0})
         except AdimHatasi as e:
             kayit["hata"] = str(e)[:400]
         except Exception as e:      # pylint: disable=broad-except

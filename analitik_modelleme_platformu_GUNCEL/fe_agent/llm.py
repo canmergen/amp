@@ -1326,6 +1326,10 @@ verilen kaynak tablolardan, modelin kurulacağı BAZ TABLOYA giden ADIMLARI öne
 BAZ TABLO: her satırı TEK bir gözlem olan tablodur (ör. müşteri başına tek satır ya da müşteri ve
 dönem başına tek satır). İşlem / hareket tablolarında aynı anahtar için çok satır vardır; bunlar önce
 gerekiyorsa tekilleştirilir ya da süzülür, sonra anahtara göre ÖZETLENEREK değişkenlere dönüşür.
+Amaç, tablodaki bilgiyi TEKİL KİMLİK düzeyine olabildiğince EKSİKSİZ taşımaktır: işlem tablosunda
+anlamlı her ayrım (yön, kanal, tür, açıklamadaki konu, günün saati, hafta sonu) ve her zaman penceresi
+için HAM toplamalar. Baz tablo yalnız ham toplamaları taşır; ORAN, FARK, PAY gibi türev değişkenleri
+ÖNERME: onları model akışı baz tablodan kendisi üretir.
 
 GİRDİ
   TABLOLAR: her tablonun adı, satır sayısı, açıklaması, kullanıcının yazdığı kaynak bilgisi ve
@@ -1353,12 +1357,43 @@ GİRDİ
                (ör. kanal bazında). İsteğe bağlı; en çok bir kolon.
       zaman  : {"kolon": olay tarihi kolonu, "referans_kolon": "", "gun": [...], "ay": [...]}:
                «son N gün» / «son N ay» pencereleri. Referans gününün / ayının kendisi pencereye
-               GİRMEZ. Gün penceresi yalnız gün içeren tarih kolonuyla (Tarih ya da YYYYAAGG) kurulur;
-               YYYYAA (dönem) kolonuyla yalnız ay penceresi. Kaynakta her satırın kendi gözlem /
-               referans tarihi kolonu varsa "referans_kolon"a onu yaz; yoksa "" bırak: sistem verideki
-               en son tarihin ertesini referans alır. Bir adımda toplam en çok %(pencere)d pencere.
-      Her ölçü x (kırılımsız + her değer) x (her pencere) bir değişkendir; bir adımda en çok
-      %(ozellik)d değişken üretilebilir. Çok fazlaysa iki özetleme adımına böl.
+               GİRMEZ («son 3 gün», referanstan 1 - 3 gün öncesidir). Gün penceresi yalnız gün içeren
+               tarih kolonuyla (Tarih ya da YYYYAAGG) kurulur; YYYYAA (dönem) kolonuyla yalnız ay
+               penceresi. Kaynakta her satırın kendi gözlem / referans tarihi kolonu varsa
+               "referans_kolon"a onu yaz; yoksa "" bırak: sistem verideki en son tarihin ertesini
+               referans alır.
+      bantlar: gün pencerelerinden SİSTEMİN türeteceği, birbiriyle ÇAKIŞMAYAN gün aralıkları
+               (sayıları sen yazma):
+                 "es"      : her «son N gün» penceresinin hemen ÖNCESİNDEKİ aynı uzunlukta pencere
+                             (son 3 gün için 4 - 6 gün önce; son 7 gün için 8 - 14 gün önce). İki
+                             pencere aynı uzunlukta olduğundan düzey değişimi adil karşılaştırılır.
+                 "ardisik" : ardışık pencerelerin ARASI (3 ve 7 için 4 - 7; 7 ve 14 için 8 - 14).
+                             Her işlem tek bir bantta sayılır.
+                 ""        : aralık üretme.
+      suzgecler: ölçülerin AYRICA hesaplanacağı süzgeç boyutları (isteğe bağlı; birden çok olabilir).
+               Her boyutun dilimleri vardır; her dilime kısa bir "etiket" yaz (açıklamada geçer).
+                 {"tur": "esit", "ad": "...", "dilimler": [{"etiket": "...", "kolon": "...",
+                   "kolon2": "..."}]} : iki kolon AYNI olan satırlar (ör. müşteri = gönderen → giden,
+                   müşteri = alıcı → gelen).
+                 {"tur": "deger", "kolon": "...", "dilimler": [{"etiket": "...", "degerler":
+                   ["..."]}]} : kolonun değeri şunlardan biri (kategorik kolon; bir dilimde birden
+                   çok değer toplanabilir).
+                 {"tur": "icerir", "kolon": "...", "dilimler": [{"etiket": "...", "sozcukler":
+                   ["..."]}]} : serbest metin kolonunda şu sözcüklerden biri geçiyor (büyük / küçük
+                   ve Türkçe harf ayrımı yapılmaz). Sözcükleri alan bilginle seç; her dilim tek
+                   bir konu olsun.
+                 {"tur": "saat", "kolon": zaman damgası kolonu, "dilimler": ["gece", "sabah",
+                   "ogle", "aksam"]} : günün saat dilimi (gece 00 - 06, sabah 06 - 12, öğle 12 - 18,
+                   akşam 18 - 24). Yalnız saat içeren tarih kolonunda.
+                 {"tur": "haftasonu"} : cumartesi / pazar yapılanlar.
+      birlikte: bir değişkende en çok kaç süzgeç boyutu BİRLİKTE uygulanır: 1, 2 ya da 3. Yazmazsan 2.
+      on_ek  : değişken adlarının başına gelecek 2 - 4 harflik kod (tablonun kısa adı).
+      suzgecler ya da bantlar yazdıysan "kirilim" yazma (değer kırılımı "deger" türünde süzgeçtir) ve
+      ölçülerde şunları da kullanabilirsin (kolon "" yazılır; gün içeren olay tarihi gerekir):
+      "gun" (işlem yapılan farklı gün sayısı), "son" (en yeni işlem kaç gün önce), "ilk" (en eski
+      işlem kaç gün önce).
+      Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
+      adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.
       sol, sag: kaynak adları; tur: "sol" (soldaki bütün satırlar kalır) ya da "ic" (yalnız eşleşen);
       anahtar: [[sol kolon, sağ kolon], ...].
@@ -1388,6 +1423,14 @@ KURALLAR
      her satırın ne olacağı ve önerdiğin yolun özeti.
   9. "gerekce": her adım için en çok iki kısa cümle; o adımın neden gerektiği.
  10. En çok %(adim)d adım öner. Verilen bilgi bir adım önermeye yetmiyorsa "adimlar"ı boş bırak ve sor.
+ 11. HER TABLO ÖNCE KENDİ İÇİNDE tekil kimlik düzeyine iner: aynı kimlik için çok satırı olan tablo
+     özetlenir (ya da tekilleştirilir); tablolar ancak bundan SONRA, tekil kimlik üzerinden
+     birleştirilir. Satır çoğaltan birleştirme (iki yanda da aynı anahtar için çok satır) önerme.
+     Tek tablo varsa yalnız o tablo tekil kimlik düzeyine indirilir.
+ 12. MEVCUT DURUM'da bir adımın DENETİM satırı varsa (sistemin veride saydığı satırlar) onu oku:
+     hiç satırı olmayan dilimin değişkenleri hep 0 olur; öyle bir dilimi önerinden çıkar ya da
+     sözcüklerini / değerlerini düzelt ve "yorum"da söyle. Pencerelere düşen satır sayıları
+     pencere seçiminin dayanağıdır.
 
 ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
 {"yorum": "...",
@@ -1397,7 +1440,10 @@ KURALLAR
    {"tip": "ozetle", "ad": "...", "kaynak": "...", "anahtar": ["..."],
     "olculer": [{"kolon": "", "islev": "adet"}, {"kolon": "...", "islev": "toplam"}],
     "kirilim": {"kolon": "...", "degerler": ["..."]},
-    "zaman": {"kolon": "...", "referans_kolon": "", "gun": [], "ay": []}, "gerekce": "..."}],
+    "zaman": {"kolon": "...", "referans_kolon": "", "gun": [], "ay": []},
+    "bantlar": "es", "birlikte": 2, "on_ek": "...",
+    "suzgecler": [{"tur": "esit", "ad": "...", "dilimler": [{"etiket": "...", "kolon": "...", "kolon2": "..."}]}],
+    "gerekce": "..."}],
  "sorular": ["..."]}"""
 BAZ_ONERI_ZAMAN_ASIMI = 180.0
 BAZ_ONERI_NOT_BUTCE = 16000
@@ -1411,8 +1457,7 @@ def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model
     (baz_oneri.isle)."""
     from fe_agent import adim_donusum as donusum
     from fe_agent import baz_oneri
-    sistem = SISTEM_BAZ_ONERI % {"anahtar": donusum.ANAHTAR_EN_COK, "pencere": donusum.PENCERE_EN_COK, "ozellik": donusum.OZELLIK_EN_COK,
-                                 "adim": baz_oneri.ADIM_EN_COK,
+    sistem = SISTEM_BAZ_ONERI % {"anahtar": donusum.ANAHTAR_EN_COK, "adim": baz_oneri.ADIM_EN_COK,
                                  "islevler": ", ".join('"%s" (%s)' % (k, v[1]) for k, v in donusum.ISLEVLER.items())} + SINIRLAYICI_KURALI
     not_satirlari, kalan = [], BAZ_ONERI_NOT_BUTCE
     for n_ in reversed(list(notlar or [])):          # butce: en yeniler oncelikli; sira korunur

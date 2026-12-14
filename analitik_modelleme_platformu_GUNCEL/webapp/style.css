@@ -7431,3 +7431,9 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 /* özetleme: geniş tarif. Dilim kodu kutusu etiket sütunuyla AYNI genişlikte (140px): satırlar aynı hizada başlar */
 .kts-oz-tarif .kts-oz-boyut { width: 100%; max-width: 980px; box-sizing: border-box; }
 .kts-adim-cift input.kts-oz-dilim-kod { flex: 0 0 140px; }
+/* özetleme: süzgeç / pencere sayım tablosu (dört sütun; genel tablo genişlikleri burada geçmez) ve bant düğmeleri (iki düğme eşit genişlikte) */
+.dg-tablo.kts-oz-sayim th { white-space: normal; }
+.dg-tablo.kts-oz-sayim th:nth-child(1) { width: 46%; }
+.dg-tablo.kts-oz-sayim th:nth-child(2), .dg-tablo.kts-oz-sayim th:nth-child(3), .dg-tablo.kts-oz-sayim th:nth-child(4) { width: 18%; }
+.kts-oz-sayim-sar { margin-top: var(--b-2); }
+.kts-oz-bant .dg-toplu-btn { flex: 1 1 0; height: var(--btn-h); }

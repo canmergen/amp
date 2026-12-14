@@ -1827,7 +1827,7 @@ def islem(durum, ad, govde):
             if ad == "iskelet_kaydet":
                 iskelet.kaydet(durum, govde.get("plan"))
             iskelet.denetim_baslat(durum)
-    elif ad in ("adim_kaydet", "adim_sil", "adim_denetle", "adim_onizle", "adim_sql"):
+    elif ad in ("adim_kaydet", "adim_sil", "adim_denetle", "adim_onizle", "adim_sql", "adim_ozellikler"):
         # BIRLESTIRME 2. bolum (fe_agent/adim_birlestirme.py): adim adim birlestirme
         from fe_agent import adim_birlestirme
         id_ = str(govde.get("id") or "")
@@ -1841,6 +1841,8 @@ def islem(durum, ad, govde):
             adim_birlestirme.denetim_baslat(durum, id_)
         elif ad == "adim_onizle":
             cikti["adim_onizleme"] = adim_birlestirme.onizle(durum, id_)
+        elif ad == "adim_ozellikler":
+            cikti["adim_ozellikler"] = adim_birlestirme.ozellik_listesi(durum, id_)
         else:
             cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
     elif ad in ("baz_oneri_yaz", "baz_oneri_ekle", "baz_oneri_sil", "baz_oneri_not_sil"):

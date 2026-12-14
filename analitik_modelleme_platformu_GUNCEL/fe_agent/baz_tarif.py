@@ -118,7 +118,7 @@ def _izler(veri, ref, kolonlar):
                     for k in b["kaynaklar"]:
                         kk = B.koken(veri, adim["kaynak"], k)
                         kaynaklar.append(list(kk) if kk else [adim["ad"], k])      # (uretilmis ara kolon: adimin adiyla)
-                    iz.update({"kaynaklar": kaynaklar, "sql": b["sql"], "yardimci": b["yardimci"]})
+                    iz.update({"kaynaklar": kaynaklar, "sql": b["sql"], "yardimci": b["yardimci"], "tam_ad": b.get("tam_ad") or ""})
                 except (AdimHatasi, KeyError):
                     pass
                 return iz
@@ -364,6 +364,8 @@ def sozluk(durum, tarif, kolonlar):
             uretim = "özetleme adımında üretildi (%s)" % iz["adim"]
             if iz.get("sql"):
                 uretim += ". Hesap (Oracle SQL): %s" % iz["sql"] + ((". Yardımcı kolonlar: %s" % iz["yardimci"]) if iz.get("yardimci") else "")
+                if iz.get("tam_ad") and iz["tam_ad"] != k:
+                    uretim += ". Kısaltılmamış adı: %s" % iz["tam_ad"]
             satirlar.append({"DEGISKEN": k, "ACIKLAMA": metin, "KATEGORI": "tanımsız",
                              "KAYNAK": ", ".join(kaynaklar) or (("%s.%s" % (gorunen.get(olcu[0], olcu[0]), olcu[1])) if olcu else iz["adim"]),
                              "URETIM": uretim})

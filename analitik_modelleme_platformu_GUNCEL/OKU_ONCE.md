@@ -5178,50 +5178,76 @@ sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «�
 
 ## Özetleme adımı: geniş tarif (`fe_agent/degisken_uretim.py`), her değişkenin SQL'i ve sözlüğü
 
-Ham işlem tablosundan (anahtar × işlem) yüzlerce değişkeni TEK özetleme adımıyla üretmek için. Hesabın tamamı Python /
-SQL / Spark'tadır; dil modeli hesap yapmaz, sayı yazmaz. Eski özetleme adımları (tek kolon kırılımı, ay / gün
-pencereleri) olduğu gibi çalışır; `tarif` alanı yoksa hiçbir şey değişmez.
+Ham işlem tablosundan (tekil kimlik × işlem) yüzlerce / binlerce değişkeni TEK özetleme adımıyla üretmek için. Hesabın
+tamamı Python / SQL / Spark'tadır; dil modeli hesap yapmaz, sayı yazmaz. Eski özetleme adımları (tek kolon kırılımı, ay /
+gün pencereleri) olduğu gibi çalışır; `tarif` alanı yoksa hiçbir şey değişmez.
 
-- **Ekrandaki yeri:** Birleştirme sekmesi → özetleme adımının formu → en alttaki «Süzgeç Boyutları, Gün Aralıkları,
-  Oran ve Fark» bölümü. Kutu işaretlenince açılır (kapalıyken adım eski biçimde kaydedilir): ad ön eki, süzgeç
-  boyutları (her biri bir kutu: tür, kolon, dilimler; dilimin kodu, koşulu ve açıklamadaki adı), «birlikte süzülen»
-  seçimi (iki ve daha çok boyutta), gün aralıkları (`3-6, 7-13`), oran / fark satırları. Açıkken ölçü listesine yeni
-  ölçüler eklenir; «Değer Bazında Değişkenler» kutusu yerine notu görünür (değer kırılımı «Kolonun değeri» türünde
-  boyuttur). Ön ek ve dilim kodu YAZILIRKEN sadeleşir (Türkçe harf, küçük harf, işaret girmez): ekranda görünen ile
-  kaydedilen aynıdır. Üretilecek değişken sayısı seçimlerle birlikte güncellenir (sunucudaki sayımla aynı kural);
-  eksik ya da hatalı seçimde «Kaydet ve Denetle» kapalıdır ve nedeni düğmenin üzerinde yazar. Formun bildiği bütün
-  sabitler (ölçüler, dilim türleri, sınırlar) sunucudan gelir (`degisken_uretim.alan_bilgisi`, alan: `birlestirme.tarif`).
+**Amaç ve sınır.** Bu adım BAZ TABLOYU üretir: tablodaki bilgiyi tekil kimlik düzeyine HAM toplamalarla taşır (adet,
+toplam, ortalama, en küçük / büyük, farklı değer, işlem yapılan gün sayısı, en yeni / en eski işlem). ORAN, FARK, PAY,
+GÜNLÜK ORTALAMA gibi türevler burada ÜRETİLMEZ; onları model akışı baz tablodan kendisi üretir. (Bir önceki sürümde
+bulunan oran / fark / pay / günlük ortalama kaldırıldı; kayıtta kalmışsa atlanır, adım bozulmaz.)
 
-- **Tarif** (`adim["tarif"]`): `on_ek` (2-6 karakter, harfle başlar), `boyutlar` (en çok 4), `capraz`, `araliklar`,
-  `turevler`. Anahtar, ölçüler ve zaman (olay tarihi + referans) adımın kendi alanlarıdır.
-- **Süzgeç boyutu türleri** (her dilimin kısa bir KODU vardır; kod değişken adına girer):
-  `esit` iki kolon aynı (ör. müşteri = gönderen → giden), `deger` kolonun değeri, `icerir` metinde sözcük geçiyor
-  (büyük harfe çevrilip aranır), `saat` saat aralığı, `haftasonu` cumartesi / pazar.
-- **`capraz`: bir değişkende en çok kaç boyut BİRLİKTE süzülür.** 1: her boyut tek başına; boş: bütün boyutlar
-  birbiriyle çarpılır. Dört boyutun tam çarpımı hem değişken sayısını hem ad uzunluğunu şişirir.
-- **Pencereler.** «Son N gün» = 1..N gün önce (referans günü hariç; ad `7G`); gün aralığı `[başlangıç, bitiş]` iki uç
-  DAHİL (ör. `[3, 6]` = 3 - 6 gün önce; ad `G3_6`); `[0, 0]` referans günü. Ay pencereleri eskisi gibi (`3A`).
-  Referans, satırın KENDİ kolonudur (her anahtarın kendi referans günü) ya da sabit bir tarihtir.
-- **Yeni ölçüler** (yalnız tarifte): `gun` işlem yapılan farklı gün sayısı, `son` / `ilk` en yeni / en eski işlem kaç gün
-  önce, `gunluk_adet` / `gunluk_toplam` pencere günü başına ortalama, `pay_adet` / `pay_toplam` dilimin aynı
-  penceredeki bütüne oranı.
-- **Türevler:** iki gün penceresi arasında `oran` (`A * 1.0 / NULLIF(B, 0)`; payda sıfırsa boş) ve `fark`; satır sayısı
-  ve toplam ölçülerinde üretilir.
-- **Adlar Oracle'a göre: en çok 30 karakter** (`adim_donusum.AD_EN_UZUN`), harfle başlar, yalnız büyük harf / rakam /
-  alt çizgi. Ad = `ÖNEK_dilimkodları_pencere_ölçü` (ör. `ISL_GDN_KRP_7G_TOP`). Adlar KENDİLİĞİNDEN KISALTILMAZ
-  (okunmaz adlar çıkıyordu): en uzun ad 30'u aşıyorsa tarif reddedilir; ileti hangi adın kaç karakter olduğunu ve neyin
-  kısaltılacağını söyler (`ad_denetle`). Bir adım en çok 990 değişken üretir (Oracle'da tablo 1000 kolon taşır).
-- **Her değişkenin hesabı SQL olarak da yazılır** (`adim_donusum.ozellik_bilgisi`; sözlük lehçesi Oracle,
-  `SOZLUK_LEHCESI`): değişkenin `SELECT` içindeki ifadesi, dayandığı BÜTÜN kaynak kolonlar (ölçü, süzgeç, olay
-  tarihi, referans) ve ifadede geçen yardımcı kolonların anlamı (`AMP_GUN_FARK` referans - olay gün farkı, `AMP_GUN_NO`
-  günün sıra numarası, `AMP_SAAT` saat; iç sorguda bir kez hesaplanır). Eski özetleme adımlarında da üretilir.
-- **Nerede görünür.** Özetleme adımının kartındaki «Üretilen Değişkenler» tablosunda iki yeni sütun: «Dayandığı
-  Kolonlar» ve «Hesap (Oracle SQL)». Baz tablonun sözlüğünde (`baz_tarif.sozluk`): `KAYNAK` = dayandığı bütün kolonlar
-  (kökendeki tablo adıyla), `URETIM` = hangi adımda üretildiği + «Hesap (Oracle SQL): …» + yardımcı kolonların anlamı.
-- **pandas = SQL = Spark SQL.** Aynı tarif pandas'ta, SQL'de (test: sqlite) ve gerçek yerel Spark'ta (test: 477
-  değişkenli tarif; beş dilim türü, yeni ölçüler, oran / fark) satır satır aynı sonucu verir. Spark lehçesinde bölmenin
-  payı `CAST(... AS DOUBLE)` ile çevrilir (`_ondalik`): «* 1.0» Spark'ta sonucu DECIMAL yapıyordu. Gerçek Oracle'da
-  ÇALIŞTIRILARAK doğrulanmadı.
-- **Henüz yok:** dil modelinin tarif önermesi; «en çok işlem yapılan karşı tarafın adedi ve payı» (iki
-  aşamalı toplama); referans tarihi olmayan tabloda dayanak seçimi; pencere sınırlarının var olan bir veri setiyle
-  karşılaştırılarak doğrulanması.
+- **Ekrandaki yeri:** Birleştirme sekmesi → özetleme adımının formu → en alttaki «Süzgeç Boyutları ve Gün Aralıkları».
+  Kutu işaretlenince açılır (kapalıyken adım eski biçimde kaydedilir).
+- **Tarif** (`adim["tarif"]`): `on_ek`, `boyutlar`, `capraz`, `araliklar` (+ sunucunun yazdığı `kolon_kod`, `kisaltilan`).
+- **Süzgeç boyutu türleri** (her dilimin kısa bir KODU vardır; kod değişken adına girer): `esit` iki kolon aynı (ör.
+  müşteri = gönderen → giden), `deger` kolonun değeri, `icerir` metinde sözcük geçiyor, `saat` saat aralığı, `haftasonu`
+  cumartesi / pazar.
+- **«Metin içeriyor» büyük / küçük ve TÜRKÇE harf ayrımı yapmaz:** hem veri hem sözcük büyük harfe çevrilir ve Türkçe
+  harfler sadeleşir (`TRANSLATE(UPPER(kolon), 'ÇĞİÖŞÜ', 'CGIOSU')`); «ödeme» sözcüğü «Ödemesi», «ODEME», «ÖDEME»yi
+  bulur. (Önceki sürümde yalnız büyük harfe çevriliyordu: «ödeme» → «ODEME» aranıyor, verideki «ÖDEME» bulunmuyordu.)
+  Arama satır başına BİR KEZ yapılır: iç sorguda `AMP_D_<kod>` bayrağı hesaplanır, değişkenler bayrağa bakar (yüzlerce
+  değişkende aynı LIKE yeniden çalışmaz).
+- **`capraz`: bir değişkende en çok kaç boyut BİRLİKTE süzülür.** 1: her boyut tek başına; boş: hepsi birbiriyle.
+- **Pencereler ÇAKIŞMAZ.** «Son N gün» = 1..N gün önce (referans günü hariç; ad `7G`). Gün aralığı `[başlangıç, bitiş]`
+  iki uç DAHİL: son 3 günden (1-3) önceki üç gün `[4, 6]`dır (ad `G4_6`); `[0, 0]` referans günü. Referans, satırın KENDİ
+  kolonudur (her kimliğin kendi referans günü) ya da sabit bir tarihtir.
+- **Aralık NEYE GÖRE seçilir** (formda iki düğme; sayıları kod yazar, kutuya eklenir, elle değiştirilebilir):
+  «Önceki Eş Pencereleri Ekle» her «son N gün» penceresinin hemen öncesindeki AYNI UZUNLUKTA pencereyi yazar (3 → 4-6;
+  7 → 8-14): iki pencere aynı uzunlukta olduğundan düzey değişimi adil karşılaştırılır (4-7 dört gündür, 1-3 ile
+  karşılaştırılamaz). «Ardışık Bantları Ekle» ardışık pencerelerin arasını yazar (3 ve 7 → 4-7; 7 ve 14 → 8-14): her
+  işlem tek bantta sayılır. Pencereler 7'nin katıysa (7, 14, 28) ikisi aynı sonucu verir ve haftanın günleri iki
+  pencerede eşit sayıda yer alır (3 günlük pencerede hangi günlerin sayıldığı referans gününe göre değişir). Seçimin
+  veriyle dayanağı aşağıdaki «süzgeç / pencere sayımı»dır.
+- **Tarihe dayalı ölçüler** (yalnız tarifte; gün içeren olay tarihi ister): `gun` işlem yapılan farklı gün sayısı,
+  `son` / `ilk` en yeni / en eski işlem kaç gün önce.
+- **ÜRETİM SINIRI YOK.** Ölçü, değer, pencere, boyut ve dilim sayısı sınırlanmaz (önceki 400 / 990 değişken, 8 pencere,
+  50 değer, 4 boyut, 12 dilim sınırları kaldırıldı). Tek kalan `adim_donusum.OZELLIK_EN_COK` (20.000) üretim sınırı
+  değil TEKNİK emniyettir: yanlış bir çarpım (çok boyut × çok dilim, hepsi birbiriyle) milyonlarca değişkenlik liste
+  kurup sunucuyu kilitlemesin. Değişken sayısı liste kurulmadan sayılır (`ozellik_sayisi`).
+- **Adlar: en çok 30 karakter** (Oracle'da oluşturulabilsin), harfle başlar, yalnız büyük harf / rakam / alt çizgi.
+  Ad = `ÖNEK_dilimkodları_pencere_ölçü` (ör. `ISL_GDN_KRP_7G_TOP`). **Sığmayan ad REDDEDİLMEZ, kodlar kısaltılır**
+  (`adlari_sigdir`): en uzun parça (dilim kodu, ölçü kolonunun kodu, ön ek) adım adım kısalır; önce sesli harfler düşer
+  (KRIPTO → KRPT → KRP), sonra sondan kırpılır; ilk harf kalır. Kısaltma tarifin TAMAMINDA aynıdır (bir kod her adda
+  aynı yazılır), kayda işlenir (`tarif.kisaltilan`) ve formda bildirilir; form kısaltılmış kodları gösterir.
+  Kısaltılmamış ad (`tam_ad`) değişken tablosunda ipucunda ve sözlükte «Kısaltılmamış adı» olarak durur.
+- **Eksik / hatalı giriş reddedilmez, düzeltilir:** ön ek yazılmadıysa adımın adından; dilimin kodu yazılmadıysa
+  içeriğinden (değer, sözcük, saat aralığı); aynı kod ikinci kez gelirse sonuna sayı; ters yazılan aralık düzelir;
+  «birlikte süzülen» sayısı geçerli aralığa çekilir. Yalnız düzeltilemeyenler söylenir (olmayan kolon, değeri /
+  sözcüğü olmayan dilim, tarih gerektiren seçimde tarih yokluğu).
+- **Her değişkenin hesabı SQL olarak da yazılır** (`adim_donusum.ozellik_bilgisi`; sözlük lehçesi Oracle): ifade,
+  dayandığı BÜTÜN kaynak kolonlar ve yardımcı kolonların anlamı (`AMP_GUN_FARK`, `AMP_GUN_NO`, `AMP_SAAT`, `AMP_D_<kod>`;
+  iç sorguda bir kez hesaplanır). Baz tablonun sözlüğünde (`baz_tarif.sozluk`): `KAYNAK` = dayandığı bütün kolonlar,
+  `URETIM` = adım + «Hesap (Oracle SQL): …» + yardımcı kolonlar + kısaltılmamış ad.
+- **Değişken listesi ayrı istekle gelir.** Liste binlerce satır olabilir: sayfanın her cevabında yalnız SAYISI
+  (`ozellik_sayisi`) ve imzası gider; liste `adim_ozellikler` işlemiyle, adım değişince bir kez istenir.
+- **PYTHON TESTİ (çift kontrolün kod yarısı): süzgeç / pencere sayımı.** Adımın denetimi her dilime ve her pencereye
+  kaynağın KAÇ SATIRI düştüğünü sayar (`denetim.suzgec_satir`; SQL ve pandas aynı) ve adım kartında tablo olarak
+  gösterir. Hiç satırı olmayan dilimin / pencerenin değişkenleri hep 0 olur: sarı uyarı çıkar, adımın durumu «Bakmanız
+  gereken var» olur.
+- **DİL MODELİ (çift kontrolün yorum yarısı): «Dil Modelinin Baz Tablo Önerisi» geniş tarifi önerir**
+  (`baz_oneri._tarif_govdesi`, `llm.SISTEM_BAZ_ONERI`): süzgeç boyutları (yön, değer, metindeki konu, saat dilimi, hafta
+  sonu), birlikte süzülen boyut sayısı, tarihe dayalı ölçüler, bant yöntemi. Dil modeli SAYI yazmaz: saat dilimini
+  adıyla (gece / sabah / öğle / akşam), gün aralıklarını yöntemiyle (`"es"` / `"ardisik"`) seçer; sayıları ve kodları
+  kod yazar (`bant_araliklari`). Değerler tabloda görülenlerden olmalı; kişisel veri kolonunda süzgeç alınmaz. Oran /
+  fark / pay önermemesi ve HER TABLOYU ÖNCE KENDİ İÇİNDE tekil kimlik düzeyine indirip SONRA birleştirmesi istemde
+  yazılıdır (kural 11). Kaydedilmiş adımın denetim sayıları (`denetim_metni`) dil modeline gider: hiç satırı olmayan
+  dilimi görür, yeniden yazdırınca düzeltir ve yorumunda söyler (kural 12).
+- **pandas = SQL = Spark SQL.** Aynı tarif pandas'ta, SQL'de (test: sqlite) ve gerçek yerel Spark'ta (test: 526
+  değişkenli tarif; beş dilim türü, Türkçe harfli metin araması, tarihe dayalı ölçüler) satır satır aynı sonucu verir.
+  Gerçek Oracle'da ve canlı Dataiku'da ÇALIŞTIRILARAK doğrulanmadı.
+- **Düzeltilen eski hatalar:** (1) denetim bittikten sonra formda bir kutuya yazınca sonuç alanı «Adım denetleniyor»a
+  dönüyordu (form çizildiği andaki adım kaydını tutuyordu; `adimGuncel`); (2) yalnız gün penceresi olan adımda «son
+  -∞ ay» yazan uyarı metni.
+- **Henüz yok:** «en çok işlem yapılan karşı tarafın adedi» (iki aşamalı toplama); referans tarihi olmayan tabloda
+  dayanak seçimi; üretilen değişkenlerin var olan bir veri setiyle karşılaştırılması.

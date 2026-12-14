@@ -468,8 +468,15 @@ def denetle_sql(veri, adim, baglanti):
     sql = donusum.ozetle_denetim_sqlleri(adim, kaynak_sql, vt)
     g = tek(sql["girdi"])
     sonuc = {"girdi_satir": _tam(g[0]), "bos_anahtar": _tam(g[1]), "cikti_satir": _tam(tek(sql["cikti"])[0]), "cikti_kolon": cikti_kolon}
+    sabit = 2
     if adim.get("zaman"):
         sonuc.update({"tarih_bos": _tam(g[2]), "pencere_ici": _tam(g[3])})
+        sabit = 4
+    if adim.get("tarif"):
+        # her dilimde ve her pencerede kac satir (sorgudaki S0, S1 ... kolonlari; sira degisken_uretim.denetim_kosullari ile ayni)
+        from fe_agent import degisken_uretim
+        sonuc["suzgec_satir"] = [{"tur": k["tur"], "kod": k["kod"], "metin": k["metin"], "satir": _tam(g[sabit + i])}
+                                 for i, k in enumerate(degisken_uretim.denetim_kosullari(adim, vt))]
     return sonuc
 
 
@@ -725,6 +732,16 @@ def onizle(durum, id_):
     return dict(ks._onizleme_kur(df), kapsam=kapsam)
 
 
+def ozellik_listesi(durum, id_):
+    """Ozetleme adiminin urettigi degiskenler: adi, (kodla yazilmis) aciklamasi, dayandigi butun kolonlar, SQL ifadesi
+    (Oracle), yardimci kolonlarin anlami, kisaltilmamis adi. {"id", "imza", "liste"}."""
+    veri = ks._oku(ks._klasor(durum))
+    adim = _adim(veri, id_)
+    if _tip(adim) != "ozetle":
+        raise AdimHatasi("Değişken listesi yalnız özetleme adımında vardır.")
+    return {"id": id_, "imza": imza(veri, adim), "liste": donusum.ozellik_bilgisi(adim)}
+
+
 def sql_metni(durum, id_):
     """Adimin sorgusu (yalniz SQL yolunda). Kullanici kopyalayip kendi SQL adiminda calistirabilir."""
     veri = ks._oku(ks._klasor(durum))
@@ -818,12 +835,10 @@ def alan(klasor, veri):
         if tip == "birlestir":
             kayit.update({"sol_ad": ref_adi(veri, a["sol"]), "sag_ad": ref_adi(veri, a["sag"]), "kolonlar": a.get("kolonlar")})
         elif tip == "ozetle":
-            # uretilen degiskenler: adi, (kodla yazilmis) aciklamasi, dayandigi butun kolonlar ve SQL ifadesi (Oracle)
-            try:
-                kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"], "kaynaklar": o["kaynaklar"], "sql": o["sql"],
-                                        "yardimci": o["yardimci"]} for o in donusum.ozellik_bilgisi(a)]
-            except AdimHatasi:
-                kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"]} for o in donusum.ozellikler(a)]
+            # uretilen degiskenlerin SAYISI her cevapta gider; LISTESI (ad, aciklama, dayandigi kolonlar, SQL) binlerce
+            # satir olabilir: yalniz istenince gider (ozellik_listesi; arayuz "ozellik_imza" degisince yeniden ister)
+            kayit["ozellik_sayisi"] = donusum.ozellik_sayisi(a)
+            kayit["ozellik_imza"] = imza(veri, a)
         adimlar.append(kayit)
     ref, neden = sonuc_ref(veri)
     return {"adimlar": adimlar,
@@ -832,7 +847,7 @@ def alan(klasor, veri):
             "kullanilmayan": [ks.gorunen_ad(t) for t in veri.get("tablolar") or [] if t not in kullanilan_tablo],
             "turler": TURLER, "tipler": TIPLER, "ek": EK, "islemler": donusum.ISLEMLER, "islevler": donusum.ISLEV_ADI,
             "bicimler": donusum.BICIMLER, "deger_tipleri": list(donusum.DEGER_TIPLERI),
-            "ozellik_en_cok": donusum.OZELLIK_EN_COK, "deger_en_cok": donusum.DEGER_EN_COK,
+            "ozellik_en_cok": donusum.OZELLIK_EN_COK,
             # GENIS TARIF (ozetleme): formun bildigi sabitler
             "tarif": degisken_uretim.alan_bilgisi(),
             # BAZ TABLO: hangi kaynaktan kurulacagi (ref) ya da neden kurulamadigi

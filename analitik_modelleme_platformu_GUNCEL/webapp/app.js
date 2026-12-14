@@ -24909,12 +24909,13 @@ function kaynakSayfasiAc(alan, kart) {
     /* kolonun değer tipi (süzgeç ve doldurma için): kaynak tablonun kolon özetinden; üretilmiş değişken sayıdır */
     const degerTipi = (kod, kolon) => { const b = kaynakBilgi(kod)[kolon]; return !b ? "sayı" : b.tur === "tarih" ? "tarih" : b.tur === "sayısal" ? "sayı" : "metin"; };
     const pencereListe = m => { const c = []; String(m || "").split(/[,\s]+/).forEach(p => { const n = parseInt(p, 10); if (/^\d+$/.test(p) && n >= 1 && c.indexOf(n) < 0) c.push(n); }); return c.sort((x, y) => x - y); };
-    /* GENİŞ TARİF (özetleme): çoklu süzgeç boyutu, gün aralıkları, pencereler arası oran / fark. Sabitler sunucudan
-       (birlestirme.tarif); kolon istemeyen ölçüler de oradan. */
+    /* GENİŞ TARİF (özetleme): çoklu süzgeç boyutu ve gün aralıkları. Sabitler sunucudan (birlestirme.tarif); kolon
+       istemeyen ölçüler de oradan. Oran / fark / pay gibi türevler burada ÜRETİLMEZ (model akışı baz tablodan üretir). */
     const tarifBilgi = () => ((veri || {}).birlestirme || {}).tarif || {};
     const kolonsuzMu = islev => islev === "adet" || (tarifBilgi().kolonsuz || []).indexOf(islev) >= 0;
+    const islevBilinen = islev => !!(((veri || {}).birlestirme || {}).islevler || {})[islev] || !!(tarifBilgi().islevler || {})[islev];
     const olcuTam = o => !!o.islev && (kolonsuzMu(o.islev) || !!o.kolon);
-    /* «3-6, 7-13» → [[3, 6], [7, 13]]; hatalı parça varsa hata = true */
+    /* «4-6, 8-14» → [[4, 6], [8, 14]]; hatalı parça varsa hata = true */
     const aralikOku = m => {
         const c = []; let hata = false;
         String(m || "").split(/[,;]+/).forEach(p => {
@@ -24925,42 +24926,42 @@ function kaynakSayfasiAc(alan, kart) {
         });
         return { liste: c, hata: hata };
     };
-    const tarifBos = () => ({ acik: false, onEk: "", boyutlar: [], capraz: "", araliklar: "", turevler: [] });
+    const tarifBos = () => ({ acik: false, onEk: "", boyutlar: [], capraz: "", araliklar: "", kisaltilan: [] });
     const dilimYeni = () => ({ kod: "", etiket: "", kolon: "", kolon2: "", deger: "", bas: "", bit: "" });
     /* ön ek ve dilim kodu değişken adına girer: yazılırken Türkçe harfler sadeleşir, büyük harfe döner, harf / rakam dışı düşer
        (sunucudaki kuralla aynı; ekranda görünen ile kaydedilen aynı olsun) */
     const KOD_TR = { "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "Ç": "C", "Ğ": "G", "İ": "I", "Ö": "O", "Ş": "S", "Ü": "U" };
     const kodYaz = v => String(v).replace(/[çğıöşüÇĞİÖŞÜ]/g, c => KOD_TR[c]).toUpperCase().replace(/[^A-Z0-9]/g, "");
     const kodGiris = (deger, yer, degisince, sinif) => { const g_ = metinGiris(deger, yer, () => {}, sinif); g_.oninput = () => { const y = kodYaz(g_.value); if (y !== g_.value) g_.value = y; degisince(y); }; return g_; };
-    /* tarifin gün pencereleri (oran / fark bunlar arasında kurulur): [["1-7", "Son 7 gün"], ["3-6", "3 - 6 gün önce"]] */
-    const tarifGunPencereleri = f => {
-        const z = f.zaman, c = [];
-        if (!(z.acik && z.kolon)) return c;
-        pencereListe(z.gunPencereler).forEach(g => c.push(["1-" + g, "Son " + g + " gün"]));
-        aralikOku(f.tarif.araliklar).liste.forEach(a_ => { const k_ = a_[0] + "-" + a_[1]; if (!c.some(x => x[0] === k_)) c.push([k_, a_[0] === a_[1] ? (a_[0] === 0 ? "Referans günü" : a_[0] + " gün önce") : a_[0] + " - " + a_[1] + " gün önce"]); });
-        return c;
+    /* tarifin gün pencereleri: «son N gün» (1 - N) ve gün aralıkları; aynı aralık iki kez sayılmaz */
+    const tarifGunSayisi = f => {
+        const z = f.zaman;
+        if (!(z.acik && z.kolon)) return 0;
+        const g = pencereListe(z.gunPencereler);
+        return g.length + aralikOku(f.tarif.araliklar).liste.filter(a_ => !(a_[0] === 1 && g.indexOf(a_[1]) >= 0)).length;
     };
+    /* GÜN ARALIĞI ÖNERİSİ (kodla; «son N gün» pencerelerinden, onlarla ÇAKIŞMAYAN aralıklar):
+       "es"      : her pencerenin hemen öncesindeki AYNI UZUNLUKTA pencere (3 → 4-6; 7 → 8-14)
+       "ardisik" : ardışık pencerelerin arası (3 ve 7 → 4-7; 7 ve 14 → 8-14) */
+    const bantAraliklari = (gunler, yontem) => (yontem === "es" ? gunler.map(n => [n + 1, 2 * n]) : gunler.slice(1).map((b_, i) => [gunler[i] + 1, b_]));
+    /* kod yazılmamış olabilir (sunucu içerikten türetir); kolon ve değer gerekli */
     const boyutEksik = b => {
         if (b.tur === "haftasonu") return false;
         if (b.tur !== "esit" && !b.kolon) return true;
-        return !b.dilimler.length || b.dilimler.some(d => !/^[A-Za-z0-9]{1,8}$/.test(d.kod.trim())
-            || (b.tur === "esit" ? !d.kolon || !d.kolon2 || d.kolon === d.kolon2 : b.tur === "saat" ? !(/^\d+$/.test(String(d.bas).trim()) && /^\d+$/.test(String(d.bit).trim()) && Number(d.bas) < Number(d.bit) && Number(d.bit) <= 24) : !String(d.deger).trim()));
+        return !b.dilimler.length || b.dilimler.some(d => (b.tur === "esit" ? !d.kolon || !d.kolon2 || d.kolon === d.kolon2
+            : b.tur === "saat" ? !(/^\d+$/.test(String(d.bas).trim()) && /^\d+$/.test(String(d.bit).trim()) && Number(d.bas) < Number(d.bit) && Number(d.bit) <= 24) : !String(d.deger).trim()));
     };
     /* üretilecek değişken sayısı. Eski biçim: ölçü × (kırılımsız + seçilen değerler) × pencere (pencere yoksa 1).
-       Geniş tarif: ölçü × boyut birleşimi × pencere (+ oran / fark); sunucudaki sayımla aynı kural. */
+       Geniş tarif: ölçü × süzgeç birleşimi × pencere; sunucudaki sayımla aynı kural. Birleşim sayısı SAYILMADAN bulunur
+       (dilim sayılarının 0 .. «birlikte» dereceli toplamları): boyut sayısı arttıkça sayfa donmaz. */
     const ozellikSayisi = f => {
         const z = f.zaman, zv = z.acik && z.kolon, t = f.tarif;
         if (!t || !t.acik) return f.olculer.filter(olcuTam).length * (1 + (f.kirilim.acik && f.kirilim.kolon ? f.kirilim.degerler.length : 0))
             * Math.max(1, zv ? pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length : 0);
-        const tb = tarifBilgi(), ay = zv ? pencereListe(z.pencereler).length : 0, gun = tarifGunPencereleri(f).length, P = Math.max(1, ay + gun);
-        const ds = t.boyutlar.map(b => (b.tur === "haftasonu" ? 1 : b.dilimler.length)), cp = t.capraz ? Number(t.capraz) : ds.length;
-        let komb = 0, say = 0, taban = 0;
-        for (let m = 0; m < (1 << ds.length); m++) { let n_ = 0, c = 1; ds.forEach((d, i) => { if (m & (1 << i)) { n_++; c *= d; } }); if (n_ <= cp) komb += c; }
-        f.olculer.filter(olcuTam).forEach(o => {
-            say += (tb.pay || []).indexOf(o.islev) >= 0 ? (komb - 1) * P : (tb.gunluk || []).indexOf(o.islev) >= 0 ? komb * gun : komb * P;
-            if ((tb.turev_tabani || []).indexOf(o.islev) >= 0) taban++;
-        });
-        return say + t.turevler.filter(x => x.a && x.b && x.a !== x.b).length * taban * komb;
+        const ds = t.boyutlar.map(b => (b.tur === "haftasonu" ? 1 : b.dilimler.length)), cp = t.capraz ? Number(t.capraz) : ds.length, e = [1];
+        ds.forEach((n_, i) => { for (let k_ = i + 1; k_ > 0; k_--) e[k_] = (e[k_] || 0) + e[k_ - 1] * n_; });
+        const komb = e.slice(0, cp + 1).reduce((x, y) => x + y, 0);
+        return f.olculer.filter(olcuTam).length * komb * Math.max(1, (zv ? pencereListe(z.pencereler).length : 0) + tarifGunSayisi(f));
     };
     /* ADIMIN DURUMU: [renk, metin]. Kırmızı = bu haliyle olmaz, sarı = bakmanız gerekir, yeşil = sorun yok, gri = henüz yok. */
     const adimDurumu = a => {
@@ -24974,7 +24975,7 @@ function kaynakSayfasiAc(alan, kart) {
             if (dn.sag_tekrar > 0 || (a.tur === "ic" && dn.eslesmeyen > 0)) return ["sari", "Bakmanız gereken var"];
         } else {
             if (!dn.cikti_satir) return ["kirmizi", "Çıktıda satır yok"];
-            if (tip === "ozetle" && (dn.bos_anahtar > 0 || (a.zaman && !dn.pencere_ici))) return ["sari", "Bakmanız gereken var"];
+            if (tip === "ozetle" && (dn.bos_anahtar > 0 || (a.zaman && !dn.pencere_ici) || (dn.suzgec_satir || []).some(x => !x.satir))) return ["sari", "Bakmanız gereken var"];
         }
         return ["yesil", "Sorun görülmedi"];
     };
@@ -24996,7 +24997,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (tip === "ozetle") {
             const kr = a.kirilim || null, z = a.zaman || null, r_ = (z || {}).referans || {};
             return { tip: tip, ad: a.ad, kaynak: refKod(a.kaynak), anahtar: (a.anahtar || []).slice(),
-                     olculer: (a.olculer || []).map(o => ({ islev: o.islev, kolon: o.kolon || "" })),
+                     olculer: (a.olculer || []).filter(o => islevBilinen(o.islev)).map(o => ({ islev: o.islev, kolon: o.kolon || "" })),
                      kirilim: { acik: !!kr, kolon: (kr || {}).kolon || "", tip: (kr || {}).tip || "metin", degerler: ((kr || {}).degerler || []).map(String) },
                      zaman: { acik: !!z, kolon: (z || {}).kolon || "", bicim: (z || {}).bicim || "", refTur: r_.tur || "sabit", refTarih: r_.tarih || "", refKolon: r_.kolon || "", refBicim: r_.bicim || "",
                               pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", ") },
@@ -25005,7 +25006,7 @@ function kaynakSayfasiAc(alan, kart) {
                              deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit) })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
-                         turevler: (a.tarif.turevler || []).map(x => ({ tur: x.tur, a: x.a[0] + "-" + x.a[1], b: x.b[0] + "-" + x.b[1] })) } };
+                         kisaltilan: (a.tarif.kisaltilan || []).slice() } };
         }
         return { tip: "birlestir", ad: a.ad, sol: refKod(a.sol), sag: refKod(a.sag), tur: a.tur, anahtar: a.anahtar.map(p_ => p_.slice()),
                  hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []), ara: "" };
@@ -25038,20 +25039,19 @@ function kaynakSayfasiAc(alan, kart) {
                 kolonlar: f.hepsi ? null : duzeltSecili(f), adlar: adlar, turet: turetGovde(f) });
         }
         if (f.tip === "ozetle") {
-            const kr = f.kirilim, z = f.zaman, t = f.tarif || tarifBos(), ikili = m => m.split("-").map(Number);
+            const kr = f.kirilim, z = f.zaman, t = f.tarif || tarifBos();
             const og = Object.assign(g, { kaynak: refCoz(f.kaynak), anahtar: f.anahtar.slice(),
                 olculer: f.olculer.filter(o => o.islev).map(o => ({ kolon: kolonsuzMu(o.islev) ? "" : o.kolon, islev: o.islev })),
                 kirilim: !t.acik && kr.acik && kr.kolon ? { kolon: kr.kolon, tip: kr.tip, degerler: kr.degerler.slice() } : null,
                 zaman: z.acik && z.kolon ? { kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? { tur: "kolon", kolon: z.refKolon, bicim: z.refBicim } : { tur: "sabit", tarih: z.refTarih },
                                              pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) } : null });
             /* geniş tarif KAPALIYKEN gövdeye girmez (eski adımlar olduğu gibi kalır) */
-            if (t.acik) og.tarif = { on_ek: t.onEk.trim().toUpperCase(),
-                boyutlar: t.boyutlar.map(b => b.tur === "haftasonu" ? { tur: b.tur } : Object.assign({ tur: b.tur, dilimler: b.dilimler.map(d => Object.assign({ kod: d.kod.trim().toUpperCase(), etiket: d.etiket.trim() },
+            if (t.acik) og.tarif = { on_ek: kodYaz(t.onEk),
+                boyutlar: t.boyutlar.map(b => b.tur === "haftasonu" ? { tur: b.tur } : Object.assign({ tur: b.tur, dilimler: b.dilimler.map(d => Object.assign({ kod: kodYaz(d.kod), etiket: d.etiket.trim() },
                         b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : { sozcukler: String(d.deger) })) },
                     b.tur === "esit" ? {} : { kolon: b.kolon }, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
-                araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [],
-                turevler: t.turevler.filter(x => x.a && x.b).map(x => ({ tur: x.tur, a: ikili(x.a), b: ikili(x.b) })) };
+                araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
             return og;
         }
         return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
@@ -25078,17 +25078,10 @@ function kaynakSayfasiAc(alan, kart) {
         if (!t.acik && f.kirilim.acik && (!f.kirilim.kolon || !f.kirilim.degerler.length)) return [false, "Değer kırılımında kolon ve en az bir değer seçin"];
         if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + (t.acik ? ar.liste.length : 0)))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
         if (t.acik) {
-            if (!/^[A-Za-z][A-Za-z0-9]{1,5}$/.test(t.onEk.trim())) return [false, "Değişken adlarının ön ekini yazın (2-6 karakter, harfle başlar)"];
-            if (t.boyutlar.some(boyutEksik)) return [false, "Süzgeç boyutlarında kolon, dilim kodu ya da değer eksik"];
-            if (ar.hata) return [false, "Gün aralıkları «başlangıç-bitiş» biçiminde yazılmalı (ör. 3-6, 7-13)"];
+            if (t.boyutlar.some(boyutEksik)) return [false, "Süzgeç boyutlarında kolon ya da değer eksik"];
+            if (ar.hata) return [false, "Gün aralıkları «başlangıç-bitiş» biçiminde yazılmalı (ör. 4-6, 8-14)"];
             if (ar.liste.length && !(z.acik && z.kolon)) return [false, "Gün aralığı için zaman pencerelerinde olay tarihi ve referans seçilmeli"];
-            const gp = tarifGunPencereleri(f).map(x => x[0]);
-            if (t.turevler.some(x => !x.a || !x.b || x.a === x.b || gp.indexOf(x.a) < 0 || gp.indexOf(x.b) < 0)) return [false, "Oran / farkta iki ayrı gün penceresi seçin"];
-            /* sunucunun reddedeceği seçimler kaydetmeden söylenir */
-            const tb = tarifBilgi(), var_ = liste => f.olculer.some(o => (liste || []).indexOf(o.islev) >= 0);
             if (t.boyutlar.some(b => b.tur === "haftasonu") && !(z.acik && z.kolon)) return [false, "Hafta sonu süzgeci için zaman pencerelerinde olay tarihini seçin"];
-            if (var_(tb.pay) && !t.boyutlar.length) return [false, "Pay ölçüsü için en az bir süzgeç boyutu tanımlayın (pay, bir dilimin bütüne oranıdır)"];
-            if (var_(tb.gunluk) && !gp.length) return [false, "Günlük ortalama için en az bir gün penceresi ya da gün aralığı yazın"];
         }
         return [true, ""];
     };
@@ -25219,6 +25212,7 @@ function kaynakSayfasiAc(alan, kart) {
             : "Henüz adım yok; tablolar tek tek duruyor. Aşağıdaki düğmelerle adım ekleyin: tabloyu düzeltin, işlem tablosundan değişken üretin ya da iki tabloyu birleştirin. Bir adımın çıktısını sonraki adımda kaynak olarak kullanabilirsiniz."));
     };
 
+    const adimGuncel = (id, yoksa) => (id === YENI ? null : ((((veri || {}).birlestirme || {}).adimlar || []).find(x => x.id === id) || yoksa || null));
     const adimKartiKur = id => {
         const k = { kok: elYap("div", "kts-adim"), bas: elYap("div", "kts-adim-bas"), form: elYap("div", "kts-isk-form kts-adim-form"),
                     dugme: elYap("div", "kts-isk-dugme kts-adim-dugme"), sonuc: elYap("div", "kts-isk-sonuc kts-adim-sonuc") };
@@ -25498,16 +25492,17 @@ function kaynakSayfasiAc(alan, kart) {
     const ozetleAlanlari = (el, f, kk, bilgi, krKoken, yan, ciz) => {
         const bir = veri.birlestirme || {}, islevler = bir.islevler || {}, bicimler = bir.bicimler || {};
         const tb = bir.tarif || {}, t = f.tarif || (f.tarif = tarifBos());
-        const enCokOz = Number((t.acik ? tb.ozellik_en_cok : bir.ozellik_en_cok) || 0), enCokDeger = Number(bir.deger_en_cok || 0);
+        /* ÜRETİM SINIRI YOK. ozellik_en_cok yalnız teknik emniyettir (yanlış bir çarpım sunucuyu kilitlemesin) */
+        const enCokOz = Number(bir.ozellik_en_cok || 0), enCokDeger = Number(bir.deger_en_cok || 0);
         const sayac = elYap("span", "kts-cip kts-oz-sayac", "");
         const sayacYaz = () => {
             const n_ = ozellikSayisi(f), fazla = enCokOz > 0 && n_ > enCokOz;
             sayac.textContent = ftBinlik(n_) + " değişken üretilecek";
             sayac.className = "kts-cip kts-oz-sayac " + (fazla ? "kirmizi" : n_ ? "mavi" : "gri");
-            sayac.title = fazla ? "Bir adımda en çok " + ftBinlik(enCokOz) + " değişken üretilebilir; ölçüleri, değerleri ya da pencereleri azaltın"
-                : t.acik ? "Ölçü sayısı × süzgeç birleşimi sayısı × pencere sayısı + oran / fark değişkenleri" : "Ölçü sayısı × (1 + seçilen değer sayısı) × pencere sayısı";
+            sayac.title = fazla ? "Tek adımda " + ftBinlik(enCokOz) + " değişkenden fazlası sunucunun belleğini zorlar: birlikte süzülen boyut sayısını azaltın ya da tarifi iki özetleme adımına bölün"
+                : t.acik ? "Ölçü sayısı × süzgeç birleşimi sayısı × pencere sayısı" : "Ölçü sayısı × (1 + seçilen değer sayısı) × pencere sayısı";
         };
-        /* geniş tarif açıkken ölçü listesine yeni ölçüler eklenir (gün sayısı, günlük ortalama, pay ...) */
+        /* geniş tarif açıkken ölçü listesine tarihe dayalı ölçüler eklenir (gün sayısı, en yeni / en eski işlem) */
         const islevSecenek = Object.keys(islevler).map(i_ => [i_, islevler[i_]]).concat(t.acik ? Object.keys(tb.islevler || {}).map(i_ => [i_, tb.islevler[i_]]) : []);
         const yan2 = () => { sayacYaz(); yan(); };
         /* 1) ANAHTAR */
@@ -25604,16 +25599,16 @@ function kaynakSayfasiAc(alan, kart) {
             /* GÜN PENCERELERİ: «son N gün», referans gününden önceki N gün (referans günü girmez). Tarih gün içermeli. */
             const g3 = metinGiris(z.gunPencereler, "Gün sayıları: 3, 7, 14", v => { z.gunPencereler = v; yan2(); }, "kts-don-deger kts-oz-gun-pencere");
             g3.setAttribute("aria-label", "Pencereler (gün)");
-            g3.onchange = () => { if (t.acik) ciz(); };       /* oran / fark listesindeki pencereler yenilensin */
+            g3.onchange = () => { if (t.acik) ciz(); };       /* bant düğmelerinin durumu yenilensin */
             const st4 = donSatir(); st4.append(etiket("Pencereler (gün)"), g3);
             zm.append(st1, st2, st3, st4, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez: "
                 + "«son 7 gün», referanstan önceki 7 gündür; tarih gün içermelidir (YYYYAA dönem kolonuyla kurulamaz). Referans bir kolonsa her satır kendi referansına göre hesaplanır "
                 + "(ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem tarihine göre özetlenir). Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir."));
         }
         el.appendChild(alanKutu("Zaman Pencereleri", zm, "kts-adim-genis kts-don-alan"));
-        /* 5) GENİŞ TARİF: süzgeç boyutları (dilimleri KODLARIYLA), birlikte süzülen boyut sayısı, gün aralıkları, oran / fark */
+        /* 5) GENİŞ TARİF: süzgeç boyutları (dilimleri KODLARIYLA), birlikte süzülen boyut sayısı, gün aralıkları */
         const tr = elYap("div", "kts-don-liste kts-oz-tarif");
-        tr.appendChild(isaretKutu("Ölçüleri birden çok süzgeçle, gün aralıklarında ve pencereler arası oran / farkla da hesapla (ör. giden / gelen, gece saatleri, hafta sonu, 3 - 6 gün önce)", t.acik, v => {
+        tr.appendChild(isaretKutu("Ölçüleri birden çok süzgeçle ve gün aralıklarında da hesapla (ör. giden / gelen, gece saatleri, hafta sonu, 4 - 6 gün önce)", t.acik, v => {
             t.acik = v;
             if (!v) { f.olculer = f.olculer.filter(o => islevler[o.islev]); if (!f.olculer.length) f.olculer.push({ islev: "adet", kolon: "" }); }
             ciz();
@@ -25622,7 +25617,7 @@ function kaynakSayfasiAc(alan, kart) {
             const etiket = m => elYap("span", "kts-don-etiket", m);
             const kolSec = (deger, degisince, bos_) => iskSec([["", kk.length ? (bos_ || "Kolon seçin") : "Önce kaynağı seçin"]].concat(kk.map(c => [c, c])), deger, degisince, !kk.length);
             const turler = tb.dilim_turleri || {}, zv = z.acik && z.kolon;
-            const g0 = kodGiris(t.onEk, "Ör. ISL", v => { t.onEk = v; yan2(); }, "kts-don-deger kts-oz-onek");
+            const g0 = kodGiris(t.onEk, "Boş bırakılırsa adımın adından", v => { t.onEk = v; yan2(); }, "kts-don-deger kts-oz-onek");
             g0.maxLength = 6; g0.setAttribute("aria-label", "Değişken adlarının ön eki");
             const st0 = donSatir(); st0.append(etiket("Ad ön eki"), g0);
             tr.appendChild(st0);
@@ -25640,8 +25635,8 @@ function kaynakSayfasiAc(alan, kart) {
                 kutu.appendChild(bas);
                 b.dilimler.forEach((d, m_) => {
                     const st = donSatir("kts-oz-dilim"), sira = (n_ + 1) + ". boyutun " + (m_ + 1) + ". dilimi: ";
-                    const gk = kodGiris(d.kod, "Kod (ör. GDN)", v => { d.kod = v; yan2(); }, "kts-don-deger kts-oz-dilim-kod");
-                    gk.maxLength = 8; gk.setAttribute("aria-label", sira + "kod"); gk.title = "Değişken adına girer: 1-8 karakter, harf ve rakam";
+                    const gk = kodGiris(d.kod, "Kod", v => { d.kod = v; yan2(); }, "kts-don-deger kts-oz-dilim-kod");
+                    gk.maxLength = 8; gk.setAttribute("aria-label", sira + "kod"); gk.title = "Değişken adına girer (harf ve rakam). Boş bırakılırsa değerden / sözcükten türetilir; ad sığmazsa kendiliğinden kısaltılır";
                     st.appendChild(gk);
                     if (b.tur === "esit") {
                         const k1 = kolSec(d.kolon, v => { d.kolon = v; ciz(); }), k2 = kolSec(d.kolon2, v => { d.kolon2 = v; ciz(); });
@@ -25666,15 +25661,11 @@ function kaynakSayfasiAc(alan, kart) {
                     if (b.dilimler.length > 1) st.appendChild(satirX("Bu dilimi çıkar", () => { b.dilimler.splice(m_, 1); ciz(); }));
                     kutu.appendChild(st);
                 });
-                if (b.tur !== "haftasonu") {
-                    const de = kucukDugme("Dilim Ekle", "kts-oz-dilim-ekle", () => { b.dilimler.push(dilimYeni()); ciz(); }, "Bu boyuta yeni bir dilim ekler");
-                    de.disabled = b.dilimler.length >= Number(tb.dilim_en_cok || 12);
-                    kutu.appendChild(de);
-                }
+                if (b.tur !== "haftasonu") kutu.appendChild(kucukDugme("Dilim Ekle", "kts-oz-dilim-ekle", () => { b.dilimler.push(dilimYeni()); ciz(); }, "Bu boyuta yeni bir dilim ekler"));
                 tr.appendChild(kutu);
             });
             const be = kucukDugme("Süzgeç Boyutu Ekle", "kts-oz-boyut-ekle", () => { t.boyutlar.push({ tur: "esit", kolon: "", dilimler: [dilimYeni()] }); ciz(); }, "Ölçülerin ayrıca hesaplanacağı yeni bir süzgeç boyutu ekler");
-            be.disabled = !kk.length || t.boyutlar.length >= Number(tb.boyut_en_cok || 4);
+            be.disabled = !kk.length;
             tr.appendChild(be);
             if (t.boyutlar.length > 1) {
                 const cs = [["", "Hepsi birbiriyle"], ["1", "Her boyut tek başına"]];
@@ -25684,28 +25675,30 @@ function kaynakSayfasiAc(alan, kart) {
                 const stc = donSatir(); stc.append(etiket("Birlikte süzülen"), sc);
                 tr.appendChild(stc);
             }
-            const ga = metinGiris(t.araliklar, zv ? "Başlangıç-bitiş: 3-6, 7-13" : "Önce zaman pencerelerinde olay tarihini seçin", v => { t.araliklar = v; yan2(); }, "kts-don-deger kts-oz-aralik");
-            ga.disabled = !zv; ga.setAttribute("aria-label", "Gün aralıkları"); ga.onchange = ciz;
+            const ga = metinGiris(t.araliklar, zv ? "Başlangıç-bitiş: 4-6, 8-14" : "Önce zaman pencerelerinde olay tarihini seçin", v => { t.araliklar = v; yan2(); }, "kts-don-deger kts-oz-aralik");
+            ga.disabled = !zv; ga.setAttribute("aria-label", "Gün aralıkları");
             const sta = donSatir(); sta.append(etiket("Gün aralıkları"), ga);
             tr.appendChild(sta);
-            const gp = tarifGunPencereleri(f), tv = tb.turevler || {};
-            t.turevler.forEach((x, n_) => {
-                const st = donSatir("kts-oz-turev"), sec = [["", "Pencere seçin"]].concat(gp);
-                const s1 = iskSec(Object.keys(tv).map(k_ => [k_, tv[k_]]), x.tur, v => { x.tur = v; ciz(); });
-                const s2 = iskSec(sec, gp.some(q => q[0] === x.a) ? x.a : "", v => { x.a = v; ciz(); }), s3 = iskSec(sec, gp.some(q => q[0] === x.b) ? x.b : "", v => { x.b = v; ciz(); });
-                s1.classList.add("kts-oz-turev-tur"); s1.setAttribute("aria-label", (n_ + 1) + ". oran / fark: tür");
-                s2.classList.add("kts-oz-turev-a"); s2.setAttribute("aria-label", (n_ + 1) + ". oran / fark: ilk pencere");
-                s3.classList.add("kts-oz-turev-b"); s3.setAttribute("aria-label", (n_ + 1) + ". oran / fark: ikinci pencere");
-                st.append(s1, s2, elYap("span", "kts-adim-esit", x.tur === "oran" ? "/" : "−"), s3, satirX("Bu oranı / farkı çıkar", () => { t.turevler.splice(n_, 1); ciz(); }));
-                tr.appendChild(st);
-            });
-            const te = kucukDugme("Oran / Fark Ekle", "kts-oz-turev-ekle", () => { t.turevler.push({ tur: "oran", a: "", b: "" }); ciz(); }, "İki gün penceresi arasında oran ya da fark değişkeni üretir (satır sayısı ve toplam ölçülerinde)");
-            te.disabled = gp.length < 2 || t.turevler.length >= Number(tb.turev_en_cok || 8);
-            if (te.disabled && gp.length < 2) te.title = "Oran / fark için en az iki gün penceresi ya da gün aralığı gerekli";
-            tr.append(te, donNot("Her dilimin kodu değişken adına girer (ör. ISL_GDN_7G_AD); adlar en çok " + ftBinlik(Number(tb.ad_en_uzun || 30)) + " karakter olabilir. Gün aralığında iki uç da dahildir: 3-6, 3 ile 6 gün öncesi arasıdır. "
-                + "Saat aralığında bitiş saati dahil değildir: 0 - 6, 00:00 ile 05:59 arasıdır."));
+            /* «son N gün» pencerelerinden, onlarla ÇAKIŞMAYAN aralıkları kod yazar (kutuya eklenir; elle değiştirilebilir) */
+            const gunler = zv ? pencereListe(z.gunPencereler) : [];
+            const bantEkle = yontem => () => {
+                const var_ = aralikOku(t.araliklar).liste;
+                bantAraliklari(gunler, yontem).forEach(a_ => { if (!var_.some(x => x[0] === a_[0] && x[1] === a_[1])) var_.push(a_); });
+                t.araliklar = var_.map(x => x[0] + "-" + x[1]).join(", "); ciz();
+            };
+            const b1 = kucukDugme("Önceki Eş Pencereleri Ekle", "kts-oz-bant-es", bantEkle("es"), "Her «son N gün» penceresinin hemen öncesindeki AYNI UZUNLUKTA pencereyi yazar (son 3 gün için 4-6, son 7 gün için 8-14). İki pencere aynı uzunlukta olduğundan düzey değişimi adil karşılaştırılır");
+            const b2 = kucukDugme("Ardışık Bantları Ekle", "kts-oz-bant-ardisik", bantEkle("ardisik"), "Ardışık pencerelerin arasını yazar (3 ve 7 için 4-7, 7 ve 14 için 8-14). Her işlem tek bir bantta sayılır");
+            b1.disabled = !gunler.length; b2.disabled = gunler.length < 2;
+            if (b1.disabled) b1.title = "Önce zaman pencerelerinde gün pencerelerini yazın (ör. 3, 7, 14)";
+            if (b2.disabled) b2.title = "En az iki gün penceresi gerekli (ör. 3, 7)";
+            const stb = donSatir("kts-oz-bant"); stb.append(etiket(""), b1, b2);
+            tr.appendChild(stb);
+            if ((t.kisaltilan || []).length) tr.appendChild(elYap("div", "gl-not kts-don-not kts-oz-kisaltma", "Adlar " + ftBinlik(Number(tb.ad_en_uzun || 30)) + " karaktere sığsın diye kısaltılan kodlar: "
+                + t.kisaltilan.map(x => x.eski + " → " + x.yeni).join(", ") + "."));
+            tr.appendChild(donNot("Her dilimin kodu değişken adına girer (ör. ISL_GDN_7G_AD). Adlar en çok " + ftBinlik(Number(tb.ad_en_uzun || 30)) + " karakter olur; sığmayan kodlar kaydederken kendiliğinden kısaltılır. "
+                + "Gün aralığında iki uç da dahildir ve «son N gün» ile çakışmaz: son 3 gün 1-3, ondan önceki üç gün 4-6. Saat aralığında bitiş saati dahil değildir: 0 - 6, 00:00 ile 05:59 arasıdır."));
         }
-        el.appendChild(alanKutu("Süzgeç Boyutları, Gün Aralıkları, Oran ve Fark", tr, "kts-adim-genis kts-don-alan"));
+        el.appendChild(alanKutu("Süzgeç Boyutları ve Gün Aralıkları", tr, "kts-adim-genis kts-don-alan"));
         const alt = elYap("div", "kts-isk-alan kts-adim-genis kts-oz-ozet");
         alt.append(sayac, donNot("Değişkenlerin adları ve açıklamaları kodla yazılır; adımı kaydedince aşağıda listelenir."));
         el.appendChild(alt);
@@ -25719,14 +25712,16 @@ function kaynakSayfasiAc(alan, kart) {
             ? [f.suz.map(k_ => [k_.kolon, k_.islem, k_.tip]), f.doldur.map(d => [d.kolon, d.tip]), f.tekil.acik, f.tekil.anahtar, f.tekil.sirala, f.tekil.yon, f.hepsi, f.adlar.map(x => x.kolon),
                (f.turet || []).map(t_ => [t_.tur, t_.kolon, t_.kurallar.map(k_ => k_.islem), t_.kosullar.map(k_ => [k_.kolon, k_.islem])])]
             : [f.anahtar, f.olculer, f.kirilim.acik, f.kirilim.kolon, krKoken ? adimDag[dagAnahtar(krKoken)].durum : "", f.zaman.acik, f.zaman.kolon, f.zaman.bicim, f.zaman.refTur, f.zaman.refKolon, f.zaman.refBicim,
-               (f.tarif || {}).acik, ((f.tarif || {}).boyutlar || []).map(b => [b.tur, b.kolon, b.dilimler.map(d => [d.kolon, d.kolon2])]), (f.tarif || {}).capraz, ((f.tarif || {}).turevler || []).map(x => [x.tur, x.a, x.b]),
-               (f.tarif || {}).acik ? tarifGunPencereleri(f).map(x => x[0]) : []];
+               (f.tarif || {}).acik, ((f.tarif || {}).boyutlar || []).map(b => [b.tur, b.kolon, b.dilimler.map(d => [d.kolon, d.kolon2])]), (f.tarif || {}).capraz,
+               (f.tarif || {}).acik ? [pencereListe(f.zaman.gunPencereler), aralikOku(f.tarif.araliklar).liste, ((f.tarif || {}).kisaltilan || []).length] : []];
         const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.tip, f.kaynak, yapi, adimMesgul[id] || ""]);
         if (k.formImza === imza_) return;
         k.formImza = imza_;
         const el = k.form;
         el.textContent = "";
-        const yan = () => { adimDugmeCiz(id, a, k); adimSonucCiz(id, a, k); };
+        /* form yeniden çizilmeden de çağrılır (yazı kutuları): adımın GÜNCEL kaydı okunur; yoksa denetim bittikten sonra bir kutuya
+           yazınca sonuç alanı formun çizildiği andaki (eski) kayda dönerdi */
+        const yan = () => { const a_ = adimGuncel(id, a); adimDugmeCiz(id, a_, k); adimSonucCiz(id, a_, k); };
         const ciz = () => adimlarCiz();
         const adG = metinGiris(f.ad, f.tip === "duzelt" ? "Ör. ISLEM_TEMIZ" : "Ör. ISLEM_OZET", v => { f.ad = v; yan(); }, "kts-adim-ad");
         adG.maxLength = 30;
@@ -25749,7 +25744,9 @@ function kaynakSayfasiAc(alan, kart) {
         k.formImza = imza_;
         const el = k.form;
         el.textContent = "";
-        const yan = () => { adimDugmeCiz(id, a, k); adimSonucCiz(id, a, k); };
+        /* form yeniden çizilmeden de çağrılır (yazı kutuları): adımın GÜNCEL kaydı okunur; yoksa denetim bittikten sonra bir kutuya
+           yazınca sonuç alanı formun çizildiği andaki (eski) kayda dönerdi */
+        const yan = () => { const a_ = adimGuncel(id, a); adimDugmeCiz(id, a_, k); adimSonucCiz(id, a_, k); };
         const adG = document.createElement("input");
         adG.type = "text"; adG.className = "kts-adim-ad"; adG.maxLength = 30; adG.value = f.ad; adG.placeholder = "Ör. MUSTERI_HESAP";
         adG.oninput = () => { f.ad = adG.value; yan(); };
@@ -25833,7 +25830,20 @@ function kaynakSayfasiAc(alan, kart) {
     };
     const adimSonucCiz = (id, a, k) => {
         const ek = adimEk[id] || {}, el = k.sonuc, dn = a && a.denetim, is_ = (a && a.is) || {}, kirli = !!a && adimKirli(id, a);
-        const imza_ = JSON.stringify([a ? a.sorun : "", dn ? [dn.zaman, dn.guncel] : 0, is_.durum || "", is_.hata || "", is_.sure || 0, kirli, !!a, ek.onz ? ek.onz.no : 0, ek.sql ? ek.sql.no : 0, a ? (a.ozellikler || []).length : 0]);
+        /* ÜRETİLEN DEĞİŞKENLERİN LİSTESİ (binlerce satır olabilir) her cevapta gelmez: adım değişince (ozellik_imza) bir kez istenir */
+        const ozVar = !!a && id !== YENI && adimTip(a) === "ozetle" && a.ozellik_sayisi > 0 && !a.sorun;
+        if (ozVar && (!ek.oz || ek.oz.istenen !== a.ozellik_imza)) {
+            const e_ = adimEk[id] = adimEk[id] || {}, istenen = a.ozellik_imza;
+            e_.oz = { durum: "yukleniyor", istenen: istenen, no: ++adimNo };
+            istek("adim_ozellikler", { id: id, sessiz: 1 }).then(j => {
+                if (!adimEk[id] || !adimEk[id].oz || adimEk[id].oz.istenen !== istenen) return;
+                adimEk[id].oz = j && j.tamam && j.adim_ozellikler ? { durum: "hazir", istenen: istenen, liste: j.adim_ozellikler.liste || [], no: ++adimNo } : { durum: "hata", istenen: istenen, hata: hataMetni(j), no: ++adimNo };
+                adimlarCiz();
+            });
+        }
+        const oz = (adimEk[id] || {}).oz;
+        const imza_ = JSON.stringify([a ? a.sorun : "", dn ? [dn.zaman, dn.guncel] : 0, is_.durum || "", is_.hata || "", is_.sure || 0, kirli, !!a, ek.onz ? ek.onz.no : 0, ek.sql ? ek.sql.no : 0,
+                                      a ? [a.ozellik_sayisi || 0, a.ozellik_imza || ""] : 0, oz ? oz.no : 0]);
         if (k.sonucImza === imza_) return;
         k.sonucImza = imza_;
         el.textContent = "";
@@ -25863,11 +25873,16 @@ function kaynakSayfasiAc(alan, kart) {
             } else if (tip_ === "ozetle") {
                 olcu = [["Kaynak Satır", ftBinlik(dn.girdi_satir)], ["Anahtarı Boş Satır", ftBinlik(dn.bos_anahtar)]];
                 if (a.zaman) olcu.push(["Tarihi Boş Satır", ftBinlik(dn.tarih_bos)], ["En Geniş Pencereye Giren Satır", ftBinlik(dn.pencere_ici)]);
-                olcu.push(["Çıktı Satır (Anahtar Sayısı)", ftBinlik(dn.cikti_satir)], ["Üretilen Değişken", ftBinlik((a.ozellikler || []).length)], ["Çıktı Kolon", ftBinlik(dn.cikti_kolon)]);
+                olcu.push(["Çıktı Satır (Anahtar Sayısı)", ftBinlik(dn.cikti_satir)], ["Üretilen Değişken", ftBinlik(a.ozellik_sayisi || 0)], ["Çıktı Kolon", ftBinlik(dn.cikti_kolon)]);
                 if (!dn.girdi_satir) bulgular.push(["", "Kaynakta satır yok", "Özetlenecek satır bulunmadı."]);
                 else {
-                    if (a.zaman && !dn.pencere_ici) bulgular.push(["bilgi", "Hiçbir satır pencereye girmiyor", "En geniş pencereye (son " + ftBinlik(Math.max.apply(null, a.zaman.pencereler)) + " ay) giren satır yok; pencereli değişkenler boş ya da sıfır çıkar. "
+                    if (a.zaman && !dn.pencere_ici) bulgular.push(["bilgi", "Hiçbir satır pencereye girmiyor", "En geniş pencereye giren satır yok; pencereli değişkenler boş ya da sıfır çıkar. "
                         + "Tarih kolonunu, biçimini ve referans tarihini gözden geçirin."]);
+                    /* PYTHON TESTİ: hiç satırı olmayan süzgeç dilimi / pencere (değişkenleri hep 0 olur) */
+                    const bosD = (dn.suzgec_satir || []).filter(x => x.tur === "dilim" && !x.satir), bosP = (dn.suzgec_satir || []).filter(x => x.tur === "pencere" && !x.satir);
+                    if (bosD.length) bulgular.push(["bilgi", "Hiç satırı olmayan süzgeç var", bosD.map(x => x.kod + " (" + x.metin + ")").join(", ") + ": bu " + (bosD.length > 1 ? "dilimlerin" : "dilimin")
+                        + " değişkenleri hep 0 çıkar. Sözcükleri / değerleri düzeltin ya da dilimi çıkarın."]);
+                    if (bosP.length && dn.pencere_ici) bulgular.push(["bilgi", "Hiç satırı olmayan pencere var", bosP.map(x => x.kod + " (" + x.metin + ")").join(", ") + ": bu " + (bosP.length > 1 ? "pencerelerin" : "pencerenin") + " değişkenleri hep 0 çıkar."]);
                     if (dn.bos_anahtar > 0) bulgular.push(["bilgi", "Anahtarı boş satır var", ftBinlik(dn.bos_anahtar) + " satırın anahtarı boş; bu satırlar anahtarı boş ayrı bir satırda toplanır. İstemiyorsanız önce bir düzeltme adımıyla süzün."]);
                     if (a.zaman && dn.tarih_bos > 0) bulgular.push(["ornek", "Tarihi boş satır var", ftBinlik(dn.tarih_bos) + " satırın tarihi boş; bu satırlar hiçbir pencereye girmez."]);
                 }
@@ -25893,6 +25908,18 @@ function kaynakSayfasiAc(alan, kart) {
             olcu.forEach(o => { hr.appendChild(elYap("th", "", o[0])); dr.appendChild(elYap("td", "", o[1])); });
             const thd = elYap("thead"); thd.appendChild(hr); const gv = elYap("tbody"); gv.appendChild(dr);
             tb.append(thd, gv); sar.appendChild(tb); el.appendChild(sar);
+            /* SÜZGEÇ VE PENCERE SAYIMI (Python testi): her dilime ve her pencereye kaynağın kaç satırı düşüyor */
+            if (tip_ === "ozetle" && (dn.suzgec_satir || []).length) {
+                const sar2 = elYap("div", "kts-isk-sar kts-oz-liste kts-oz-sayim-sar"); sar2.tabIndex = 0;
+                const tb2 = elYap("table", "dg-tablo kts-oz-tablo kts-oz-sayim"), hr2 = elYap("tr"), gv2 = elYap("tbody"), thd2 = elYap("thead");
+                ["Süzgeç / Pencere", "Kod", "Satır", "Kaynağa Oranı"].forEach(b_ => hr2.appendChild(elYap("th", "", b_)));
+                dn.suzgec_satir.forEach(x => {
+                    const tr_ = elYap("tr" , x.satir ? "" : "kts-oz-sayim-bos");
+                    tr_.append(elYap("td", "", (x.tur === "dilim" ? "Süzgeç: " : "Pencere: ") + x.metin), elYap("td", "gl-dg-kolon", x.kod), elYap("td", "", ftBinlik(x.satir)), elYap("td", "", dn.girdi_satir ? ftOran(x.satir / dn.girdi_satir) : "Yok"));
+                    gv2.appendChild(tr_);
+                });
+                thd2.appendChild(hr2); tb2.append(thd2, gv2); sar2.appendChild(tb2); el.appendChild(sar2);
+            }
             /* bulgular: kırmızı = böyle olmaz, sarı = bakmanız gerekir, mavi = bilgi, yeşil = sorun yok */
             bulgular.forEach(b_ => el.appendChild(iskBulgu(b_[0], b_[1], b_[2])));
         }
@@ -25930,30 +25957,32 @@ function kaynakSayfasiAc(alan, kart) {
                 el.append(pre, kb);
             }
         }
-        /* ÖZETLEME: üretilen değişkenler, adları ve KODLA yazılmış açıklamalarıyla (kayıtlı adımdan) */
-        if (a && adimTip(a) === "ozetle" && (a.ozellikler || []).length && !a.sorun) {
+        /* ÖZETLEME: üretilen değişkenler, adları ve KODLA yazılmış açıklamalarıyla (kayıtlı adımdan; liste ayrı istekle gelir) */
+        if (ozVar) {
             const ab = elYap("div", "kts-alt-bas");
-            ab.append(elYap("b", "", "Üretilen Değişkenler"), elYap("span", "kts-ozet-bilgi", ftBinlik(a.ozellikler.length) + " değişken. Adları ve açıklamaları adımın seçimlerinden kodla yazıldı; baz tablonun sözlüğüne bu açıklamalarla girer."
+            ab.append(elYap("b", "", "Üretilen Değişkenler"), elYap("span", "kts-ozet-bilgi", ftBinlik(a.ozellik_sayisi) + " değişken. Adları ve açıklamaları adımın seçimlerinden kodla yazıldı; baz tablonun sözlüğüne bu açıklamalarla girer."
                 + (kirli ? " Liste kayıtlı adıma aittir; değişikliği kaydedince yenilenir." : "")));
-            const sar = elYap("div", "kts-isk-sar kts-oz-liste");
-            sar.tabIndex = 0;
-            const tb = elYap("table", "dg-tablo kts-oz-tablo"), hr = elYap("tr"), gv = elYap("tbody");
-            /* her değişkenin dayandığı BÜTÜN kolonlar (ölçü, süzgeç, tarih) ve SQL ifadesi (Oracle): sözlüğe de böyle girer */
-            const sqlVar = a.ozellikler.some(o => o.sql);
-            if (sqlVar) tb.classList.add("kts-oz-tablo-sql");
-            ["Değişken", "Açıklama"].concat(sqlVar ? ["Dayandığı Kolonlar", "Hesap (Oracle SQL)"] : []).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
-            const thd = elYap("thead"); thd.appendChild(hr);
-            a.ozellikler.forEach(o => {
-                const tr_ = elYap("tr"); tr_.append(elYap("td", "gl-dg-kolon", o.ad), elYap("td", "", o.aciklama));
-                if (sqlVar) {
-                    const sq_ = elYap("td", "kts-oz-sql"); sq_.appendChild(elYap("code", "", o.sql || ""));
+            el.appendChild(ab);
+            if (!oz || oz.durum === "yukleniyor") el.appendChild(elYap("div", "gl-not kts-is kts-oz-bekle", "Değişken listesi getiriliyor."));
+            else if (oz.durum === "hata") el.appendChild(iskBulgu("", "Değişken listesi getirilemedi", oz.hata || ""));
+            else {
+                const sar = elYap("div", "kts-isk-sar kts-oz-liste");
+                sar.tabIndex = 0;
+                const tb = elYap("table", "dg-tablo kts-oz-tablo kts-oz-tablo-sql"), hr = elYap("tr"), gv = elYap("tbody");
+                /* her değişkenin dayandığı BÜTÜN kolonlar (ölçü, süzgeç, tarih) ve SQL ifadesi (Oracle): sözlüğe de böyle girer */
+                ["Değişken", "Açıklama", "Dayandığı Kolonlar", "Hesap (Oracle SQL)"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+                const thd = elYap("thead"); thd.appendChild(hr);
+                oz.liste.forEach(o => {
+                    const tr_ = elYap("tr"), ad_ = elYap("td", "gl-dg-kolon", o.ad), sq_ = elYap("td", "kts-oz-sql");
+                    if (o.tam_ad && o.tam_ad !== o.ad) ad_.title = "Kısaltılmamış adı: " + o.tam_ad;
+                    sq_.appendChild(elYap("code", "", o.sql || ""));
                     if (o.yardimci) sq_.title = o.yardimci;
-                    tr_.append(elYap("td", "kts-oz-kaynak", (o.kaynaklar || []).join(", ")), sq_);
-                }
-                gv.appendChild(tr_);
-            });
-            tb.append(thd, gv); sar.appendChild(tb);
-            el.append(ab, sar);
+                    tr_.append(ad_, elYap("td", "", o.aciklama), elYap("td", "kts-oz-kaynak", (o.kaynaklar || []).join(", ")), sq_);
+                    gv.appendChild(tr_);
+                });
+                tb.append(thd, gv); sar.appendChild(tb);
+                el.appendChild(sar);
+            }
         }
     };
     const adimlarCiz = () => {

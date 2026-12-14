@@ -68,9 +68,6 @@ ISLEV_ADI = {"adet": "Satır sayısı", "dolu": "Dolu değer sayısı", "toplam"
 BICIMLER = {"tarih": "Tarih", "yyyymm": "YYYYAA sayısı", "yyyymmdd": "YYYYAAGG sayısı"}
 KOSUL_EN_COK = 12
 ICINDE_EN_COK = 50
-OLCU_EN_COK = 30
-DEGER_EN_COK = 50
-PENCERE_EN_COK = 8
 PENCERE_AY_EN_COK = 120
 PENCERE_GUN_EN_COK = 3660        # gun penceresinin en cok uzunlugu (10 yil)
 GUN_BICIMLERI = ("tarih", "yyyymmdd")   # gun iceren tarih bicimleri (gun penceresi yalniz bunlarla kurulur)
@@ -78,7 +75,10 @@ GUN_FARK_KOLONU = "AMP_GUN_FARK"       # ozetleme sorgusunun ic sorgusunda hesap
 TURET_TURLERI = {"donem": "Dönem", "segment": "Segment", "hedef": "Hedef"}
 TURET_EN_COK = 6
 KURAL_EN_COK = 20
-OZELLIK_EN_COK = 400
+# URETIM SINIRI YOK: olcu, deger, pencere, boyut ve dilim sayisi sinirlanmaz. Asagidaki yalniz TEKNIK emniyettir: yanlis bir
+# carpim (cok boyut x cok dilim, hepsi birbiriyle) milyonlarca degiskenlik bir liste kurup sunucuyu kilitlemesin diye.
+OZELLIK_EN_COK = 20000
+ESKI_ISLEVLER = ("gunluk_adet", "gunluk_toplam", "pay_adet", "pay_toplam")     # artik uretilmeyen (turev) olculer: kayitta varsa atlanir
 ANAHTAR_EN_COK = 6
 AD_EN_UZUN = 30
 SIRA_KOLONU = "SN__"
@@ -465,10 +465,20 @@ def _temiz(metin, en_uzun):
     return m[:en_uzun].strip("_")
 
 
+def ozellik_sayisi(adim):
+    """Adimin urettigi degisken sayisi (listeyi kurmadan)."""
+    if adim.get("tarif"):
+        from fe_agent import degisken_uretim
+        return degisken_uretim.sayi(adim)
+    z = adim.get("zaman") or {}
+    return len(adim.get("olculer") or []) * (1 + len((adim.get("kirilim") or {}).get("degerler") or [])) \
+        * max(1, len(z.get("pencereler") or []) + len(z.get("gun_pencereler") or []))
+
+
 def ozellikler(adim):
     """Adimin urettigi degiskenler: [{"ad", "kolon", "islev", "deger", "pencere", "aciklama"}] (adlari tekil,
     en cok 30 karakter; aciklamalari kodla yazilir). GENIS TARIFLI adimda (adim["tarif"]) degiskenleri
-    degisken_uretim.ozellikler sayar (coklu suzgec boyutu, gun araliklari, oran / fark)."""
+    degisken_uretim.ozellikler sayar (coklu suzgec boyutu, gun araliklari)."""
     if adim.get("tarif"):
         from fe_agent import degisken_uretim
         return degisken_uretim.ozellikler(adim)
@@ -516,7 +526,7 @@ def ozetle_dogrula(govde, kolonlar):
     if len(anahtar) > ANAHTAR_EN_COK:
         raise AdimHatasi("En çok %d anahtar kolon seçilebilir." % ANAHTAR_EN_COK)
     olculer = []
-    # GENIS TARIF (govde["tarif"]): coklu suzgec boyutu, gun araliklari, yeni olculer, oran / fark (degisken_uretim.py)
+    # GENIS TARIF (govde["tarif"]): coklu suzgec boyutu, gun araliklari, tarihe dayali olculer (degisken_uretim.py)
     tarif_ham = govde.get("tarif") if isinstance(govde.get("tarif"), dict) and govde["tarif"] else None
     if tarif_ham:
         from fe_agent import degisken_uretim
@@ -524,6 +534,8 @@ def ozetle_dogrula(govde, kolonlar):
         if not isinstance(o, dict) or not o.get("islev"):
             continue
         islev = str(o.get("islev"))
+        if islev in ESKI_ISLEVLER:
+            continue
         if islev not in ISLEVLER and not (tarif_ham and islev in degisken_uretim.YENI_ISLEVLER):
             raise AdimHatasi("Ölçü işlevi geçersiz.")
         kolonsuz = islev == "adet" or (tarif_ham and islev in degisken_uretim.KOLONSUZ)
@@ -532,8 +544,6 @@ def ozetle_dogrula(govde, kolonlar):
             olculer.append({"kolon": kolon, "islev": islev})
     if not olculer:
         raise AdimHatasi("En az bir ölçü seçin (ör. satır sayısı ya da bir kolonun toplamı).")
-    if len(olculer) > OLCU_EN_COK:
-        raise AdimHatasi("En çok %d ölçü seçilebilir." % OLCU_EN_COK)
     kirilim = None
     kr = govde.get("kirilim")
     if isinstance(kr, dict) and kr.get("kolon"):
@@ -550,8 +560,6 @@ def ozetle_dogrula(govde, kolonlar):
                 degerler.append(d)
         if not degerler:
             raise AdimHatasi("Kırılım için en az bir değer seçin.")
-        if len(degerler) > DEGER_EN_COK:
-            raise AdimHatasi("Kırılımda en çok %d değer seçilebilir." % DEGER_EN_COK)
         kirilim = {"kolon": kolon, "tip": tip, "degerler": degerler}
     zaman = None
     z = govde.get("zaman")
@@ -590,8 +598,6 @@ def ozetle_dogrula(govde, kolonlar):
         gun_pencereler = pencere_oku(z.get("gun_pencereler"), "gun", "3, 7, 14", PENCERE_GUN_EN_COK)
         if not pencereler and not gun_pencereler and not tarif_ham:     # (genis tarifte pencere gun araligi da olabilir)
             raise AdimHatasi("En az bir pencere yazın (ay sayısı; ör. 3, 6, 12; ya da gün sayısı; ör. 3, 7, 14).")
-        if len(pencereler) + len(gun_pencereler) > PENCERE_EN_COK:
-            raise AdimHatasi("En çok %d pencere yazılabilir." % PENCERE_EN_COK)
         if gun_pencereler:
             # gun penceresi icin olay ve referans tarihi GUN icermeli
             if bicim not in GUN_BICIMLERI:
@@ -601,18 +607,19 @@ def ozetle_dogrula(govde, kolonlar):
                 raise AdimHatasi("Gün penceresi için referans tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde." % referans["kolon"])
         zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": pencereler, "gun_pencereler": gun_pencereler}
     adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
-    en_cok = OZELLIK_EN_COK
     if tarif_ham:
-        adim["tarif"] = degisken_uretim.dogrula(tarif_ham, kolonlar, adim)
-        en_cok = degisken_uretim.OZELLIK_EN_COK
-    adet = len(ozellikler(adim))
-    if tarif_ham and adet and adet <= en_cok:
-        degisken_uretim.ad_denetle(adim)        # adlar kisaltilmaz: 30 karakteri asan ad varsa nedeniyle reddedilir
+        adim["tarif"] = degisken_uretim.dogrula(tarif_ham, kolonlar, adim, govde.get("ad") or "")
+        adet = ozellik_sayisi(adim)                 # liste kurulmadan sayilir (carpim buyuyebilir)
+    else:
+        adet = ozellik_sayisi(adim)
     if not adet:
         raise AdimHatasi("Bu seçim hiç değişken üretmiyor; ölçüleri ve pencereleri kontrol edin.")
-    if adet > en_cok:
-        raise AdimHatasi("Bu seçim %d değişken üretiyor; bir adımda en çok %d değişken üretilebilir. Ölçüleri, değerleri "
-                         "ya da pencereleri azaltın (ya da iki adıma bölün)." % (adet, en_cok))
+    if adet > OZELLIK_EN_COK:
+        raise AdimHatasi("Bu seçim %d değişken üretiyor. Üretim sınırı yok; ancak tek adımda %d değişkenden fazlası sunucunun "
+                         "belleğini zorlar. Birlikte süzülen boyut sayısını azaltın ya da tarifi iki özetleme adımına bölün."
+                         % (adet, OZELLIK_EN_COK))
+    if tarif_ham:
+        degisken_uretim.adlari_sigdir(adim)         # 30 karakteri asan ad REDDEDILMEZ: kodlar kisaltilir (kayda islenir)
     return adim
 
 
@@ -755,8 +762,8 @@ def ozellik_bilgisi(adim, vt=SOZLUK_LEHCESI):
         from fe_agent import degisken_uretim
     fark = _ay_fark_sql(adim, vt) if z and not tarifli else ""
     ref = (z["referans"]["kolon"] if z["referans"]["tur"] == "kolon" else z["referans"]["tarih"]) if z else ""
-    tanim = {GUN_FARK_KOLONU: "%s = %s ile %s arasındaki gün farkı (referans - olay)" % (GUN_FARK_KOLONU, ref, (z or {}).get("kolon")),
-             "AMP_GUN_NO": "AMP_GUN_NO = %s gününün sıra numarası (7'ye bölümünden kalan 5 cumartesi, 6 pazar)" % (z or {}).get("kolon")}
+    tanim = degisken_uretim.yardimci_tanimlari(adim) if tarifli else \
+        {GUN_FARK_KOLONU: "%s = %s ile %s arasındaki gün farkı (referans - olay)" % (GUN_FARK_KOLONU, ref, (z or {}).get("kolon"))}
     cikti = []
     for o in ozellikler(adim):
         if tarifli:
@@ -766,12 +773,8 @@ def ozellik_bilgisi(adim, vt=SOZLUK_LEHCESI):
             kaynaklar = ([o["kolon"]] if o["kolon"] else []) + ([adim["kirilim"]["kolon"]] if o["deger"] is not None else []) \
                 + (zaman_kolonlari if (o["pencere"] or o.get("pencere_gun")) else [])
         yardimci = [t for ad, t in sorted(tanim.items()) if ("K.%s " % ad) in sql + " " or ("K.%s)" % ad) in sql]
-        if tarifli:
-            for b in adim["tarif"]["boyutlar"]:
-                if b["tur"] == "saat" and ("K.%s " % degisken_uretim._saat_adi(adim, b["kolon"])) in sql + " ":
-                    yardimci.append("%s = %s kolonunun saati (0 - 23)" % (degisken_uretim._saat_adi(adim, b["kolon"]), b["kolon"]))
         cikti.append({"ad": o["ad"], "aciklama": o["aciklama"], "kaynaklar": [k for i, k in enumerate(kaynaklar) if k not in kaynaklar[:i]],
-                      "sql": sql, "yardimci": "; ".join(yardimci)})
+                      "sql": sql, "yardimci": "; ".join(yardimci), "tam_ad": o.get("tam_ad") or o["ad"]})
     return cikti
 
 
@@ -899,7 +902,14 @@ def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
             ifade.append("SUM(CASE WHEN %s BETWEEN %d AND %d THEN 1 ELSE 0 END) AS A3" % (_gun_fark_sql(adim, vt), bas, bit))
         else:
             ifade.append("SUM(CASE WHEN %s THEN 0 ELSE 1 END) AS A3" % tarih_bos)
-    return {"girdi": "SELECT %s FROM %s K" % (", ".join(ifade), kaynak_sql),
+    girdi_kaynak = kaynak_sql
+    if adim.get("tarif"):
+        # PYTHON TESTI: her dilimde ve her pencerede kac satir var (hic satiri olmayan dilimin degiskenleri hep 0 olur)
+        from fe_agent import degisken_uretim
+        girdi_kaynak = degisken_uretim.denetim_kaynak(adim, kaynak_sql, vt)
+        for i, k in enumerate(degisken_uretim.denetim_kosullari(adim, vt)):
+            ifade.append("SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS S%d" % (k["sql"], i))
+    return {"girdi": "SELECT %s FROM %s K" % (", ".join(ifade), girdi_kaynak),
             "cikti": "SELECT COUNT(*) AS A0 FROM (SELECT %s FROM %s K GROUP BY %s) X" % (
                 ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), kaynak_sql, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))}
 
@@ -909,6 +919,9 @@ def ozetle_olc_pandas(df, adim):
     z = adim.get("zaman")
     olcu = {"girdi_satir": int(len(df)), "bos_anahtar": int(df[adim["anahtar"]].isna().any(axis=1).sum()),
             "cikti_satir": int(len(df[adim["anahtar"]].drop_duplicates()))}
+    if adim.get("tarif"):
+        from fe_agent import degisken_uretim
+        olcu["suzgec_satir"] = degisken_uretim.denetim_pandas(df, adim)
     if z:
         olay = _ay_pandas(df[z["kolon"]], z["bicim"])
         if z["referans"]["tur"] == "kolon":
