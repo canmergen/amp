@@ -5251,3 +5251,39 @@ bulunan oran / fark / pay / günlük ortalama kaldırıldı; kayıtta kalmışsa
   -∞ ay» yazan uyarı metni.
 - **Henüz yok:** «en çok işlem yapılan karşı tarafın adedi» (iki aşamalı toplama); referans tarihi olmayan tabloda
   dayanak seçimi; üretilen değişkenlerin var olan bir veri setiyle karşılaştırılması.
+
+## Tablonun parmak izi: kolon özeti bir kez hesaplanır, tablo değişmedikçe yeniden hesaplanmaz (`fe_agent/tablo_izi.py`)
+
+**Sorun.** (1) Tablo hafızasına yalnız tablonun TAMAMINDAN hesaplanan özet yazılıyordu; büyük tabloda özet hep
+örneklemdendir, bu yüzden her yeni çalışmada baştan hesaplanıyordu. (2) Hafızadaki özet, tablo sonradan değişmiş olsa
+bile sorgusuz kullanılıyordu (yalnız kolon listesine bakılıyordu).
+
+- **Özet her zaman tablo hafızasına yazılır** (`kaynak_tablolar/<TABLO>/kolon_ozeti.json`): tablonun tamamından da
+  örneklemden de olsa; kapsamı özetin içinde yazar. Tek istisna: hafızada tablonun AYNI haliyle hesaplanmış TAM bir
+  özet varken örneklemden gelen özet onun üstüne yazılmaz.
+- **Çalışmada daha az kolon seçildiyse** (konfigürasyon) hafızadaki özet o kolonlara İNDİRİLİR; yeniden hesaplanmaz.
+  Tabloya kolon eklendiyse hafızadaki özet yetmez, yeniden hesaplanır.
+- **Parmak izi** (`tablo_izi.olc`; tablo OKUNMAZ): kolon adları ve tipleri (şema), dosyaların toplam boyutu ve dosya
+  sayısı (Dataiku `basic:SIZE`, `basic:COUNT_FILES` ölçüleri; dosyaları listeler). Özet hesaplanırken, hesabın
+  BAŞINDA alınır ve özetle birlikte saklanır (`ozet.iz`; hafızada `iz`).
+- **Denetim** (`kaynak_sayfa.iz_denetle`): tablo sekmesi açılınca (`ozet` işlemi, `hafiza: 1`) özeti OLAN tabloda da
+  bir kez istenir; tablonun şimdiki izi özetin iziyle karşılaştırılır. Aynı çalışmada tablo en sık 5 dakikada bir
+  yeniden ölçülür (`IZ_DENETIM_SN`). Sonuç `t["iz_denetim"]` → alan `ozet.iz`:
+  - `ayni`: özet yeniden hesaplanmadan kullanılır. Ekranda «Tablonun durumu»: yeşil «Özetten beri değişmedi», toplam
+    boyut, dosya sayısı, son denetim zamanı.
+  - `degisti`: kırmızı «Tablo değişti: kolon özeti geçersiz», NEYİN değiştiği sayılarıyla. Eski özet ekranda durur ama
+    ona dayanan işler başlamaz (`ozet_gecerli_iste`): dil modeli yorumu (düğmeleri de gizlenir), tablo açıklaması, kolon
+    açıklamaları, baz tablo önerisi. «Yeniden Hesapla» özeti tablonun yeni haliyle hesaplar.
+  - `bilinmiyor`: gri «Değişim denetlenemedi», nedeni ipucunda (veritabanı tablosunda dosya bilgisi yok ya da ölçü
+    okunamadı). Özet kullanılmaya devam eder; karar kullanıcıdadır.
+- **Başka çalışmada yenilendiyse yeniden hesaplanmaz:** tablo değişmiş ama hafızada tablonun ŞİMDİKİ haliyle
+  hesaplanmış bir özet varsa (başka çalışmada «Yeniden Hesapla» yapıldı) o özet kendiliğinden alınır.
+- **Parmak izi olmayan eski özet** (bu özellikten önce hesaplanmış) yeniden hesaplatılmaz: ilk denetimde tablonun
+  şimdiki izi DEVRALINIR (çipin ipucunda yazar); sonraki değişiklik buna göre yakalanır.
+- **Değişken üretimi tabloyu yine bir kez okur** (kimlik başına toplama bütün satırları ister; kolon özeti bunun yerini
+  tutmaz). Kolon özeti örneklemden kalabilir.
+
+**Sınır / canlıda denenmedi:** `basic:COUNT_FILES` ölçüsünün ve şema okumasının canlı Dataiku'daki davranışı denenmedi
+(`basic:SIZE` motor seçiminde zaten kullanılıyordu). Okunamazsa durum `bilinmiyor` olur, hata vermez. Aynı boyutta ve
+aynı sayıda dosyayla yeniden yazılan tablo (içerik değişmiş, bayt sayısı birebir aynı) yakalanmaz. Hesap sürerken arka
+uç yeniden başlarsa yarım kalan özet yine kaybolur. Adım denetimleri ve baz tablo henüz parmak izine bağlı değil.

@@ -611,6 +611,7 @@ def _calistir(klasor, durum, tablo, satir):
         t = ks._tablo(ks._oku(klasor), tablo)
         if not ozet_var(t):
             raise AdimHatasi(OZET_GEREK)
+        ks.ozet_gecerli_iste(t, tablo)
         ozet = t["ozet"]
         df = ks._satir_oku(tablo, satir, onbellek=satir == ks.ONIZLEME_SATIR).head(satir)
         if t.get("kolon_secim"):
@@ -683,6 +684,7 @@ def _baslat(klasor, durum, tablo, satir, esli):
     from fe_agent import kaynak_sayfa as ks
     if not ozet_var(ks._tablo(ks._oku(klasor), tablo)):
         raise AdimHatasi(OZET_GEREK)
+    ks.ozet_gecerli_iste(ks._tablo(ks._oku(klasor), tablo), tablo)       # tablo degistiyse once kolon ozeti yenilenir
     satir = ks.onizleme_satiri(satir)
     with ks._KILIT:
         if (ks._ISLER.get((klasor, tablo, "yorum")) or {}).get("durum") == "calisiyor":

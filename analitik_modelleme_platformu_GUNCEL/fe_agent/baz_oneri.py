@@ -510,6 +510,8 @@ def yaz(durum, not_metni=""):
             del notlar[:-NOT_EN_COK]
     ks._guncelle(klasor, not_ekle)
     veri = ks._oku(klasor)
+    for ad_ in veri.get("tablolar") or []:          # tablo degistiyse (kolon ozeti gecersiz) oneri eski sayilara dayanmasin
+        ks.ozet_gecerli_iste((veri.get("tablo") or {}).get(ad_), ad_)
     kayit = veri.get("baz_oneri") or {}
     notlar = list(kayit.get("notlar") or [])
     bilgi, mevcut, onceki = bilgi_metni(klasor, veri), mevcut_metni(veri), _onceki_metni(kayit.get("oneri"))

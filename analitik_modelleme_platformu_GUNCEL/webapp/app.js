@@ -23992,7 +23992,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (sparkAyrinti && g_.sparkAcik === undefined) g_.sparkAcik = true;        /* hatanın ayrıntısı AÇIK başlar (ayrıca basmak gerekmez) */
         /* hata TANINAN bir nedense (ör. tablo bu projeyle paylaşılmamış) sunucunun yazdığı açıklama ve çözüm */
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
-        const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
+        const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, ((t.ozet || {}).iz || {}).durum || "", ((t.ozet || {}).iz || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
                       JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
                       JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(","), JSON.stringify(t.ornek_veri || 0)].join("|");
         if (k.ozetImza === imza) return;
@@ -24086,6 +24086,39 @@ function kaynakSayfasiAc(alan, kart) {
         }
         bas.appendChild(yeniden);
         el.appendChild(bas);
+        /* TABLO DEĞİŞTİ Mİ: özet hesaplanırkenki parmak iziyle (kolonlar, dosyaların toplam boyutu, dosya sayısı) tablonun
+           şimdiki hali karşılaştırılır; tablo OKUNMAZ. Sonuç sunucudan (ozet.iz). Değiştiyse özet geçersizdir. */
+        const iz_ = oz_ && oz_.iz;
+        if (iz_ && is_.durum !== "calisiyor") {
+            const boyutYaz = b_ => { const bir_ = ["bayt", "KB", "MB", "GB", "TB"]; let v = Number(b_), i_ = 0; while (v >= 1024 && i_ < bir_.length - 1) { v /= 1024; i_++; }
+                return (i_ ? String(Math.round(v * 100) / 100).replace(".", ",") : ftBinlik(v)) + " " + bir_[i_]; };
+            if (iz_.durum === "degisti") {
+                const fm = (iz_.farklar || []).map(f_ => f_.ne === "boyut" ? "toplam boyut " + boyutYaz(f_.eski) + " iken " + boyutYaz(f_.yeni) + " oldu (" + ftBinlik(f_.eski) + " → " + ftBinlik(f_.yeni) + " bayt)"
+                    : f_.ne === "dosya" ? "dosya sayısı " + ftBinlik(f_.eski) + " iken " + ftBinlik(f_.yeni) + " oldu"
+                    : [(f_.eklenen || []).length ? "eklenen kolon: " + f_.eklenen.join(", ") : "", (f_.cikan || []).length ? "çıkan kolon: " + f_.cikan.join(", ") : "", (f_.tip || []).length ? "tipi değişen kolon: " + f_.tip.join(", ") : ""].filter(Boolean).join("; "));
+                const u_ = iskBulgu("", "Tablo değişti: kolon özeti geçersiz", "Özet hesaplandıktan sonra " + fm.join("; ") + ". Dil modeli yorumu ve açıklamalar eski özete dayanmasın diye kapalı. «Yeniden Hesapla»ya basın.");
+                u_.classList.add("kts-ozet-iz-degisti");
+                el.appendChild(u_);
+            } else {
+                const d_ = elYap("div", "kts-ozet-kaynak kts-ozet-iz");
+                d_.appendChild(elYap("b", "", "Tablonun durumu"));
+                if (iz_.durum === "ayni") {
+                    const c_ = elYap("span", "kts-cip yesil", "Özetten beri değişmedi");
+                    c_.title = iz_.devralindi ? "Özet, tablonun parmak izi saklanmaya başlamadan önce hesaplanmıştı; parmak izi bu denetimde alındı ve sonraki değişiklikler buna göre yakalanır"
+                        : "Kolonlar, dosyaların toplam boyutu ve dosya sayısı özet hesaplanırkenkiyle aynı; özet yeniden hesaplanmadan kullanılır";
+                    d_.appendChild(c_);
+                    if (iz_.boyut !== null && iz_.boyut !== undefined) d_.appendChild(elYap("span", "kts-cip gri", boyutYaz(iz_.boyut)));
+                    if (iz_.dosya !== null && iz_.dosya !== undefined) d_.appendChild(elYap("span", "kts-cip gri", ftBinlik(iz_.dosya) + " dosya"));
+                } else {
+                    const c_ = elYap("span", "kts-cip gri", "Değişim denetlenemedi");
+                    c_.title = "Tablonun değişip değişmediği anlaşılamadı" + (iz_.neden ? ": " + iz_.neden : "") + ". Tablo değiştiyse «Yeniden Hesapla»ya basın";
+                    d_.appendChild(c_);
+                }
+                const z_ = elYap("span", "kts-cip gri", tarihSaat(iz_.zaman)); z_.title = "Son denetim";
+                d_.appendChild(z_);
+                el.appendChild(d_);
+            }
+        }
         if (ovIs.durum === "calisiyor") el.appendChild(elYap("div", "gl-not kts-is kts-ornek-veri-is", "Örneklem veri seti «" + ov_.ad + "» oluşturuluyor. Geçen süre " + sureYaz(ovIs.sure) + "."));
         else if (ovIs.durum === "hata") el.appendChild(iskBulgu("", "Örneklem veri seti oluşturulamadı", ovIs.hata || ""));
         if (ov_.son) {
@@ -26352,7 +26385,9 @@ function kaynakSayfasiAc(alan, kart) {
             else if (oz_ !== k.ozetZaman) { k.ozetZaman = oz_; if (kol[t.ad]) istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }); }
             if (t.ad === secili) {
                 /* özeti hiç olmayan ya da ESKİ satır sayısıyla hesaplanmış tabloda bir kez kendiliğinden istenir */
-                if ((!t.ozet || t.ozet.eski) && !t.ozet_dur && !(t.ozet_is && t.ozet_is.durum === "calisiyor") && !k.ozetIstendi) { k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, hafiza: 1 }); }
+                /* sekme açılınca bir kez: özeti yoksa tablo hafızasındaki istenir; VARSA tablonun değişip değişmediği denetlenir
+                   (sunucu tabloyu okumaz; hesap başlatmaz) */
+                if (!(t.ozet_is && t.ozet_is.durum === "calisiyor") && !k.ozetIstendi && (t.ozet ? true : !t.ozet_dur)) { k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, hafiza: 1, sessiz: 1 }); }
                 ozetCiz(t, k);
             }
             /* Kolon açıklamaları: sekme ilk açıldığında istenir, sonra yerinde kalır. */
