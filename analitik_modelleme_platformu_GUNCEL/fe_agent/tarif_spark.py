@@ -24,6 +24,15 @@ def calistir(sql, gorunumler, sorgu):
     return sql.sql(sorgu)
 
 
+def tekil_say(df, kimlik):
+    """Tablonun TAMAMINDA tekil kimlik sayisi (kimlik kolonlarinin farkli birlesimi; bos deger de bir degerdir).
+    Kimlik verilmediyse ya da kolonlarindan biri tabloda yoksa None."""
+    kimlik = list(kimlik or [])
+    if not kimlik or any(k not in df.columns for k in kimlik):
+        return None
+    return int(df.select(*kimlik).distinct().count())
+
+
 def _json_oku(klasor, yol):
     try:
         with klasor.get_download_stream(yol) as akis:
@@ -74,8 +83,15 @@ def recete_calistir():
         dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), df)
         yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
         sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns)})
+        # SON DENETIM (fe_agent/baz_denetim.py): tablonun TAMAMINDA tekil kimlik sayisi (satir sayisina esit olmali)
+        try:
+            tekil = tekil_say(yazilan, istek.get("kimlik"))
+            if tekil is not None:
+                sonuc["tekil"] = tekil
+        except Exception:           # pylint: disable=broad-except
+            pass                    # (denetim olcusu alinamadi; baz tablo yazildi)
         klasor.upload_stream(TARIF_DOSYA, json.dumps(
-            {"cikti": kisa(veri_cikti[0]), "sorgu": istek["sorgu"], "gorunumler": istek.get("gorunumler") or {}},
+            {"cikti": kisa(veri_cikti[0]), "sorgu": istek["sorgu"], "gorunumler": istek.get("gorunumler") or {}, "kimlik": istek.get("kimlik") or []},
             ensure_ascii=False).encode("utf-8"))
     sonuc["_bitis"] = datetime.datetime.now().isoformat()
     klasor.upload_stream(SONUC_DOSYA, json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))

@@ -52,6 +52,7 @@ import threading
 import time
 
 from fe_agent import hafiza_duzeni
+from fe_agent import metin_tema
 from fe_agent import sunucu_tablo
 from fe_agent import tablo_izi
 from fe_agent import tablo_yorum
@@ -1591,6 +1592,8 @@ def _is_durumu(klasor, tablo, tur):
         sonuc["neden"] = k.get("neden") or ""           # hata taninan bir nedense duz Turkce aciklamasi ve cozumu
         # surec: Spark WEBAPP ICINDE calistirilamadi (Dataiku isi acilmadi); kullanici isterse is olarak calistirir
         sonuc["surec"] = bool(k.get("surec"))
+    if tur == "tema":
+        sonuc["kolon"] = k.get("kolon") or ""
     if tur == "ozet" and sonuc["durum"] == "calisiyor":
         # SIRADA BEKLIYORSA neyi bekledigi: sirayi tutan isin tablosu, asamasi ve ne zamandir calistigi
         with _KILIT:
@@ -1841,6 +1844,9 @@ def alan(durum):
                           # dil modelinin tablo yorumu (01 / 03): isin durumu ve saklanan yorumlar (eskiden yeniye)
                           # yorum_hazir: kolon ozeti var (yorum ancak o zaman istenebilir)
                           "yorum_is": _is_durumu(klasor, ad, "yorum"), "yorumlar": tablo_yorum.alan_kaydi(t),
+                          # SERBEST METIN KOLONLARININ KONULARI (fe_agent/metin_tema.py): {kolon: {"temalar": [{"ad",
+                          # "sozcukler", "satir", "kimlik"}], "disi", "anlamsiz", "kaynak", "okunan" ...}}; isin durumu
+                          "metin_tema": metin_tema.alan_kaydi(t), "tema_is": _is_durumu(klasor, ad, "tema"),
                           "yorum_hazir": tablo_yorum.ozet_var(t) and not tablo_degisti(t),
                           # son yorumun yeni kolon ozetiyle denetimi: {"zaman", "sonuc", "neden", "yorum_zaman"} | None
                           "yorum_denetim": t.get("yorum_denetim") if isinstance(t.get("yorum_denetim"), dict) else None,
@@ -1881,7 +1887,7 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -1938,6 +1944,9 @@ def islem(durum, ad, govde):
             cikti["adim_ozellikler"] = adim_birlestirme.ozellik_listesi(durum, id_)
         else:
             cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
+    elif ad == "metin_tema_yaz":
+        # SERBEST METIN KOLONUNUN KONULARI: kod sozcukleri sayar, dil modeli konulara ayirir, kod kapsami olcer (arka planda)
+        metin_tema.baslat(durum, tablo, str(govde.get("kolon") or ""), str(govde.get("not") or ""))
     elif ad in ("baz_oneri_yaz", "baz_oneri_ekle", "baz_oneri_sil", "baz_oneri_not_sil"):
         # DIL MODELININ BAZ TABLO ONERISI (fe_agent/baz_oneri.py): dil modeli adimlari onerir, kullanici yazar ve
         # yeniden yazdirir; begenilen adim sayfanin adimlarina eklenir

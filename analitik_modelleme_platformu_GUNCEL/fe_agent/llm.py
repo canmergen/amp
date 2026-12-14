@@ -1257,6 +1257,107 @@ def tablo_yorumla(veri_metni, model=None, zaman_asimi=None):
 
 
 # ===========================================================================
+# SERBEST METIN KOLONUNUN KONULARI (fe_agent/metin_tema.py)
+# ===========================================================================
+SISTEM_METIN_TEMA = """Sen bankacılık verisinde serbest metin (işlem açıklaması gibi) kolonlarını
+inceleyen deneyimli bir veri uzmanısın. Görevin: kolonda geçen SÖZCÜKLERİ, işlemin AMACINI ya da
+KONUSUNU anlatan KONULARA ayırmak. Bu konular sonra değişkene dönüşür (ör. «kira konulu işlem adedi»).
+
+GİRDİ (hepsini sistem saydı; sen SATIRLARI GÖRMEZSİN)
+  SÖZCÜKLER: kolonda geçen sözcükler; her biri kaç satırda ve kaç farklı kimlikte geçiyor. Metin
+    büyük harfe çevrilmiş, Türkçe harfler sadeleşmiştir (Ö → O, Ş → S, İ → I ...). Rakam içeren ve az
+    kimlikte geçen sözcükler listeye alınmamıştır.
+  İKİLİ SÖZCÜK ÖBEKLERİ ve EN SIK AÇIKLAMALAR: sözcüklerin hangi bağlamda kullanıldığını gösterir.
+  ÖNCEKİ KONULARIN ve HİÇBİR KONUYA GİRMEYEN açıklamalarda en sık geçen sözcükler (varsa): eksik
+    kalan konuyu bunlardan tamamla; öncekini kullanıcının yazdığına göre DÜZELT.
+  KULLANICININ YAZDIKLARI: kesin bilgidir ve en önceliklidir.
+
+KURALLAR
+  1. Her konunun "sozcukler"i YALNIZ SÖZCÜKLER listesinden (ya da İKİLİ ÖBEKLER'den) olabilir; aynen
+     yazıldığı gibi ya da listedeki sözcüklerin ORTAK BAŞI olarak (ör. listede KIRA, KIRASI, KIRAYI
+     varsa "KIRA" yaz: sistem sözcüğün BAŞINDAN eşleştirir, ekli halleri de bulur). Listede olmayan
+     sözcük UYDURMA. Çok kısa baş yazma (ör. "KI"): ilgisiz sözcükleri de yakalar.
+  2. Bir sözcük TEK konuda yer alır. Konular birbirinden ayrı olsun (kira, maaş, borç / ödünç,
+     fatura / aidat, eğitim, sağlık, alışveriş, birikim / yatırım, kripto, bahis / şans oyunu,
+     hediye / harçlık, sohbet / hitap gibi); veride GÖRDÜĞÜN konuları yaz, görmediğini yazma.
+  3. İşlemin amacını ANLATMAYAN sözcükleri konu yapma: bağlaçlar, "ICIN", "ILE", "VE", "ODEME",
+     "HAVALE", "EFT", "GONDERIM" gibi her açıklamada geçebilen genel sözcükler.
+  4. KİŞİ ADLARINI ve SOYADLARINI konu yapma; hiçbir listeye yazma.
+  5. Anlamı çıkarılamayan, rastgele yazılmış, şaka ya da boş laf niteliğindeki sözcükleri "anlamsiz"
+     listesine yaz (ör. tek başına bir sıfat, klavye rastgele vuruşu, iç şaka). Emin değilsen yazma.
+  6. Karşılıklı yazışma, hitap ve duygu sözcükleri (ör. canım, aşkım, özledim, teşekkürler) işlemin
+     amacı değildir ama davranışı gösterir: bunları TEK bir konuda topla (ad: "Sohbet").
+  7. SAYI HESAPLAMA, TAHMİN ETME. "yorum" ve "aciklama" içinde yalnız sana verilen sayıları aynen
+     aktarabilirsin; yeni sayı, oran, yüzde yazma.
+  8. Konu adı kısa olsun (bir ya da iki sözcük, Türkçe). "aciklama": konunun ne olduğu, tek kısa cümle.
+  9. "yorum": en çok dört kısa cümle, düz Türkçe: kolonda ağırlıklı olarak ne yazıldığı, hangi
+     konuların öne çıktığı ve neyin konu dışında kaldığı.
+ 10. En çok %(tema)d konu.
+
+ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
+{"yorum": "...",
+ "temalar": [{"ad": "Kira", "aciklama": "...", "sozcukler": ["KIRA", "KIRACI"]}],
+ "anlamsiz": ["..."]}"""
+METIN_TEMA_ZAMAN_ASIMI = 180.0
+METIN_TEMA_BUTCE = 60000
+
+
+def metin_tema_oner(veri_metni, model=None, zaman_asimi=None, deneme=None):
+    """Serbest metin kolonunun konulari (bkz. metin_tema.py). veri_metni: sayim listeleri + onceki konular + notlar.
+    Doner: (ham {"yorum", "temalar", "anlamsiz"}, hata); cevabin HER alani cagiranda kodla dogrulanir (metin_tema.temizle)."""
+    from fe_agent import metin_tema
+    sistem = SISTEM_METIN_TEMA % {"tema": metin_tema.TEMA_EN_COK} + SINIRLAYICI_KURALI
+    try:
+        ham = _cagir(sistem, _veri_blogu("KOLONUN SAYIMI", str(veri_metni)[:METIN_TEMA_BUTCE]), model=model, sicaklik=0.1,
+                     zaman_asimi=METIN_TEMA_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if isinstance(veri, dict) and isinstance(veri.get("temalar"), list) and veri["temalar"]:
+        return veri, None
+    return None, "dil modeli okunabilir bir konu listesi döndürmedi"
+
+
+# ===========================================================================
+# BAZ TABLONUN SON DENETIMININ YORUMU (fe_agent/baz_denetim.py)
+# ===========================================================================
+SISTEM_BAZ_DENETIM = """Sen bankacılık modellemesinde deneyimli bir veri uzmanısın. Modelin BAZ TABLOSU az önce
+oluşturuldu ve sistem tabloyu KODLA denetledi. Görevin: bu denetimin sonucunu kullanıcıya kısa ve açık yorumlamak.
+
+GİRDİ
+  BAZ TABLOYU KURAN ADIMLAR (varsa): tablonun hangi adımlarla kurulduğu.
+  SON DENETİM: sistemin hesapladığı sonuçlar. «Satır = tekil kimlik»: her satır bir gözlem mi. «Hep boş / hep 0 /
+    hiç değişmeyen değişken»: bilgi taşımayan değişkenler (çoğu zaman hiç satır tutmayan bir süzgeç ya da pencere).
+    «Birbirinin aynısı değişken»: aynı bilgiyi iki kez taşıyanlar. «Tutarlılık kuralı»: değişkenler arasında
+    OLMASI GEREKEN ilişkiler (süzgeçli değer süzgeçsizi aşamaz; dar pencere geniş pencereyi aşamaz; ardışık
+    pencerelerin toplamı kapsayan pencereye eşittir). Bozulan kural üretimde ya da birleştirmede HATA demektir.
+
+KURALLAR
+  1. Önce genel hükmü yaz: tablo bu haliyle modele girebilir mi, yoksa önce düzeltilmesi gereken bir şey mi var.
+  2. Sonra, varsa, bakılması gerekenleri ÖNEM sırasıyla yaz ve her biri için NE YAPILACAĞINI söyle (hangi adımda
+     neye bakılmalı). «Satır = tekil kimlik: HAYIR» ve bozulan tutarlılık kuralı en önemlidir.
+  3. Hep 0 / hep boş değişkenler için olası NEDENİ adından çıkar (ör. aynı süzgeç kodunu taşıyanlar: o süzgecin
+     değeri veride yok ya da yanlış yazılmış olabilir). Emin olmadığın şeyi kesin gibi yazma.
+  4. Değişken testleri tablonun bir bölümünde yapıldıysa (kapsam satırı söyler) bunu belirt.
+  5. SAYI HESAPLAMA, TAHMİN ETME: yalnız sana verilen sayıları aynen aktarabilirsin; yeni sayı, oran, yüzde yazma.
+  6. Sorun yoksa bunu tek cümleyle söyle; uzatma. Övgü, giriş cümlesi, madde imi, başlık yazma.
+  7. En çok altı kısa cümle. Düz metin yaz (JSON değil)."""
+BAZ_DENETIM_ZAMAN_ASIMI = 60.0
+BAZ_DENETIM_BUTCE = 12000
+
+
+def baz_denetim_yorum(veri_metni, model=None, zaman_asimi=None, deneme=None):
+    """Baz tablonun son denetiminin yorumu. Doner: (yorum metni | "", hata). Sayilar cagiranda kodla denetlenir
+    (baz_denetim._sayisiz: verilmeyen sayi iceren cumle atilir)."""
+    try:
+        ham = _cagir(SISTEM_BAZ_DENETIM + SINIRLAYICI_KURALI, _veri_blogu("SON DENETİM", str(veri_metni)[:BAZ_DENETIM_BUTCE]), model=model, sicaklik=0.1,
+                     zaman_asimi=BAZ_DENETIM_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+    except Exception as e:      # pylint: disable=broad-except
+        return "", _hata_metni(e)
+    return re.sub(r"\s+", " ", str(ham or "")).strip(), None
+
+
+# ===========================================================================
 # ISKELET ONERISI («Kaynak Tablolar» sayfasi, Birlestirme 1. bolum)
 # ===========================================================================
 SISTEM_ISKELET = """Sen bir bankacılık modelleme veri uzmanısın. Görevin: verilen
@@ -1380,8 +1481,11 @@ GİRDİ
                    çok değer toplanabilir).
                  {"tur": "icerir", "kolon": "...", "dilimler": [{"etiket": "...", "sozcukler":
                    ["..."]}]} : serbest metin kolonunda şu sözcüklerden biri geçiyor (büyük / küçük
-                   ve Türkçe harf ayrımı yapılmaz). Sözcükleri alan bilginle seç; her dilim tek
-                   bir konu olsun.
+                   ve Türkçe harf ayrımı yapılmaz; sözcüğün BAŞINDAN eşleşir). Kolonun satırında KONULAR
+                   yazıyorsa (sistem saydı ve ölçtü) dilimleri ONLARDAN kur: her konu bir dilim, sözcükleri
+                   aynen. Yazmıyorsa sözcükleri alan bilginle seç; her dilim tek bir konu olsun.
+                   "diger": true yazarsan «açıklaması dolu olup hiçbir konuya girmeyen» satırlar da ayrı
+                   bir dilim olur.
                  {"tur": "saat", "kolon": zaman damgası kolonu, "dilimler": ["gece", "sabah",
                    "ogle", "aksam"]} : günün saat dilimi (gece 00 - 06, sabah 06 - 12, öğle 12 - 18,
                    akşam 18 - 24). Yalnız saat içeren tarih kolonunda.
@@ -1399,6 +1503,17 @@ GİRDİ
       gösterir; ör. kira konulu GİDEN işlemin kaç ayda yapıldığı kiracılığı, GELEN işleminki ev
       sahipliğini gösterir), "son" (en yeni işlem kaç gün önce), "ilk" (en eski işlem kaç gün önce).
       Bayrak (0 / 1) ve artış / azalış değişkeni ÖNERME: adet ve ay sayısı zaten baz tabloda olur.
+      karsi  : işlemin KARŞI TARAFI belliyse (para transferi gibi) yazılır; karşı taraf ölçüleri bunu ister:
+               {"gonderen": gönderen kimliği kolonu, "alici": alıcı kimliği kolonu} (özetleme anahtarı
+               hangisine eşitse öteki karşı taraftır; işlemin yönü de buradan bilinir) ya da
+               {"kolon": karşı taraf kimliği kolonu} (tek kolonda). Karşı taraf ölçüleri (iki aşamada
+               hesaplanır: önce kimlik ve karşı taraf başına, sonra kimlik başına; kolon "" yazılır):
+               "kt_say" (işlem yapılan farklı karşı taraf sayısı), "kt_enb" (EN ÇOK işlem yapılan karşı
+               tarafla yapılan işlem sayısı: tek bir kişiye yoğunlaşma), "kt_tekrar" (birden çok kez
+               işlem yapılan karşı taraf sayısı), "kt_karsi" (hem para gönderilen hem para alınan,
+               KARŞILIKLI karşı taraf sayısı; yalnız gönderen / alıcı biçiminde), "kt_top" (kolon:
+               tutar; karşı taraf başına toplamın en büyüğü). Karşı tarafı boş olan ve kimliğin kendisi
+               olan satırları sistem dışarıda tutar. Kimlik kolonlarının DEĞERLERİ sana verilmez.
       Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
       adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.
@@ -1452,7 +1567,7 @@ KURALLAR
     "olculer": [{"kolon": "", "islev": "adet"}, {"kolon": "...", "islev": "toplam"}],
     "kirilim": {"kolon": "...", "degerler": ["..."]},
     "zaman": {"kolon": "...", "referans_kolon": "", "gun": [], "ay": []},
-    "bantlar": "es", "birlikte": 2, "on_ek": "...",
+    "bantlar": "es", "birlikte": 2, "on_ek": "...", "karsi": {"gonderen": "...", "alici": "..."},
     "suzgecler": [{"tur": "esit", "ad": "...", "dilimler": [{"etiket": "...", "kolon": "...", "kolon2": "..."}]}],
     "gerekce": "..."}],
  "sorular": ["..."]}"""

@@ -274,10 +274,10 @@ def _df_yaz(ad, df):
         raise AdimHatasi("Baz tablo hesaplandı ama %s veri setine yazılamadı." % ad)
 
 
-def _spark_calistir(tarif, ad, sahip):
+def _spark_calistir(tarif, ad, sahip, kimlik=None):
     from fe_agent import spark_is, tarif_spark
     girdiler = [t["ad"] for t in tarif["tablolar"]]
-    kosu = spark_is.calistir("tarif", girdiler, {"cikti": ad, "sorgu": tarif["sorgu"], "gorunumler": tarif["gorunumler"]},
+    kosu = spark_is.calistir("tarif", girdiler, {"cikti": ad, "sorgu": tarif["sorgu"], "gorunumler": tarif["gorunumler"], "kimlik": list(kimlik or [])},
                              sahip, cikti_adi=ad)
     return spark_is.sonuc_oku("tarif", tarif_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
 
@@ -296,6 +296,7 @@ def olustur(durum, ad):
     tablolar = [t["ad"] for t in tarif["tablolar"]]
     kolon = len(tarif["kolonlar"])
     baz = None
+    tekil = None                # tablonun TAMAMINDA tekil kimlik sayisi (yalniz Spark yolunda isin icinde olculur)
     if tarif["tur"] == "veritabanı":
         yol = "veritabanı"
         try:
@@ -321,14 +322,18 @@ def olustur(durum, ad):
     else:
         yol = _motor(tablolar)
         if yol == "spark":
-            sonuc = _spark_calistir(tarif, ad, klasor)
+            from fe_agent import baz_denetim
+            sonuc = _spark_calistir(tarif, ad, klasor, baz_denetim.anahtar(veri, tarif["ref"])[0])
             satir, kolon = int(sonuc.get("satir") or 0), int(sonuc.get("kolon") or kolon)
+            tekil = sonuc.get("tekil")
         else:
             baz = B._df(veri, tarif["ref"], tarif["kolonlar"], None, [])
             _veri_seti_kur(ad, tablolar)
             _df_yaz(ad, baz)
             satir = int(len(baz))
     ozet = {"satir": satir, "kolon": kolon, "yol": yol}
+    if tekil is not None:
+        ozet["tekil"] = int(tekil)
     kayit = dict(tarif, veri_seti=ad, ozet=ozet, zaman=time.time())
     try:
         kaydet_tarif(kayit, ad)             # calismanin tarifi kalici hafizaya da (veri setinin adiyla)

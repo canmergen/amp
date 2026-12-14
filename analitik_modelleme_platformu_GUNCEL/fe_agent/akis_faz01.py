@@ -510,6 +510,16 @@ def _baz_tarif_uygula(durum):
     satirlar.append("  Baz veri seti : %s satır × %s kolon" % (_sayi(oz["satir"]), _sayi(oz["kolon"])))
     satirlar.append("  Hesap : %s" % _degerde(baz_tarif.YOL_ADI.get(oz["yol"], oz["yol"])))
     satirlar.append("  Kayıt : %s veri seti" % ad)
+    # SON DENETIM (fe_agent/baz_denetim.py): tablo olustuktan sonra KODLA testler + dil modelinin yorumu (cift dikis)
+    from fe_agent import baz_denetim
+    dn = baz_denetim.calistir(kaynak_sayfa._oku(kaynak_sayfa._klasor(durum)), tarif, baz, oz, lambda n_: _df_oku(ad, limit=n_))
+    durum["birlestirme"]["denetim"] = dn
+    if dn.get("hata"):
+        satirlar.append("\nSON DENETİM yapılamadı: %s. Baz tablo oluştu; denetim için adımı yeniden çalıştırabilirsiniz." % dn["hata"])
+    else:
+        satirlar.append("\nSON DENETİM (kodla hesaplandı): %s" % {"tamam": "sorun yok", "bak": "bakmanız gereken var", "hata": "DÜZELTİLMESİ GEREKEN VAR"}[dn["durum"]])
+        satirlar += dn["satirlar"]
+        satirlar.append("  Dil modelinin yorumu : %s" % (dn["yorum"] or "Alınamadı"))
     return ("Baz tablo oluşturuldu. Tarifi (hangi tablolardan, hangi adımlarla, hangi sorguyla) «%s» adıyla "
             "saklandı; başka bir çalışmada Kaynak Tablolar sayfasından yükleyip aynı veriyi yeniden "
             "üretebilirsiniz.\n%s" % (ad, "\n".join(satirlar))) + sozluk_not

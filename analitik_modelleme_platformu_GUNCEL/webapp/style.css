@@ -7437,3 +7437,10 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .dg-tablo.kts-oz-sayim th:nth-child(2), .dg-tablo.kts-oz-sayim th:nth-child(3), .dg-tablo.kts-oz-sayim th:nth-child(4) { width: 18%; }
 .kts-oz-sayim-sar { margin-top: var(--b-2); }
 .kts-oz-bant .dg-toplu-btn { flex: 1 1 0; height: var(--btn-h); }
+/* özetleme: metin kolonunun konuları (düğme, not kutusu, konu tablosu). Konu tablosu beş sütun: genel tablo genişlikleri geçmez */
+.kts-oz-tema .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.dg-tablo.kts-oz-tema-tablo th { white-space: normal; }
+.dg-tablo.kts-oz-tema-tablo th:nth-child(1) { width: 20%; }
+.dg-tablo.kts-oz-tema-tablo th:nth-child(2) { width: 44%; }
+.dg-tablo.kts-oz-tema-tablo th:nth-child(3), .dg-tablo.kts-oz-tema-tablo th:nth-child(4), .dg-tablo.kts-oz-tema-tablo th:nth-child(5) { width: 12%; }
+.kts-oz-tema-tablo td { overflow-wrap: anywhere; }

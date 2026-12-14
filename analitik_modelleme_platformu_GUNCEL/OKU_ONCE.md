@@ -5324,3 +5324,113 @@ uç yeniden başlarsa yarım kalan özet yine kaybolur. Adım denetimleri ve baz
 
 **Doğrulama:** pandas = SQL (sqlite) = yerel Spark (1.081 değişkenli tarif; soyad, sözcük başı, ay sayısı; ayrıca son
 işlem dayanağı). Gerçek Oracle'da ve canlı Dataiku'da çalıştırılmadı.
+
+## Serbest metin kolonunun konuları: açıklamada ne yazıyor, hangi amaçla (`fe_agent/metin_tema.py`)
+
+İşlem açıklaması gibi serbest metin kolonları modele doğrudan giremez; ama içinde işlemin AMACI yazar (kira, maaş,
+borç, kripto ...). Tablo milyarlarca satır olabilir: **satırlar dil modeline verilmez.** Akış üç adımdır:
+
+1. **Kod sayar (`say`).** Metin sadeleşir (büyük harf, Türkçe harf sade, noktalama boşluk); sözcüklere ayrılır. Her
+   sözcük, ikili sözcük öbeği ve açıklamanın tamamı için kaç SATIRDA ve kaç FARKLI KİMLİKTE geçtiği sayılır.
+   - **Gizlilik eşiği:** en az 5 farklı kimlikte (`EN_AZ_KIMLIK`; kimlik rolü yoksa satırda) geçmeyen sözcük listeye
+     girmez; rakam içeren sözcükler de girmez (hesap numarası, kimlik numarası, tutar). Açıklamanın tamamında rakamlar
+     `#` olur. Tek kişiye özel yazılar dil modeline gitmez.
+   - **Nereden sayılır:** tablonun örneklem veri seti oluşturulduysa ondan, yoksa tablonun ilk 300.000 satırından
+     (`OKUNAN_SATIR`). Sık geçen sözcükler örneklemde de çıkar; seyrek konular kaçabilir (aşağıdaki sınır).
+2. **Dil modeli konulara ayırır (`llm.metin_tema_oner`).** Yalnız sözcük listesini (sözcük | satır | kimlik) görür;
+   her konu o konuyu anlatan sözcüklerdir. Anlamı çıkarılamayan / rastgele yazılmış sözcükleri «anlamsız» diye ayırır;
+   kişi adlarını konu yapmaz. Kullanıcı not yazabilir (ör. «bahis ayrı konu olsun»); notlar birikir.
+   - **Yazdığı her sözcük kodla doğrulanır (`temizle`):** sayım listesindeki bir sözcüğün başı olmayan sözcük atılır;
+     bir sözcük tek konuda kalır. Dil modeli sayı yazmaz; yorumunda verilmeyen sayı geçen cümle atılır.
+3. **Kod kapsamı ölçer (`kapsam`).** Her konuya kaç satır ve kaç kimlik düşüyor; açıklaması dolu olup hiçbir konuya
+   girmeyen kaç satır var ve onlarda en sık geçen sözcükler neler. İkinci turda («Konuları Yeniden Önert») dil modeli
+   önceki konuları ve bu kapsam dışı sözcükleri de görür, eksik konuyu tamamlar.
+
+**Ekranda:** özetleme adımında «Metin içeriyor» türündeki süzgeç boyutunda «Konuları Dil Modeline Önert» düğmesi. Sonuç
+tablosu: Konu | Sözcükler | Satır | Satır Oranı | Kimlik; «Anlamı çıkarılamayan» ve «Hiçbir konuya girmeyen» ayrı
+satırdır. «Konuları Dilimlere Yaz» konuları boyutun dilimleri yapar (kod konunun adından; elle değiştirilebilir).
+«Açıklaması dolu olup hiçbir konuya girmeyen satırlar da ayrı bir dilim olsun» kutusu `DIGER` dilimini ekler
+(tarifte boyutun `diger: true` alanı; SQL: metin dolu VE konuların hiçbir sözcüğü geçmiyor).
+
+**Değişkenler:** konu × pencere × ölçü (adet, toplam tutar, işlem yapılan gün / ay sayısı, en yeni işlem ...) tablonun
+TAMAMINDAN, öteki süzgeçlerle aynı tek geçişte üretilir; başka boyutlarla (yön, soyad, saat) birlikte de süzülür.
+Kullanım örnekleri: «kira konulu GİDEN işlemin yapıldığı ay sayısı» (düzenli kira ödeyen), «kripto konulu işlem adedi,
+son 30 gün ve önceki 30 gün» (artış / azalış model akışında türetilir), «anlamı çıkarılamayan açıklamalı işlem adedi».
+Ayrı bayrak (kripto ile ilgileniyor mu) üretilmez: adet > 0 ile aynı bilgidir, model akışında türetilir.
+
+**Baz tablo önerisi:** kayıtlı konular dil modeline «KONULAR» diye verilir; öneri konuları süzgeç dilimi olarak
+kullanabilir ve `"diger": true` isteyebilir.
+
+**Sınırlar:** sayım tablonun bir bölümünden yapılır, seyrek konular listeye girmeyebilir («Hiçbir konuya girmeyen»
+oranı bunu gösterir; değişkenler yine tamamdan üretilir). Eşleşme sözcük başındandır, anlamdan değil: «kira» ile
+«kiraz» ayrılmaz; ironi, yazım hatası, kısaltma yakalanmaz. Konular tabloya kaydedilir; tablo değişirse kendiliğinden
+yenilenmez (yeniden önerilir). Gerçek bir dil modeli çağrısıyla ve canlı Dataiku'da doğrulanmadı.
+
+## Baz tablonun son denetimi: tablo oluşunca kodla testler ve dil modelinin yorumu (`fe_agent/baz_denetim.py`)
+
+Adımlar tek tek denetlenir; ama modele giren SON tablodur. Baz tablo oluşur oluşmaz (`akis_faz01._baz_tarif_uygula`)
+son tablo kodla ölçülür, sonuç akıştaki «Baz tablo oluşturuldu» mesajına «SON DENETİM» başlığıyla yazılır ve
+`durum["birlestirme"]["denetim"]` altında saklanır. Dil modeli yalnız bu sonuç satırlarını YORUMLAR (çift dikiş).
+
+**Testler (hepsi kod):**
+1. **Satır = tekil kimlik.** Kimlik kolonları adımların yapısından bulunur (`anahtar`): son adım özetlemeyse anahtarı;
+   birleştirmeyse SOL kaynağının kimliği (sağ kaynak anahtarda tekil değilse satırlar çoğalır: bu test onu yakalar);
+   düzeltmede tekilleştirme anahtarı; ham tabloda iskeletin anahtarı ve gözlem tarihi, yoksa «Tekil Kimlik» (ve
+   «Dönem») rolleri. Belirlenemezse test «denetlenemedi» der ve ne yapılacağını yazar.
+2. **Üretilen değişkenler tek tek:** hep boş; hep 0; hiç değişmeyen; birbirinin aynısı olan değişkenler (grup grup).
+3. **Tutarlılık (değişkenler arası).** Kurallar tarifin YAPISINDAN türetilir, ada bakılmaz (`kurallar`):
+   - süzgeç: süzgeçli değer, bir süzgeci kaldırılmış halini aşamaz (adet, dolu, gün / ay sayısı, farklı değer sayısı,
+     karşı taraf sayaçları; en büyük / en küçük);
+   - pencere: dar pencerenin değeri onu kapsayan pencereyi aşamaz (aynı ölçü, aynı süzgeç);
+   - toplam: ardışık iki gün penceresinin toplamı ikisini kapsayan pencereye eşittir (adet, dolu, toplam, gün
+     sayısı; ör. 1-3 + 4-6 = 1-6).
+   Bozulan kural üretimde ya da birleştirmede hata demektir (kaç satırda, hangi kural yazar).
+
+**Kapsam:** tablo bellekteyse (küçük sonuç) tamamı; değilse yazılan veri setinin ilk satırları: en çok 50.000 satır
+ve 10 milyon hücre (`OKUNAN_SATIR`, `OKUNAN_HUCRE`; 1.000 kolonlu tabloda 10.000 satır; mesajda yazar). «Satır = tekil kimlik» büyük tabloda da TAMAMINDA ölçülür: Spark yolunda işin içinde
+(`tarif_spark.tekil_say`), veritabanı yolunda ayrı bir sayım sorgusuyla (`tam_tekil_sql`; tarifin sorgusunu bir kez
+daha çalıştırır).
+
+**Durum:** «sorun yok» / «bakmanız gereken var» (hep 0, hep boş, aynı değişken, kimlik belirlenemedi) / «düzeltilmesi
+gereken var» (tekrar eden kimlik ya da bozulan kural).
+
+**Dil modelinin yorumu** (`llm.baz_denetim_yorum`): adımların metnini ve sonuç satırlarını görür; verilmeyen sayı
+içeren cümlesi atılır; cevap gelmezse «Alınamadı» yazar. Denetim çökerse baz tablo yine oluşmuştur: mesajda nedeni
+yazar. Denetim tabloyu DEĞİŞTİRMEZ.
+
+**Sınır:** büyük tabloda değişken testleri ilk satırlardadır (bütün tabloda hep 0 olmayan bir değişken ilk satırlarda
+hep 0 görünebilir); sonuç bugün yalnız akış mesajında görünür (Kaynak Tablolar sayfasında ayrı bir tablo yok).
+
+## Karşı taraf ölçüleri: iki aşamalı toplama (`fe_agent/degisken_uretim.py`)
+
+Bazı sorular tek toplamayla cevaplanmaz: «en çok işlem yapılan kişiyle kaç işlem yapılmış», «kaç kişiyle karşılıklı
+para alışverişi var». Bunlar önce KİMLİK × KARŞI TARAF düzeyinde, sonra kimlik düzeyinde toplanır.
+
+**Karşı tarafın tanımı** (tarifte `karsi`; formda yalnız bir karşı taraf ölçüsü seçilince sorulur):
+- `{"gonderen", "alici", "kimlik"}`: kimlik gönderene eşitse karşı taraf alıcı, alıcıya eşitse gönderen; işlemin yönü
+  de buradan bilinir. Tek anahtar kolonu varsa kimlik odur.
+- `{"kolon"}`: karşı taraf tek kolonda (yön bilinmez; «karşılıklı» ölçüsü hesaplanamaz).
+- Karşı tarafı BOŞ olan ve kimliğin KENDİSİ olan (kendine transfer) satırlar karşı taraf sayılmaz.
+
+**Ölçüler** (her biri öteki ölçüler gibi süzgeç × pencere ile çarpılır; ad kodları parantezde):
+`kt_say` (KTS) işlem yapılan farklı karşı taraf sayısı; `kt_enb` (KTEB) en çok işlem yapılan karşı tarafla yapılan
+işlem sayısı; `kt_tekrar` (KTTK) birden çok kez işlem yapılan karşı taraf sayısı; `kt_karsi` (KTKR) hem para
+gönderilen hem para alınan karşı taraf sayısı; `kt_top` (KTTP, kolonlu) karşı taraf başına toplamın en büyüğü.
+Karşı tarafı olmayan kimlikte hepsi 0'dır (boş değil). Oran / pay üretilmez (ör. en yoğun karşı tarafın payı model
+akışında KTEB ve AD'den türetilir).
+
+**Nasıl hesaplanır (tek okuma, birleştirme yok):** iç sorguda `AMP_KARSI` (ve `AMP_YON`) satır başına bir kez; onun
+üstünde ara değerler PENCERE İŞLEVİYLE (`SUM(...) OVER (PARTITION BY anahtar, AMP_KARSI)`: aynı kimlik ve aynı karşı
+tarafın işlem sayısı `AMP_KA_n`, toplamı `AMP_KP_n`, yön sayısı `AMP_KK_n`); dış sorguda kimlik başına
+`MAX` / `COUNT(DISTINCT ...)`. Aynı süzgeç × pencerenin ara değeri bir kez hesaplanır. pandas karşılığı aynı sonucu
+verir (`_ara_pandas`). Denetim sayımlarına «karşı tarafı belli olan satır» eklenir; 0 ise ekranda uyarı çıkar.
+
+**Örnek kullanımlar:** farklı soyadlı × gelen × `kt_say` = aile dışından kaç farklı kişiden para geliyor; `kt_enb` ve
+`adet` birlikte tek kişiye yoğunlaşmayı gösterir; «Sohbet» konusu × `kt_karsi` karşılıklı yazışılan kişi sayısıdır.
+
+**Maliyet:** ara değer sayısı = süzgeç birleşimi × pencere (× ölçü türü). Çok boyutlu tarifte bu ölçüler iç sorguyu
+genişletir; gerekiyorsa karşı taraf ölçülerini ayrı, az boyutlu bir özetleme adımında üretin.
+
+**Doğrulama:** pandas = SQL (sqlite) = bağımsız iki aşamalı hesap; yerel Spark'ta iki senaryo (gönderen / alıcı ve
+tek kolon). Gerçek Oracle'da ve canlı Dataiku'da çalıştırılmadı. Ayrıca: 1.320 değişkenli geniş tarif yerel Spark'ta
+1 GB bellekle kod üretiminde bellek hatası verdi, 3 GB ile geçti; canlıda sürücü / yürütücü belleği buna göre olmalı.

@@ -131,6 +131,10 @@ def bilgi_metni(klasor, veri):
             acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ""
             if acik:
                 parca.append("açıklama: %s" % str(acik)[:ACIKLAMA_EN_UZUN])
+            # serbest metin kolonunun KONULARI (fe_agent/metin_tema.py; kod saydi, dil modeli ayirdi, kod olctu)
+            tema = (((t.get("metin_tema") or {}).get(k) or {}).get("temalar")) if isinstance(t.get("metin_tema"), dict) else None
+            if tema:
+                parca.append("KONULAR (sistem ölçtü; konu: sözcükler): " + "; ".join("%s: %s" % (x["ad"], ", ".join(x["sozcukler"][:12])) for x in tema[:20]))
             satirlar.append("  - " + " | ".join(parca))
         if len(t.get("kolonlar") or []) > KOLON_EN_COK:
             satirlar.append("  (yalnız ilk %d kolon verildi)" % KOLON_EN_COK)
@@ -146,7 +150,7 @@ def denetim_metni(dn):
           "eslesmeyen": "eşleşmeyen satır", "sag_tekrar": "sağda anahtarı tekrar eden satır"}
     parca = ["%s %d" % (ad[k], int(dn[k])) for k in ad if isinstance(dn.get(k), (int, float))]
     for s in dn.get("suzgec_satir") or []:
-        parca.append("%s «%s» (%s) %d satır" % ("dilim" if s["tur"] == "dilim" else "pencere", s["kod"], s["metin"], int(s["satir"])))
+        parca.append("%s «%s» (%s) %d satır" % ({"dilim": "dilim", "karsi": "karşı taraf"}.get(s["tur"], "pencere"), s["kod"], s["metin"], int(s["satir"])))
     if not (dn.get("kapsam") or {}).get("tam", True):
         parca.append("sayılar tablonun ilk satırlarından")
     return "; ".join(parca)
@@ -275,6 +279,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             boyutlar.append({"tur": tur})
             continue
         b = {"tur": tur, "ad": str(s.get("ad") or "")[:60], "dilimler": []}
+        if tur == "icerir" and s.get("diger") is True:
+            b["diger"] = True           # «hicbir konuya girmeyen (dolu) aciklama» dilimi
         o = None
         if tur not in ("esit", "soyad"):
             b["kolon"] = str(s.get("kolon") or "")
@@ -309,9 +315,12 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
         boyutlar.append(b)
     birlikte = str(x.get("birlikte") or "").strip()
     gunler = (govde.get("zaman") or {}).get("gun_pencereler") or []
+    # KARSI TARAF tanimi (karsi taraf olculeri icin): yalniz kolon ADLARI; kolonlari ve kurallari sunucu dogrular
+    kh = x.get("karsi") if isinstance(x.get("karsi"), dict) else {}
+    karsi = dict((k, str(kh[k])) for k in ("kolon", "gonderen", "alici", "kimlik") if kh.get(k)) or None
     return {"on_ek": str(x.get("on_ek") or ""), "boyutlar": boyutlar,
             "capraz": int(birlikte) if birlikte in ("1", "2", "3") else BIRLIKTE_VARSAYILAN,
-            "araliklar": bant_araliklari(gunler, yontem)}
+            "araliklar": bant_araliklari(gunler, yontem), "karsi": karsi}
 
 
 def referans_tarihi(o):
@@ -432,6 +441,10 @@ def ne_yapar(veri, adim, ek=None):
         from fe_agent import degisken_uretim as U
         parca.append("Ölçüler: %s." % "; ".join(U._olcu_metni(o) for o in U._olculer(adim)))
         t = adim["tarif"]
+        kr = t.get("karsi")
+        if kr:
+            parca.append("Karşı taraf: %s (boş olan ve kimliğin kendisi olan satırlar sayılmaz)." % (kr["kolon"] if kr.get("kolon") else "%s = %s ise %s, %s = %s ise %s" % (
+                kr["gonderen"], kr["kimlik"], kr["alici"], kr["alici"], kr["kimlik"], kr["gonderen"])))
         for b in t["boyutlar"]:
             parca.append("Süzgeç %s: %s." % (b["ad"] + ((" (%s)" % b["kolon"]) if b.get("kolon") else ""), "; ".join(U._dilim_metni(b, d) for d in b["dilimler"])))
         if len(t["boyutlar"]) > 1:
