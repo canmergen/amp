@@ -5144,8 +5144,8 @@ sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «�
   ilk satırların hemen altındaki «Özeti Hesapla» ile başlar. Dönem ve segment önceden seçildiyse özetin örneklemi yine
   onlara göre alınır; sonradan seçilirse özet kendiliğinden yeniden hesaplanmaz («Yeniden Hesapla» durur).
 - **Yorum iki dayanakla istenir.** «Dil Modeline Yorumlat» düğmeleri (01 ve 03) kolon özeti YOKKEN görünmez
-  (`yorum_hazir`); istek yine gelirse sunucu reddeder (`tablo_yorum.OZET_GEREK`). Özetin hesabı sürerken de (ölçüleri
-  gelmiş kolonlarla) yorum istenebilir.
+  (`yorum_hazir`); istek yine gelirse sunucu reddeder (`tablo_yorum.OZET_GEREK`). Yorum KAYDEDİLMİŞ özete dayanır:
+  hesap sürerken ekranda görünen geçici değerlerle yorum istenmez.
 - **Hükümler kolon özetinden** (`tablo_yorum.ozet_bulgulari`; yalnız karşılaştırma, hesap yok): her kolon için
   `HER SATIRDA FARKLI` (boş yok ve farklı değer sayısı = satır sayısı), `TEKRAR EDİYOR`, `TEK DEĞERLİ`, `TAMAMI BOŞ`;
   farklı değer sayısı yaklaşık / örneklemden / alt sınırsa `KESİN DEĞİL`. Dil modeli benzersizlik hükmünü yalnız bu
@@ -5154,5 +5154,24 @@ sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «�
 - **Yorumun dayanağı saklanır** (`yorum["ozet"]`: satır, tam / örneklem / hesap sürerken). Yorum çipinde
   «20 satır + kolon özeti» yazar; ayrıntı üzerine gelince. Kolon özeti olmadan yazılmış eski yorumlar durur, çipinde
   yalnız satır sayısı yazar.
-- **Bilinen eksik.** Kolon özeti yeniden hesaplanınca yorum kendiliğinden yenilenmez (yalnız tablo açıklaması değişince
-  yenilenir); düğmeyle yeniden istenir.
+- **Kolon özeti yenilenince yorum DENETLENİR** (`tablo_yorum.ozet_degisti`; `kaynak_sayfa._ozet_yaz` çağırır). Yorum
+  HATALIYSA aynı satır sayısıyla kendiliğinden yenilenir, değilse olduğu gibi kalır. İki kontrol (ikisi de Python):
+  1) hüküm değişti: yorum yazılırken «her satırda farklı» olan kolon artık «tekrar ediyor» (tek değer ve boş için de
+  aynı; «kesin değil» / «ölçüsü yok» karşılaştırılmaz); 2) metin çelişiyor: yorumun bir cümlesi yeni özetin hükmüyle
+  çelişiyor (`hukum_suz`: tekrar eden kolona «benzersiz» / «tekil», çok değerliye «sabit», doluya «boş»). Yalnız AÇIK
+  iddialar aranır: «değil», «olabilir», «farklı değer sayısı» gibi olumsuz / yumuşak cümleler iddia sayılmaz. Kolon
+  özeti olmadan yazılmış eski yorumda yalnız 2. kontrol yapılır. Sonuç `t["yorum_denetim"]` içinde saklanır; geçerliyse
+  yorum başlığında yeşil «Yeni kolon özetiyle denetlendi: geçerli» çipi yazar (nedenler üzerine gelince).
+- **Aynı kontrol yorum YAZILIRKEN de çalışır:** dil modeli özetle çelişen cümle yazarsa bir kez daha (uyarılarak) denenir;
+  yine yazarsa o cümle ekrana çıkmaz (sayı denetimiyle aynı düzen).
+- **Tablo açıklaması ve kolon açıklamaları da aynı dayanağı okur.** Tablo açıklamasına son yorumun özeti ve kolon
+  hükümleri gider (`llm.tablo_aciklama_yaz`: `yorum`, `hukumler`; kullanıcının notları yine kesin bilgidir). Kolon
+  açıklamasında ilk satırlardaki «20 satırda 20 farklı değer» artık «her satırda farklı» diye gitmez; yerine tablonun
+  tamamındaki hüküm ve yorumdaki kolon yorumu gider (`kaynak_sayfa._profil_zenginlestir`, `llm._profil_satiri`).
+- **Çalışmanın ekrandaki adı «Çalışma 7».** Kimlik (`v7`) ve klasör adı değişmedi; yalnız gösterim
+  (`app.js`, `calismaAdiYaz`).
+- **`deger_dagilimlari.json` neden iki yerde.** Tablonun ortak kaydı (`kaynak_tablolar/<TABLO>/kolon_ozeti.json`) yalnız
+  tablonun TAMAMINDAN hesaplanan özeti tutar ve tablo başka çalışmaya eklenince oradan gelir. Çalışmanın kendi kopyası
+  (`calismalar/<çalışma>/kaynak_tablolar/<TABLO>/deger_dagilimlari.json`) o çalışmanın ekranda gösterdiği özetle AYNI
+  hesaptan gelir: örneklemden ya da durdurulmuş özet ortak kayda yazılmaz, kolon seçimi çalışmaya özeldir ve ortak
+  kayıt başka bir çalışmada yenilenince bu çalışmanın sayıları değişmemelidir. Bilerek tutulan kopya; birkaç KB.

@@ -663,7 +663,10 @@ def _profil_satiri(p):
     """Bir kolonun modele giden TURETILMIS ozeti (ham deger yok)."""
     tekil = p.get("tekil", "")
     satir = int(p.get("satir") or 0)
-    if satir and tekil != "" and int(tekil) >= satir:
+    if p.get("hukum") and satir and tekil != "":
+        # tablonun TAMAMINDAN hukum var: ilk satirlardaki sayim «her satirda farkli» diye yorumlanmaz
+        tekil = "%s tekil / %s satır (yalnız görülen satırlarda)" % (tekil, satir)
+    elif satir and tekil != "" and int(tekil) >= satir:
         tekil = "%s tekil (her satırda farklı)" % tekil
     elif satir and tekil != "":
         tekil = "%s tekil / %s satır" % (tekil, satir)
@@ -675,6 +678,10 @@ def _profil_satiri(p):
         s += "\n    dağılım: %s" % str(p["dagilim"])[:EN_UZUN_DAGILIM]
     elif p.get("not"):
         s += "\n    (örnek değer paylaşılmadı: %s)" % p["not"]
+    if p.get("hukum"):
+        s += "\n    TABLONUN TAMAMINDA: %s" % str(p["hukum"])[:300]
+    if p.get("on_yorum"):
+        s += "\n    TABLO YORUMUNDAKİ ÖN YORUM (ilk satırlar ve kolon özetinden): %s" % str(p["on_yorum"])[:500]
     if p.get("rol"):
         s += "\n    ROL: %s" % p["rol"]
     if p.get("mevcut"):
@@ -1075,6 +1082,10 @@ GİRDİ: TABLO bloğunda
   - KULLANICI NOTLARI: kullanıcının bu tablo hakkında söyledikleri ve
     açıklamadan istedikleri (sırayla; en yenisi en sonda),
   - ŞU ANKİ AÇIKLAMA (varsa): daha önce yazdığın metin,
+  - TABLO YORUMU (varsa): tablonun ilk satırlarına ve kolon özetine bakılarak
+    yazılmış yorumun özeti (tablo ne tutuyor, her satır neyi temsil ediyor),
+  - KOLON HÜKÜMLERİ (varsa): tablonun TAMAMINDAN hesaplanmış; hangi kolon her
+    satırda farklı (benzersiz), hangisi tekrar ediyor, hangisi tek değerli,
   - KOLONLAR: kolon adı, tipi ve (varsa) açıklaması.
 
 KURALLAR
@@ -1095,8 +1106,12 @@ KURALLAR
      cümle. Kullanıcı daha geniş isterse en çok 10 cümle.
   8. Kullanıcıya hitap etme, soru sorma, not düşme; yalnızca açıklamanın
      kendisini yaz.
-  9. Kullanıcı notu yoksa ve kolonlardan tablonun ne tuttuğu anlaşılmıyorsa
-     "aciklama": "" döndür; tahminle doldurma.
+  9. Kullanıcı notu ve TABLO YORUMU yoksa ve kolonlardan tablonun ne tuttuğu
+     anlaşılmıyorsa "aciklama": "" döndür; tahminle doldurma.
+ 10. Her satırın neyi temsil ettiğini KOLON HÜKÜMLERİ'ne göre yaz: tekrar eden
+     bir kimlik kolonu için «her satır bir ...» DEME (o kimlik başına birden
+     çok satır vardır). TABLO YORUMU kullanıcı notuyla çelişirse NOT geçerlidir.
+     TABLO YORUMU'ndaki sayıları açıklamaya taşıma.
 
 ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
 {"aciklama": "..."}""" + SINIRLAYICI_KURALI
@@ -1105,9 +1120,10 @@ TABLO_ACIKLAMA_KOLON_EN_COK = 200
 TABLO_NOT_BUTCE = 12000         # tablo aciklamasina giden kullanici notlarinin toplam karakteri (en yeniler oncelikli)
 
 
-def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=None, deneme=None):
+def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=None, deneme=None, yorum="", hukumler=None):
     """Tablonun aciklamasini yazar. notlar: kullanicinin dil modeline yazdiklari (sirayla). simdiki: su anki aciklama.
-    kolonlar: [{"ad", "tip", "aciklama"}].
+    kolonlar: [{"ad", "tip", "aciklama"}]. yorum: dil modelinin tablo yorumunun ozeti (varsa). hukumler: kolon
+    ozetinden hukum satirlari (varsa; or. "TEKRAR EDİYOR: BASVURU_NO, MBB").
     Doner: (metin, hata); metin bos olabilir (dil modeli yazamadi)."""
     satirlar = ["TABLO: %s" % ad]
     if notlar:
@@ -1125,6 +1141,11 @@ def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=No
         satirlar.append("KULLANICI NOTLARI: yok")
     if simdiki:
         satirlar.append("ŞU ANKİ AÇIKLAMA: %s" % str(simdiki)[:1500])
+    if yorum:
+        satirlar.append("TABLO YORUMU: %s" % str(yorum)[:1800])
+    if hukumler:
+        satirlar.append("KOLON HÜKÜMLERİ (tablonun tamamından):")
+        satirlar += ["  - %s" % str(h)[:1500] for h in hukumler]
     satirlar.append("KOLONLAR:")
     for k in (kolonlar or [])[:TABLO_ACIKLAMA_KOLON_EN_COK]:
         satirlar.append("  - " + " | ".join(x for x in (str(k.get("ad")), str(k.get("tip") or ""), str(k.get("aciklama") or "")[:160]) if x))

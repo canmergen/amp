@@ -386,10 +386,41 @@ def ozet_dayanagi(ozet):
             "kismi": bool(ozet.get("kismi"))}
 
 
+HUKUMLER = {"farkli": "HER SATIRDA FARKLI (benzersiz)", "tekrar": "TEKRAR EDİYOR (benzersiz DEĞİL)", "tek": "TEK DEĞERLİ",
+            "bos": "TAMAMI BOŞ", "belirsiz": "KESİN DEĞİL", "yok": "ölçüsü yok"}
+
+
+def ozet_hukumleri(ozet, kolonlar):
+    """Kolon ozetinden her kolonun HUKMU: {kolon: {"kod", "metin", "satir": dil modeline giden satir}}. Butun sayilar
+    ozetten; burada hesap yok, yalniz karsilastirma. kod: farkli (bos yok ve farkli deger sayisi = satir sayisi),
+    tekrar, tek, bos, belirsiz (farkli deger sayisi yaklasik / orneklemden / alt sinir), yok (olcusu gelmemis)."""
+    satir, kol, cikti = int(ozet.get("satir") or 0), ozet.get("kolon") or {}, {}
+    for ad in kolonlar:
+        k = kol.get(ad)
+        if not isinstance(k, dict) or k.get("bekliyor") or k.get("bos") is None:
+            cikti[ad] = {"kod": "yok", "metin": HUKUMLER["yok"], "satir": "%s | ölçüsü yok" % ad}
+            continue
+        bos, tekil = float(k.get("bos") or 0.0), int(k.get("tekil") or 0)
+        nitelik = "örneklemden" if k.get("ornekten") else "en az" if k.get("tekil_alt") else "yaklaşık" if k.get("tekil_yaklasik") else "kesin"
+        parca = ["%s | %s | boş: yüzde %s" % (ad, k.get("tur") or "?", _yuzde(bos)), "farklı değer: %s (%s)" % (_binlik(tekil), nitelik)]
+        if k.get("tur") == "tarih" and k.get("min") and k.get("max"):
+            parca.append("aralık: %s ile %s" % (k["min"], k["max"]))
+        if bos >= 1.0 or not tekil:
+            kod, metin = "bos", "TAMAMI BOŞ"
+        elif tekil == 1 and nitelik == "kesin":
+            kod, metin = "tek", "TEK DEĞERLİ (dolu satırların hepsinde aynı değer)"
+        elif nitelik != "kesin":
+            kod, metin = "belirsiz", "her satırda farklı olup olmadığı KESİN DEĞİL (farklı değer sayısı %s)" % nitelik
+        elif bos == 0.0 and tekil == satir:
+            kod, metin = "farkli", "HER SATIRDA FARKLI (benzersiz)"
+        else:
+            kod, metin = "tekrar", "TEKRAR EDİYOR (benzersiz DEĞİL): %s satırda %s farklı değer" % (_binlik(satir), _binlik(tekil))
+        cikti[ad] = {"kod": kod, "metin": metin, "satir": " | ".join(parca + [metin])}
+    return cikti
+
+
 def ozet_bulgulari(ozet, kolonlar):
-    """KOLON OZETINDEN dil modeline giden satirlar (butun sayilar ozetten; burada hesap yok, yalniz karsilastirma).
-    Her kolon icin hukum: HER SATIRDA FARKLI / TEKRAR EDIYOR / TEK DEGERLI / TAMAMI BOS; olcu kesin degilse (yaklasik,
-    orneklemden, alt sinir) hukum «KESIN DEGIL» diye yazilir."""
+    """KOLON OZETINDEN dil modeline giden satirlar: kapsam ve her kolonun hukmu (bkz. ozet_hukumleri)."""
     satir = int(ozet.get("satir") or 0)
     d = ozet_dayanagi(ozet)
     kapsam = ("tablonun TAMAMI" if d["tam"] else "tablonun yalnız İLK satırları") + ": %s satır" % _binlik(satir)
@@ -398,29 +429,74 @@ def ozet_bulgulari(ozet, kolonlar):
         s.append("  (Özetin hesabı sürüyor: ölçüsü henüz gelmemiş kolon «ölçüsü yok» yazar.)")
     if d["ornek"]:
         s.append("  («örneklemden» yazan ölçü tablonun tamamından değil, bir örneklemden: kesin hüküm verme.)")
-    kol = ozet.get("kolon") or {}
-    for ad in kolonlar:
-        k = kol.get(ad)
-        if not isinstance(k, dict) or k.get("bekliyor") or k.get("bos") is None:
-            s.append("  %s | ölçüsü yok" % ad)
+    h = ozet_hukumleri(ozet, kolonlar)
+    return s + ["  " + h[ad]["satir"] for ad in kolonlar]
+
+
+# ---------------------------------------------------------------------------
+# HUKUM DENETIMI: yorumun cumleleri kolon ozetinin hukumleriyle CELISIYOR MU. Dil modeli «BASVURU_NO benzersizdir» yazmis
+# ama ozet «TEKRAR EDIYOR» diyorsa o cumle yanlistir. Yalniz ACIK iddialar aranir (olumsuzlanmis ya da «olabilir» diye
+# yumusatilmis cumle iddia sayilmaz): yanlis alarm, yorumun gereksiz yere yenilenmesi demektir.
+# ---------------------------------------------------------------------------
+_IDDIA = (
+    ("benzersiz", re.compile(r"benzersiz|her sat[ıi]rda farkl[ıi]|e[şs]siz|\btekil\b|\bunique\b"),
+     re.compile(r"de[ğg]il|tekrar|birden (çok|fazla)|olmayabilir|olup olmad|tekil (de[ğg]er )?say[ıi]s|farkl[ıi] de[ğg]er say[ıi]s|tekil kimlik (olarak )?se[çc]"),
+     ("tekrar", "tek", "bos")),
+    ("tek değerli", re.compile(r"tek de[ğg]erli|tek bir de[ğg]er|hep ayn[ıi] de[ğg]er|\bsabit(tir| bir| de[ğg]er| kolon)?\b"),
+     re.compile(r"de[ğg]il|olmayabilir|olmayan"), ("farkli", "tekrar")),
+    ("boş", re.compile(r"tamam[ıi] bo[şs]|hepsi bo[şs]|t[üu]m[üu] bo[şs]|hi[çc] dolu"), re.compile(r"de[ğg]il"), ("farkli", "tekrar", "tek")),
+)
+
+
+def _kucuk(metin):
+    return str(metin).replace(u"İ", "i").replace("I", u"ı").lower()
+
+
+def _cumle_celiskisi(cumle, kolonlar, hukum):
+    """Cumlenin celistigi (kolon, iddia, hukum kodu) listesi. kolonlar: cumlenin hakkinda konustugu kolonlar."""
+    k_ = _kucuk(cumle)
+    cikti = []
+    for ad, iddia, degil, celisen in _IDDIA:
+        if not iddia.search(k_) or degil.search(k_):
             continue
-        bos, tekil = float(k.get("bos") or 0.0), int(k.get("tekil") or 0)
-        nitelik = "örneklemden" if k.get("ornekten") else "en az" if k.get("tekil_alt") else "yaklaşık" if k.get("tekil_yaklasik") else "kesin"
-        parca = ["%s | %s | boş: yüzde %s" % (ad, k.get("tur") or "?", _yuzde(bos)), "farklı değer: %s (%s)" % (_binlik(tekil), nitelik)]
-        if k.get("tur") == "tarih" and k.get("min") and k.get("max"):
-            parca.append("aralık: %s ile %s" % (k["min"], k["max"]))
-        if bos >= 1.0 or not tekil:
-            hukum = "TAMAMI BOŞ"
-        elif tekil == 1 and nitelik == "kesin":
-            hukum = "TEK DEĞERLİ (dolu satırların hepsinde aynı değer)"
-        elif nitelik != "kesin":
-            hukum = "her satırda farklı olup olmadığı KESİN DEĞİL (farklı değer sayısı %s)" % nitelik
-        elif bos == 0.0 and tekil == satir:
-            hukum = "HER SATIRDA FARKLI (benzersiz)"
-        else:
-            hukum = "TEKRAR EDİYOR (benzersiz DEĞİL): %s satırda %s farklı değer" % (_binlik(satir), _binlik(tekil))
-        s.append("  " + " | ".join(parca + [hukum]))
-    return s
+        cikti += [(k, ad, hukum[k]) for k in kolonlar if hukum.get(k) in celisen]
+    return cikti
+
+
+def _gecen_kolonlar(cumle, adlar):
+    return [k for k in adlar if re.search(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(k), cumle)]
+
+
+def hukum_suz(yorum, hukum):
+    """Yorumdan, kolon ozetinin hukumleriyle CELISEN cumleleri atar. hukum: {kolon: kod}.
+    Doner: (temiz yorum, [«KOLON: benzersiz denmiş, özet TEKRAR EDİYOR diyor» ...])."""
+    adlar = sorted(hukum, key=len, reverse=True)
+    nedenler = []
+
+    def suz(metin, ek_kolon=None):
+        kalan = []
+        for c in _CUMLE.split(str(metin or "")):
+            if not c.strip():
+                continue
+            kolonlar = _gecen_kolonlar(c, adlar)
+            if ek_kolon and ek_kolon in hukum and ek_kolon not in kolonlar and not kolonlar:
+                kolonlar = [ek_kolon]           # kolon yorumunda baska kolon anilmayan cumle o kolon hakkindadir
+            celiski = _cumle_celiskisi(c, kolonlar, hukum)
+            if celiski:
+                for k, iddia, kod in celiski:
+                    n = "%s: «%s» denmiş, kolon özeti «%s» diyor" % (k, iddia, HUKUMLER[kod])
+                    if n not in nedenler:
+                        nedenler.append(n)
+            else:
+                kalan.append(c.strip())
+        return " ".join(kalan)
+    temiz = dict(yorum)
+    temiz["ozet"] = suz(yorum.get("ozet"))
+    temiz["kolonlar"] = [x for x in ({"ad": o.get("ad"), "yorum": suz(o.get("yorum"), o.get("ad"))} for o in yorum.get("kolonlar") or []) if x["yorum"]]
+    for anahtar, _b in BOLUMLER:
+        if isinstance(yorum.get(anahtar), list):
+            temiz[anahtar] = [m for m in (suz(x) for x in yorum[anahtar]) if m]
+    return temiz, nedenler
 
 
 def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, onceki=None, ozet_satirlar=None):
@@ -552,26 +628,36 @@ def _calistir(klasor, durum, tablo, satir):
         veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, onceki, ozet_bulgulari(ozet, kolonlar))
         kaynak = veri_metni + " " + " ".join(kolonlar)
         ks._is_yaz(klasor, tablo, "yorum", asama="Dil modeli yorumluyor")
+        hukum = dict((k, v["kod"]) for k, v in ozet_hukumleri(ozet, kolonlar).items())
         yorum, hata, uyari = None, None, ""
         for _deneme in range(2):
             ham, hata = llm_mod.tablo_yorumla(veri_metni + uyari, zaman_asimi=ZAMAN_ASIMI)
             if ham is None:
                 continue
             yorum, fazla = temizle(ham, kolonlar, kaynak, bool(onceki))
-            if not fazla and not bos_mu(yorum):
+            # KOLON OZETIYLE CELISEN cumle (or. ozet «tekrar ediyor» derken «benzersiz») ekrana cikmaz
+            yorum, celiski = hukum_suz(yorum, hukum)
+            if not fazla and not celiski and not bos_mu(yorum):
                 break
-            # (verilmeyen sayi yazdi: bir kez daha, uyarilarak; yine yazarsa o cumleler atilmis haliyle kalir)
-            uyari = "\nUYARI: önceki denemende girdide olmayan sayılar yazdın (%s). Girdide geçmeyen HİÇBİR sayı yazma." % ", ".join(sorted(set(fazla))[:8])
+            # (verilmeyen sayi ya da ozetle celisen hukum yazdi: bir kez daha, uyarilarak; yine yazarsa o cumleler
+            #  atilmis haliyle kalir)
+            uyari = ""
+            if fazla:
+                uyari += "\nUYARI: önceki denemende girdide olmayan sayılar yazdın (%s). Girdide geçmeyen HİÇBİR sayı yazma." % ", ".join(sorted(set(fazla))[:8])
+            if celiski:
+                uyari += "\nUYARI: önceki denemende KOLON ÖZETİ ile çelişen hüküm yazdın (%s). Hükümleri YALNIZ KOLON ÖZETİ'nden al." % "; ".join(celiski[:8])
         if yorum is None or bos_mu(yorum):
             raise AdimHatasi("Dil modeli yorumu yazamadı%s. Yeniden deneyebilirsiniz." % ((": " + str(hata)[:200]) if hata else ""))
         kayit = {"zaman": time.time(), "satir": int(bulgu["satir"]), "aciklama": aciklama, "aciklama_onay": onay, "yorum": yorum,
-                 "ozet": ozet_dayanagi(ozet)}           # yorumun dayandigi kolon ozeti (ekranda yazar)
+                 # yorumun dayandigi kolon ozeti (ekranda yazar) ve o siradaki hukumler (ozet yenilenince karsilastirilir)
+                 "ozet": ozet_dayanagi(ozet), "hukum": hukum}
 
         def islev(veri):
             t2 = (veri.get("tablo") or {}).get(tablo)
             if t2 is None:
                 return
             t2.setdefault("yorumlar", []).append(kayit)
+            t2.pop("yorum_denetim", None)       # yeni yorum guncel ozetle yazildi: onceki denetim notu kalkar
             del t2["yorumlar"][:-YORUM_EN_COK]
             ky = t2.setdefault("kolon_yorum", {})
             for oge in yorum["kolonlar"]:               # (kullanicinin ELLE duzenledigi kolon yorumuna dokunulmaz)
@@ -590,7 +676,11 @@ def _calistir(klasor, durum, tablo, satir):
 def baslat(durum, tablo, satir=None, esli=False):
     """Yorum isini baslatir (arka planda). satir: gorulen satir sayisi (ONIZLEME_SECENEK'ten; gecersizse 20)."""
     from fe_agent import kaynak_sayfa as ks
-    klasor = ks._klasor(durum)
+    return _baslat(ks._klasor(durum), durum, tablo, satir, esli)
+
+
+def _baslat(klasor, durum, tablo, satir, esli):
+    from fe_agent import kaynak_sayfa as ks
     if not ozet_var(ks._tablo(ks._oku(klasor), tablo)):
         raise AdimHatasi(OZET_GEREK)
     satir = ks.onizleme_satiri(satir)
@@ -618,6 +708,46 @@ def aciklama_degisti(durum, tablo, esli=False):
     if not son or not simdiki or simdiki == (son.get("aciklama") or "") or not ozet_var(t):
         return False
     return baslat(durum, tablo, son.get("satir"), esli=esli)
+
+
+def ozet_degisti(klasor, tablo, esli=False):
+    """KOLON OZETI yeniden hesaplandi: son yorum yeni ozetle DENETLENIR. Yorum HATALIYSA (asagidaki iki kontrolden biri)
+    ayni satir sayisiyla kendiliginden yenilenir; degilse OLDUGU GIBI kalir ve denetlendigi kaydedilir.
+      1) hukum degisti: yorum yazilirken «her satirda farkli» olan kolon artik «tekrar ediyor» (ya da tersi; tek deger,
+         bos icin de ayni). «belirsiz» / «olcusu yok» hukumler karsilastirilmaz.
+      2) metin celisiyor: yorumun bir cumlesi yeni ozetin hukmuyle celisiyor (bkz. hukum_suz). Kolon ozeti olmadan
+         yazilmis eski yorumda yalniz bu kontrol yapilir.
+    Yorumu olmayan tabloda hicbir sey yapilmaz (yorumu kullanici ister). Doner: "yenilendi" | "gecerli" | None."""
+    from fe_agent import kaynak_sayfa as ks
+    try:
+        t = ks._tablo(ks._oku(klasor), tablo)
+    except AdimHatasi:
+        return None
+    son = (t.get("yorumlar") or [None])[-1]
+    if not son or not ozet_var(t):
+        return None
+    kolonlar = [str(k) for k in (t.get("kolonlar") or [])][:KOLON_EN_COK]
+    yeni = dict((k, v["kod"]) for k, v in ozet_hukumleri(t["ozet"], kolonlar).items())
+    eski = son.get("hukum") if isinstance(son.get("hukum"), dict) else {}
+    kesin = ("farkli", "tekrar", "tek", "bos")
+    nedenler = ["%s: yorum yazılırken «%s» idi, şimdi «%s»" % (k, HUKUMLER[eski[k]], HUKUMLER[yeni[k]])
+                for k in kolonlar if eski.get(k) in kesin and yeni.get(k) in kesin and eski[k] != yeni[k]]
+    nedenler += [n for n in hukum_suz(son.get("yorum") or {}, yeni)[1] if n not in nedenler]
+    sonuc = "yenilendi" if nedenler else "gecerli"
+    kayit = {"zaman": time.time(), "sonuc": sonuc, "neden": nedenler[:12], "yorum_zaman": son.get("zaman") or 0}
+
+    def islev(veri):
+        t2 = (veri.get("tablo") or {}).get(tablo)
+        if t2 is not None:
+            t2["yorum_denetim"] = kayit
+    ks._guncelle(klasor, islev)
+    if not nedenler:
+        return sonuc
+    try:
+        _baslat(klasor, None, tablo, son.get("satir"), esli)
+    except AdimHatasi:
+        return None
+    return sonuc
 
 
 def kolon_yorum_yaz(durum, tablo, kolon, metin):

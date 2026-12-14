@@ -23749,7 +23749,8 @@ function kaynakSayfasiAc(alan, kart) {
         k.yorumOnceki = is_.durum || "";
         const el = k.yorumKutu;
         if (!el) return;
-        const imza_ = JSON.stringify([is_.durum || "", is_.hata || "", is_.sure || 0, is_.asama || "", liste.map(y => y.zaman), k.yorumSecili || 0, k.yorumHata || ""]);
+        const den_ = t.yorum_denetim || null;
+        const imza_ = JSON.stringify([is_.durum || "", is_.hata || "", is_.sure || 0, is_.asama || "", liste.map(y => y.zaman), k.yorumSecili || 0, k.yorumHata || "", den_ ? den_.zaman : 0]);
         if (imza_ === k.yorumImza && el.isConnected) return;
         k.yorumImza = imza_;
         el.textContent = "";
@@ -23775,6 +23776,15 @@ function kaynakSayfasiAc(alan, kart) {
             cipler.appendChild(b);
         });
         bas.appendChild(cipler);
+        /* KOLON ÖZETİ YENİLENDİ: son yorum yeni özetle denetlendi ve geçerli bulundu (yeşil: sorun yok). Hatalı bulunan
+           yorum kendiliğinden yenilenir; yenisi gelene kadar nedeni sarı yazar. */
+        if (den_ && den_.yorum_zaman === son && sec === son) {
+            const dc = elYap("span", "kts-cip kts-yorum-denetim " + (den_.sonuc === "gecerli" ? "yesil" : "sari"),
+                den_.sonuc === "gecerli" ? "Yeni kolon özetiyle denetlendi: geçerli" : "Yeni kolon özetiyle çelişiyor: yenileniyor");
+            dc.title = (den_.sonuc === "gecerli" ? "Kolon özeti yenilendi; yorumdaki hükümler yeni özetle çelişmiyor. Denetim: " : "Denetim: ") + gpTarih(den_.zaman)
+                + ((den_.neden || []).length ? ". " + den_.neden.join("; ") : "");
+            bas.appendChild(dc);
+        }
         el.appendChild(bas);
         const bolum = (sinif, baslik) => { const d = elYap("div", "kts-yorum-bolum " + sinif); d.appendChild(elYap("b", "kts-yorum-bolum-ad", baslik)); el.appendChild(d); return d; };
         if (yr.ozet) bolum("kts-yorum-ozet", "Özet").appendChild(elYap("p", "", yr.ozet));
@@ -27404,8 +27414,13 @@ function tarihBicim(iso) {
 
 /* "Kaldigi yerden yuklendi" mesaji: nereden yuklendigi ve nasil
    sifirlanacagi acikca yazilir. devam_bilgi yoksa kisa mesaj kalir. */
+/* ÇALIŞMANIN EKRANDAKİ ADI: kayıtlarda «v7» diye duran çalışma ekranda «Çalışma 7» yazar (kopyada: «Çalışma 7
+   (Çalışma 3 kopyası)»). Kimlik (v7) değişmez; yalnız gösterim. */
+function calismaAdiYaz(metin) {
+    return String(metin === null || metin === undefined ? "" : metin).replace(/(^|[^A-Za-z0-9_])v(\d{1,6})(?![A-Za-z0-9_])/g, "$1Çalışma $2");
+}
 function devamMetni(bilgi) {
-    const bas = "**" + (bilgi && bilgi.ad ? bilgi.ad : "Önceki çalışmanız")
+    const bas = "**" + (bilgi && bilgi.ad ? calismaAdiYaz(bilgi.ad) : "Önceki çalışmanız")
         + " kaldığı yerden yüklendi.**";
     if (!bilgi) return bas;
 
@@ -27562,7 +27577,7 @@ function arsivSatiri(ad, aciklama, aktif, acilabilir, ac, silBilgi, silBaslik) {
     oge.type = "button";
     oge.className = "calisma-oge";
     oge.setAttribute("role", "menuitem");
-    oge.appendChild(elYap("span", "calisma-ad", ad));
+    oge.appendChild(elYap("span", "calisma-ad", calismaAdiYaz(ad)));
     if (aktif) oge.appendChild(elYap("span", "calisma-etiket", "Açık"));
     oge.disabled = !acilabilir;
     oge.title = (aciklama ? aciklama + "\n" : "")
@@ -27600,7 +27615,7 @@ function calismalarCiz(d) {
         /* Hiç başlamamış (boş) açık çalışmada silinecek bir şey yok. */
         const silinir = c.baslamis !== false || c.hata;
         calismalarListe.appendChild(arsivSatiri(
-            c.ad || ("Çalışma " + c.calisma_id), tireSade(alt || ""), aktif,
+            c.ad || c.calisma_id, tireSade(alt || ""), aktif,
             !c.hata && !aktif, () => calismayaGec(c.calisma_id),
             silinir ? c : null, "Bu çalışmayı kalıcı olarak sil"));
     });
@@ -27617,7 +27632,7 @@ function gizliKlasorleriCiz(gizli) {
         "Diğer Klasörler · " + gizli.length));
     gizli.forEach(g => {
         const satir = arsivSatiri(g.ad, tireSade(g.neden || ""), false, false, null,
-            { calisma_id: g.ad }, g.ad + " klasörünü kalıcı olarak sil");
+            { calisma_id: g.ad }, calismaAdiYaz(g.ad) + " klasörünü kalıcı olarak sil");
         satir.classList.add("calisma-gizli");
         calismalarListe.appendChild(satir);
     });
@@ -27632,11 +27647,11 @@ function calismaSilOnayi(dugmeler, c) {
     eski.forEach(d => { d.hidden = true; });
     if (satir) satir.classList.add("onayda");
     const soru = elYap("span", "calisma-sil-soru", "Silinsin mi?");
-    soru.title = c.calisma_id + " kalıcı olarak silinir";
+    soru.title = calismaAdiYaz(c.calisma_id) + " kalıcı olarak silinir";
     const onayla = elYap("button", "calisma-dugme onayla", "Sil");
     const reddet = elYap("button", "calisma-dugme", "İptal");
     onayla.type = reddet.type = "button";
-    onayla.title = c.calisma_id + " kalıcı olarak silinir; geri alınamaz";
+    onayla.title = calismaAdiYaz(c.calisma_id) + " kalıcı olarak silinir; geri alınamaz";
     const geriGetir = () => {
         [soru, onayla, reddet].forEach(d => d.remove());
         eski.forEach(d => { d.hidden = false; });
@@ -27695,7 +27710,7 @@ function calismaSil(kimlik, hataysa, satir) {
         }
         /* Dosyalar silindi ama Dataiku boş klasörü bıraktı: hata değil, not. */
         if (d.not) calismalarListe.insertBefore(
-            elYap("div", "calisma-bos calisma-not", d.not), calismalarListe.firstChild);
+            elYap("div", "calisma-bos calisma-not", calismaAdiYaz(d.not)), calismalarListe.firstChild);
         if (!calismalarListe.querySelector(".calisma-satir"))
             calismalarListe.appendChild(elYap("div", "calisma-bos", "Kayıtlı çalışma yok."));
     })

@@ -479,9 +479,20 @@ def tablo_yaz(durum, tablo, not_metni=""):
         acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ("" if _sozluk_metin_sinama(k, sm) else sm)
         kolonlar.append({"ad": k, "tip": (t.get("tur") or {}).get(k, ""), "aciklama": acik})
     kaynak = " ".join([gorunen_ad(tablo), simdiki] + notlar + [k["ad"] + " " + k["aciklama"] for k in kolonlar])
+    # SIRA: ilk satirlar + kolon ozeti -> dil modelinin yorumu -> tablo aciklamasi. Aciklama yorumun ozetini ve kolon
+    # ozetinin hukumlerini de okur (tablonun satir duzeyini dogru yazsin); kullanicinin notlari yine kesin bilgidir.
+    son_yorum = ((t.get("yorumlar") or [None])[-1] or {}).get("yorum") or {}
+    hukumler = []
+    if tablo_yorum.ozet_var(t):
+        h = tablo_yorum.ozet_hukumleri(t["ozet"], [k["ad"] for k in kolonlar])
+        for kod in ("farkli", "tekrar", "tek", "bos"):
+            adlar = [k for k, v in h.items() if v["kod"] == kod]
+            if adlar:
+                hukumler.append("%s: %s" % (tablo_yorum.HUKUMLER[kod], ", ".join(adlar[:60])))
     metin, hata = "", None
     for _deneme in range(2):
-        metin, hata = llm_mod.tablo_aciklama_yaz(gorunen_ad(tablo), notlar, simdiki, kolonlar)
+        metin, hata = llm_mod.tablo_aciklama_yaz(gorunen_ad(tablo), notlar, simdiki, kolonlar,
+                                                 yorum=str(son_yorum.get("ozet") or ""), hukumler=hukumler)
         metin = re.sub(r"\s+", " ", str(metin or "")).strip()[:TABLO_ACIKLAMA_EN_UZUN]
         fazla = _dayanaksiz_sayilar(metin, kaynak) if metin else []
         if not fazla:
@@ -818,6 +829,11 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None):
             {"ad": hafiza_anahtari(tablo), "kolonlar": kolonlar, "zaman": zaman, "dagilim": dagilim or {},
              "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman, dagilim_payda=payda, takvim_gun=takvim_gun)},
             ensure_ascii=False, default=str))
+    # KOLON OZETI YENILENDI: dil modelinin yorumu varsa yeni ozetle denetlenir; hataliysa yenilenir, degilse kalir
+    try:
+        tablo_yorum.ozet_degisti(klasor, tablo)
+    except Exception:           # pylint: disable=broad-except
+        pass
 
 
 def _ozet_hafizadan(klasor, tablo, en_erken=0.0):
@@ -1557,8 +1573,15 @@ def _profil_zenginlestir(t, profiller, simdiki=False):
     """Profillere sozlukteki tanimi (MEVCUT TANIM; sinamadan gecmediyse ZAYIF isaretiyle), kullanicinin notlarini ve
     (istenirse) su anki aciklamayi ekler."""
     acik = t.get("aciklama") or {}
+    # tablonun TAMAMINDAN hukum (kolon ozeti varsa) ve dil modelinin tablo yorumundaki kolon yorumu (varsa)
+    hukum = tablo_yorum.ozet_hukumleri(t["ozet"], [p["ad"] for p in profiller]) if tablo_yorum.ozet_var(t) else {}
+    on_yorum = t.get("kolon_yorum") or {}
     for p in profiller:
         k = p["ad"]
+        if (hukum.get(k) or {}).get("kod") not in (None, "yok"):
+            p["hukum"] = hukum[k]["metin"]
+        if (on_yorum.get(k) or {}).get("metin"):
+            p["on_yorum"] = on_yorum[k]["metin"]
         sm = (t.get("sozluk_metin") or {}).get(k)
         if sm:
             p["mevcut"] = sm
@@ -1729,6 +1752,8 @@ def alan(durum):
                           # yorum_hazir: kolon ozeti var (yorum ancak o zaman istenebilir)
                           "yorum_is": _is_durumu(klasor, ad, "yorum"), "yorumlar": tablo_yorum.alan_kaydi(t),
                           "yorum_hazir": tablo_yorum.ozet_var(t),
+                          # son yorumun yeni kolon ozetiyle denetimi: {"zaman", "sonuc", "neden", "yorum_zaman"} | None
+                          "yorum_denetim": t.get("yorum_denetim") if isinstance(t.get("yorum_denetim"), dict) else None,
                           "ozet_is": _is_durumu(klasor, ad, "ozet"),
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
