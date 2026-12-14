@@ -25758,9 +25758,20 @@ function kaynakSayfasiAc(alan, kart) {
             const sar = elYap("div", "kts-isk-sar kts-oz-liste");
             sar.tabIndex = 0;
             const tb = elYap("table", "dg-tablo kts-oz-tablo"), hr = elYap("tr"), gv = elYap("tbody");
-            ["Değişken", "Açıklama"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            /* her değişkenin dayandığı BÜTÜN kolonlar (ölçü, süzgeç, tarih) ve SQL ifadesi (Oracle): sözlüğe de böyle girer */
+            const sqlVar = a.ozellikler.some(o => o.sql);
+            if (sqlVar) tb.classList.add("kts-oz-tablo-sql");
+            ["Değişken", "Açıklama"].concat(sqlVar ? ["Dayandığı Kolonlar", "Hesap (Oracle SQL)"] : []).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr);
-            a.ozellikler.forEach(o => { const tr_ = elYap("tr"); tr_.append(elYap("td", "gl-dg-kolon", o.ad), elYap("td", "", o.aciklama)); gv.appendChild(tr_); });
+            a.ozellikler.forEach(o => {
+                const tr_ = elYap("tr"); tr_.append(elYap("td", "gl-dg-kolon", o.ad), elYap("td", "", o.aciklama));
+                if (sqlVar) {
+                    const sq_ = elYap("td", "kts-oz-sql"); sq_.appendChild(elYap("code", "", o.sql || ""));
+                    if (o.yardimci) sq_.title = o.yardimci;
+                    tr_.append(elYap("td", "kts-oz-kaynak", (o.kaynaklar || []).join(", ")), sq_);
+                }
+                gv.appendChild(tr_);
+            });
             tb.append(thd, gv); sar.appendChild(tb);
             el.append(ab, sar);
         }

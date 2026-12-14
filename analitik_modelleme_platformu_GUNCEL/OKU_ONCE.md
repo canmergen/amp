@@ -5175,3 +5175,42 @@ sonda, 05 numarayla; bu bölümden önceki notlardaki «05 Kolon Özeti» ve «�
   (`calismalar/<çalışma>/kaynak_tablolar/<TABLO>/deger_dagilimlari.json`) o çalışmanın ekranda gösterdiği özetle AYNI
   hesaptan gelir: örneklemden ya da durdurulmuş özet ortak kayda yazılmaz, kolon seçimi çalışmaya özeldir ve ortak
   kayıt başka bir çalışmada yenilenince bu çalışmanın sayıları değişmemelidir. Bilerek tutulan kopya; birkaç KB.
+
+## Özetleme adımı: geniş tarif (`fe_agent/degisken_uretim.py`), her değişkenin SQL'i ve sözlüğü
+
+Ham işlem tablosundan (anahtar × işlem) yüzlerce değişkeni TEK özetleme adımıyla üretmek için. Hesabın tamamı Python /
+SQL / Spark'tadır; dil modeli hesap yapmaz, sayı yazmaz. **Ekranda bu tarifin formu henüz YOK** (sıradaki iş): tarif
+şimdilik yalnız sunucuya `tarif` alanıyla gönderilen özetleme adımında çalışır. Eski özetleme adımları (tek kolon
+kırılımı, ay / gün pencereleri) olduğu gibi çalışır; `tarif` alanı yoksa hiçbir şey değişmez.
+
+- **Tarif** (`adim["tarif"]`): `on_ek` (2-6 karakter, harfle başlar), `boyutlar` (en çok 4), `capraz`, `araliklar`,
+  `turevler`. Anahtar, ölçüler ve zaman (olay tarihi + referans) adımın kendi alanlarıdır.
+- **Süzgeç boyutu türleri** (her dilimin kısa bir KODU vardır; kod değişken adına girer):
+  `esit` iki kolon aynı (ör. müşteri = gönderen → giden), `deger` kolonun değeri, `icerir` metinde sözcük geçiyor
+  (büyük harfe çevrilip aranır), `saat` saat aralığı, `haftasonu` cumartesi / pazar.
+- **`capraz`: bir değişkende en çok kaç boyut BİRLİKTE süzülür.** 1: her boyut tek başına; boş: bütün boyutlar
+  birbiriyle çarpılır. Dört boyutun tam çarpımı hem değişken sayısını hem ad uzunluğunu şişirir.
+- **Pencereler.** «Son N gün» = 1..N gün önce (referans günü hariç; ad `7G`); gün aralığı `[başlangıç, bitiş]` iki uç
+  DAHİL (ör. `[3, 6]` = 3 - 6 gün önce; ad `G3_6`); `[0, 0]` referans günü. Ay pencereleri eskisi gibi (`3A`).
+  Referans, satırın KENDİ kolonudur (her anahtarın kendi referans günü) ya da sabit bir tarihtir.
+- **Yeni ölçüler** (yalnız tarifte): `gun` işlem yapılan farklı gün sayısı, `son` / `ilk` en yeni / en eski işlem kaç gün
+  önce, `gunluk_adet` / `gunluk_toplam` pencere günü başına ortalama, `pay_adet` / `pay_toplam` dilimin aynı
+  penceredeki bütüne oranı.
+- **Türevler:** iki gün penceresi arasında `oran` (`A * 1.0 / NULLIF(B, 0)`; payda sıfırsa boş) ve `fark`; satır sayısı
+  ve toplam ölçülerinde üretilir.
+- **Adlar Oracle'a göre: en çok 30 karakter** (`adim_donusum.AD_EN_UZUN`), harfle başlar, yalnız büyük harf / rakam /
+  alt çizgi. Ad = `ÖNEK_dilimkodları_pencere_ölçü` (ör. `ISL_GDN_KRP_7G_TOP`). Adlar KENDİLİĞİNDEN KISALTILMAZ
+  (okunmaz adlar çıkıyordu): en uzun ad 30'u aşıyorsa tarif reddedilir; ileti hangi adın kaç karakter olduğunu ve neyin
+  kısaltılacağını söyler (`ad_denetle`). Bir adım en çok 990 değişken üretir (Oracle'da tablo 1000 kolon taşır).
+- **Her değişkenin hesabı SQL olarak da yazılır** (`adim_donusum.ozellik_bilgisi`; sözlük lehçesi Oracle,
+  `SOZLUK_LEHCESI`): değişkenin `SELECT` içindeki ifadesi, dayandığı BÜTÜN kaynak kolonlar (ölçü, süzgeç, olay
+  tarihi, referans) ve ifadede geçen yardımcı kolonların anlamı (`AMP_GUN_FARK` referans - olay gün farkı, `AMP_GUN_NO`
+  günün sıra numarası, `AMP_SAAT` saat; iç sorguda bir kez hesaplanır). Eski özetleme adımlarında da üretilir.
+- **Nerede görünür.** Özetleme adımının kartındaki «Üretilen Değişkenler» tablosunda iki yeni sütun: «Dayandığı
+  Kolonlar» ve «Hesap (Oracle SQL)». Baz tablonun sözlüğünde (`baz_tarif.sozluk`): `KAYNAK` = dayandığı bütün kolonlar
+  (kökendeki tablo adıyla), `URETIM` = hangi adımda üretildiği + «Hesap (Oracle SQL): …» + yardımcı kolonların anlamı.
+- **pandas = SQL.** Aynı tarif pandas'ta ve SQL'de satır satır aynı sonucu verir (test: sqlite ile). Gerçek Oracle'da
+  ve Spark'ta ÇALIŞTIRILARAK doğrulanmadı.
+- **Henüz yok:** ekrandaki form; dil modelinin tarif önermesi; «en çok işlem yapılan karşı tarafın adedi ve payı» (iki
+  aşamalı toplama); referans tarihi olmayan tabloda dayanak seçimi; pencere sınırlarının var olan bir veri setiyle
+  karşılaştırılarak doğrulanması.

@@ -7393,6 +7393,16 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-onz-yorum-ad { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: #111; }
 .kts-onz-yorum:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #111; }
 .kts-onz-yorum:disabled { cursor: default; opacity: .6; }
+/* özetleme adımı: değişkenin SQL ifadesi (uzun olabilir: satır kırılır, tablo taşmaz) */
+.kts-oz-sql code { font-family: var(--yazi-kod, ui-monospace, Consolas, monospace); font-size: var(--fs-kucuk); white-space: normal; overflow-wrap: anywhere; }
+.kts-oz-sql, .kts-oz-kaynak { text-align: center; }
+.kts-oz-kaynak, .kts-oz-tablo-sql td { overflow-wrap: anywhere; }
+/* dört sütunlu hali: genel tablo genişlikleri (dördüncü sütun 62px) burada geçmez; en geniş yer SQL ifadesinin */
+.dg-tablo.kts-oz-tablo-sql th { white-space: normal; }
+.dg-tablo.kts-oz-tablo-sql th:nth-child(1) { width: 20%; }
+.dg-tablo.kts-oz-tablo-sql th:nth-child(2) { width: 28%; }
+.dg-tablo.kts-oz-tablo-sql th:nth-child(3) { width: 16%; }
+.dg-tablo.kts-oz-tablo-sql th:nth-child(4) { width: 36%; }
 /* kolon özeti yokken yorum düğmeleri görünmez (01 ve 03) */
 .kts-onz-yorum[hidden], .kts-yorum-btn[hidden] { display: none; }
 .kts-yorum { margin-top: var(--b-3); padding: var(--b-3); border: 1px solid var(--kenar); border-left: 4px solid var(--kirmizi); border-radius: var(--r-kucuk); background: var(--yuzey); display: flex; flex-direction: column; gap: var(--b-3); }

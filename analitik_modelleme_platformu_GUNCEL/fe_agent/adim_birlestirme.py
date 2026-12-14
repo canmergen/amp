@@ -817,8 +817,12 @@ def alan(klasor, veri):
         if tip == "birlestir":
             kayit.update({"sol_ad": ref_adi(veri, a["sol"]), "sag_ad": ref_adi(veri, a["sag"]), "kolonlar": a.get("kolonlar")})
         elif tip == "ozetle":
-            # uretilen degiskenler: adi ve (kodla yazilmis) aciklamasi
-            kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"]} for o in donusum.ozellikler(a)]
+            # uretilen degiskenler: adi, (kodla yazilmis) aciklamasi, dayandigi butun kolonlar ve SQL ifadesi (Oracle)
+            try:
+                kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"], "kaynaklar": o["kaynaklar"], "sql": o["sql"],
+                                        "yardimci": o["yardimci"]} for o in donusum.ozellik_bilgisi(a)]
+            except AdimHatasi:
+                kayit["ozellikler"] = [{"ad": o["ad"], "aciklama": o["aciklama"]} for o in donusum.ozellikler(a)]
         adimlar.append(kayit)
     ref, neden = sonuc_ref(veri)
     return {"adimlar": adimlar,

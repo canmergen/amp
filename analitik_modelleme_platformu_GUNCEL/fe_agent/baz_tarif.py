@@ -92,8 +92,10 @@ def _sorgu(veri, ref, lehce, gorunum):
 
 
 def _izler(veri, ref, kolonlar):
-    """{cikti kolonu: {"tablo", "kolon"} | {"adim", "aciklama", "olcu": [tablo, kolon] | None}}."""
+    """{cikti kolonu: {"tablo", "kolon"} | {"adim", "aciklama", "olcu": [tablo, kolon] | None, "kaynaklar":
+    [[tablo, kolon] ...] (dayandigi BUTUN kolonlar: olcu, suzgec, tarih), "sql": SQL ifadesi (Oracle), "yardimci"}}."""
     ozellik = {}                # adim id -> {degisken adi: ozellik}
+    bilgi = {}                  # adim id -> {degisken adi: sozluk bilgisi}
 
     def bul(r, kolon):
         if r["tur"] == "tablo":
@@ -107,7 +109,19 @@ def _izler(veri, ref, kolonlar):
                     ozellik[adim["id"]] = {o["ad"]: o for o in donusum.ozellikler(adim)}
                 o = ozellik[adim["id"]][kolon]
                 olcu = B.koken(veri, adim["kaynak"], o["kolon"]) if o["kolon"] else None
-                return {"adim": adim["ad"], "aciklama": o["aciklama"], "olcu": list(olcu) if olcu else None}
+                iz = {"adim": adim["ad"], "aciklama": o["aciklama"], "olcu": list(olcu) if olcu else None}
+                try:
+                    if adim["id"] not in bilgi:
+                        bilgi[adim["id"]] = {x["ad"]: x for x in donusum.ozellik_bilgisi(adim)}
+                    b = bilgi[adim["id"]][kolon]
+                    kaynaklar = []
+                    for k in b["kaynaklar"]:
+                        kk = B.koken(veri, adim["kaynak"], k)
+                        kaynaklar.append(list(kk) if kk else [adim["ad"], k])      # (uretilmis ara kolon: adimin adiyla)
+                    iz.update({"kaynaklar": kaynaklar, "sql": b["sql"], "yardimci": b["yardimci"]})
+                except (AdimHatasi, KeyError):
+                    pass
+                return iz
             return bul(adim["sol"] if taraf == "L" else adim["sag"] if taraf == "R" else adim["kaynak"], kaynak)
         return None
     bellek = {}
@@ -169,7 +183,8 @@ def kur(veri):
     tur, baglanti, lehce = _lehce(tablolar)
     gorunum = None if tur == "veritabanı" else {t: "T%d" % i for i, t in enumerate(tablolar)}
     izler = _izler(veri, ref, kolonlar)
-    ozellikler = [{"ad": k, "adim": izler[k]["adim"], "aciklama": izler[k]["aciklama"]}
+    ozellikler = [{"ad": k, "adim": izler[k]["adim"], "aciklama": izler[k]["aciklama"], "sql": izler[k].get("sql") or "",
+                   "kaynaklar": ["%s.%s" % (ks.gorunen_ad(t), c) for t, c in izler[k].get("kaynaklar") or []]}
                   for k in kolonlar if izler.get(k) and "adim" in izler[k]]
     return {"surum": SURUM, "sonuc": B.ref_adi(veri, ref), "ref": ref,
             "tablolar": [{"ad": t, "gorunen": ks.gorunen_ad(t), "sunucu": sunucu_tablo.sunucu_mu(t)} for t in tablolar],
@@ -344,9 +359,14 @@ def sozluk(durum, tarif, kolonlar):
             olcu = iz.get("olcu")
             ek = kaynak_tanimi(olcu[0], olcu[1]) if olcu else ""
             metin = iz["aciklama"] + ((" Ölçülen kolon %s: %s" % (olcu[1], ek.rstrip(".") + ".")) if ek else "")
+            # KAYNAK: degiskenin dayandigi BUTUN kolonlar (olcu, suzgec, tarih); URETIM: nasil hesaplandigi (SQL ifadesi)
+            kaynaklar = ["%s.%s" % (gorunen.get(t, t), c) for t, c in iz.get("kaynaklar") or []]
+            uretim = "özetleme adımında üretildi (%s)" % iz["adim"]
+            if iz.get("sql"):
+                uretim += ". Hesap (Oracle SQL): %s" % iz["sql"] + ((". Yardımcı kolonlar: %s" % iz["yardimci"]) if iz.get("yardimci") else "")
             satirlar.append({"DEGISKEN": k, "ACIKLAMA": metin, "KATEGORI": "tanımsız",
-                             "KAYNAK": ("%s.%s" % (gorunen.get(olcu[0], olcu[0]), olcu[1])) if olcu else iz["adim"],
-                             "URETIM": "özetleme adımında üretildi (%s)" % iz["adim"]})
+                             "KAYNAK": ", ".join(kaynaklar) or (("%s.%s" % (gorunen.get(olcu[0], olcu[0]), olcu[1])) if olcu else iz["adim"]),
+                             "URETIM": uretim})
             turetilen += 1
             continue
         metin = kaynak_tanimi(iz["tablo"], iz["kolon"])
