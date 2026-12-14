@@ -42,6 +42,9 @@ SAAT_DILIMLERI = {"gece": (0, 6, "GECE", "gece (00:00 - 05:59) yapılan"), "saba
                   "ogle": (12, 18, "OGLE", "öğle (12:00 - 17:59) yapılan"), "aksam": (18, 24, "AKSAM", "akşam (18:00 - 23:59) yapılan")}
 BANTLAR = {"es": "her «son N gün» penceresinin hemen öncesindeki aynı uzunlukta pencere", "ardisik": "ardışık pencerelerin arası"}
 BIRLIKTE_VARSAYILAN = 2
+SIZINTI_UYARISI = ("Referans tek bir sabit tarih ve sayfada hedef kolonu tanımlı: hedefin gözlendiği tarihten SONRAKİ işlemler de "
+                   "sayılabilir (hedef sızıntısı). Her satırın kendi referans / gözlem tarihini taşıyan kolonu kullanın ya da işlem "
+                   "tablosunu önce o tarihi taşıyan tabloyla birleştirin.")
 AY_SECENEK = (1, 2, 3, 6, 12)                # ay pencereleri
 NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
@@ -273,7 +276,7 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             continue
         b = {"tur": tur, "ad": str(s.get("ad") or "")[:60], "dilimler": []}
         o = None
-        if tur != "esit":
+        if tur not in ("esit", "soyad"):
             b["kolon"] = str(s.get("kolon") or "")
             _kk, o = _kolon_ozeti(veri, ref, b["kolon"])
             if _gizli(o):
@@ -293,6 +296,9 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             dilim = {"kod": "", "etiket": str(d.get("etiket") or "")[:60]}
             if tur == "esit":
                 dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or "")})
+            elif tur == "soyad":
+                # iki AD kolonunun son sozcugu (soyad) kodla karsilastirilir; adlar dil modeline GITMEZ (yalniz kolon adlari)
+                dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or ""), "ayni": d.get("ayni") is not False and str(d.get("ayni")).lower() != "false"})
             elif tur == "deger":
                 degerler = [str(v) for v in _liste(d.get("degerler")) if str(v).strip() != ""]
                 _deger_denetle(veri, ref, b["kolon"], degerler, gorulen, notlar_metni)
@@ -456,7 +462,7 @@ def isle(klasor, veri, ham, notlar, kaynak):
     onerilen, adimlar = {}, []
     for i, x in enumerate([a for a in _liste(ham.get("adimlar")) if isinstance(a, dict)][:ADIM_EN_COK]):
         kayit = {"no": i + 1, "tip": str(x.get("tip") or ""), "ad": re.sub(r"\s+", "_", str(x.get("ad") or "").strip())[:40],
-                 "gerekce": _temiz(x.get("gerekce"), kaynak, GEREKCE_EN_UZUN), "gecerli": False, "hata": "", "metin": "", "degisken": 0,
+                 "gerekce": _temiz(x.get("gerekce"), kaynak, GEREKCE_EN_UZUN), "gecerli": False, "hata": "", "uyari": "", "metin": "", "degisken": 0,
                  "govde": None, "eklenen": ""}
         try:
             govde, ek = _govde(kopya, x, onerilen, gorulen, notlar_metni)
@@ -465,6 +471,9 @@ def isle(klasor, veri, ham, notlar, kaynak):
             B.cikti_kolonlari(kopya, adim)                       # ciktisi kurulabiliyor mu (ad carpismasi vb.)
             kopya["adimlar"] = list(B._adimlar(kopya)) + [adim]
             onerilen[adim["ad"].upper()] = adim["id"]
+            rt_ = ((adim.get("zaman") or {}).get("referans") or {}).get("tur") if B._tip(adim) == "ozetle" else ""
+            if rt_ == "sabit" and B.hedef_tanimli(kopya):
+                kayit["uyari"] = SIZINTI_UYARISI
             kayit.update({"gecerli": True, "ad": adim["ad"], "tip": B._tip(adim), "metin": ne_yapar(kopya, adim, ek), "govde": govde,
                           "kaynak": " + ".join(B.ref_adi(kopya, g) for g in B._girdiler(adim)),
                           "degisken": donusum.ozellik_sayisi(adim) if B._tip(adim) == "ozetle" else 0})
@@ -593,5 +602,5 @@ def alan(veri):
                           "adimlar": [{"no": a["no"], "tip": a.get("tip") or "", "tip_adi": B.TIPLER.get(a.get("tip"), "Bilinmiyor"), "ad": a.get("ad") or "",
                                        "kaynak": a.get("kaynak") or "", "metin": a.get("metin") or "", "degisken": a.get("degisken") or 0,
                                        "gerekce": a.get("gerekce") or "", "gecerli": bool(a.get("gecerli")), "hata": a.get("hata") or "",
-                                       "eklendi": bool(a.get("eklenen") and a["eklenen"] in mevcut)} for a in oneri.get("adimlar") or []]}
+                                       "uyari": a.get("uyari") or "", "eklendi": bool(a.get("eklenen") and a["eklenen"] in mevcut)} for a in oneri.get("adimlar") or []]}
     return cikti

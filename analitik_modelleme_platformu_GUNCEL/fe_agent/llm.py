@@ -1386,12 +1386,19 @@ GİRDİ
                    "ogle", "aksam"]} : günün saat dilimi (gece 00 - 06, sabah 06 - 12, öğle 12 - 18,
                    akşam 18 - 24). Yalnız saat içeren tarih kolonunda.
                  {"tur": "haftasonu"} : cumartesi / pazar yapılanlar.
+                 {"tur": "soyad", "ad": "...", "dilimler": [{"etiket": "...", "kolon": ad soyad kolonu,
+                   "kolon2": öteki ad soyad kolonu, "ayni": true | false}]} : iki ad soyad kolonunun SOYADI
+                   (son sözcüğü) aynı / farklı olan satırlar (ör. gönderen ve alıcı aynı soyadlı → aile içi
+                   olabilir; farklı soyadlı → aile dışı). Karşılaştırmayı sistem yapar; adlar sana verilmez,
+                   kolonları ADLARINDAN ve açıklamalarından seç. Aynı ve farklı için iki ayrı dilim yaz.
       birlikte: bir değişkende en çok kaç süzgeç boyutu BİRLİKTE uygulanır: 1, 2 ya da 3. Yazmazsan 2.
       on_ek  : değişken adlarının başına gelecek 2 - 4 harflik kod (tablonun kısa adı).
       suzgecler ya da bantlar yazdıysan "kirilim" yazma (değer kırılımı "deger" türünde süzgeçtir) ve
       ölçülerde şunları da kullanabilirsin (kolon "" yazılır; gün içeren olay tarihi gerekir):
-      "gun" (işlem yapılan farklı gün sayısı), "son" (en yeni işlem kaç gün önce), "ilk" (en eski
-      işlem kaç gün önce).
+      "gun" (işlem yapılan farklı gün sayısı), "ay" (işlem yapılan farklı AY sayısı: düzenliliği
+      gösterir; ör. kira konulu GİDEN işlemin kaç ayda yapıldığı kiracılığı, GELEN işleminki ev
+      sahipliğini gösterir), "son" (en yeni işlem kaç gün önce), "ilk" (en eski işlem kaç gün önce).
+      Bayrak (0 / 1) ve artış / azalış değişkeni ÖNERME: adet ve ay sayısı zaten baz tabloda olur.
       Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
       adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.
@@ -1431,6 +1438,10 @@ KURALLAR
      hiç satırı olmayan dilimin değişkenleri hep 0 olur; öyle bir dilimi önerinden çıkar ya da
      sözcüklerini / değerlerini düzelt ve "yorum"da söyle. Pencerelere düşen satır sayıları
      pencere seçiminin dayanağıdır.
+ 13. HEDEF SIZINTISI: TABLOLAR'da bir tabloda Hedef kolonu belirtilmişse özetlemede sabit referans
+     KULLANMA ("referans_kolon" boş bırakma): her satırın kendi gözlem / başvuru / referans tarihini
+     taşıyan kolonu yaz. O kolon başka tablodaysa ÖNCE o tabloyla birleştirmeyi öner, sonra özetle.
+     Hangi kolonun o tarih olduğundan emin değilsen "sorular"a yaz.
 
 ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
 {"yorum": "...",

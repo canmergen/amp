@@ -577,6 +577,14 @@ def ozetle_dogrula(govde, kolonlar):
             if rk == kolon:
                 raise AdimHatasi("Referans tarihi kolonu olay tarihi kolonuyla aynı olamaz.")
             referans = {"tur": "kolon", "kolon": rk, "bicim": rb}
+        elif r.get("tur") == "son_olay":
+            # DAYANAK: kimligin (anahtarin) KENDI son islem gunu. Referans tarihi olmayan tabloda, kullanici acikca
+            # secerse. Yalniz genis tarifte ve gun iceren olay tarihiyle; ay penceresi kurulmaz.
+            if not tarif_ham:
+                raise AdimHatasi("«Kimliğin son işlem tarihi» dayanağı yalnız süzgeç boyutları / gün aralıkları açıkken seçilebilir.")
+            if bicim not in GUN_BICIMLERI:
+                raise AdimHatasi("«Kimliğin son işlem tarihi» dayanağı için olay tarihi gün içermeli (tarih ya da YYYYAAGG).")
+            referans = {"tur": "son_olay", "tarih": ""}
         else:
             referans = {"tur": "sabit", "tarih": _tarih(r.get("tarih")).isoformat()}
         def pencere_oku(ham, birim, ornek, en_cok):
@@ -605,6 +613,8 @@ def ozetle_dogrula(govde, kolonlar):
                                  "YYYYAAGG biçimindeki bir kolon seçin ya da ay penceresi kullanın." % kolon)
             if referans["tur"] == "kolon" and referans["bicim"] not in GUN_BICIMLERI:
                 raise AdimHatasi("Gün penceresi için referans tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde." % referans["kolon"])
+        if referans["tur"] == "son_olay" and pencereler:
+            raise AdimHatasi("«Kimliğin son işlem tarihi» dayanağıyla yalnız gün pencereleri ve gün aralıkları kullanılır; ay penceresini silin.")
         zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": pencereler, "gun_pencereler": gun_pencereler}
     adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
     if tarif_ham:
@@ -709,6 +719,9 @@ def _gun_fark_sql(adim, vt):
     olay = _gun_sql("K.%s" % _guvenli(z["kolon"]), z["bicim"], vt)
     if z["referans"]["tur"] == "kolon":
         ref = _gun_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt)
+    elif z["referans"]["tur"] == "son_olay":
+        # anahtarin kendi son islem gunu (pencere islevi: yalniz SELECT listesinde kullanilir, toplamanin icinde degil)
+        ref = "MAX(%s) OVER (PARTITION BY %s)" % (olay, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))
     else:
         d = _tarih(z["referans"]["tarih"])
         ref = str(gun_no(d.year, d.month, d.day))
@@ -820,10 +833,12 @@ def _gun_pandas(s, bicim):
     return d + np.floor((153 * m2 + 2) / 5) + 365 * y2 + np.floor(y2 / 4) - np.floor(y2 / 100) + np.floor(y2 / 400) - 32045
 
 
-def _gun_fark_pandas(df, z):
+def _gun_fark_pandas(df, z, anahtar=None):
     olay = _gun_pandas(df[z["kolon"]], z["bicim"])
     if z["referans"]["tur"] == "kolon":
         return _gun_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) - olay
+    if z["referans"]["tur"] == "son_olay":
+        return olay.groupby([df[k] for k in anahtar], dropna=False).transform("max") - olay
     d = _tarih(z["referans"]["tarih"])
     return gun_no(d.year, d.month, d.day) - olay
 
@@ -886,6 +901,14 @@ def _denetim_penceresi(adim):
     return "gun", 1, max(z["gun_pencereler"])
 
 
+DENETIM_FARK_KOLONU = "AMP_DN_FARK"
+
+
+def _gunlu(z):
+    """Olay ve referans tarihi GUN iceriyor mu (gun farki hesaplanabilir)."""
+    return z["bicim"] in GUN_BICIMLERI and (z["referans"]["tur"] != "kolon" or z["referans"]["bicim"] in GUN_BICIMLERI)
+
+
 def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
     bos = " OR ".join("K.%s IS NULL" % _guvenli(k) for k in adim["anahtar"])
     z = adim.get("zaman")
@@ -896,12 +919,18 @@ def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
         # en genis pencerenin icinde kalan satir: ay penceresi varsa en uzun ay, yoksa en genis gun penceresi / araligi;
         # hic pencere yoksa (genis tarifte yalniz hafta sonu / gun sayisi) tarihi dolu satirlar
         birim, bas, bit = _denetim_penceresi(adim)
+        gunlu = _gunlu(z)
+        # gun farki denetim kaynaginda AYRI bir kolondur (dayanak «kimligin son islem gunu» ise pencere islevidir;
+        # toplamanin icinde yazilamaz)
+        fark = ("K.%s" % DENETIM_FARK_KOLONU) if gunlu else _ay_fark_sql(adim, vt)
         if birim == "ay":
             ifade.append("SUM(CASE WHEN %s BETWEEN %d AND %d THEN 1 ELSE 0 END) AS A3" % (_ay_fark_sql(adim, vt), bas, bit))
         elif birim == "gun":
-            ifade.append("SUM(CASE WHEN %s BETWEEN %d AND %d THEN 1 ELSE 0 END) AS A3" % (_gun_fark_sql(adim, vt), bas, bit))
+            ifade.append("SUM(CASE WHEN %s BETWEEN %d AND %d THEN 1 ELSE 0 END) AS A3" % (fark, bas, bit))
         else:
             ifade.append("SUM(CASE WHEN %s THEN 0 ELSE 1 END) AS A3" % tarih_bos)
+        # REFERANSTAN SONRAKI satir (olay tarihi referanstan sonra): hicbir pencereye girmez
+        ifade.append("SUM(CASE WHEN %s < 0 THEN 1 ELSE 0 END) AS A4" % fark)
     girdi_kaynak = kaynak_sql
     if adim.get("tarif"):
         # PYTHON TESTI: her dilimde ve her pencerede kac satir var (hic satiri olmayan dilimin degiskenleri hep 0 olur)
@@ -909,6 +938,8 @@ def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
         girdi_kaynak = degisken_uretim.denetim_kaynak(adim, kaynak_sql, vt)
         for i, k in enumerate(degisken_uretim.denetim_kosullari(adim, vt)):
             ifade.append("SUM(CASE WHEN %s THEN 1 ELSE 0 END) AS S%d" % (k["sql"], i))
+    if z and _gunlu(z):
+        girdi_kaynak = "(SELECT K.*, %s AS %s FROM %s K)" % (_gun_fark_sql(adim, vt), DENETIM_FARK_KOLONU, girdi_kaynak)
     return {"girdi": "SELECT %s FROM %s K" % (", ".join(ifade), girdi_kaynak),
             "cikti": "SELECT COUNT(*) AS A0 FROM (SELECT %s FROM %s K GROUP BY %s) X" % (
                 ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), kaynak_sql, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))}
@@ -927,13 +958,18 @@ def ozetle_olc_pandas(df, adim):
         if z["referans"]["tur"] == "kolon":
             ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"])
             bos = df[z["kolon"]].isna() | df[z["referans"]["kolon"]].isna()
+        elif z["referans"]["tur"] == "son_olay":
+            ref, bos = None, df[z["kolon"]].isna()
         else:
             d = _tarih(z["referans"]["tarih"])
             ref, bos = d.year * 12 + d.month, df[z["kolon"]].isna()
         birim, bas, bit = _denetim_penceresi(adim)
+        gun_fark = _gun_fark_pandas(df, z, adim["anahtar"]) if _gunlu(z) else None
+        # referanstan SONRAKI satir (olay tarihi referanstan sonra): hicbir pencereye girmez
+        olcu["ref_sonrasi"] = int(((gun_fark if gun_fark is not None else (ref - olay)) < 0).sum())
         if birim is None:
             olcu.update({"tarih_bos": int(bos.sum()), "pencere_ici": int((~bos).sum())})
             return olcu
-        fark = (ref - olay) if birim == "ay" else _gun_fark_pandas(df, z)
+        fark = (ref - olay) if birim == "ay" else gun_fark
         olcu.update({"tarih_bos": int(bos.sum()), "pencere_ici": int(((fark >= bas) & (fark <= bit)).sum())})
     return olcu

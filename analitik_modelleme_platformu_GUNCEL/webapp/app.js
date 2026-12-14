@@ -24855,6 +24855,8 @@ function kaynakSayfasiAc(alan, kart) {
                 if (!a.gecerli) { const c_ = elYap("span", "kts-cip kirmizi", "Alınamaz"); c_.title = "Sistem bu adımı bu haliyle alamaz; nedenini yazıp öneriyi yeniden yazdırabilirsiniz"; tdD.appendChild(c_); }
                 else if (a.eklendi) tdD.appendChild(elYap("span", "kts-cip yesil", "Eklendi"));
                 else { const b_ = kucukDugme("Adım Olarak Ekle", "kts-oneri-ekle", () => oneriIste("baz_oneri_ekle", { no: a.no }), "Adımı «Adımlar» bölümüne ekler; orada denetlenir ve düzenlenebilir"); b_.disabled = !!oneriMesgul; tdD.appendChild(b_); }
+                /* sistemin uyarısı (ör. hedef sızıntısı riski): adım alınabilir ama bakılmalı */
+                if (a.gecerli && a.uyari) { const u_ = elYap("span", "kts-cip sari kts-oneri-uyari", "Sızıntı riski"); u_.title = a.uyari; tdD.appendChild(u_); }
                 tr_.appendChild(tdD);
                 gv.appendChild(tr_);
             });
@@ -24960,7 +24962,8 @@ function kaynakSayfasiAc(alan, kart) {
         return { liste: c, hata: hata };
     };
     const tarifBos = () => ({ acik: false, onEk: "", boyutlar: [], capraz: "", araliklar: "", kisaltilan: [] });
-    const dilimYeni = () => ({ kod: "", etiket: "", kolon: "", kolon2: "", deger: "", bas: "", bit: "" });
+    const dilimYeni = () => ({ kod: "", etiket: "", kolon: "", kolon2: "", deger: "", bas: "", bit: "", ayni: "1" });
+    const ikiKolonlu = tur => tur === "esit" || tur === "soyad";       /* dilimi iki kolonu karşılaştıran boyut türleri */
     /* ön ek ve dilim kodu değişken adına girer: yazılırken Türkçe harfler sadeleşir, büyük harfe döner, harf / rakam dışı düşer
        (sunucudaki kuralla aynı; ekranda görünen ile kaydedilen aynı olsun) */
     const KOD_TR = { "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "Ç": "C", "Ğ": "G", "İ": "I", "Ö": "O", "Ş": "S", "Ü": "U" };
@@ -24980,8 +24983,8 @@ function kaynakSayfasiAc(alan, kart) {
     /* kod yazılmamış olabilir (sunucu içerikten türetir); kolon ve değer gerekli */
     const boyutEksik = b => {
         if (b.tur === "haftasonu") return false;
-        if (b.tur !== "esit" && !b.kolon) return true;
-        return !b.dilimler.length || b.dilimler.some(d => (b.tur === "esit" ? !d.kolon || !d.kolon2 || d.kolon === d.kolon2
+        if (!ikiKolonlu(b.tur) && !b.kolon) return true;
+        return !b.dilimler.length || b.dilimler.some(d => (ikiKolonlu(b.tur) ? !d.kolon || !d.kolon2 || d.kolon === d.kolon2
             : b.tur === "saat" ? !(/^\d+$/.test(String(d.bas).trim()) && /^\d+$/.test(String(d.bit).trim()) && Number(d.bas) < Number(d.bit) && Number(d.bit) <= 24) : !String(d.deger).trim()));
     };
     /* üretilecek değişken sayısı. Eski biçim: ölçü × (kırılımsız + seçilen değerler) × pencere (pencere yoksa 1).
@@ -25008,7 +25011,7 @@ function kaynakSayfasiAc(alan, kart) {
             if (dn.sag_tekrar > 0 || (a.tur === "ic" && dn.eslesmeyen > 0)) return ["sari", "Bakmanız gereken var"];
         } else {
             if (!dn.cikti_satir) return ["kirmizi", "Çıktıda satır yok"];
-            if (tip === "ozetle" && (dn.bos_anahtar > 0 || (a.zaman && !dn.pencere_ici) || (dn.suzgec_satir || []).some(x => !x.satir))) return ["sari", "Bakmanız gereken var"];
+            if (tip === "ozetle" && (dn.bos_anahtar > 0 || (a.zaman && !dn.pencere_ici) || (dn.suzgec_satir || []).some(x => !x.satir) || a.referans_uyari)) return ["sari", "Bakmanız gereken var"];
         }
         return ["yesil", "Sorun görülmedi"];
     };
@@ -25036,7 +25039,8 @@ function kaynakSayfasiAc(alan, kart) {
                               pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", ") },
                      tarif: !a.tarif ? tarifBos() : { acik: true, onEk: a.tarif.on_ek || "",
                          boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
-                             deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit) })) })),
+                             deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit),
+                             ayni: d.ayni === false ? "0" : "1" })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
                          kisaltilan: (a.tarif.kisaltilan || []).slice() } };
@@ -25076,13 +25080,13 @@ function kaynakSayfasiAc(alan, kart) {
             const og = Object.assign(g, { kaynak: refCoz(f.kaynak), anahtar: f.anahtar.slice(),
                 olculer: f.olculer.filter(o => o.islev).map(o => ({ kolon: kolonsuzMu(o.islev) ? "" : o.kolon, islev: o.islev })),
                 kirilim: !t.acik && kr.acik && kr.kolon ? { kolon: kr.kolon, tip: kr.tip, degerler: kr.degerler.slice() } : null,
-                zaman: z.acik && z.kolon ? { kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? { tur: "kolon", kolon: z.refKolon, bicim: z.refBicim } : { tur: "sabit", tarih: z.refTarih },
+                zaman: z.acik && z.kolon ? { kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? { tur: "kolon", kolon: z.refKolon, bicim: z.refBicim } : z.refTur === "son_olay" ? { tur: "son_olay" } : { tur: "sabit", tarih: z.refTarih },
                                              pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) } : null });
             /* geniş tarif KAPALIYKEN gövdeye girmez (eski adımlar olduğu gibi kalır) */
             if (t.acik) og.tarif = { on_ek: kodYaz(t.onEk),
                 boyutlar: t.boyutlar.map(b => b.tur === "haftasonu" ? { tur: b.tur } : Object.assign({ tur: b.tur, dilimler: b.dilimler.map(d => Object.assign({ kod: kodYaz(d.kod), etiket: d.etiket.trim() },
-                        b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : { sozcukler: String(d.deger) })) },
-                    b.tur === "esit" ? {} : { kolon: b.kolon }, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
+                        b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "soyad" ? { kolon: d.kolon, kolon2: d.kolon2, ayni: d.ayni !== "0" } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : { sozcukler: String(d.deger) })) },
+                    ikiKolonlu(b.tur) ? {} : { kolon: b.kolon }, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
                 araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
             return og;
@@ -25109,7 +25113,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (!f.olculer.length || f.olculer.some(o => !olcuTam(o))) return [false, "Ölçülerde kolon eksik"];
         const z = f.zaman, t = f.tarif || tarifBos(), ar = aralikOku(t.araliklar);
         if (!t.acik && f.kirilim.acik && (!f.kirilim.kolon || !f.kirilim.degerler.length)) return [false, "Değer kırılımında kolon ve en az bir değer seçin"];
-        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + (t.acik ? ar.liste.length : 0)))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
+        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : z.refTur === "son_olay" ? false : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + (t.acik ? ar.liste.length : 0)))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
         if (t.acik) {
             if (t.boyutlar.some(boyutEksik)) return [false, "Süzgeç boyutlarında kolon ya da değer eksik"];
             if (ar.hata) return [false, "Gün aralıkları «başlangıç-bitiş» biçiminde yazılmalı (ör. 4-6, 8-14)"];
@@ -25612,10 +25616,14 @@ function kaynakSayfasiAc(alan, kart) {
             const s2 = bicSec(z.bicim, v => { z.bicim = v; ciz(); });
             s2.classList.add("kts-oz-tarih-bicim"); s2.setAttribute("aria-label", "Olay tarihinin biçimi");
             const st1 = donSatir(); st1.append(etiket("Olay tarihi"), s1, s2);
-            const s3 = iskSec([["sabit", "Sabit bir tarih (bütün satırlar için aynı)"], ["kolon", "Aynı satırdaki bir kolon (ör. gözlem ayı)"]], z.refTur, v => { z.refTur = v; ciz(); });
+            /* «kimliğin son işlem tarihi»: referans tarihi OLMAYAN tabloda, kullanıcı açıkça seçerse (yalnız süzgeç boyutları /
+               gün aralıkları açıkken; ay penceresi kurulmaz) */
+            const s3 = iskSec([["sabit", "Sabit bir tarih (bütün satırlar için aynı)"], ["kolon", "Aynı satırdaki bir kolon (ör. gözlem ayı)"]]
+                .concat(t.acik || z.refTur === "son_olay" ? [["son_olay", "Kimliğin kendi son işlem tarihi (referans tarihi yoksa)"]] : []), z.refTur, v => { z.refTur = v; ciz(); });
             s3.classList.add("kts-oz-ref-tur"); s3.setAttribute("aria-label", "Referans tarihinin türü");
             const st2 = donSatir(); st2.append(etiket("Referans tarihi"), s3);
-            if (z.refTur === "kolon") {
+            if (z.refTur === "son_olay") { /* ek giriş yok */ }
+            else if (z.refTur === "kolon") {
                 const s4 = kolSec(z.refKolon, v => { z.refKolon = v; z.refBicim = (bilgi[v] || {}).bicim || ""; ciz(); }, z.kolon);
                 s4.classList.add("kts-oz-ref-kolon"); s4.setAttribute("aria-label", "Referans tarihi kolonu");
                 const s5 = bicSec(z.refBicim, v => { z.refBicim = v; ciz(); });
@@ -25643,7 +25651,7 @@ function kaynakSayfasiAc(alan, kart) {
         const tr = elYap("div", "kts-don-liste kts-oz-tarif");
         tr.appendChild(isaretKutu("Ölçüleri birden çok süzgeçle ve gün aralıklarında da hesapla (ör. giden / gelen, gece saatleri, hafta sonu, 4 - 6 gün önce)", t.acik, v => {
             t.acik = v;
-            if (!v) { f.olculer = f.olculer.filter(o => islevler[o.islev]); if (!f.olculer.length) f.olculer.push({ islev: "adet", kolon: "" }); }
+            if (!v) { f.olculer = f.olculer.filter(o => islevler[o.islev]); if (!f.olculer.length) f.olculer.push({ islev: "adet", kolon: "" }); if (z.refTur === "son_olay") z.refTur = "sabit"; }
             ciz();
         }, "kts-oz-tarif-ac"));
         if (t.acik) {
@@ -25671,11 +25679,16 @@ function kaynakSayfasiAc(alan, kart) {
                     const gk = kodGiris(d.kod, "Kod", v => { d.kod = v; yan2(); }, "kts-don-deger kts-oz-dilim-kod");
                     gk.maxLength = 8; gk.setAttribute("aria-label", sira + "kod"); gk.title = "Değişken adına girer (harf ve rakam). Boş bırakılırsa değerden / sözcükten türetilir; ad sığmazsa kendiliğinden kısaltılır";
                     st.appendChild(gk);
-                    if (b.tur === "esit") {
-                        const k1 = kolSec(d.kolon, v => { d.kolon = v; ciz(); }), k2 = kolSec(d.kolon2, v => { d.kolon2 = v; ciz(); });
+                    if (ikiKolonlu(b.tur)) {
+                        const k1 = kolSec(d.kolon, v => { d.kolon = v; ciz(); }, b.tur === "soyad" ? "Ad soyad kolonu" : ""), k2 = kolSec(d.kolon2, v => { d.kolon2 = v; ciz(); }, b.tur === "soyad" ? "Öteki ad soyad kolonu" : "");
                         k1.classList.add("kts-oz-dilim-kolon"); k1.setAttribute("aria-label", sira + "ilk kolon");
                         k2.classList.add("kts-oz-dilim-kolon2"); k2.setAttribute("aria-label", sira + "ikinci kolon");
-                        st.append(k1, elYap("span", "kts-adim-esit", "="), k2);
+                        if (b.tur === "soyad") {
+                            /* iki ad soyad kolonunun SOYADI (son sözcüğü) aynı mı farklı mı: karşılaştırmayı sunucu yapar */
+                            const sa = iskSec([["1", "soyadı aynı"], ["0", "soyadı farklı"]], d.ayni, v => { d.ayni = v; ciz(); });
+                            sa.classList.add("kts-oz-dilim-ayni"); sa.setAttribute("aria-label", sira + "soyad aynı mı farklı mı");
+                            st.append(k1, sa, k2);
+                        } else st.append(k1, elYap("span", "kts-adim-esit", "="), k2);
                     } else if (b.tur === "saat") {
                         const g1 = metinGiris(d.bas, "Başlangıç saati (0)", v => { d.bas = v; yan2(); }, "kts-don-deger kts-oz-dilim-bas", "number");
                         const g2 = metinGiris(d.bit, "Bitiş saati (6)", v => { d.bit = v; yan2(); }, "kts-don-deger kts-oz-dilim-bit", "number");
@@ -25745,7 +25758,7 @@ function kaynakSayfasiAc(alan, kart) {
             ? [f.suz.map(k_ => [k_.kolon, k_.islem, k_.tip]), f.doldur.map(d => [d.kolon, d.tip]), f.tekil.acik, f.tekil.anahtar, f.tekil.sirala, f.tekil.yon, f.hepsi, f.adlar.map(x => x.kolon),
                (f.turet || []).map(t_ => [t_.tur, t_.kolon, t_.kurallar.map(k_ => k_.islem), t_.kosullar.map(k_ => [k_.kolon, k_.islem])])]
             : [f.anahtar, f.olculer, f.kirilim.acik, f.kirilim.kolon, krKoken ? adimDag[dagAnahtar(krKoken)].durum : "", f.zaman.acik, f.zaman.kolon, f.zaman.bicim, f.zaman.refTur, f.zaman.refKolon, f.zaman.refBicim,
-               (f.tarif || {}).acik, ((f.tarif || {}).boyutlar || []).map(b => [b.tur, b.kolon, b.dilimler.map(d => [d.kolon, d.kolon2])]), (f.tarif || {}).capraz,
+               (f.tarif || {}).acik, ((f.tarif || {}).boyutlar || []).map(b => [b.tur, b.kolon, b.dilimler.map(d => [d.kolon, d.kolon2, d.ayni])]), (f.tarif || {}).capraz,
                (f.tarif || {}).acik ? [pencereListe(f.zaman.gunPencereler), aralikOku(f.tarif.araliklar).liste, ((f.tarif || {}).kisaltilan || []).length] : []];
         const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.tip, f.kaynak, yapi, adimMesgul[id] || ""]);
         if (k.formImza === imza_) return;
@@ -25876,12 +25889,15 @@ function kaynakSayfasiAc(alan, kart) {
         }
         const oz = (adimEk[id] || {}).oz;
         const imza_ = JSON.stringify([a ? a.sorun : "", dn ? [dn.zaman, dn.guncel] : 0, is_.durum || "", is_.hata || "", is_.sure || 0, kirli, !!a, ek.onz ? ek.onz.no : 0, ek.sql ? ek.sql.no : 0,
-                                      a ? [a.ozellik_sayisi || 0, a.ozellik_imza || ""] : 0, oz ? oz.no : 0]);
+                                      a ? [a.ozellik_sayisi || 0, a.ozellik_imza || "", a.referans_uyari || ""] : 0, oz ? oz.no : 0]);
         if (k.sonucImza === imza_) return;
         k.sonucImza = imza_;
         el.textContent = "";
         if (!a) { el.appendChild(elYap("div", "gl-not kts-adim-yok", "Seçimleri yapıp «Kaydet ve Denetle»ye basın: adım kaydedilir ve sayıları hesaplanır.")); return; }
         if (a.sorun) el.appendChild(iskBulgu("", "Adım bu haliyle kurulamıyor", a.sorun + " Kaynağı ya da seçimleri düzeltip yeniden kaydedin."));
+        /* HEDEF SIZINTISI riski (sunucudan): dayanak her satırın kendi referans tarihi değil ve sayfada hedef kolonu tanımlı */
+        if (a.referans_uyari) el.appendChild(iskBulgu("bilgi", "Hedef sızıntısı riski", (a.referans_uyari === "son_olay" ? "Dayanak kimliğin son işlem tarihi" : "Referans tek bir sabit tarih")
+            + " ve sayfada hedef kolonu tanımlı: hedefin gözlendiği tarihten sonraki işlemler de sayılabilir. Her satırın kendi referans / gözlem tarihini taşıyan kolonu seçin ya da işlem tablosunu önce o tarihi taşıyan tabloyla birleştirin."));
         if (is_.durum === "calisiyor") el.appendChild(elYap("div", "gl-not kts-is kts-adim-calisiyor", "Adım denetleniyor. Geçen süre " + sureYaz(is_.sure) + "."));
         if (is_.durum === "hata" && !a.sorun) el.appendChild(iskBulgu("", "Denetim yapılamadı", is_.hata || ""));
         if (!dn) { if (!is_.durum && !a.sorun) el.appendChild(elYap("div", "gl-not kts-adim-yok", "Henüz denetlenmedi. «Kaydet ve Denetle»ye basın.")); }
@@ -25906,6 +25922,7 @@ function kaynakSayfasiAc(alan, kart) {
             } else if (tip_ === "ozetle") {
                 olcu = [["Kaynak Satır", ftBinlik(dn.girdi_satir)], ["Anahtarı Boş Satır", ftBinlik(dn.bos_anahtar)]];
                 if (a.zaman) olcu.push(["Tarihi Boş Satır", ftBinlik(dn.tarih_bos)], ["En Geniş Pencereye Giren Satır", ftBinlik(dn.pencere_ici)]);
+                if (a.zaman && dn.ref_sonrasi !== undefined && dn.ref_sonrasi !== null) olcu.push(["Referanstan Sonraki Satır", ftBinlik(dn.ref_sonrasi)]);
                 olcu.push(["Çıktı Satır (Anahtar Sayısı)", ftBinlik(dn.cikti_satir)], ["Üretilen Değişken", ftBinlik(a.ozellik_sayisi || 0)], ["Çıktı Kolon", ftBinlik(dn.cikti_kolon)]);
                 if (!dn.girdi_satir) bulgular.push(["", "Kaynakta satır yok", "Özetlenecek satır bulunmadı."]);
                 else {
@@ -25917,6 +25934,7 @@ function kaynakSayfasiAc(alan, kart) {
                         + " değişkenleri hep 0 çıkar. Sözcükleri / değerleri düzeltin ya da dilimi çıkarın."]);
                     if (bosP.length && dn.pencere_ici) bulgular.push(["bilgi", "Hiç satırı olmayan pencere var", bosP.map(x => x.kod + " (" + x.metin + ")").join(", ") + ": bu " + (bosP.length > 1 ? "pencerelerin" : "pencerenin") + " değişkenleri hep 0 çıkar."]);
                     if (dn.bos_anahtar > 0) bulgular.push(["bilgi", "Anahtarı boş satır var", ftBinlik(dn.bos_anahtar) + " satırın anahtarı boş; bu satırlar anahtarı boş ayrı bir satırda toplanır. İstemiyorsanız önce bir düzeltme adımıyla süzün."]);
+                    if (a.zaman && dn.ref_sonrasi > 0) bulgular.push(["ornek", "Referanstan sonraki satır var", ftBinlik(dn.ref_sonrasi) + " satırın olay tarihi referans tarihinden sonra; bu satırlar hiçbir pencereye girmez."]);
                     if (a.zaman && dn.tarih_bos > 0) bulgular.push(["ornek", "Tarihi boş satır var", ftBinlik(dn.tarih_bos) + " satırın tarihi boş; bu satırlar hiçbir pencereye girmez."]);
                 }
                 if (!bulgular.length) bulgular.push(["tamam", "Sorun görülmedi", "Her anahtar için tek satır üretildi."]);

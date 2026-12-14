@@ -5287,3 +5287,40 @@ bile sorgusuz kullanılıyordu (yalnız kolon listesine bakılıyordu).
 (`basic:SIZE` motor seçiminde zaten kullanılıyordu). Okunamazsa durum `bilinmiyor` olur, hata vermez. Aynı boyutta ve
 aynı sayıda dosyayla yeniden yazılan tablo (içerik değişmiş, bayt sayısı birebir aynı) yakalanmaz. Hesap sürerken arka
 uç yeniden başlarsa yarım kalan özet yine kaybolur. Adım denetimleri ve baz tablo henüz parmak izine bağlı değil.
+
+## Özetleme: referans dayanağı, hedef sızıntısı uyarısı; soyad dilimi, düzenlilik ölçüsü, sözcük başından eşleşme
+
+**Referans dayanağı** (özetleme adımının «Referans tarihi» seçimi; sırayla tercih edilir):
+1. Aynı satırdaki kolon (her satırın kendi gözlem / başvuru tarihi). Kolon başka tablodaysa işlem tablosu önce o tabloyla
+   birleştirilir, sonra özetlenir.
+2. Sabit bir tarih (bütün satırlar için aynı).
+3. **Kimliğin kendi son işlem tarihi** (`referans.tur = "son_olay"`): referans tarihi OLMAYAN tabloda, kullanıcı açıkça
+   seçerse. Yalnız geniş tarif açıkken, gün içeren olay tarihiyle; ay penceresi kurulmaz. SQL'de pencere işlevidir
+   (`MAX(gün) OVER (PARTITION BY anahtar)`; iç sorguda). «Son 7 gün» kimliğin son işlem gününden ÖNCEKİ 1 - 7 gündür;
+   `0-0` son işlem günüdür. Dil modeli bunu önermez.
+- **Hedef sızıntısı uyarısı** (`adim.referans_uyari`; `adim_birlestirme.hedef_tanimli`): dayanak sabit tarih ya da son
+  işlem tarihiyken sayfadaki tablolardan birinde HEDEF kolonu belirtilmişse adım kartında sarı «Hedef sızıntısı riski»
+  çıkar (hedefin gözlendiği tarihten sonraki işlemler de sayılabilir) ve adımın durumu «Bakmanız gereken var» olur. Dil
+  modelinin önerisinde aynı durum «Sızıntı riski» çipiyle işaretlenir (`baz_oneri.SIZINTI_UYARISI`); istemde hedef
+  varken sabit referans önermemesi yazılıdır (kural 13).
+- **Denetimde «Referanstan Sonraki Satır»** (`denetim.ref_sonrasi`; SQL = pandas): olay tarihi referanstan sonra olan
+  satır sayısı. Bu satırlar hiçbir pencereye girmez; sayının büyüklüğü referansın doğru seçilip seçilmediğini gösterir.
+
+**Motor ekleri** (`fe_agent/degisken_uretim.py`):
+- **Soyad dilimi** (`tur: "soyad"`; dilimde iki AD SOYAD kolonu ve `ayni`): iki kolonun SON SÖZCÜĞÜ (soyad) aynı /
+  farklı olan satırlar (ör. gönderen ve alıcı aynı soyadlı → aile içi olabilir). Büyük / küçük ve Türkçe harf ayrımı
+  yok; ikisi de dolu olmalı; tek harfli son sözcük ve kurum sonekleri (`KURUM_SONEKLERI`: AS, STI, LTD ...) ne aynı ne
+  farklı sayılır. Satır başına bir kez hesaplanır (`AMP_D_<kod>` bayrağı). Oracle `REGEXP_SUBSTR`, Spark
+  `REGEXP_EXTRACT`, PostgreSQL `SUBSTRING ... FROM`, SQL Server `RIGHT / CHARINDEX`. Adlar veritabanından çıkmaz; dil
+  modeli yalnız kolon ADLARINI görür. SINIR: bu «aynı soyad»dır, «aile» değil: evlenince soyadı değişenler ayrı,
+  yaygın soyadlı yabancılar aynı sayılır; ad kolonu «SOYAD AD» sırasındaysa son sözcük ad olur.
+- **«İşlem yapılan farklı ay sayısı» ölçüsü** (`islev: "ay"`): düzenliliği gösterir. Konu (ör. kira) × yön ile
+  birlikte: kira konulu GİDEN işlemin kaç ayda yapıldığı kiracılığı, GELEN işleminki ev sahipliğini gösterir. Ayrı bayrak
+  üretilmez (ay sayısı ve adet zaten baz tabloda; bayrak ve artış / azalış model akışında türetilir).
+- **Metin araması sözcüğün BAŞINDAN eşleşir:** metin sadeleşir (büyük harf, Türkçe harf, noktalama boşluk), başına
+  ve sonuna boşluk eklenir, sözcük `'% SOZCUK%'` ile aranır. «kira» → «kira», «kirası», «kira-ödeme» bulunur;
+  «ukira» bulunmaz. («kiraz» da bulunur: ek ile kök ayırt edilemez; gerekiyorsa sözcük daha uzun yazılır.) Önceki
+  halde sözcük metnin herhangi bir yerinde aranıyordu.
+
+**Doğrulama:** pandas = SQL (sqlite) = yerel Spark (1.081 değişkenli tarif; soyad, sözcük başı, ay sayısı; ayrıca son
+işlem dayanağı). Gerçek Oracle'da ve canlı Dataiku'da çalıştırılmadı.

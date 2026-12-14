@@ -470,8 +470,8 @@ def denetle_sql(veri, adim, baglanti):
     sonuc = {"girdi_satir": _tam(g[0]), "bos_anahtar": _tam(g[1]), "cikti_satir": _tam(tek(sql["cikti"])[0]), "cikti_kolon": cikti_kolon}
     sabit = 2
     if adim.get("zaman"):
-        sonuc.update({"tarih_bos": _tam(g[2]), "pencere_ici": _tam(g[3])})
-        sabit = 4
+        sonuc.update({"tarih_bos": _tam(g[2]), "pencere_ici": _tam(g[3]), "ref_sonrasi": _tam(g[4])})
+        sabit = 5
     if adim.get("tarif"):
         # her dilimde ve her pencerede kac satir (sorgudaki S0, S1 ... kolonlari; sira degisken_uretim.denetim_kosullari ile ayni)
         from fe_agent import degisken_uretim
@@ -732,6 +732,11 @@ def onizle(durum, id_):
     return dict(ks._onizleme_kur(df), kapsam=kapsam)
 
 
+def hedef_tanimli(veri):
+    """Sayfadaki tablolardan birinde HEDEF kolonu belirtilmis mi (rol)."""
+    return any(ks.roller(t)["hedef"]["kolonlar"] for t in (veri.get("tablo") or {}).values() if isinstance(t, dict))
+
+
 def ozellik_listesi(durum, id_):
     """Ozetleme adiminin urettigi degiskenler: adi, (kodla yazilmis) aciklamasi, dayandigi butun kolonlar, SQL ifadesi
     (Oracle), yardimci kolonlarin anlami, kisaltilmamis adi. {"id", "imza", "liste"}."""
@@ -816,6 +821,7 @@ def alan(klasor, veri):
     adimlar, kullanilan_adim, kullanilan_tablo = [], set(), set()
     denetimler = veri.get("adim_denetim") or {}
     bellek = {}
+    hedef_var = hedef_tanimli(veri)
     for i, a in enumerate(_adimlar(veri)):
         sorun, cikti_kolon, yol, tip = "", 0, "", _tip(a)
         try:
@@ -839,6 +845,10 @@ def alan(klasor, veri):
             # satir olabilir: yalniz istenince gider (ozellik_listesi; arayuz "ozellik_imza" degisince yeniden ister)
             kayit["ozellik_sayisi"] = donusum.ozellik_sayisi(a)
             kayit["ozellik_imza"] = imza(veri, a)
+            # HEDEF SIZINTISI riski: dayanak her satirin kendi referans tarihi degil (tek sabit tarih ya da kimligin son
+            # islem gunu) ve sayfada hedef kolonu tanimli -> hedefin gozlendigi tarihten sonraki islemler de sayilabilir
+            rt = ((a.get("zaman") or {}).get("referans") or {}).get("tur")
+            kayit["referans_uyari"] = rt if rt in ("sabit", "son_olay") and hedef_var else ""
         adimlar.append(kayit)
     ref, neden = sonuc_ref(veri)
     return {"adimlar": adimlar,

@@ -55,20 +55,26 @@ ARALIK_GUN_EN_COK = D.PENCERE_GUN_EN_COK
 ETIKET_EN_UZUN = 60
 KOD_EN_UZUN = 8
 GUN_NO_KOLONU = "AMP_GUN_NO"
+AY_NO_KOLONU = "AMP_AY_NO"
 SAAT_KOLONU = "AMP_SAAT"
 BAYRAK_ON_EKI = "AMP_D_"
 TR_BUYUK = ("ÇĞİÖŞÜ", "CGIOSU")            # UPPER'dan SONRA kalan Turkce buyuk harfler -> sade karsiliklari
-_TR_BUYUK = str.maketrans(TR_BUYUK[0], TR_BUYUK[1])
+NOKTALAMA = ".,;:!?()/-_*+"                # metinde BOSLUGA cevrilen isaretler (sozcuk sinirlari belli olsun)
+_TR_BUYUK = str.maketrans(TR_BUYUK[0] + NOKTALAMA, TR_BUYUK[1] + " " * len(NOKTALAMA))
 _SESLI = "AEIOU"
 DILIM_TURLERI = {"esit": "İki kolon aynı", "deger": "Kolonun değeri", "icerir": "Metin içeriyor", "saat": "Saat aralığı",
-                 "haftasonu": "Hafta sonu"}
+                 "haftasonu": "Hafta sonu", "soyad": "Soyad aynı / farklı"}
+# SOYAD karsilastirmasinda «soyad» sayilmayan SON SOZCUKLER (kurum adlari): bu satirlar ne «ayni» ne «farkli» sayilir
+KURUM_SONEKLERI = ("AS", "STI", "LTD", "SIRKETI", "SAN", "TIC", "BANKASI", "BANK", "VAKFI", "DERNEGI", "KOOPERATIFI", "MUDURLUGU",
+                   "BASKANLIGI", "BELEDIYESI", "UNIVERSITESI", "HOLDING", "SIGORTA")
 # yeni olculer: islev -> (ad kodu, aciklama)
-YENI_ISLEVLER = {"gun": ("GUN", "işlem yapılan farklı gün sayısı"), "son": ("SON", "en yeni işlemin kaç gün önce olduğu"),
-                 "ilk": ("ILK", "en eski işlemin kaç gün önce olduğu")}
+YENI_ISLEVLER = {"gun": ("GUN", "işlem yapılan farklı gün sayısı"), "ay": ("AY", "işlem yapılan farklı ay sayısı"),
+                 "son": ("SON", "en yeni işlemin kaç gün önce olduğu"), "ilk": ("ILK", "en eski işlemin kaç gün önce olduğu")}
 ISLEV_KODU = dict((k, v[0]) for k, v in D.ISLEVLER.items())
 ISLEV_KODU.update((k, v[0]) for k, v in YENI_ISLEVLER.items())
-KOLONSUZ = ("adet", "gun", "son", "ilk")       # olcu kolonu istemeyen islevler
-GUN_ISTEYEN = ("gun", "son", "ilk")            # olay tarihi GUN icermeli
+KOLONSUZ = ("adet", "gun", "ay", "son", "ilk")     # olcu kolonu istemeyen islevler
+GUN_ISTEYEN = ("gun", "son", "ilk")                # olay tarihi GUN icermeli
+TARIH_ISTEYEN = GUN_ISTEYEN + ("ay",)              # olay tarihi kolonu gerekir («ay» YYYYAA donemle de olur)
 
 
 def alan_bilgisi():
@@ -119,7 +125,7 @@ def _sozcukler(ham):
     cikti = []
     for p in parcalar:
         # aranan sozcuk veriyle AYNI bicime getirilir (buyuk harf, Turkce harf sade); harf, rakam, bosluk, nokta, tire disi duser
-        s = re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 .\-]", " ", str(p).upper().translate(_TR_BUYUK).translate(D._TR).upper())).strip()[:40]
+        s = re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 ]", " ", str(p).upper().translate(_TR_BUYUK).translate(D._TR).upper())).strip()[:40]
         if s and s not in cikti:
             cikti.append(s)
     return cikti
@@ -135,6 +141,8 @@ def _kod_oner(tur, boyut, dilim):
         return _sade(dilim["sozcukler"][0]) or _sade(dilim.get("etiket"))
     if tur == "saat":
         return "S%02d%02d" % (dilim["bas"], dilim["bit"])
+    if tur == "soyad":
+        return "AYSOY" if dilim["ayni"] else "FRSOY"
     return "HS"
 
 
@@ -173,11 +181,13 @@ def dogrula(ham, kolonlar, adim, ad=""):
             if not isinstance(d, dict):
                 continue
             dilim = {"kod": "", "etiket": _etiket(d.get("etiket"))}
-            if tur == "esit":
+            if tur in ("esit", "soyad"):
                 dilim["kolon"] = D._kolon_iste(d.get("kolon"), kolonlar, "Karşılaştırılan kolon")
                 dilim["kolon2"] = D._kolon_iste(d.get("kolon2"), kolonlar, "Karşılaştırılan kolon")
                 if dilim["kolon"] == dilim["kolon2"]:
                     raise AdimHatasi("Bir dilim «%s» kolonunu kendisiyle karşılaştırıyor." % dilim["kolon"])
+                if tur == "soyad":
+                    dilim["ayni"] = str(d.get("ayni")).strip().lower() not in ("false", "0", "hayir", "hayır", "farkli", "farklı", "none", "")
             elif tur == "deger":
                 hamd = d.get("degerler")
                 parcalar = hamd if isinstance(hamd, (list, tuple)) else [p.strip() for p in str(hamd or "").split(",")]
@@ -228,6 +238,8 @@ def dogrula(ham, kolonlar, adim, ad=""):
     for o in adim["olculer"]:
         if o["islev"] in GUN_ISTEYEN and not gunlu:
             raise AdimHatasi("«%s» ölçüsü için gün içeren bir olay tarihi ve referans seçilmeli." % ISLEV_ADI(o["islev"]))
+        if o["islev"] == "ay" and not z:
+            raise AdimHatasi("«%s» ölçüsü için zaman pencerelerinde olay tarihi kolonu seçilmeli." % ISLEV_ADI(o["islev"]))
     if any(b["tur"] == "saat" and b["kolon"] in adim["anahtar"] for b in boyutlar):
         raise AdimHatasi("Saat süzgecinin kolonu anahtar kolonlardan biri olamaz.")
     # ayni islev birden cok kolonda kullaniliyorsa ada kolonun KODU da girer (tekil)
@@ -242,7 +254,8 @@ def dogrula(ham, kolonlar, adim, ad=""):
 
 
 def ISLEV_ADI(islev):
-    return D.ISLEV_ADI.get(islev) or {"gun": "İşlem yapılan gün sayısı", "son": "En yeni işlem (gün önce)", "ilk": "En eski işlem (gün önce)"}[islev]
+    return D.ISLEV_ADI.get(islev) or {"gun": "İşlem yapılan gün sayısı", "ay": "İşlem yapılan ay sayısı", "son": "En yeni işlem (gün önce)",
+                                      "ilk": "En eski işlem (gün önce)"}[islev]
 
 
 def kullanilan(adim):
@@ -288,9 +301,11 @@ def _dilim_metni(boyut, dilim):
     if boyut["tur"] == "deger":
         return "%s %s olan" % (boyut["kolon"], ("= %s" % dilim["degerler"][0]) if len(dilim["degerler"]) == 1 else "şunlardan biri (%s)" % ", ".join(dilim["degerler"]))
     if boyut["tur"] == "icerir":
-        return "%s içinde %s geçen" % (boyut["kolon"], " ya da ".join(dilim["sozcukler"]))
+        return "%s içinde %s ile başlayan sözcük geçen" % (boyut["kolon"], " ya da ".join(dilim["sozcukler"]))
     if boyut["tur"] == "saat":
         return "saati %02d:00 - %02d:59 arasında olan" % (dilim["bas"], dilim["bit"] - 1)
+    if boyut["tur"] == "soyad":
+        return "%s ile %s kolonlarında soyadı (son sözcük) %s olan" % (dilim["kolon"], dilim["kolon2"], "aynı" if dilim["ayni"] else "farklı")
     return "hafta sonu (cumartesi, pazar) yapılan"
 
 
@@ -383,7 +398,7 @@ def ozellikler(adim):
                 parcalar = [tarif["on_ek"]] + kodlar + ([p["kod"]] if p else []) + [okod]
                 metin = " ".join(x for x in ((p["metin"] if p else ""), (kimde + " satırlarda") if kimde else "", _olcu_metni(o)) if x)
                 kaynaklar = []
-                for k in kaynak_on + (zaman_kolonlari if (p or islev in GUN_ISTEYEN or hs) else []):
+                for k in kaynak_on + (zaman_kolonlari if (p or islev in TARIH_ISTEYEN or hs) else []):
                     if k not in kaynaklar:
                         kaynaklar.append(k)
                 cikti.append({"ad": _sigdir(parcalar, dolu), "kolon": o.get("kolon") or "", "islev": islev, "deger": None,
@@ -466,7 +481,7 @@ def _yardimcilar(adim):
     gunlu = bool(z) and z["bicim"] in D.GUN_BICIMLERI
     fark = gunlu and (bool(z.get("gun_pencereler")) or bool(tarif["araliklar"]) or any(o["islev"] in ("son", "ilk") for o in _olculer(adim)))
     gun_no = gunlu and (any(b["tur"] == "haftasonu" for b in tarif["boyutlar"]) or any(o["islev"] == "gun" for o in _olculer(adim)))
-    return {"fark": bool(fark), "gun_no": bool(gun_no)}
+    return {"fark": bool(fark), "gun_no": bool(gun_no), "ay_no": bool(z) and any(o["islev"] == "ay" for o in _olculer(adim))}
 
 
 def _saat_kolonlari(adim):
@@ -486,9 +501,40 @@ def _bayrak_adi(dilim):
     return BAYRAK_ON_EKI + dilim["kod"]
 
 
+def _sade_sql(kolon):
+    """Metnin sade hali: buyuk harf, Turkce harfler sade (i / ı / İ ayrimi ve UPPER'in yerel ayari sonucu degistirmez),
+    noktalama bosluk."""
+    return "TRANSLATE(UPPER(%s), '%s', '%s')" % (kolon, TR_BUYUK[0] + NOKTALAMA, TR_BUYUK[1] + " " * len(NOKTALAMA))
+
+
 def _metin_sql(kolon, vt):                    # pylint: disable=unused-argument
-    """Metnin aranan hali: buyuk harf, Turkce harfler sade (i / ı / İ ayrimi ve UPPER'in yerel ayari sonucu degistirmez)."""
-    return "TRANSLATE(UPPER(%s), '%s', '%s')" % (kolon, TR_BUYUK[0], TR_BUYUK[1])
+    """Metnin ARANAN hali: sade hali, basinda ve sonunda birer boslukla. Sozcuk «% SOZCUK%» ile aranir: sozcugun
+    BASINDAN eslesir («KIRA», «KIRASI» ve «KIRADAN»i bulur; «UKIRA»yi bulmaz)."""
+    return "CONCAT(CONCAT(' ', %s), ' ')" % _sade_sql(kolon)
+
+
+def _uzunluk(ifade_, vt):
+    return ("LEN(%s)" if vt in D._UST else "LENGTH(%s)") % ifade_
+
+
+def _son_sozcuk_sql(kolon, vt):
+    """Metnin (sade halinin) SON SOZCUGU: ad soyad kolonunda soyad."""
+    m = "TRIM(%s)" % _sade_sql(kolon)
+    if vt == "Oracle":
+        return "REGEXP_SUBSTR(%s, '[^ ]+$')" % m
+    if vt == "Spark":
+        return "REGEXP_EXTRACT(%s, '([^ ]+)$', 1)" % m
+    if vt in D._UST:
+        return "RIGHT(%s, CHARINDEX(' ', REVERSE(%s) + ' ') - 1)" % (m, m)
+    return "SUBSTRING(%s FROM '[^ ]+$')" % m
+
+
+def _soyad_kosulu(dilim, vt):
+    """Iki ad kolonunun son sozcugu AYNI / FARKLI (ikisi de dolu, tek harf degil, kurum soneki degil)."""
+    a, b = _son_sozcuk_sql("K.%s" % D._guvenli(dilim["kolon"]), vt), _son_sozcuk_sql("K.%s" % D._guvenli(dilim["kolon2"]), vt)
+    kurum = ", ".join("'%s'" % k for k in KURUM_SONEKLERI)
+    return "%s %s %s AND %s > 1 AND %s > 1 AND %s NOT IN (%s) AND %s NOT IN (%s)" % (
+        a, "=" if dilim["ayni"] else "<>", b, _uzunluk(a, vt), _uzunluk(b, vt), a, kurum, b, kurum)
 
 
 def _kaynak_sql(adim, kaynak_sql, vt):
@@ -497,29 +543,40 @@ def _kaynak_sql(adim, kaynak_sql, vt):
         ek.append("%s AS %s" % (D._gun_fark_sql(adim, vt), D.GUN_FARK_KOLONU))
     if y["gun_no"]:
         ek.append("%s AS %s" % (D._gun_sql("K.%s" % D._guvenli(z["kolon"]), z["bicim"], vt), GUN_NO_KOLONU))
+    if y["ay_no"]:
+        ek.append("%s AS %s" % (D._ay_sql("K.%s" % D._guvenli(z["kolon"]), z["bicim"], vt), AY_NO_KOLONU))
     for k in _saat_kolonlari(adim):
         ek.append("%s AS %s" % (_saat_sql("K.%s" % D._guvenli(k), vt), _saat_adi(adim, k)))
     for b in adim["tarif"]["boyutlar"]:
         if b["tur"] == "icerir":
             metin = _metin_sql("K.%s" % D._guvenli(b["kolon"]), vt)
             for d in b["dilimler"]:
-                ek.append("CASE WHEN %s THEN 1 ELSE 0 END AS %s" % (" OR ".join("%s LIKE '%%%s%%'" % (metin, s) for s in d["sozcukler"]), _bayrak_adi(d)))
+                ek.append("CASE WHEN %s THEN 1 ELSE 0 END AS %s" % (" OR ".join("%s LIKE '%% %s%%'" % (metin, s) for s in d["sozcukler"]), _bayrak_adi(d)))
+        elif b["tur"] == "soyad":
+            for d in b["dilimler"]:
+                ek.append("CASE WHEN %s THEN 1 ELSE 0 END AS %s" % (_soyad_kosulu(d, vt), _bayrak_adi(d)))
     return "(SELECT K.*, %s FROM %s K)" % (", ".join(ek), kaynak_sql) if ek else kaynak_sql
 
 
 def yardimci_tanimlari(adim):
     """{yardimci kolonun adi: sozluge yazilacak tanimi}."""
     z = adim.get("zaman") or {}
-    ref = ((z["referans"]["kolon"] if z["referans"]["tur"] == "kolon" else z["referans"]["tarih"]) if z else "")
+    rt = (z.get("referans") or {}).get("tur")
+    ref = (z["referans"]["kolon"] if rt == "kolon" else "kimliğin son işlem günü" if rt == "son_olay" else z["referans"]["tarih"]) if z else ""
     tanim = {D.GUN_FARK_KOLONU: "%s = %s ile %s arasındaki gün farkı (referans - olay)" % (D.GUN_FARK_KOLONU, ref, z.get("kolon")),
-             GUN_NO_KOLONU: "%s = %s gününün sıra numarası (7'ye bölümünden kalan 5 cumartesi, 6 pazar)" % (GUN_NO_KOLONU, z.get("kolon"))}
+             GUN_NO_KOLONU: "%s = %s gününün sıra numarası (7'ye bölümünden kalan 5 cumartesi, 6 pazar)" % (GUN_NO_KOLONU, z.get("kolon")),
+             AY_NO_KOLONU: "%s = %s ayının sıra numarası (yıl × 12 + ay)" % (AY_NO_KOLONU, z.get("kolon"))}
     for k in _saat_kolonlari(adim):
         tanim[_saat_adi(adim, k)] = "%s = %s kolonunun saati (0 - 23)" % (_saat_adi(adim, k), k)
     for b in adim["tarif"]["boyutlar"]:
         if b["tur"] == "icerir":
             for d in b["dilimler"]:
-                tanim[_bayrak_adi(d)] = "%s = %s içinde %s geçiyorsa 1, değilse 0 (büyük / küçük ve Türkçe harf ayrımı olmadan)" % (
+                tanim[_bayrak_adi(d)] = "%s = %s içinde %s ile başlayan bir sözcük geçiyorsa 1, değilse 0 (büyük / küçük ve Türkçe harf ayrımı olmadan)" % (
                     _bayrak_adi(d), b["kolon"], " ya da ".join(d["sozcukler"]))
+        elif b["tur"] == "soyad":
+            for d in b["dilimler"]:
+                tanim[_bayrak_adi(d)] = "%s = %s ile %s kolonlarının son sözcüğü (soyad) %s ise 1, değilse 0 (ikisi de dolu; kurum adları sayılmaz)" % (
+                    _bayrak_adi(d), d["kolon"], d["kolon2"], "aynı" if d["ayni"] else "farklı")
     return tanim
 
 
@@ -530,7 +587,7 @@ def _dilim_sql(adim, boyut, dilim, vt):
     if boyut["tur"] == "deger":
         d = [D._sql_deger(v, boyut["tip"], vt) for v in dilim["degerler"]]
         return ("K.%s = %s" % (g(boyut["kolon"]), d[0])) if len(d) == 1 else "K.%s IN (%s)" % (g(boyut["kolon"]), ", ".join(d))
-    if boyut["tur"] == "icerir":
+    if boyut["tur"] in ("icerir", "soyad"):
         return "K.%s = 1" % _bayrak_adi(dilim)
     if boyut["tur"] == "saat":
         return "K.%s BETWEEN %d AND %d" % (_saat_adi(adim, boyut["kolon"]), dilim["bas"], dilim["bit"] - 1)
@@ -566,6 +623,8 @@ def _toplama_sql(islev, kolon, kosul, vt=None):
         return "COUNT(DISTINCT %s)" % ici(c)
     if islev == "gun":
         return "COUNT(DISTINCT %s)" % ici("K.%s" % GUN_NO_KOLONU)
+    if islev == "ay":
+        return "COUNT(DISTINCT %s)" % ici("K.%s" % AY_NO_KOLONU)
     if islev in ("son", "ilk"):
         return "%s(%s)" % ("MIN" if islev == "son" else "MAX", ici("K.%s" % D.GUN_FARK_KOLONU))
     return "%s(%s)" % ("MIN" if islev == "enk" else "MAX", ici(c))
@@ -639,8 +698,9 @@ class _Hazirlik(object):
         import pandas as pd
         self.pd, self.df, self.adim = pd, df, adim
         z, y = adim.get("zaman"), _yardimcilar(adim)
-        self.fark_gun = D._gun_fark_pandas(df, z) if y["fark"] else None
+        self.fark_gun = D._gun_fark_pandas(df, z, adim["anahtar"]) if y["fark"] else None
         self.gun_no = D._gun_pandas(df[z["kolon"]], z["bicim"]) if y["gun_no"] else None
+        self.ay_no = D._ay_pandas(df[z["kolon"]], z["bicim"]) if y["ay_no"] else None
         self.fark_ay = None
         if z and z.get("pencereler"):
             olay = D._ay_pandas(df[z["kolon"]], z["bicim"])
@@ -671,13 +731,14 @@ class _Hazirlik(object):
             else:
                 m = c.where(c.isna(), c.astype(str)).isin([str(v) for v in dilim["degerler"]])
         elif boyut["tur"] == "icerir":
-            if boyut["kolon"] not in self._metin:
-                c = df[boyut["kolon"]]
-                self._metin[boyut["kolon"]] = c.where(c.isna(), c.astype(str)).str.upper().str.translate(_TR_BUYUK)
-            ust = self._metin[boyut["kolon"]]
+            ust = self._sade(boyut["kolon"])
             m = pd.Series(False, index=df.index)
             for s in dilim["sozcukler"]:
-                m |= ust.str.contains(s, regex=False, na=False)
+                m |= ust.str.contains(" " + s, regex=False, na=False)       # sozcugun BASINDAN (metnin basinda bosluk var)
+        elif boyut["tur"] == "soyad":
+            a, b = self._soyad(dilim["kolon"]), self._soyad(dilim["kolon2"])
+            m = ((a == b) if dilim["ayni"] else (a != b)) & a.notna() & b.notna() & (a.str.len() > 1) & (b.str.len() > 1) \
+                & ~a.isin(KURUM_SONEKLERI) & ~b.isin(KURUM_SONEKLERI)
         elif boyut["tur"] == "saat":
             if boyut["kolon"] not in self._saat:
                 self._saat[boyut["kolon"]] = pd.to_datetime(df[boyut["kolon"]], errors="coerce").dt.hour
@@ -687,6 +748,21 @@ class _Hazirlik(object):
             m = (self.gun_no - 7 * np.floor(self.gun_no / 7)).isin([5, 6])
         self._dilim[anahtar] = m.fillna(False).astype(bool)
         return self._dilim[anahtar]
+
+    def _sade(self, kolon):
+        """Metnin aranan hali (SQL'deki _metin_sql ile ayni): sade, basinda ve sonunda bosluk; bos deger bos kalir."""
+        if kolon not in self._metin:
+            c = self.df[kolon]
+            self._metin[kolon] = " " + c.where(c.isna(), c.astype(str)).str.upper().str.translate(_TR_BUYUK) + " "
+        return self._metin[kolon]
+
+    def _soyad(self, kolon):
+        """Ad kolonunun SON SOZCUGU (sade): bos / yalniz bosluk ise bos."""
+        anahtar = "soyad:" + kolon
+        if anahtar not in self._metin:
+            s = self._sade(kolon).str.strip().str.split(" ").str[-1]
+            self._metin[anahtar] = s.where(s.notna() & (s != ""))
+        return self._metin[anahtar]
 
     def pencere(self, p):
         f = self.fark_ay if p["birim"] == "ay" else self.fark_gun
@@ -714,6 +790,8 @@ def pandas(df, adim):
             gecici[ad], islevler[ad] = m.astype("int64"), "sum"
         elif islev == "gun":
             gecici[ad], islevler[ad] = h.gun_no.where(m), "nunique"
+        elif islev == "ay":
+            gecici[ad], islevler[ad] = h.ay_no.where(m), "nunique"
         elif islev in ("son", "ilk"):
             gecici[ad], islevler[ad] = h.fark_gun.where(m), ("min" if islev == "son" else "max")
         else:
