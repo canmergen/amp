@@ -2368,6 +2368,63 @@ def _ornek_kaydi_ac(veri, tablo, kayit):
                          "tablo_aciklama": "", "tablo_onay": False, "tablo_notlar": [], "tablo_surum": TABLO_SURUM}
 
 
+# ---------------------------------------------------------------------------
+# OZET KARSILASTIRMASI (fe_agent/ozet_fark.py): ayni kolonlarin IKI veri setindeki kolon ozeti yan yana, farki olculmus.
+#   "kaynak": bu tablo bir SADE tabloysa  kaynak tablo (A) <-> bu tablo (B)      -> filtre / duzenleme neyi degistirdi
+#   "ornek" : bu tablonun ORNEKLEMI varsa bu tablo (A) <-> orneklem veri seti (B) -> orneklem tabloyu temsil ediyor mu
+# Girdi yalniz HESAPLANMIS ozetlerdir (veri okunmaz); iki ozet de hazir olunca istenir (islem: ozet_karsilastir).
+# ---------------------------------------------------------------------------
+KARSILASTIRMA_TURLERI = ("kaynak", "ornek")
+
+
+def _karsilastirma_cifti(veri, tablo, tur):
+    """(A adi, B adi) | None."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    if tur == "kaynak":
+        a = (t.get("sade_kaynak") or {}).get("tablo") if isinstance(t.get("sade_kaynak"), dict) else None
+        return (a, tablo) if a else None
+    if tur == "ornek":
+        b = (t.get("ornek_veri") or {}).get("ad")
+        tb = (veri.get("tablo") or {}).get(b) if b else None
+        return (tablo, b) if isinstance(tb, dict) and tb.get("ornek_kaynak") == tablo else None
+    return None
+
+
+def _karsilastirma_alani(veri, tablo, tur):
+    """Sayfaya giden durum: {"tablo", "tur", "a", "b", "hazir", "eksik": [ozeti olmayan veri setleri], "imza"} | None
+    (cift yoksa). imza: iki ozetin hesap zamani; degisince ekran karsilastirmayi yeniden ister."""
+    cift = _karsilastirma_cifti(veri, tablo, tur)
+    if not cift:
+        return None
+    ozetler = [((veri.get("tablo") or {}).get(ad) or {}).get("ozet") for ad in cift]
+    dolu = [isinstance(o, dict) and bool(o.get("kolon")) and not o.get("kismi") for o in ozetler]
+    return {"tablo": tablo, "tur": tur, "a": gorunen_ad(cift[0]), "b": gorunen_ad(cift[1]), "hazir": all(dolu),
+            "eksik": [gorunen_ad(ad) for ad, var in zip(cift, dolu) if not var],
+            "imza": ":".join(str((o or {}).get("zaman") or 0) for o in ozetler)}
+
+
+def ozet_karsilastir(durum, tablo, tur):
+    """Iki veri setinin kolon ozetlerinin karsilastirmasi (ozet_fark.karsilastir) + {"a", "b", "a_tam", "b_tam", "tur", "imza"}.
+    a_tam / b_tam: o ozetin butun olculeri veri setinin TAMAMINDAN mi (degilse bir bolumu hizli taramadan: yaklasik)."""
+    from fe_agent import ozet_fark
+    klasor = _klasor(durum)
+    veri = _oku(klasor)
+    _tablo(veri, tablo)
+    if tur not in KARSILASTIRMA_TURLERI:
+        raise AdimHatasi("Bilinmeyen karşılaştırma türü: %s" % tur)
+    bilgi = _karsilastirma_alani(veri, tablo, tur)
+    if not bilgi:
+        raise AdimHatasi("Bu tablo için karşılaştırılacak veri seti yok.")
+    if not bilgi["hazir"]:
+        raise AdimHatasi("Karşılaştırma için önce şu veri setlerinin kolon özeti hesaplanmalı: %s." % ", ".join(bilgi["eksik"]))
+    a, b = _karsilastirma_cifti(veri, tablo, tur)
+    ta, tb = veri["tablo"][a], veri["tablo"][b]
+    sonuc = ozet_fark.karsilastir(ta["ozet"], tb["ozet"], _dagilim_oku(klasor, a), _dagilim_oku(klasor, b), kolonlar=tb.get("kolonlar"))
+    tam = lambda o: bool(o.get("tam")) and not ((o.get("ornek") or {}).get("kolon"))
+    sonuc.update(a=bilgi["a"], b=bilgi["b"], a_tam=tam(ta["ozet"]), b_tam=tam(tb["ozet"]), tur=tur, imza=bilgi["imza"])
+    return sonuc
+
+
 def _ornek_ozet_alani(klasor, veri, tablo, t):
     """D grubu: orneklemin gizli kaydinin sayfaya giden ozeti ({"ad", "gorunen", "kolon", "ozet", "ozet_is", ...}) | None."""
     ad = (t.get("ornek_veri") or {}).get("ad")
@@ -2376,7 +2433,8 @@ def _ornek_ozet_alani(klasor, veri, tablo, t):
         return None
     ozet_devam_dene(klasor, ad, to)
     return {"ad": ad, "gorunen": ad, "yer": "", "kolon": len(to.get("kolonlar") or []), "ornek_mi": True, "ozet_eksik": [],
-            "ozet": _ozet_alani(_gosterilen_ozet(klasor, ad, to), to), "ozet_is": _is_durumu(klasor, ad, "ozet"), "ozet_dur": bool(to.get("ozet_dur"))}
+            "ozet": _ozet_alani(_gosterilen_ozet(klasor, ad, to), to), "ozet_is": _is_durumu(klasor, ad, "ozet"), "ozet_dur": bool(to.get("ozet_dur")),
+            "karsilastirma": _karsilastirma_alani(veri, tablo, "ornek")}
 
 
 def alan(durum):
@@ -2460,6 +2518,8 @@ def alan(durum):
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")),
+                          # karsilastirma: bu tablo bir sade tabloysa kaynagiyla ozet karsilastirmasinin durumu (yoksa None)
+                          "karsilastirma": _karsilastirma_alani(veri, ad, "kaynak"),
                           # ORNEKLEMIN KENDI KOLON OZETI (D grubu): orneklem veri setinin gizli kaydi | None
                           "ornek_ozet": _ornek_ozet_alani(klasor, veri, ad, t)})
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
@@ -2518,6 +2578,8 @@ def islem(durum, ad, govde):
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":
         cikti["dagilim"] = dagilim(durum, tablo, str(govde.get("kolon") or ""))
+    elif ad == "ozet_karsilastir":
+        cikti["karsilastirma"] = ozet_karsilastir(durum, tablo, str(govde.get("tur") or ""))
     elif ad in ("iskelet_kaydet", "iskelet_denetle", "iskelet_oner"):
         # BIRLESTIRME 1. bolum (fe_agent/iskelet.py): iskelet, gozlem araligi, hedef
         from fe_agent import iskelet

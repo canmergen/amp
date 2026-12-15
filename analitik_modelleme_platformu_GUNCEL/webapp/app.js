@@ -23999,8 +23999,8 @@ function kaynakSayfasiAc(alan, kart) {
         return kutu;
     };
     /* ================================================================================================================
-       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ ->
-       10 ÖRNEKLEM STRATEJİSİ -> 11 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
+       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 06 ÖN FİLTRE -> 07 TÜRETİLEN KOLONLAR -> (08 ÇALIŞILACAK KOLONLAR:
+       secimCiz) -> 09 SADE VERİ SETİ -> 10 ÖRNEKLEM STRATEJİSİ -> 11 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
        hedef, dönem). Seçimlerin hepsi hemen kaydedilir; seçenek listeleri ve sayılar sunucudan gelir. Kaynak veri hiçbir
        adımda değişmez. Sade tablonun kendi sekmesinde düzenleme bloğu yoktur: ön filtre örneklem bloğunun ilk bölümü olur.
        ================================================================================================================ */
@@ -24055,9 +24055,9 @@ function kaynakSayfasiAc(alan, kart) {
             sc_.onchange = () => degisti(sc_.value);
             return sc_;
         };
-        /* ================= 3 · DÜZENLEME: 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ =================
+        /* ================= 3 · DÜZENLEME: 06 ÖN FİLTRE -> 07 TÜRETİLEN KOLONLAR -> 08 ÇALIŞILACAK KOLONLAR -> 09 SADE VERİ SETİ =================
            Büyük kaynak tablo önce DÜZENLENİR: ön filtre (hangi satırlar), kuralla türetilen kolonlar (ör. işlem türü), kolon
-           seçimi (06). Sonuç «<TABLO>_SADE» veri setidir (örnekleme YOK: bütün satırlar); oluşunca sayfaya AYRI TABLO olarak
+           seçimi (08). Sonuç «<TABLO>_SADE» veri setidir (örnekleme YOK: bütün satırlar); oluşunca sayfaya AYRI TABLO olarak
            eklenir ve sonraki adımlar onunla yürür. Koşul satırı (kolon, koşul türü, değer) filtrede ve kurallarda AYNIDIR. */
         const sd_ = t.sade || {}, sdIs = sd_.is || {}, sdMesgul = sdIs.durum === "calisiyor";
         const fKolon = ov_.filtre_kolonlar || [], fAile = {}, fIslem = ov_.filtre_islemler || {}, sinir = ov_.filtre_sinir || {};
@@ -24160,11 +24160,11 @@ function kaynakSayfasiAc(alan, kart) {
                 el.appendChild(pn_);
             }
         };
-        /* ---------------- 07 ÖN FİLTRE ---------------- */
+        /* ---------------- 06 ÖN FİLTRE (düzenleme bloğu yoksa 07) ---------------- */
         {
             const el = k.filtreBolum;
             el.textContent = "";
-            const fb = bolumBas("07", "Ön Filtre", kisaAd(t));
+            const fb = bolumBas(k.duzenli ? "06" : "07", "Ön Filtre", kisaAd(t));
             fb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. " + (k.duzenli ? "Sade tablo ve örneklem" : "Örneklem") + " yalnız aşağıdaki koşulların hepsini sağlayan satırlardan kurulur; kaynak veri değişmez."));
             el.appendChild(fb);
             /* taslak: sunucudaki filtre + ekranda henüz tamamlanmamış koşullar (sunucudaki filtre değişince yeniden kurulur) */
@@ -24192,13 +24192,13 @@ function kaynakSayfasiAc(alan, kart) {
             ekR.appendChild(ekB);
             el.appendChild(ekR);
         }
-        /* ---------------- 08 TÜRETİLEN KOLONLAR ----------------
+        /* ---------------- 07 TÜRETİLEN KOLONLAR ----------------
            Başka kolonların değerlerine bakan kurallarla yeni bir ETİKET kolonu. Kurallar sırayla denenir; ilk sağlananın etiketi
            yazılır, hiçbiri sağlanmazsa «hiçbiri değilse» etiketi. Tanım TAMAMLANINCA hemen kaydedilir; eksik tanım ekranda durur. */
         if (sd_.olur) {
             const el = k.turetBolum;
             el.textContent = "";
-            const tb = bolumBas("08", "Türetilen Kolonlar", kisaAd(t));
+            const tb = bolumBas("07", "Türetilen Kolonlar", kisaAd(t));
             tb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Başka kolonların değerlerinden kuralla yeni bir etiket kolonu (ör. işlem türü). Kurallar sırayla denenir; ilk sağlanan geçerlidir."));
             el.appendChild(tb);
             const tSinir = sd_.turet_sinir || {};
@@ -24270,7 +24270,7 @@ function kaynakSayfasiAc(alan, kart) {
             const sb_ = elYap("button", "dg-toplu-btn kts-sade-btn", sd_.son ? "Sade Tabloyu Yeniden Oluştur" : "Sade Tabloyu Oluştur");
             sb_.type = "button";
             sb_.disabled = sdMesgul || mesgulOv || is_.durum === "calisiyor" || !sd_.tanim_var;
-            sb_.title = !sd_.tanim_var ? "Önce bir ön filtre (07), türetilen kolon (08) ya da kolon seçimi (06) tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
+            sb_.title = !sd_.tanim_var ? "Önce bir ön filtre (06), türetilen kolon (07) ya da kolon seçimi (08) tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
                 : "Kaynak tablo baştan sona okunur ve «" + sd_.ad + "» veri seti yazılır (Dataiku işi; çok büyük tabloda saatler sürebilir)";
             sb_.onclick = () => { sb_.disabled = true; istek("sade_olustur", { tablo: t.ad }); };
             bas.appendChild(sb_);
@@ -24310,7 +24310,7 @@ function kaynakSayfasiAc(alan, kart) {
             const el = k.stratejiBolum;
             el.textContent = "";
             const sb = bolumBas(no_.s, "Strateji", kisaAd(t));
-            sb.appendChild(elYap("span", "kts-ozet-bilgi", "Örneklemin nasıl seçileceği. Doğru yöntem tablodan tabloya değişir; kimlik ve hedef yukarıda (05) seçilir."));
+            sb.appendChild(elYap("span", "kts-ozet-bilgi", "Örneklemin nasıl seçileceği. Doğru yöntem tablodan tabloya değişir; kimlik ve hedef yukarıda (02) seçilir."));
             el.appendChild(sb);
             /* KİMLİK BAZLI ÖRNEKLEMİN KARŞI TARAF KOLONLARI (İSTEĞE BAĞLI): tabloda ikinci bir tarafın kimliği (alıcı / gönderen)
                varsa seçilir; seçilen kimliklerin işlemlerinde geçen her karşı tarafın tablodaki bütün satırları da örnekleme girer.
@@ -24513,7 +24513,7 @@ function kaynakSayfasiAc(alan, kart) {
         el.textContent = "";
         k.ozetIsNot = null;
         /* (aynı çizim ÖRNEKLEMİN özeti için de kullanılır: D grubu; numara ve başlık çağırandan) */
-        const bas = bolumBas(k.ozetNo || "02", k.ozetBaslik || "Kolon Özeti", kisaAd(t));
+        const bas = bolumBas(k.ozetNo || "03", k.ozetBaslik || "Kolon Özeti", kisaAd(t));
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
@@ -24895,7 +24895,7 @@ function kaynakSayfasiAc(alan, kart) {
         /* Sözlük açılır listesi BİR KEZ kurulur (yeniden çizimde yazılan değer kaybolmasın). */
         if (!k.sozlukKuruldu) {
             k.sozlukKuruldu = true;
-            const satir = bolumBas("04", "Kolon Açıklamaları", kisaAd(t));
+            const satir = bolumBas("05", "Kolon Açıklamaları", kisaAd(t));
             k.sayim = elYap("span", "kts-sayim", "");
             satir.appendChild(k.sayim);
             el.appendChild(satir);
@@ -26884,7 +26884,7 @@ function kaynakSayfasiAc(alan, kart) {
                    yapıldığını ya da açıklamadan ne istediğini («daha geniş yaz», «şunu çıkar») yazar; yazdıkları açıklama
                    olmaz, dil modeline giden not olarak birikir. Beğenince ONAYLAR: onaylı metin kesin açıklamadır, kalıcı
                    saklanır (aynı tablo başka bir çalışmada eklenince gelir). Güncellemek için onay kaldırılır. */
-                const tb_ = bolumBas("03", "Tablo Açıklaması", kisaAd(t));
+                const tb_ = bolumBas("04", "Tablo Açıklaması", kisaAd(t));
                 tb_.append(elYap("span", "kts-ozet-bilgi", "Açıklamayı dil modeli yazar. Tablonun ne tuttuğunu ya da burada ne yapıldığını aşağıya yazın; beğenmezseniz ne değişsin yazıp yeniden yazdırın (ör. daha geniş yaz). "
                     + "Onayladığınız açıklama kesin açıklama olur ve kalıcı saklanır; sonradan onayı kaldırıp güncelleyebilirsiniz."));
                 k.tacikDurum = elYap("span", "kts-cip kts-tacik-durum", "");
@@ -26923,19 +26923,24 @@ function kaynakSayfasiAc(alan, kart) {
                 /* 00 KONFİGÜRASYON: tablonun hangi kolonlarıyla çalışılacağı (hepsi / yalnız seçilenler kalsın / seçilenler
                    çıkarılsın) ve dönem, segment, tekil kimlik, hedef kolonları (her birinde birden çok kolon seçilebilir). */
                 k.konf = elYap("div", "kts-bolum kts-konf");
-                const kb_ = bolumBas("06", "Çalışılacak Kolonlar", kisaAd(t));
-                kb_.appendChild(elYap("span", "kts-ozet-bilgi", "Bu tablonun hangi kolonlarıyla çalışılacağını seçin."));
+                k.duzenli = !!(t.sade || {}).olur;       /* düzenleme bloğu var mı (sade tablonun kendisinde ve sunucu tablosunda yok) */
+                const kb_ = bolumBas(k.duzenli ? "08" : "06", "Çalışılacak Kolonlar", kisaAd(t));
+                kb_.appendChild(elYap("span", "kts-ozet-bilgi", k.duzenli ? "Sade tabloda ve sonraki adımlarda kalacak kolonları seçin." : "Bu tablonun hangi kolonlarıyla çalışılacağını seçin."));
                 k.secimKutu = elYap("div", "kts-konf-secim");
                 k.rolKutu = elYap("div", "kts-isk-form kts-rol-form");
                 k.konf.append(kb_, k.secimKutu);
-                /* SIRA HEP YUKARIDAN AŞAĞI; her adım yalnız üstündekilere dayanır. Üç RENKLİ BLOK (blokYap):
-                     1 · GENEL BAKIŞ: 01 ilk satırlar, 02 kolon özeti, dil modelinin yorumu (ikisine dayanır)
-                     2 · TANIMLAR: 03 tablo açıklaması, 04 kolon açıklamaları, 05 tekil kimlik / hedef / dönem / segment,
-                         06 çalışılacak kolonlar
-                     3 · DÜZENLEME: 07 ön filtre, 08 türetilen kolonlar, 09 sade veri seti (ornekCiz; sade tablo ayrı sekme olur)
-                     4 · ÖRNEKLEM: 10 strateji, 11 veri seti (ornekCiz), 12 örneklemin kolon özeti (ozetCiz; örneklem oluşunca) */
+                /* SIRA HEP YUKARIDAN AŞAĞI; her bölüm yalnız ÜSTÜNDEKİLERE dayanır. Dört RENKLİ BLOK (blokYap):
+                     1 · GENEL BAKIŞ: 01 ilk satırlar; 02 tekil kimlik / hedef / dönem / segment (özetin hızlı taraması dönem ve
+                         segmente göre yayılır: özetten ÖNCE); 03 kolon özeti; dil modelinin yorumu (ilk satırlara ve özete dayanır)
+                     2 · TANIMLAR: 04 tablo açıklaması, 05 kolon açıklamaları (dil modeli özete ve yoruma bakarak yazar)
+                     3 · DÜZENLEME (işin uygulandığı sırayla): 06 ön filtre (hangi satırlar), 07 türetilen kolonlar (yeni kolonlar),
+                         08 çalışılacak kolonlar (hangileri kalsın; türetmeden SONRA: kuralda kullanılan kaynak kolon çıkarılabilsin),
+                         09 sade veri seti (üçünün sonucu; ornekCiz; sade tablo ayrı sekme olur)
+                     4 · ÖRNEKLEM: 10 strateji, 11 veri seti (ornekCiz), 12 örneklemin kolon özeti (ozetCiz; örneklem oluşunca)
+                   Düzenleme bloğu olmayan sekmede (sade tablonun kendisi, sunucu tablosu): çalışılacak kolonlar Tanımlar'ın
+                   sonunda (06), ön filtre örneklemin ilk bölümü (07), örneklem 08-10. */
                 k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
-                const rb_ = bolumBas("05", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
+                const rb_ = bolumBas("02", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
                 rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin."));
                 k.rolBolum.append(rb_, k.rolKutu);
                 /* BLOK: sekme yukarıdan aşağı üç renkli bloktur; her blok kendi renginde bir çerçevedir ve bölüm kartları İÇİNDEDİR
@@ -26958,12 +26963,11 @@ function kaynakSayfasiAc(alan, kart) {
                 k.ornekOzet = elYap("div", "kts-bolum kts-ornek-ozet");
                 k.turetBolum = elYap("div", "kts-bolum kts-turet-bolum");
                 k.sadeBolum = elYap("div", "kts-bolum kts-sade-bolum");
-                k.duzenli = !!(t.sade || {}).olur;       /* düzenleme bloğu var mı (sade tablonun kendisinde ve sunucu tablosunda yok) */
                 k.d = { ozet: k.ornekOzet, ozetNo: k.duzenli ? "12" : "10", ozetBaslik: "Örneklemin Kolon Özeti" };
                 k.ornekOzet.hidden = true;
-                k.blokGenel = blokYap("genel", "1", "Genel Bakış", "Tablonun ilk satırları, kolon özeti ve dil modelinin yorumu.", [k.onz, k.ozet, k.yorumKutu]);
-                k.blokTanim = blokYap("tanim", "2", "Tanımlar", "Tablonun ve kolonların açıklamaları; kimlik, hedef, dönem ve segment; çalışılacak kolonlar.", [k.tacik, k.acikBas, k.rolBolum, k.konf]);
-                k.blokDuzen = k.duzenli ? blokYap("duzen", "3", "Düzenleme", "Kaynak tabloyu küçültün ve düzenleyin: ön filtre, kuralla türetilen kolonlar, sade veri seti. Sonraki adımlar sade tabloyla yürür.", [k.filtreBolum, k.turetBolum, k.sadeBolum]) : null;
+                k.blokGenel = blokYap("genel", "1", "Genel Bakış", "Tablonun ilk satırları; kimlik, hedef, dönem ve segment; kolon özeti ve dil modelinin yorumu.", [k.onz, k.rolBolum, k.ozet, k.yorumKutu]);
+                k.blokTanim = blokYap("tanim", "2", "Tanımlar", k.duzenli ? "Tablonun ve kolonların açıklamaları." : "Tablonun ve kolonların açıklamaları; çalışılacak kolonlar.", [k.tacik, k.acikBas].concat(k.duzenli ? [] : [k.konf]));
+                k.blokDuzen = k.duzenli ? blokYap("duzen", "3", "Düzenleme", "Kaynak tabloyu küçültün ve düzenleyin: satırlar, yeni kolonlar, kalacak kolonlar. Sonuç sade veri setidir; sonraki adımlar onunla yürür.", [k.filtreBolum, k.turetBolum, k.konf, k.sadeBolum]) : null;
                 k.blokOrnek = k.duzenli ? blokYap("ornek", "4", "Örneklem", "Hızlı deneme için bu tablonun örneklemi: strateji, veri seti ve özeti.", [k.stratejiBolum, k.ornekBolum, k.ornekOzet])
                     : blokYap("ornek", "3", "Örneklem", "Üzerinde çalışılacak örneklem: önce filtre, sonra strateji, sonra veri seti ve özeti.", [k.filtreBolum, k.stratejiBolum, k.ornekBolum, k.ornekOzet]);
                 /* BLOKLARA GEÇİŞ (başlık kartında): üç adım sırayla; tıklanınca o bloğa kaydırır */

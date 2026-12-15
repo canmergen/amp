@@ -13,7 +13,7 @@ NE YAPAR
     1) BULGULAR (bu dosya; yalniz Python): her kolonun profili (dolu / bos / farkli deger, sayi dagilimi, en sik degerler,
        tarih araligi, ozel degerler) ve KOLONLAR ARASI ILISKILER (ayni deger, bir kolonun digerinden turemesi, birinin
        digerini icermesi, biri digerini belirliyor mu, toplam / fark, tekrar eden satirlar). BUTUN SAYILAR BURADA hesaplanir.
-    2) YORUM (dil modeli): bulgulari, varsa 02 Tablo Aciklamasini, varsa kolon aciklamalarini ve varsa ONCEKI yorumu
+    2) YORUM (dil modeli): bulgulari, varsa Tablo Aciklamasini, varsa kolon aciklamalarini ve varsa ONCEKI yorumu
        okuyup yazar: tablo ne tutuyor, her kolon ne, kolonlar arasi iliskiler, hassas bilgiler, veri kalitesi, modele
        girecek veri icin neler uretilebilir ve (onceki yorum varsa) oncekine gore ne degisti.
   Dil modeli SAYI HESAPLAMAZ: yazdigi her sayi kendisine verilen metinde gecmelidir; gecmeyen sayiyi tasiyan cumle
@@ -30,7 +30,7 @@ SAKLAMA (tablonun kaydinda)
   t["kolon_yorum"] : {kolon: {"metin", "elle"}}; 03'te gorunur. Kullanici duzenlerse "elle" olur ve dil modeli artik o
                      kolonun yorumunu DEGISTIRMEZ (metni bosaltilirsa yeniden dil modelininki gelir).
 KENDILIGINDEN YENILEME
-  Yorum bir kez alindiysa ve 02 Tablo Aciklamasi sonradan yazilir / degisirse yorum ayni satir sayisiyla kendiliginden
+  Yorum bir kez alindiysa ve Tablo Aciklamasi sonradan yazilir / degisirse yorum ayni satir sayisiyla kendiliginden
   yenilenir (bkz. aciklama_degisti); yeni yorum «oncekine gore ne degisti» bolumunu de tasir.
 """
 import re
@@ -506,9 +506,9 @@ def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, once
     s = ["TABLO: %s" % ad, "GENEL:"] + ["  " + x for x in bulgu["genel"]]
     s += list(ozet_satirlar or ["KOLON ÖZETİ: YOK. Benzersizlik ve tek değer hükmü verme."])
     if aciklama:
-        s.append("TABLO AÇIKLAMASI (02; %s): %s" % ("kullanıcı ONAYLADI: kesin bilgi" if aciklama_onay else "henüz onaylanmadı", str(aciklama)[:ACIKLAMA_BUTCE]))
+        s.append("TABLO AÇIKLAMASI (%s): %s" % ("kullanıcı ONAYLADI: kesin bilgi" if aciklama_onay else "henüz onaylanmadı", str(aciklama)[:ACIKLAMA_BUTCE]))
     else:
-        s.append("TABLO AÇIKLAMASI (02): YOK. Görülen satırlardan ve kolon özetinden yorumla.")
+        s.append("TABLO AÇIKLAMASI: YOK. Görülen satırlardan ve kolon özetinden yorumla.")
     s.append("GÖRÜLEN SATIRLARDA KOLONLAR (her satır: ad | tür | doluluk | farklı değer | veri bilgisi; sayılar YALNIZ görülen satırlar için):")
     s += ["  " + x for x in bulgu["kolonlar"]]
     ka = [(k, v) for k, v in (kolon_aciklama or {}).items() if v]
@@ -698,7 +698,7 @@ def _baslat(klasor, durum, tablo, satir, esli):
 
 
 def aciklama_degisti(durum, tablo, esli=False):
-    """02 Tablo Aciklamasi yazildi / degisti: bu tablo icin daha once yorum alindiysa ve o yorum BASKA bir aciklamayla
+    """Tablo Aciklamasi yazildi / degisti: bu tablo icin daha once yorum alindiysa ve o yorum BASKA bir aciklamayla
     (ya da aciklamasiz) yazildiysa yorum ayni satir sayisiyla KENDILIGINDEN yenilenir. Doner: baslatildi mi."""
     from fe_agent import kaynak_sayfa as ks
     try:

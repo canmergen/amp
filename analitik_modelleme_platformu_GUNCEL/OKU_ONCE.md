@@ -5819,3 +5819,42 @@ kazanılanlar: ortalama, sapma, sıfır / negatif oranı ve farklı değer sayı
 oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tam taramadan ÖNCE zaten kesindir.
 
 Testler: `spark_ozet_test.py` (41), `surec_test.py` (26), `katman_test.py` (48), `ozet_test.py` (98), `ozet_ui.js` (71).
+
+## Kaynak tablo sekmesi: bölümlerin yeni sırası (her bölüm yalnız üstündekilere dayanır)
+
+Kural: sekme yukarıdan aşağı okunur ve doldurulur; bir bölümün ihtiyaç duyduğu her şey ÜSTÜNDEDİR. Önceki sırada iki yer
+bu kurala uymuyordu: (1) dönem ve segment kolon özetinin ALTINDAYDI ama özetin hızlı taraması onlara göre yayılır;
+(2) çalışılacak kolonlar «Tanımlar»daydı ama bir tanım değil, bir düzenleme kararıdır (sade tablonun üç girdisinden biri).
+
+| Blok | Bölüm | Neye dayanır | Neden burada |
+| --- | --- | --- | --- |
+| 1 Genel Bakış | 01 İlk Satırlar | Hiçbir şeye | Tablo eklenince ilk görülen şey. |
+| | 02 Tekil Kimlik, Hedef, Dönem ve Segment | İlk satırlara (kolon adları) | Kolon özetinin hızlı taraması dönem ve segmente göre yayılır (`tam_ozet.spark_ozet`, `katman`); sonradan seçilirse özet kendiliğinden yeniden hesaplanmaz. Örneklem de kimlik ve hedefi buradan alır. |
+| | 03 Kolon Özeti | 02'ye (isteğe bağlı) | Pahalı hesap; onu biçimlendiren her şey üstünde. |
+| | Dil Modelinin Yorumu | 01 ve 03'e | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
+| 2 Tanımlar | 04 Tablo Açıklaması | 01, 03, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
+| | 05 Kolon Açıklamaları | 03, 04'e | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
+| 3 Düzenleme | 06 Ön Filtre | 03'e (değerler) | Hangi SATIRLAR kalacak. |
+| | 07 Türetilen Kolonlar | 03'e (değerler) | Yeni KOLONLAR; kural başka kolonların değerine bakar. |
+| | 08 Çalışılacak Kolonlar | 03, 05, 07'ye | Hangi KOLONLAR kalacak. Türetmeden SONRA: kuralda kullanılan kaynak kolon artık gerekmiyorsa çıkarılabilir. |
+| | 09 Sade Veri Seti | 06, 07, 08'e | Üçünün sonucu yazılır. İş de aynı sırayla uygular: filtre, türetme, kolon seçimi (`ornek_spark`, sade dalı). |
+| 4 Örneklem | 10 Strateji | 02'ye (kimlik, hedef) | Nasıl seçilecek. |
+| | 11 Veri Seti | 06, 10'a | Örneklem yazılır. |
+| | 12 Örneklemin Kolon Özeti | 11'e | Örneklem oluşunca görünür. |
+
+- **Çalışılacak kolonlar özetten ÖNCE de seçilebilir** (bölümler kilitli değildir): kolon özeti yalnız çalışılacak kolonları
+  hesaplar, çok büyük tabloda gereksiz kolonu baştan çıkarmak süreyi kısaltır. Asıl yeri yine düzenlemedir: karar çoğunlukla
+  özet görüldükten sonra verilir ve sade tablonun girdisidir.
+- **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi, sunucu tablosu): 01–05 aynı; 06 Çalışılacak Kolonlar
+  «Tanımlar»ın sonunda; örneklem 07 Ön Filtre, 08 Strateji, 09 Veri Seti, 10 Örneklemin Kolon Özeti.
+- Dil modeline giden istekte tablo açıklamasının bölüm numarası yazmaz (`tablo_yorum`): numara ekran düzenine bağlıydı.
+- Bu notun üstündeki bölümlerde geçen eski numaralar (02 Kolon Özeti, 05 roller, 06 Çalışılacak Kolonlar, 07 Ön Filtre,
+  08 Türetilen Kolonlar) o tarihteki sıradır.
+
+## Özet karşılaştırması (arka uç hazır; EKRANI HENÜZ YOK)
+
+`fe_agent/ozet_fark.py`: aynı kolonların iki veri setindeki kolon özetini yan yana koyar ve farkı kodla ölçer (veri okunmaz;
+girdi hesaplanmış özetlerdir). Sayı kolonunda ortalama farkı / kaynağın sapması, kategorik kolonda PSI, pay ölçülerinde puan
+farkı; eşikler modülün başında. `kaynak_sayfa.ozet_karsilastir(durum, tablo, tur)`: `tur="kaynak"` sade tablo ↔ kaynağı,
+`tur="ornek"` tablo ↔ örneklemi. İşlem: `ozet_karsilastir`; sayfa alanında `karsilastirma` (hazır mı, hangi özet eksik).
+Ekranda gösterimi yazılmadı. Test: `ozet_fark_test.py` (18).
