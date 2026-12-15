@@ -5711,3 +5711,24 @@ denetler: unutulursa test kırılır. Canlıya alırken ÜÇ dosya (HTML, CSS, J
 
 **Kapsam dışı:** Python sekmesi (`backend.py`) ve `fe_agent/` kitaplığının eski kalması bu uyarıyla yakalanmaz.
 
+## Süre: salise kaldırıldı; yeniden bağlanmada «iş başlatma» süresi şişmiyor
+
+- **Salise yok.** Süreler gün, saat, dakika, saniye ile yazılır; saniyenin altı en yakın saniyeye yuvarlanır (yarım
+  saniyenin altı «1 sn'den az»). Önceki «21 sn 30 salise» biçimi kaldırıldı (`sureYaz`). Sıfır birim yine yazılmaz.
+- **Hata (canlıda görüldü):** arka uç yeniden başlayıp süren özet işine yeniden bağlanınca adım tablosundaki
+  «Dataiku'nun işi başlatması» süresi ve başlıktaki «biten adımlar ... sürdü» toplamı saatlerce şişiyordu. Neden:
+  başlatma süresi «şimdi − işin o ana kadar geçen süresi» diye, okunan SON adım kaydından hesaplanıyordu; yeniden
+  bağlanmada o kayıt eskidir (son adım başlarken yazılmıştır), aradaki süre de başlatmaya ekleniyordu.
+- **Düzeltme (`tam_ozet.spark_ozet`):** başlatma süresi yalnız işin İLK kaydında ölçülür ve koşu kaydına yazılır
+  (`t["ozet_kosu"]["baslama"]`); yeniden bağlanmada o değer kullanılır. Kayıtta yoksa (eski koddan kalan iş) süre
+  UYDURULMAZ: «Dataiku'nun işi başlatması» satırı gösterilmez. «Biten adımlar» toplamı yalnız gerçekten biten
+  adımların süresidir.
+
+## Dataiku iş günlüğündeki «Python UDFs may fail» uyarısı
+
+Spark işi Kubernetes'te çalışırken yürütücülerin imajı sürücünün kod ortamıyla kurulmadıysa Dataiku bu uyarıyı yazar:
+yürütücülerde Python kodu (Python UDF) çalıştıran işler paket bulamayıp düşebilir. Platformun Spark işleri (kolon
+özeti, örneklem, baz tablo tarifi, iskelet sorgusu) Python UDF KULLANMAZ: hesapların tamamı Spark'ın kendi SQL
+işlevleriyle yürütücülerin JVM'inde yapılır; Python yalnız sürücüde çalışır. Bu işlerde uyarı zararsızdır. İleride
+Python UDF eklenirse kod ortamının o Spark ayarı için imaj kuracak biçimde ayarlanması gerekir (Dataiku yöneticisi).
+

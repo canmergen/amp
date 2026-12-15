@@ -1111,9 +1111,13 @@ def _ozet_calistir(klasor, tablo, devam=None):
                 # PARMAK IZI hesabin BASINDA alinir: hesap surerken tablo degisirse sonraki denetimde yakalanir
                 iz = tablo_izi.olc(tablo, taze=True)
 
-                def kosu_bildir(kosu, _iz=iz):
+                def kosu_bildir(kosu, _iz=iz, baslama=None):
+                    # baslama: Dataiku'nun isi baslatma suresi (ilk olculdugunde ikinci kez bildirilir; yeniden baglanmada kullanilir)
                     kosu_yazildi[0] = True
-                    _kosu_yaz(klasor, tablo, {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz})
+                    kosu_kaydi = {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz}
+                    if baslama is not None:
+                        kosu_kaydi["baslama"] = round(max(0.0, float(baslama)), 1)
+                    _kosu_yaz(klasor, tablo, kosu_kaydi)
                 ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir, tam_tarama=bool(kayit.get("tam")),
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),

@@ -1044,6 +1044,8 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
     if kosu_bildir and not devam:
         kosu_bildir(kosu)
     bitti, baslama, son_kayit, durduruldu = threading.Event(), [None], [None], [False]
+    bas_bilinmiyor = [False]        # yeniden baglanmada saklanan olcum yoksa: baslatma suresi UYDURULMAZ
+    bas_suresi = lambda: None if baslama[0] is None or bas_bilinmiyor[0] else baslama[0]     # noqa: E731
 
     def yokla():
         son = -1
@@ -1063,9 +1065,22 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                 continue
             son = k.get("sayac")
             son_kayit[0] = k
-            if baslama[0] is None:  # isin kodu calismaya basladi: o ana kadar gecen sure Dataiku'nun baslatma suresi
-                baslama[0] = (time.time() - t0) - float(k.get("gecen") or 0)
-            adimlar = _adimlar(k, baslama[0])
+            if baslama[0] is None:
+                if devam:
+                    # YENIDEN BAGLANMA: okunan kayit ESKI olabilir (son adim baslarken yazildi); «simdi - gecen» o adimin
+                    # o ana kadarki suresini de baslatma suresine katardi (ekranda saatlerce «is baslatma» gorunurdu).
+                    # Ilk olcumde saklanan deger varsa o kullanilir; yoksa BILINMIYOR (satir gosterilmez).
+                    b = devam.get("baslama")
+                    bas_bilinmiyor[0] = not (isinstance(b, (int, float)) and not isinstance(b, bool))
+                    baslama[0] = 0.0 if bas_bilinmiyor[0] else float(b)
+                else:   # isin kodu calismaya basladi: o ana kadar gecen sure Dataiku'nun baslatma suresi
+                    baslama[0] = (time.time() - t0) - float(k.get("gecen") or 0)
+                    if kosu_bildir:
+                        try:
+                            kosu_bildir(kosu, baslama=baslama[0])       # (yeniden baglanmada kullanilsin diye saklanir)
+                        except TypeError:
+                            pass
+            adimlar = _adimlar(k, bas_suresi())
             try:
                 if ilerleme:
                     c = [a for a in adimlar if a["durum"] == "calisiyor"]
@@ -1111,7 +1126,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                 k = None
             if not isinstance(k, dict) or k.get("kosu_id") != kosu:
                 k = son_kayit[0]
-            kalan = _durdurulan_ozet(k, pii, _adimlar(k, baslama[0]) if isinstance(k, dict) else [], t0)
+            kalan = _durdurulan_ozet(k, pii, _adimlar(k, bas_suresi()) if isinstance(k, dict) else [], t0)
             if kalan:
                 return kalan
             raise Durduruldu()
@@ -1141,7 +1156,9 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
     ozet, dagilim = _spark_son_ozet(sonuc, pii)
     # adimlar ve sureleri ozette kalir (yavasligin nerede oldugu sonradan da gorunur)
     toplam = time.time() - t0
-    bas = baslama[0] if baslama[0] is not None else (toplam - float(sonuc.get("gecen") or 0) if sonuc.get("gecen") is not None else None)
+    bas = bas_suresi()
+    if bas is None and not devam and sonuc.get("gecen") is not None:       # (yeniden baglanmada sonuc gec okunmus olabilir: hesaplanmaz)
+        bas = toplam - float(sonuc.get("gecen") or 0)
     ozet["adimlar"] = _adimlar(sonuc, bas)
     ozet["kaynak"] = _kaynak(sonuc)
     ozet["toplam_sure"] = round(toplam, 1)
