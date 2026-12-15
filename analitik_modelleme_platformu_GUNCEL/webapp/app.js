@@ -24415,7 +24415,7 @@ function kaynakSayfasiAc(alan, kart) {
         const yeniden = elYap("button", "dg-toplu-btn kts-ozet-yeniden", t.ozet ? "Yeniden Hesapla" : "Özeti Hesapla");
         yeniden.type = "button";
         yeniden.disabled = is_.durum === "calisiyor" || eksik_.length > 0;
-        yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Özet tablonun tamamından hesaplanır. Çok büyük tabloda ortalama, sapma, yüzdelik ve farklı değer sayısı hızlı taramadan (yaklaşık); satır sayısı, boş oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tablonun tamamından";
+        yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Özet tablonun tamamından hesaplanır. Çok büyük tabloda önce hızlı taramanın sonuçları gelir («Yaklaşık» işaretli), sonra tablonun tamamı taranır ve bütün ölçüler kesinleşir (saatler sürebilir; beklemek istemezseniz «Durdur»)";
         yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1 }); };
         bas.appendChild(yeniden);
         el.appendChild(bas);

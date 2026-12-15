@@ -942,7 +942,7 @@ def _spark_son_ozet(sonuc, pii):
     return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
 
 
-def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=False):
+def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True):
     """Kolon ozeti SPARK ile, WEBAPP SURECININ ICINDEN (fe_agent/spark_surec.py): Dataiku isi ACILMAZ (ekibe bildirim
     gitmez). Hesap ayni (ozet_spark.spark_ozet); degerler dogrudan, geldikce bildirilir. «Durdur» calisan Spark
     hesaplarini iptal eder; orneklem tamamsa sonuc o ana kadarki ozettir. Basarisiz olursa spark_surec.SurecHatasi
@@ -1022,7 +1022,7 @@ class DevamYok(Exception):
     """Yeniden baglanilmak istenen kosunun ne suren isi ne de sonucu var (is bitmeden durmus)."""
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None, kosu_bildir=None, devam=None, tam_tarama=False):
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None, kosu_bildir=None, devam=None, tam_tarama=True):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -1197,7 +1197,7 @@ def depo_bilgisi(ad):
 
 
 def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None, kolonlar=None, kosu_bildir=None,
-            tam_tarama=False):
+            tam_tarama=True):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor

@@ -1163,13 +1163,21 @@ def _ozet_calistir(klasor, tablo, devam=None):
             _kosu_yaz(klasor, tablo, None)
 
 
-def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False, tam=False):
+# COK BUYUK TABLODA VARSAYILAN: TAM TARAMA. Ozet once hizli taramadan gelir (dakikalar; «Yaklaşık» isaretli), sonra tablonun
+# TAMAMI taranir ve butun olculer kesinlesir (saatler surebilir; beklemek istemeyen «Durdur» der, ozet o haliyle kalir).
+# Dil modeline giden ozet butun veriye dayansin diye varsayilan budur. False: hizli taramadan sonra durulur.
+OZET_TAM_TARAMA_VARSAYILAN = True
+
+
+def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False, tam=None):
     """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir).
     Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
     kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir.
     yol "is": Spark DATAIKU ISI olarak calisir (kullanici istedi); bos: webapp surecinin icinden (is acilmaz).
-    tam («Tamamını Tara»): COK BUYUK tabloda orneklemden sonra tablonun tamami da taranir (varsayilan: taranmaz; olculer
-    orneklemden, kategorik degerler ve kesin olculer tablonun tamamindan)."""
+    tam: COK BUYUK tabloda hizli taramadan sonra tablonun tamami da taranir mi. None: OZET_TAM_TARAMA_VARSAYILAN (tam
+    tarama); False: hizli taramadan sonra durulur (olculer yaklasik; kategorik degerler ve kesin olculer yine tablonun
+    tamamindan)."""
+    tam = OZET_TAM_TARAMA_VARSAYILAN if tam is None else bool(tam)
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     o = t.get("ozet") or {}
@@ -2315,7 +2323,8 @@ def islem(durum, ad, govde):
         if govde.get("hafiza"):         # sayfanin kendiliginden istegi: yalniz hafizadaki ozet
             ozet_baslat(durum, tablo, yalniz_hafiza=True)
         else:
-            ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""), tam=bool(govde.get("tam")))
+            ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""),
+                        tam=None if govde.get("tam") is None else bool(govde.get("tam")))
     elif ad == "ornek_olustur":
         ornek_olustur(durum, tablo)
     elif ad == "ornek_strateji_kaydet":

@@ -5732,3 +5732,14 @@ yürütücülerde Python kodu (Python UDF) çalıştıran işler paket bulamayı
 işlevleriyle yürütücülerin JVM'inde yapılır; Python yalnız sürücüde çalışır. Bu işlerde uyarı zararsızdır. İleride
 Python UDF eklenirse kod ortamının o Spark ayarı için imaj kuracak biçimde ayarlanması gerekir (Dataiku yöneticisi).
 
+## Kolon özeti: çok büyük tabloda varsayılan TAM TARAMA
+
+Önceki varsayılan hızlı taramadan sonra durmaktı (ortalama, sapma, yüzdelik ve farklı değer sayısı tablonun küçük bir
+bölümünden kalıyordu). Dil modeline giden özetin bütün veriye dayanması istendiği için varsayılan tam tarama oldu
+(`kaynak_sayfa.OZET_TAM_TARAMA_VARSAYILAN = True`; `tam_ozet.hesapla` / `spark_ozet` / `spark_surec_ozet` varsayılanları
+da `tam_tarama=True`). «Özeti Hesapla» ve «Yeniden Hesapla»: önce hızlı taramanın sonuçları gelir («Yaklaşık»
+işaretli), sonra tablonun tamamı taranır ve ölçüler kesinleşir. Saatler sürebilir; «Durdur» tam taramayı bırakır,
+özet o haliyle kalır ve sonradan «Tamamını Tara» ile tamamlanır. Hafızadaki eski (hızlı taramayla kalmış) özet
+kendiliğinden yeniden hesaplanmaz. Spark'ta medyan, yüzdelik ve kategorik olmayan kolonların farklı değer sayısı tam
+taramada da yaklaşık algoritmayla, ama bütün veri üzerinden hesaplanır.
+
