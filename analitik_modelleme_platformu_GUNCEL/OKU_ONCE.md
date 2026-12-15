@@ -26,7 +26,7 @@ Ham veriden final modele kadar model geliştirme sürecini tek ve izlenebilir bi
 | `anasayfa` | `anasayfa.png` | Sol bar: ANA SAYFA |
 | `model_platformu` | `model_platformu.png` | Sol bar: MODEL PLATFORMU başlığının ikonu |
 | `model_akisi` | `model_akisi.png` | Sol bar: Model Akışı |
-| `gosterge_paneli` | `gosterge_paneli.png` | Sol bar: Model Gösterge Paneli ve Gösterge Paneli |
+| `gosterge_paneli` | `gosterge_paneli.png` | Sol bar: Model Karnesi ve Gösterge Paneli |
 | `degiskenler` | `degiskenler.png` | Sol bar: Model Değişkenleri |
 | `ozet` | `ozet.png` | Sol bar: Model Özeti |
 | `model_sohbeti` | `model_sohbeti.png` | Sol bar ve Ana Sayfa: Model Sohbeti |
@@ -308,7 +308,7 @@ sistemin serifsiz fontu (Segoe UI, Arial) kullanılır.
   başlıktan kapatılan küme yeniden açılmaz. Kilitli satıra basmak bir
   şey değiştirmez:
   - Model Akışı
-  - Model Gösterge Paneli
+  - Model Karnesi
   - Model Değişkenleri (Veri ve Sözlük, Dağılım ve SFA, Değişken Kontrolleri)
   - Model Özeti
   - Model Sohbeti (kapalı)

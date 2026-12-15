@@ -103,7 +103,7 @@ const kutuEl      = document.getElementById("kutu");
 const gonderEl    = document.getElementById("gonder");
 const fazEl       = document.getElementById("faz-listesi");
 const sozlukCipEl = document.getElementById("sozluk-cip");
-/* Sonuç kartları (ÜRETİM · ELEME · MODEL): MODEL GÖSTERGELERİ sekmesinde
+/* Sonuç kartları (ÜRETİM · ELEME · MODEL): MODEL KARNESİ sekmesinde
    çizilir (bkz. sonucCiz). */
 let SONUC_KARTLARI = [];
 /* Analiz alanı durumu ve kararı alanda verilen adımlar (bkz. "Sol bar
@@ -156,12 +156,12 @@ let aktifAnalizSekme = "ozet";
    Panel her backend yanitinda BASTAN ciziliyor; bu harita cizim disinda
    durmasaydi kullanicinin actigi kart bir sonraki yanitta kendiliginden
    kapanirdi. Oturumluktur, localStorage'a YAZILMAZ. */
-/* "ozet" = MODEL GÖSTERGELERİ sekmesi (data-tab degeri bu). Panel govdesi
+/* "ozet" = MODEL KARNESİ sekmesi (data-tab degeri bu). Panel govdesi
    "hazirlik" anahtariyla gelir (bkz. akis_panel.hazirlik_paneli). */
-/* SEKMELER: "ozet" (MODEL GÖSTERGELERİ) ve "degisken" (DEĞİŞKENLER). Değişkenler
+/* SEKMELER: "ozet" (MODEL KARNESİ) ve "degisken" (DEĞİŞKENLER). Değişkenler
    kendi seçim panelinde üç görünüme ayrılır (DG.alt): "veri" (Veri ve
    Sözlük), "dagilim" (Dağılım ve SFA), "kontrol" (Değişken Kontrolleri).
-   "bolme" verisi MODEL GÖSTERGELERİ'nde çizilir. */
+   "bolme" verisi MODEL KARNESİ'nde çizilir. */
 const BAGLI_SEKMELER = ["ozet", "degisken", "bolme"];
 
 /* Dataset listesi: "yukleniyor" | "hazir" | "bos" | "hata"
@@ -1284,7 +1284,7 @@ function cipYaz(el, ad) {
     el.hidden = !metin;
 }
 
-/* Sonuç kartları (ÜRETİM · ELEME · MODEL) sağ bloğun MODEL GÖSTERGELERİ
+/* Sonuç kartları (ÜRETİM · ELEME · MODEL) sağ bloğun MODEL KARNESİ
    sekmesinde çizilir. Burada yalnız saklanır, sekme açıksa yeniden
    çizilir. */
 function ozetGuncelle(o) {
@@ -1298,7 +1298,7 @@ function ozetGuncelle(o) {
     if (aktifAnalizSekme === "ozet") analizCiz(aktifAnalizSekme);
 }
 
-/* SONUÇ KARTLARI MODEL GÖSTERGELERİ'nde çizilir: üretim ve eleme "Değişken
+/* SONUÇ KARTLARI MODEL KARNESİ'nde çizilir: üretim ve eleme "Değişken
    Sayıları", model "Model Sonucu" başlığı altında. on_ekler: hangi kartlar
    ("ÜRETİM", "ELEME", "MODEL"; kartın etiketinin başı). Biçim: kırmızı
    etiket, koyu değer, iki alt satır, ulaşılmamış değer ∅. "hedef" dolu kart
@@ -4968,9 +4968,9 @@ function analizCiz(tab) {
     if (GUNCELLEME.izleyici) GUNCELLEME.izleyici.disconnect();
     analizGovde.innerHTML = "";
     /* Seçim şeridi YALNIZ Değişkenler'de: her çizimin başında (erken
-       dönen Model Göstergeleri dahil) ayarlanır. */
+       dönen Model Karnesi dahil) ayarlanır. */
     dgPanelGoster(tab === "degisken");
-    /* MODEL GÖSTERGELERİ ("ozet"): ÇALIŞMA DÜZEYİ, her bilgi bir sayı ya da özet.
+    /* MODEL KARNESİ ("ozet"): ÇALIŞMA DÜZEYİ, her bilgi bir sayı ya da özet.
        Veri seti ve sözlük kartları, değişken sayıları (üretim / eleme),
        bölme, validasyon ve model sonucu. Değişken listesi burada değil. */
     if (tab === "ozet") {
@@ -6392,7 +6392,7 @@ function analizSekmeAc(tab, otomatik) {
 }
 
 /* ==================== Sol bar sekmeleri ve analiz alanı ====================
-   Sol barda (MODEL PLATFORMU kümesi): MODEL AKIŞI · MODEL GÖSTERGELERİ ·
+   Sol barda (MODEL PLATFORMU kümesi): MODEL AKIŞI · MODEL KARNESİ ·
    DEĞİŞKENLER · ÖZET. Kodda MODEL AKIŞI = "akis" (AKIŞ).
    AKIŞ ana ekran (iş akışı + sohbet). Üç analiz sekmesinden birine
    basınca analiz alanı sol barın sağındaki bütün alanı kaplar
