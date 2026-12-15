@@ -51,6 +51,7 @@ import re
 import threading
 import time
 
+from fe_agent import duzenleme
 from fe_agent import hafiza_duzeni
 from fe_agent import metin_tema
 from fe_agent import on_filtre
@@ -78,7 +79,8 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
             "double": "ondalıklı", "float": "ondalıklı", "decimal": "ondalıklı", "boolean": "mantıksal",
             "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
 # "iyilestirme": dil modelinin SOZLUKTEKI tanimi esas alarak yazdigi metin; "dil modeli": sozluk yokken kendi yorumu
-KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli"}
+KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli",
+              "kural": "Kural"}           # kural: SADE tabloda kuralla turetilen kolonun kodla yazilan tanimi
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
 NOT_EN_UZUN = 1000           # (kullanici rahat yazabilsin; dil modeline tamami gider)
 TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)
@@ -1382,6 +1384,161 @@ def ornek_taraflari(t):
     return [k for k in (t.get("ornek_taraf") or []) if k in var]
 
 
+# ===========================================================================
+# SADE TABLO (<TABLO>_SADE; fe_agent/duzenleme.py, ornek_spark "sade" dali): buyuk kaynak tablo once DUZENLENIR, sonraki
+# her sey duzenlenmis tabloyla yurur. Sade tablo = on filtreden gecen BUTUN satirlar (ornekleme YOK) + kuralla turetilen
+# kolonlar + yalniz calisilan kolonlar. Fiziksel bir Dataiku veri setidir ve olusunca sayfaya AYRI BIR TABLO olarak
+# eklenir (kendi sekmesi: ilk satirlar, kolon ozeti, aciklamalar, roller, orneklem hepsi onun uzerinde calisir).
+# Kaynak tablonun aciklamalari, sozluk metinleri ve rolleri ortak kolonlar icin KOPYALANIR; turetilen kolonun aciklamasi
+# kuralindan kodla yazilir. Kaynak tablo «kenara» alinir (t["kenarda"]): sekmesi durur ama birlestirme / baz tablo
+# adimlarina ONERILMEZ (calisilan_tablolar); kullanici isterse geri alir.
+# ===========================================================================
+def sade_adi(tablo):
+    return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_SADE"
+
+
+def sade_turetleri(t):
+    """Tablonun kuralla turetilen kolon tanimlari (temiz liste)."""
+    return [dict(x) for x in (t.get("sade_turet") or []) if isinstance(x, dict) and x.get("ad")]
+
+
+def sade_turet_kaydet(durum, tablo, turet):
+    klasor = _klasor(durum)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        try:
+            t["sade_turet"] = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t))
+        except ValueError as e:
+            raise AdimHatasi(str(e))
+    _guncelle(klasor, islev)
+
+
+def sade_ayar_imzasi(t):
+    """Sade tabloyu BELIRLEYEN ayarlarin ozeti (on filtre, turetilen kolonlar, kolon secimi)."""
+    import hashlib
+    govde = {"filtre": ornek_filtresi(t), "turet": sade_turetleri(t), "kolonlar": list(t.get("kolonlar") or []) if t.get("kolon_secim") else None}
+    return hashlib.sha1(json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:12]
+
+
+def calisilan_tablolar(veri):
+    """Sonraki adimlara (birlestirme, baz tablo onerisi, iskelet) ONERILEN tablolar: «kenara» alinanlar haric."""
+    return [ad for ad in veri.get("tablolar") or [] if not ((veri.get("tablo") or {}).get(ad) or {}).get("kenarda")]
+
+
+def kenara_al(durum, tablo, kenarda):
+    """Tabloyu kenara alir / geri getirir (sekmesi durur; sonraki adimlara onerilmez)."""
+    klasor = _klasor(durum)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if kenarda:
+            t["kenarda"] = True
+        else:
+            t.pop("kenarda", None)
+    _guncelle(klasor, islev)
+
+
+def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
+    """Sade veri setini sayfaya tablo olarak ekler (zaten ekliyse kolonlarini yeniler); kaynak tablodan aciklama, sozluk
+    metni ve rolleri kopyalar; turetilen kolonlarin aciklamasini kuralindan yazar; kaynak tabloyu kenara alir."""
+    ad = kayit["ad"]
+    yeni = ad not in (_oku(klasor).get("tablolar") or [])
+    if yeni:
+        tablo_ekle(durum, ad)
+    else:
+        bas = _satir_oku(ad, ONIZLEME_SATIR, onbellek=False)
+        kolonlar_, turler_ = [str(c) for c in bas.columns], _tipler(ad, bas)
+
+    def islev(veri):
+        kaynak, ts = _tablo(veri, tablo), _tablo(veri, ad)
+        if not yeni:                    # yeniden olusturuldu: kolonlar veri setinin simdiki haliyle
+            ts["kolonlar"], ts["tur"] = list(kolonlar_), dict(turler_)
+            ts.pop("tum_kolonlar", None); ts.pop("kolon_secim", None)
+            ts["aciklama"] = dict((k, v) for k, v in (ts.get("aciklama") or {}).items() if k in kolonlar_)
+        var = set(ts.get("kolonlar") or [])
+        ts["sade_kaynak"] = {"tablo": tablo, "zaman": kayit.get("zaman"), "filtre_metin": kayit.get("filtre_metin") or "",
+                             "turet": [x["ad"] for x in kayit.get("turet") or []]}
+        acik = ts.setdefault("aciklama", {})
+        for k, v in (kaynak.get("aciklama") or {}).items():          # ortak kolonlar: kaynagin aciklamasi (ustune yazilmaz)
+            if k in var and k not in acik and isinstance(v, dict) and v.get("metin"):
+                acik[k] = dict(v)
+        for x in kayit.get("turet") or []:                            # turetilen kolon: kuralindan, her olusturmada yenilenir
+            if x["ad"] in var:
+                acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
+        if yeni:
+            sm = dict((k, v) for k, v in (kaynak.get("sozluk_metin") or {}).items() if k in var)
+            if sm:
+                ts["sozluk_metin"] = sm
+            if kaynak.get("sozluk") and not ts.get("sozluk"):
+                ts["sozluk"] = kaynak["sozluk"]
+            rl = {}
+            for kod, _ad in ROLLER:
+                r0 = ((kaynak.get("roller") or {}).get(kod) or {})
+                kol_ = [k for k in (r0.get("kolonlar") or []) if k in var]
+                if kol_ or r0.get("yok"):
+                    rl[kod] = {"kolonlar": kol_, "yok": bool(r0.get("yok")) and not kol_}
+            if rl and not ts.get("roller"):
+                ts["roller"] = rl
+            if kaynak.get("tablo_aciklama") and not ts.get("tablo_aciklama"):
+                ek = " Bu tablo «%s» tablosunun düzenlenmiş halidir%s%s." % (
+                    gorunen_ad(tablo), (": " + kayit["filtre_metin"]) if kayit.get("filtre_metin") else "",
+                    ("; türetilen kolonlar: " + ", ".join(x["ad"] for x in kayit["turet"])) if kayit.get("turet") else "")
+                ts["tablo_aciklama"], ts["tablo_onay"] = (str(kaynak["tablo_aciklama"]).rstrip() + ek)[:TABLO_ACIKLAMA_EN_UZUN], False
+            kaynak["kenarda"] = True       # kaynak tablo kenara: sonraki adimlar sade tabloyla yurur (geri alinabilir)
+    _guncelle(klasor, islev)
+
+
+def _sade_calistir(durum, klasor, tablo, ad, istek, imza):
+    from fe_agent import ornek_spark, spark_is
+    try:
+        kosu = spark_is.calistir("ornek", [tablo], dict(istek, cikti=ad, yontem="sade"), klasor, cikti_adi=ad)
+        sonuc = spark_is.sonuc_oku("ornek", ornek_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "zaman": time.time(),
+                 "filtre": list(istek.get("filtre") or []), "filtre_metin": on_filtre.metin(istek.get("filtre") or []),
+                 "turet": list(istek.get("turet") or []), "turet_sayim": sonuc.get("turet_sayim") or {}, "imza": imza}
+        _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(sade_veri=kayit))
+        try:
+            _sade_tabloyu_ekle(durum, klasor, tablo, kayit)
+        except Exception as e:  # pylint: disable=broad-except
+            # veri seti yazildi ama sayfaya eklenemedi: neden kayda yazilir (kullanici «Tabloyu Ekle» ile de ekleyebilir)
+            _guncelle(klasor, lambda veri: _tablo(veri, tablo)["sade_veri"].update(ekleme_hata=str(e)[:300]))
+        _is_yaz(klasor, tablo, "sade", durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "sade", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+
+
+def sade_olustur(durum, tablo, esli=False):
+    """Sade tabloyu (<TABLO>_SADE) arka planda olusturur ve sayfaya tablo olarak ekler."""
+    klasor = _klasor(durum)
+    veri = _oku(klasor)
+    t = _tablo(veri, tablo)
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Sade tablo yalnız Dataiku veri setleri için oluşturulur.")
+    if t.get("sade_kaynak"):
+        raise AdimHatasi("Bu tablo zaten bir sade tablo; düzenlemeyi kaynak tablosunda (%s) yapın." % gorunen_ad(t["sade_kaynak"].get("tablo") or ""))
+    filtre, turet = ornek_filtresi(t), sade_turetleri(t)
+    kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None
+    if not filtre and not turet and not kolonlar:
+        raise AdimHatasi("Önce bir ön filtre, türetilen kolon ya da kolon seçimi tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur.")
+    try:
+        turet = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t))      # (tablo degismis olabilir)
+    except ValueError as e:
+        raise AdimHatasi(str(e))
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "sade")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    ad, imza = sade_adi(tablo), sade_ayar_imzasi(t)
+    istek = {"filtre": filtre, "turet": turet, "kolonlar": kolonlar}
+    if esli:
+        _sade_calistir(durum, klasor, tablo, ad, istek, imza)
+    else:
+        threading.Thread(target=_sade_calistir, args=(durum, klasor, tablo, ad, istek, imza), daemon=True).start()
+
+
 def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None, satir_istek=None, filtre=None, imza=""):
     from fe_agent import ornek_spark, spark_is
     filtre = list(filtre or [])
@@ -2292,6 +2449,17 @@ def alan(durum):
                           # CALISMA VERISI: sonraki adimlar bu tabloyu nereden okur ("tam" | "ornek"); secenekler sunucudan
                           "calisma": {"secim": calisma_verisi(t), "secenekler": [list(c) for c in CALISMA_VERILERI],
                                       "ornek_ad": (t.get("ornek_veri") or {}).get("ad") or "", "ornek_satir": (t.get("ornek_veri") or {}).get("satir")},
+                          # SADE TABLO: turetilen kolon tanimlari, sinirlar, son olusturulan veri seti (etiket sayimlariyla), isi;
+                          # guncel: sade tablo SIMDIKI ayarlarla mi kuruldu; tanim_var: filtre / turetme / kolon secimi var mi;
+                          # sade_kaynak: bu tablo bir sade tabloysa kaynagi; kenarda: sonraki adimlara onerilmiyor
+                          "sade": {"olur": not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak"), "ad": sade_adi(ad),
+                                   "turet": sade_turetleri(t), "turet_sinir": {"kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL},
+                                   "diger": duzenleme.DIGER, "son": t.get("sade_veri") or None, "is": _is_durumu(klasor, ad, "sade"),
+                                   "tanim_var": bool(ornek_filtresi(t) or sade_turetleri(t) or t.get("kolon_secim")),
+                                   "guncel": (not t.get("sade_veri")) or (t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)},
+                          "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
+                                           "turet": list(t["sade_kaynak"].get("turet") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
+                          "kenarda": bool(t.get("kenarda")),
                           # ORNEKLEMIN KENDI KOLON OZETI (D grubu): orneklem veri setinin gizli kaydi | None
                           "ornek_ozet": _ornek_ozet_alani(klasor, veri, ad, t)})
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
@@ -2304,7 +2472,8 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
+                        or any(((t.get("sade") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -2329,6 +2498,12 @@ def islem(durum, ad, govde):
         ornek_olustur(durum, tablo)
     elif ad == "ornek_strateji_kaydet":
         ornek_strateji_kaydet(durum, tablo, govde.get("strateji"))
+    elif ad == "sade_turet_kaydet":
+        sade_turet_kaydet(durum, tablo, govde.get("turet"))
+    elif ad == "sade_olustur":
+        sade_olustur(durum, tablo)
+    elif ad == "kenara_al":
+        kenara_al(durum, tablo, bool(govde.get("kenarda")))
     elif ad == "calisma_verisi_kaydet":
         calisma_verisi_kaydet(durum, tablo, str(govde.get("secim") or ""))
     elif ad == "ornek_filtre_kaydet":

@@ -160,6 +160,37 @@ def imza(filtre):
     return hashlib.sha1(json.dumps(filtre or [], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
 
 
+def sql(filtre):
+    """Filtrenin SQL kosulu (Spark SQL yazimi; belge ve aciklama icin: hesabi spark_kosul yapar). Bos filtrede "1 = 1"."""
+    def ad(k):
+        return "`%s`" % str(k).replace("`", "``")
+
+    def metin_(v):
+        return "'%s'" % str(v).replace("'", "''")
+    parcalar = []
+    for k in filtre or []:
+        a, islem, kolon = k.get("aile") or "metin", k["islem"], ad(k["kolon"])
+        ifade = "CAST(%s AS DOUBLE)" % kolon if a == "sayi" else "CAST(%s AS DATE)" % kolon if a == "tarih" else "CAST(%s AS STRING)" % kolon
+        deger = (lambda v: repr(_sayi(v))) if a == "sayi" else (lambda v: "DATE " + metin_(v)) if a == "tarih" else metin_
+        if islem == "dolu":
+            parcalar.append("%s IS NOT NULL" % kolon)
+        elif islem == "bos":
+            parcalar.append("%s IS NULL" % kolon)
+        elif islem == "biri":
+            parcalar.append("%s IN (%s)" % (ifade, ", ".join(deger(v) for v in k["degerler"])))
+        elif islem == "haric":
+            parcalar.append("(%s IS NULL OR %s NOT IN (%s))" % (kolon, ifade, ", ".join(deger(v) for v in k["degerler"])))
+        elif islem == "icerir":
+            parcalar.append("LOWER(%s) LIKE %s" % (ifade, metin_("%" + str(k["deger"]).lower() + "%")))
+        elif islem == "arasi":
+            parcalar.append("%s BETWEEN %s AND %s" % (ifade, deger(k["deger"]), deger(k["deger2"])))
+        elif islem == "esit_degil":
+            parcalar.append("(%s IS NULL OR %s <> %s)" % (kolon, ifade, deger(k["deger"])))
+        else:
+            parcalar.append("%s %s %s" % (ifade, {"esit": "=", "buyuk": ">", "buyuk_esit": ">=", "kucuk": "<", "kucuk_esit": "<="}[islem], deger(k["deger"])))
+    return " AND ".join(parcalar) or "1 = 1"
+
+
 # ----------------------------------------------------------------------------------------------------------------
 # SPARK
 # ----------------------------------------------------------------------------------------------------------------

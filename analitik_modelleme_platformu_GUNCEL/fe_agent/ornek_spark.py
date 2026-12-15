@@ -14,6 +14,10 @@ ON FILTRE (istek["filtre"]; fe_agent/on_filtre.py): verildiyse ornek YALNIZ filt
 yontemde; kimlik bazli orneklemde karsi taraflarin ek satirlari da filtreye uyar). Filtre kolon secimiNDEN ONCE
 uygulanir (filtre kolonu yazilan kolonlar arasinda olmak zorunda degildir). Kaynak veri degismez.
 
+SADE TABLO (istek["yontem"] == "sade"; fe_agent/duzenleme.py): ORNEKLEME YAPILMAZ. Tablonun on filtreden gecen BUTUN
+satirlari, kuralla turetilen kolonlar (istek["turet"]) eklenerek ve yalniz calisilan kolonlarla <TABLO>_SADE veri
+setine yazilir. Sonuc: {"yontem": "sade", "satir", "kolon", "turet_sayim": {kolon: [[etiket, satir], ...]}}.
+
 YONTEM kullanicinin sectigi STRATEJIDIR (kaynak_sayfa.ornek_stratejisi; her tabloda dogru yontem ayni degildir):
 "dosya" (yukaridaki; ozetin dosyalari), "satir" (rastgele satir: satir_ornegi) ya da "kimlik" (asagidaki).
 
@@ -204,6 +208,19 @@ def kimlik_raporu(yazilan, rapor):
     return rapor
 
 
+def turet_sayimi(df, turet):
+    """Turetilen her kolonun etiketleri ve satir sayilari ({kolon: [[etiket, satir], ...]}, coktan aza): kurallarin ne
+    yaptigi veri seti yazilir yazilmaz gorulsun (ör. «DIGER» cok cikiyorsa bir kural eksiktir)."""
+    cikti = {}
+    for t in turet or []:
+        ad = t["ad"]
+        try:
+            cikti[ad] = sorted(([str(r[ad]), int(r["count"])] for r in df.groupBy(ad).count().collect()), key=lambda x: (-x[1], x[0]))
+        except Exception:       # pylint: disable=broad-except
+            cikti[ad] = []
+    return cikti
+
+
 def oku(sql, df, dosyalar):
     """Orneklemin dosyalarindan DataFrame; kolonlar veri setininkiyle AYNI adlarla ve sirayla."""
     parca = sql.read.parquet(*dosyalar)
@@ -239,7 +256,8 @@ def recete_calistir():
         dosyalar = [str(d) for d in (istek.get("dosyalar") or []) if d]
         kimlikli = istek.get("yontem") == "kimlik" and bool(istek.get("kimlik"))
         satirli = istek.get("yontem") == "satir"
-        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not (dosyalar or kimlikli or satirli):
+        sadeli = istek.get("yontem") == "sade"
+        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not (dosyalar or kimlikli or satirli or sadeli):
             raise RuntimeError("Bu recipe için bekleyen bir örneklem isteği yok; örneklem veri setini Kaynak Tablolar sayfasından oluşturun.")
         sql = SQLContext(SparkContext.getOrCreate())
         hedef = istek.get("hedef") if isinstance(istek.get("hedef"), dict) else {}
@@ -250,16 +268,25 @@ def recete_calistir():
         filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
         kosul = on_filtre.spark_kosul(df, filtre)      # ON FILTRE: evren daralir (kolon seciminden ONCE; her yontemde)
 
-        def sec(d_):                    # kolon secimi: orneklem veri seti yalniz calisilan kolonlarla yazilir
+        from fe_agent import duzenleme
+        turet = istek.get("turet") if isinstance(istek.get("turet"), list) else []
+
+        def sec(d_):                    # kolon secimi: veri seti yalniz calisilan kolonlarla (ve turetilenlerle) yazilir
             if not istek.get("kolonlar"):
                 return d_
-            kalan = set(str(k).lower() for k in istek["kolonlar"])
+            kalan = set(str(k).lower() for k in istek["kolonlar"]) | set(a_.lower() for a_ in duzenleme.adlar(turet))
             return d_.select(*[d_[c] for c in d_.columns if c.lower() in kalan])
         ham_df = df
         df = sec(df.where(kosul) if kosul is not None else df)
         if filtre:
             sonuc["filtre"] = {"kosul": len(filtre), "metin": on_filtre.metin(filtre)}
-        if kimlikli:
+        if sadeli:
+            # SADE TABLO: ornekleme yok; filtreden gecen butun satirlar + turetilen kolonlar + calisilan kolonlar
+            sade = sec(duzenleme.spark_uygula(ham_df.where(kosul) if kosul is not None else ham_df, turet))
+            dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
+            yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
+            sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})
+        elif kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],
                                                    int(istek.get("hedef_satir") or 100000000), AZ_PAY if istek.get("az_pay") is None else float(istek["az_pay"]),

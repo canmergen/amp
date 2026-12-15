@@ -70,7 +70,7 @@ def _degerler(klasor, veri):
     """{(tablo, kolon): tabloda GORULEN degerler (metin)}: kategorik kolonlarin butun degerleri (dagilim dosyasindan;
     yoksa ozetteki en sik degerler). Suzgec ve kirilim degerleri bunlarla dogrulanir."""
     cikti = {}
-    for ad in veri.get("tablolar") or []:
+    for ad in ks.calisilan_tablolar(veri):
         t = (veri.get("tablo") or {}).get(ad) or {}
         try:
             dag = ks._dagilim_oku(klasor, ad).get("kolon") or {}
@@ -93,7 +93,7 @@ def bilgi_metni(klasor, veri):
     """Dil modeline giden TABLOLAR blogu. Butun sayilar kolon ozetinden (kod hesapladi)."""
     from fe_agent import iskelet
     satirlar = []
-    for ad in veri.get("tablolar") or []:
+    for ad in ks.calisilan_tablolar(veri):
         t = (veri.get("tablo") or {}).get(ad) or {}
         ozet = t.get("ozet") or {}
         bas = ["TABLO: %s" % ks.gorunen_ad(ad)]
@@ -197,7 +197,7 @@ def _kaynak_bul(veri, ad, onerilen, ne="Kaynak"):
         raise AdimHatasi("%s yazılmamış." % ne)
     if ad_.upper() in onerilen:
         return {"tur": "adim", "id": onerilen[ad_.upper()]}
-    for t in veri.get("tablolar") or []:
+    for t in ks.calisilan_tablolar(veri):
         if ad_.upper() in (str(t).upper(), ks.gorunen_ad(t).upper(), ks.gorunen_ad(t).split(".")[-1].upper()):
             return {"tur": "tablo", "ad": t}
     for a in B._adimlar(veri):
@@ -522,7 +522,7 @@ def yaz(durum, not_metni=""):
     not_metni = re.sub(r"[ \t]+", " ", str(not_metni or "")).strip()[:NOT_EN_UZUN]
 
     def not_ekle(veri):
-        if not veri.get("tablolar"):
+        if not ks.calisilan_tablolar(veri):
             raise AdimHatasi("Önce en az bir tablo ekleyin.")
         kayit = veri.setdefault("baz_oneri", {})
         if not_metni:
@@ -532,7 +532,7 @@ def yaz(durum, not_metni=""):
             del notlar[:-NOT_EN_COK]
     ks._guncelle(klasor, not_ekle)
     veri = ks._oku(klasor)
-    for ad_ in veri.get("tablolar") or []:          # tablo degistiyse (kolon ozeti gecersiz) oneri eski sayilara dayanmasin
+    for ad_ in ks.calisilan_tablolar(veri):          # tablo degistiyse (kolon ozeti gecersiz) oneri eski sayilara dayanmasin
         ks.ozet_gecerli_iste((veri.get("tablo") or {}).get(ad_), ad_)
     kayit = veri.get("baz_oneri") or {}
     notlar = list(kayit.get("notlar") or [])
@@ -609,7 +609,7 @@ def alan(veri):
     oneri = kayit.get("oneri")
     mevcut = set(a["id"] for a in B._adimlar(veri))
     cikti = {"notlar": list(kayit.get("notlar") or []), "oneri": None, "not_en_uzun": NOT_EN_UZUN,
-             "ozetsiz": [ks.gorunen_ad(t) for t in veri.get("tablolar") or [] if not (((veri.get("tablo") or {}).get(t) or {}).get("ozet") or {}).get("satir")]}
+             "ozetsiz": [ks.gorunen_ad(t) for t in ks.calisilan_tablolar(veri) if not (((veri.get("tablo") or {}).get(t) or {}).get("ozet") or {}).get("satir")]}
     if oneri:
         cikti["oneri"] = {"yorum": oneri.get("yorum") or "", "sorular": list(oneri.get("sorular") or []), "zaman": oneri.get("zaman") or 0,
                           "adimlar": [{"no": a["no"], "tip": a.get("tip") or "", "tip_adi": B.TIPLER.get(a.get("tip"), "Bilinmiyor"), "ad": a.get("ad") or "",

@@ -458,7 +458,7 @@ def alan(klasor, veri):
 def _tablo_ozeti(veri):
     """Dil modeline giden tablo listesi: kolon adi, tipi, tekilligi, bos orani ve ACIKLAMASI. Ham deger gitmez."""
     tablolar = []
-    for ad in veri.get("tablolar") or []:
+    for ad in ks.calisilan_tablolar(veri):
         t = veri["tablo"].get(ad) or {}
         ozet = t.get("ozet") or {}
         satir = int(ozet.get("satir") or 0)

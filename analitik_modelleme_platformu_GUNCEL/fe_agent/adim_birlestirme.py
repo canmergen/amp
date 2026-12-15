@@ -778,7 +778,7 @@ def _kolon_bilgisi(veri, ref, kolonlar):
 def kaynaklar(veri):
     """Kaynak olarak secilebilecekler ve kolonlari: [{"ref", "ad", "kolonlar", "bilgi"}] (tablolar, sonra adimlar)."""
     cikti = []
-    for ad in veri.get("tablolar") or []:
+    for ad in ks.calisilan_tablolar(veri):
         kolonlar = list(((veri.get("tablo") or {}).get(ad) or {}).get("kolonlar") or [])
         ref = {"tur": "tablo", "ad": ad}
         cikti.append({"ref": ref, "ad": ks.gorunen_ad(ad), "kolonlar": kolonlar, "bilgi": _kolon_bilgisi(veri, ref, kolonlar)})
@@ -798,7 +798,7 @@ def sonuc_ref(veri):
     sayfadaki TEK tablo. Belirlenemiyorsa ref None ve nedeni."""
     adimlar = _adimlar(veri)
     if not adimlar:
-        tablolar_ = veri.get("tablolar") or []
+        tablolar_ = ks.calisilan_tablolar(veri)
         if len(tablolar_) == 1:
             return {"tur": "tablo", "ad": tablolar_[0]}, ""
         return None, ("Önce tablo ekleyin." if not tablolar_ else
@@ -854,7 +854,7 @@ def alan(klasor, veri):
     return {"adimlar": adimlar,
             # SONUC: ciktisini baska adimin kullanmadigi adim(lar). Tek veri icin bir tane olmali.
             "sonuclar": [a["id"] for a in adimlar if a["id"] not in kullanilan_adim],
-            "kullanilmayan": [ks.gorunen_ad(t) for t in veri.get("tablolar") or [] if t not in kullanilan_tablo],
+            "kullanilmayan": [ks.gorunen_ad(t) for t in ks.calisilan_tablolar(veri) if t not in kullanilan_tablo],
             "turler": TURLER, "tipler": TIPLER, "ek": EK, "islemler": donusum.ISLEMLER, "islevler": donusum.ISLEV_ADI,
             "bicimler": donusum.BICIMLER, "deger_tipleri": list(donusum.DEGER_TIPLERI),
             "ozellik_en_cok": donusum.OZELLIK_EN_COK,
