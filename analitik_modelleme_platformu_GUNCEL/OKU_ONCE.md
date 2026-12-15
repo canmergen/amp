@@ -5783,3 +5783,39 @@ Bilinen sınırlar:
 
 Testler: `duzenleme_test.py` (5), `on_filtre_test.py` (13), `spark_ornek_test.py` (sade dalı), `kaynak_test.py`, `sade_ui.js` (25),
 `rol_ui.js` (53; dört blok), `filtre_ui.js` (17), `calisma_ui.js` (7).
+
+## Kolon özeti: tam tarama ucuzlatıldı; çalışan adımda görev ilerlemesi ve kalan süre
+
+Sorun: 16,7 milyar satırlık tabloda «Temel ölçüler ve farklı değer sayısı» adımı saatlerce sürüyor ve «0 / 19 kolon»
+yazıp hiç kıpırdamıyordu (sayaç ancak 8 kolonluk bir grup bitince artar). İş çalışıyor muydu, belli değildi.
+
+**Süre nereye gidiyor (yerel ölçüm; 12 milyon satır, 6 sayı + 3 metin kolonu, uydurma veri):** sayı ölçüleri ucuzdur
+(6 kolon 1,2 sn); süreyi metin kolonları (3 kolon 9,3 sn; en ağırı kelime sayısı ifadesi 6,7 sn) ve yaklaşık farklı değer
+sayımı (9 kolon 6,5 sn) yer.
+
+**Yapılanlar (`fe_agent/ozet_spark.py`):**
+- Kelime sayısı: boşluklar `translate()` yerine SQL `replace()` ile atılır. Sonuç aynı, ifade ~2,5 kat hızlı. Her tabloda geçerli.
+- Çok büyük tablonun TAM TARAMASINDA hızlı taramanın bildikleri kullanılır (`gecis(..., bilinen=...)`), SONUÇ DEĞİŞMEZ:
+  hızlı taramada tarih olmayan bir değeri görülen metin kolonunda tarih deseni ve en küçük / en büyük metin aranmaz
+  (kolon tarih değildir; bir karşı örnek yeter).
+- Çok büyük tablonun tam taramasında yaklaşık farklı değer sayısının hata payı %2 yerine %5 (`TEKIL_PAY_TAM`): sayım ~2 kat
+  hızlanır. Sayı ekranda zaten «≈» ile yazar; kategorik adayları ayrıca tek tek sayıldığı için onların kesinliği etkilenmez.
+  Hızlı taramada ve küçük tabloda hata payı %2 kalır.
+- Toplam etki (aynı yerel ölçüm): tam tarama ifadeleri 16,0 sn -> 8,9 sn (1,8 kat). Kümede okuma (S3) süresi ağır basıyorsa
+  kazanç daha azdır; kümede ölçülmedi.
+
+**Görev ilerlemesi:** çalışan adımın Spark işleri adıma özel bir iş grubunda çalışır; izleyici iş parçacığı 20 saniyede bir
+grubun biten / toplam görev sayısını okur (`gorev_oku`, `gorev_izle`). Ekranda «İlerleme» sütunu: `0 / 19 kolon · görev
+3.210 / 15.600`. Bir görev girdinin bir parçasını okur: sayı artıyorsa iş çalışıyordur.
+
+**Kalan süre:** «Süre» sütununda `≈ 4 sa 10 dk kaldı`. Kodla hesaplanır (`tam_ozet._adimlar`): geçen süre × kalan görev /
+biten görev. Yalnız adımın bütün işleri başladıysa ve en az 20 görev (ve görevlerin %1'i) bittiyse yazılır; değilse hücre boş.
+Tahmindir: görevler eşit büyüklükte varsayılır.
+
+Bölüm bu güncellemeler için yeniden çizilmez (yalnız o adımın hücreleri yazılır): açık listeler ve kaydırma yerinde kalır.
+
+**Değişmeyen:** tam taramanın kendisi hâlâ tablonun tamamını okur; 16 çekirdekle saatler sürer. Tam tarama bittiğinde
+kazanılanlar: ortalama, sapma, sıfır / negatif oranı ve farklı değer sayısının tablonun tamamından gelmesi. Satır sayısı, boş
+oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tam taramadan ÖNCE zaten kesindir.
+
+Testler: `spark_ozet_test.py` (41), `surec_test.py` (26), `katman_test.py` (48), `ozet_test.py` (98), `ozet_ui.js` (71).

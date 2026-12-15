@@ -46,6 +46,11 @@ import time
 GRUP_KOLON = 8               # bir toplama isine giren kolon sayisi
 ES_ZAMANLI = 4               # ayni anda calisan Spark isi (kolon gruplari / kolonlar)
 TEKIL_PAY = 0.02             # yaklasik farkli deger sayisinin hata payi (%1 ile hesap ~3 kat yavas)
+# COK BUYUK TABLONUN TAM TARAMASINDA hata payi: sayim hucresi kuculur, hesap ~2 kat hizlanir (yerel olcum: 9 kolonda 6,5 sn
+# -> 2,8 sn). Sayi ekranda zaten «≈» ile yazar; kategorik adaylari ayrica TEK TEK sayildigi icin kesinligi etkilenmez.
+TEKIL_PAY_TAM = 0.05
+GOREV_ARASI_SN = 20.0        # calisan adimin Spark gorev ilerlemesi (biten / toplam gorev) bu aralikla okunur
+GOREV_EN_AZ = 20             # kalan sure tahmini en az bu kadar gorev bitince yazilir (azken tahmin oynaktir)
 YUZDELIK_DOGRULUK = 1000
 YUZDELIKLER = ((0.01, "p1"), (0.05, "p5"), (0.5, "medyan"), (0.95, "p95"), (0.99, "p99"))
 UZUN_METIN = 60              # ortalama uzunlugu bunu asan metin kolonunun degerleri sayilmaz
@@ -117,30 +122,38 @@ def _dolu(ad):
     return F.when(F.isnan(d), F.lit(None)).otherwise(d)
 
 
-def _ifadeler(i, ad, tur):
-    """Kolonun TEMEL toplama ifadeleri (2. adim): [(sonuc adi, ifade)]. Sonuc adlari kisa ve tekil (k<i>_<olcu>)."""
+def _ifadeler(i, ad, tur, tekil_pay=TEKIL_PAY, tarih_degil=False):
+    """Kolonun TEMEL toplama ifadeleri (2. adim): [(sonuc adi, ifade)]. Sonuc adlari kisa ve tekil (k<i>_<olcu>).
+    tekil_pay: yaklasik farkli deger sayisinin hata payi. tarih_degil: METIN kolonunda tarih yazmadigi ONCEDEN kesinse
+    (hizli taramada tarih olmayan deger goruldu: tamaminda da vardir) tarih deseni ve en kucuk / en buyuk metin
+    HESAPLANMAZ (sonuc ayni: kolon tarih degildir). Bu ikisi metin olculerinin pahali bolumudur."""
     from pyspark.sql import functions as F
     c = _kolon(ad)
     on = "k%d_" % i
     if tur == "sayısal":
         gecerli = _dolu(ad)
-        return [(on + "n", F.count(gecerli)), (on + "tekil", F.approx_count_distinct(c, TEKIL_PAY)),
+        return [(on + "n", F.count(gecerli)), (on + "tekil", F.approx_count_distinct(c, tekil_pay)),
                 (on + "min", F.min(gecerli)), (on + "max", F.max(gecerli)), (on + "ort", F.avg(gecerli)),
                 (on + "std", F.stddev_samp(gecerli)),
                 (on + "sifir", F.sum(F.when(gecerli == 0, 1).otherwise(0))),
                 (on + "negatif", F.sum(F.when(gecerli < 0, 1).otherwise(0))),
                 (on + "kesirli", F.sum(F.when(gecerli != F.floor(gecerli), 1).otherwise(0)))]
     if tur == "tarih":
-        return [(on + "n", F.count(c)), (on + "tekil", F.approx_count_distinct(c, TEKIL_PAY)),
+        return [(on + "n", F.count(c)), (on + "tekil", F.approx_count_distinct(c, tekil_pay)),
                 (on + "tmin", F.min(c).cast("string")), (on + "tmax", F.max(c).cast("string"))]
     if tur == "metin":
         m = c.cast("string")
         uz = F.length(m)
-        return [(on + "n", F.count(m)), (on + "tekil", F.approx_count_distinct(m, TEKIL_PAY)),
-                (on + "uzmin", F.min(uz)), (on + "uzort", F.avg(uz)), (on + "uzmax", F.max(uz)),
-                (on + "kelime", F.avg(uz - F.length(F.translate(m, " ", "")) + 1)),
-                (on + "tarihdisi", F.sum(F.when(m.isNotNull() & ~m.rlike(_TARIH_DESENI), 1).otherwise(0))),
-                (on + "tmin", F.min(m)), (on + "tmax", F.max(m))]
+        # KELIME SAYISI = bosluk sayisi + 1. Bosluklar SQL replace() ile atilir: translate() ile ayni sonuc, ~2,5 kat hizli
+        # (yerel olcum, 12 milyon satir x 3 metin kolonu: 5,4 sn -> 2,1 sn; yalniz uzunluk 1,2 sn).
+        bosluksuz = F.expr("length(replace(CAST(`%s` AS STRING), ' ', ''))" % str(ad).replace("`", "``"))
+        temel = [(on + "n", F.count(m)), (on + "tekil", F.approx_count_distinct(m, tekil_pay)),
+                 (on + "uzmin", F.min(uz)), (on + "uzort", F.avg(uz)), (on + "uzmax", F.max(uz)),
+                 (on + "kelime", F.avg(uz - bosluksuz + 1))]
+        if tarih_degil:
+            return temel
+        return temel + [(on + "tarihdisi", F.sum(F.when(m.isNotNull() & ~m.rlike(_TARIH_DESENI), 1).otherwise(0))),
+                        (on + "tmin", F.min(m)), (on + "tmax", F.max(m))]
     return [(on + "n", F.count(c))]
 
 
@@ -164,7 +177,7 @@ def _sayi(v):
 
 def _ham(i, tur, r):
     """Toplama satirindan kolonun ham olculeri."""
-    al = lambda olcu: r["k%d_%s" % (i, olcu)]
+    al = lambda olcu: r.get("k%d_%s" % (i, olcu))
     h = {"tur": tur, "n": int(al("n") or 0)}
     if tur is None:
         return h
@@ -178,7 +191,8 @@ def _ham(i, tur, r):
     else:
         h.update({"uz_min": _sayi(al("uzmin")), "uz_ort": _sayi(al("uzort")), "uz_max": _sayi(al("uzmax")),
                   "kelime_ort": _sayi(al("kelime")), "t_min": al("tmin"), "t_max": al("tmax"),
-                  "metin_tarih": bool(h["n"]) and not int(al("tarihdisi") or 0)})
+                  # (tarih deseni hesaplanmadiysa kolonun tarih OLMADIGI onceden kesindi: _ifadeler, tarih_degil)
+                  "metin_tarih": ("k%d_tarihdisi" % i) in r and bool(h["n"]) and not int(al("tarihdisi") or 0)})
         if not h["metin_tarih"]:
             h.pop("t_min", None)
             h.pop("t_max", None)
@@ -207,9 +221,17 @@ def _kimlik_mi(ad, h, sinir, kimlik_esik):
     return "ad" if kimlik_adi(ad) else ""
 
 
-def _es_zamanli(isler, es_zamanli):
+def _es_zamanli(isler, es_zamanli, once=None):
     """isler: [cagrilacak islev]. ES ZAMANLI calistirir (Spark ayni surucuden gelen isleri birlikte yurutur);
-    es_zamanli <= 1 ise ya da is tekse sirayla. Ilk hata yukseltilir."""
+    es_zamanli <= 1 ise ya da is tekse sirayla. Ilk hata yukseltilir. once(): her isten once, isin CALISTIGI is
+    parcaciginda cagrilir (Spark is grubu is parcacigina baglidir)."""
+    if once:
+        def sar(islev):
+            def calis():
+                once()
+                return islev()
+            return calis
+        isler = [sar(f) for f in isler]
     try:
         from concurrent.futures import ThreadPoolExecutor
     except ImportError:         # (bu modul yoksa isler sirayla calisir; sonuc aynidir)
@@ -221,6 +243,26 @@ def _es_zamanli(isler, es_zamanli):
     with ThreadPoolExecutor(max_workers=es_zamanli) as havuz:
         for gelecek in [havuz.submit(islev) for islev in isler]:
             gelecek.result()
+
+
+def gorev_oku(sc, grup):
+    """Spark'in `grup` is grubunda CALISMAYA BASLAMIS asamalarin (biten, toplam) gorev sayisi. Bir gorev girdinin bir
+    parcasini okur: biten / toplam, adimin taramasinin ne kadarinin bittigini verir. Hic calismamis asamalar (Spark'in
+    atladiklari, sirasi gelmeyenler) SAYILMAZ: toplam yalniz baslamis taramalari gosterir."""
+    izleyici = sc.statusTracker()
+    biten = toplam = 0
+    gorulen = set()
+    for jid in izleyici.getJobIdsForGroup(grup) or []:
+        is_ = izleyici.getJobInfo(jid)
+        for sid in (is_.stageIds if is_ else []):
+            if sid in gorulen:
+                continue
+            gorulen.add(sid)
+            a = izleyici.getStageInfo(sid)
+            if a and (int(a.numCompletedTasks) or int(a.numActiveTasks)):
+                biten += int(a.numCompletedTasks)
+                toplam += int(a.numTasks)
+    return biten, toplam
 
 
 def _oturum(df):
@@ -579,8 +621,18 @@ def _kaynak(df):
     return k
 
 
-def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
-               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True):
+def spark_ozet(df, *konumlu, **adli):
+    """_spark_ozet'i calistirir; calisan adimin GOREV ILERLEMESINI okuyan izleyici is parcacigi hesap bitince (hata
+    verse de) durdurulur. Parametreler ve donus: _spark_ozet."""
+    bitti = threading.Event()
+    try:
+        return _spark_ozet(df, *konumlu, _bitti=bitti, **adli)
+    finally:
+        bitti.set()
+
+
+def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
+                ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True, _bitti=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -603,6 +655,24 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
              "adimlar": [dict(a) for a in on_adimlar] + [{"kod": k, "ad": a, "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}
                                                        for k, a in ADIMLAR]}
     adim = {a["kod"]: a for a in durum["adimlar"]}
+    # GOREV ILERLEMESI: calisan adimin Spark isleri adima ozel bir IS GRUBUNDA calisir; izleyici is parcacigi grubun
+    # biten / toplam gorev sayisini GOREV_ARASI_SN'de bir okuyup adima yazar ("gorev": {"biten", "toplam", "gecen", "tam"}).
+    # Uzun adimda (16 milyar satirlik taramada saatler) kolon sayaci grup bitene kadar artmaz; isin ilerledigi buradan gorulur.
+    calisan = {"kod": None, "grup": None}
+    kosu_adi = "amp_ozet_%d_%d" % (int(time.time() * 1000), id(durum) % 100000)
+    try:
+        sc = _oturum(df).sparkContext
+    except Exception:           # pylint: disable=broad-except
+        sc = None
+
+    def grupla():
+        """Calisan adimin is grubunu, cagrildigi is parcacigina baglar (her Spark isinden once)."""
+        g = calisan["grup"]
+        if sc is not None and g:
+            try:
+                sc.setJobGroup(g, str(adim[calisan["kod"]]["ad"])[:120])
+            except Exception:       # pylint: disable=broad-except
+                pass
 
     def haber(zorla=False):
         if bildir:
@@ -610,27 +680,62 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                 kopya = json.loads(json.dumps(durum, default=str))
             for x in kopya["adimlar"]:
                 x.pop("_bas", None)
+                x.pop("_is", None)
             bildir(kopya, zorla)
 
-    def baslat(kod, toplam):
+    def baslat(kod, toplam, is_sayisi=1):
+        """is_sayisi: adimin es zamanli calistiracagi Spark isi sayisi (kalan sure tahmini yalniz hepsi basladiysa yazilir)."""
         with kilit:
-            adim[kod].update(durum="calisiyor", toplam=toplam, biten=0, _bas=time.time())
+            adim[kod].pop("gorev", None)
+            adim[kod].update(durum="calisiyor", toplam=toplam, biten=0, _bas=time.time(), _is=int(is_sayisi))
+            calisan.update(kod=kod, grup="%s_%s" % (kosu_adi, kod))
         haber(True)
+
+    def birak(kod):
+        if calisan["kod"] == kod:
+            calisan.update(kod=None, grup=None)
+        adim[kod].pop("gorev", None)
+        adim[kod].pop("_is", None)
 
     def bitir(kod):
         kaynak = _kaynak(df)            # yurutucu sayisi is ilerledikce degisebilir (dinamik kaynak): her adim sonunda yenilenir
         with kilit:
             a = adim[kod]
             a.update(durum="bitti", sure=round(time.time() - a.pop("_bas", time.time()), 1))
+            birak(kod)
             durum["kaynak"] = dict(durum.get("kaynak") or {}, **kaynak)
         haber(True)
 
     def atla(kod, neden):
         with kilit:
             adim[kod].pop("_bas", None)
+            birak(kod)
             adim[kod].update(durum="atlandi", sure=None)
             adim[kod]["not"] = str(neden)[:300]
         haber(True)
+
+    def gorev_izle():
+        while not _bitti.wait(GOREV_ARASI_SN):
+            with kilit:
+                kod, grup = calisan["kod"], calisan["grup"]
+            if not kod:
+                continue
+            try:
+                biten, toplam = gorev_oku(sc, grup)
+            except Exception:       # pylint: disable=broad-except   (ilerleme okunamadi diye hesap durmaz)
+                continue
+            with kilit:
+                a = adim.get(kod)
+                if not a or calisan["kod"] != kod or not toplam:
+                    continue
+                a["gorev"] = {"biten": biten, "toplam": toplam, "gecen": round(time.time() - a.get("_bas", time.time()), 1),
+                              "tam": int(a.get("_is") or 1) <= max(1, int(es_zamanli))}      # tam: adimin butun isleri basladi
+            haber(True)
+
+    if bildir and sc is not None and _bitti is not None:
+        izleyici = threading.Thread(target=gorev_izle, name="amp-ozet-gorev")
+        izleyici.daemon = True
+        izleyici.start()
 
     def adim_ekle(sonra, yeniler):
         """Adim listesine, `sonra` kodlu adimin ARDINA yeni adimlar ekler (sonra None: "temel" adimindan ONCE)."""
@@ -669,19 +774,28 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         satirlar = sayim.select(deger.cast("string").alias("d"), "count").collect()
         return None if len(satirlar) > kategori_tekil else [[x["d"], int(x["count"])] for x in satirlar]
 
-    def gecis(veri, hamlar, on, satir_bildi, hazir=()):
+    def gecis(veri, hamlar, on, satir_bildi, hazir=(), bilinen=None):
         """Verilen veride (tablonun TAMAMI ya da ORNEKLEM) 2-4. adimlar. hamlar yerinde dolar; adim kodlari `on` on
         ekiyle. satir_bildi(n): verinin satir sayisi (toplamalardan; orneklemin GERCEK buyuklugu buradan).
-        hazir: olculeri ONCEDEN kesinlesmis kolonlar (degerleri tablonun tamamindan sayilmis kategorikler): taranmaz."""
+        hazir: olculeri ONCEDEN kesinlesmis kolonlar (degerleri tablonun tamamindan sayilmis kategorikler): taranmaz.
+        bilinen: HIZLI TARAMANIN olculeri (cok buyuk tablonun tam taramasinda): taramayi ucuzlatir, SONUCU degistirmez.
+          - hizli taramada tarih olmayan degeri gorulen metin kolonunda tarih deseni ve en kucuk / en buyuk metin aranmaz;
+          - yaklasik farkli deger sayisi TEKIL_PAY_TAM hata payiyla sayilir."""
         sirali = [x for x in tum_sirali if x[1][0] not in hazir]
+        tekil_pay = TEKIL_PAY_TAM if bilinen else TEKIL_PAY
+
+        def tarih_degil(ad, tur):
+            b = (bilinen or {}).get(ad) or {}
+            return tur == "metin" and b.get("tur") == "metin" and bool(b.get("n")) and not b.get("metin_tarih")
         # 2) TEMEL OLCULER VE FARKLI DEGER SAYISI (kolon gruplari es zamanli)
-        baslat(on + "temel", len(sirali))
+        gruplar_ = [sirali[b:b + GRUP_KOLON] for b in range(0, len(sirali), GRUP_KOLON)]
+        baslat(on + "temel", len(sirali), len(gruplar_))
 
         def temel(grup):
             def calis():
                 ifadeler = [F.count(F.lit(1)).alias("satir_")]
                 for i, (ad, tur) in grup:
-                    ifadeler += [ifade.alias(sonuc) for sonuc, ifade in _ifadeler(i, ad, tur)]
+                    ifadeler += [ifade.alias(sonuc) for sonuc, ifade in _ifadeler(i, ad, tur, tekil_pay, tarih_degil(ad, tur))]
                 r = veri.agg(*ifadeler).collect()[0].asDict()
                 with kilit:
                     if satir_bildi:
@@ -690,7 +804,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                         hamlar[ad] = _ham(i, tur, r)
                 ilerle(on + "temel", len(grup))
             return calis
-        _es_zamanli([temel(sirali[b:b + GRUP_KOLON]) for b in range(0, len(sirali), GRUP_KOLON)], es_zamanli)
+        _es_zamanli([temel(g) for g in gruplar_], es_zamanli, grupla)
         for _i, (ad, _tur_) in sirali:          # kolonun ne oldugu: kimlik benzeri sayi kolonunda dagilim olculeri hesaplanmaz
             neden = _kimlik_mi(ad, hamlar[ad], kategori_tekil * ADAY_PAY, kimlik_esik)
             if neden:
@@ -700,7 +814,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         # 3) KATEGORIK ADAYLARININ BUTUN DEGERLERI (kolon basina tek sayim; kesin)
         yasak = set(str(k) for k in (kisisel or ()))
         adaylar = [ad for _i, (ad, _t) in sirali if ad not in yasak and _aday_mi(hamlar[ad], kategori_tekil)]
-        baslat(on + "dagilim", len(adaylar))
+        baslat(on + "dagilim", len(adaylar), len(adaylar))
 
         def dagilim(ad):
             def calis():
@@ -710,7 +824,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                         hamlar[ad].update(tekil=len(satirlar), tekil_yaklasik=False, sayim=satirlar)
                 ilerle(on + "dagilim", 1)
             return calis
-        _es_zamanli([dagilim(ad) for ad in adaylar], es_zamanli)
+        _es_zamanli([dagilim(ad) for ad in adaylar], es_zamanli, grupla)
         bitir(on + "dagilim")
 
         # 4) YUZDELIKLER: yalniz kategorik olmayan ve kimlik benzeri olmayan sayi kolonlari
@@ -719,7 +833,8 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         for ad, tur in alanlar:
             if tur == "sayısal" and hamlar[ad].get("n") and ad not in set(a for _i, a in olcu):
                 hamlar[ad]["yuzdelik_yok"] = "kimlik" if hamlar[ad].get("kimlik") else "kategorik"
-        baslat(on + "yuzdelik", len(olcu))
+        yuzde_gruplar = [olcu[b:b + GRUP_KOLON] for b in range(0, len(olcu), GRUP_KOLON)]
+        baslat(on + "yuzdelik", len(olcu), len(yuzde_gruplar))
 
         def yuzdelik(grup):
             def calis():
@@ -731,7 +846,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                         hamlar[ad].update(yuzdelik={a: _sayi(q[j]) for j, (_o, a) in enumerate(YUZDELIKLER) if j < len(q)}, yaklasik=True)
                 ilerle(on + "yuzdelik", len(grup))
             return calis
-        _es_zamanli([yuzdelik(olcu[b:b + GRUP_KOLON]) for b in range(0, len(olcu), GRUP_KOLON)], es_zamanli)
+        _es_zamanli([yuzdelik(g) for g in yuzde_gruplar], es_zamanli, grupla)
         bitir(on + "yuzdelik")
 
     def takvim_say(ad, bicim):
@@ -758,7 +873,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
         adaylar = [(ad, takvim_bicimi(kaynak_hamlar.get(ad) or {})) for ad, _t in alanlar
                    if ad not in atla_kolonlar and "sayim" not in (kaynak_hamlar.get(ad) or {})]
         adaylar = [(ad, b) for ad, b in adaylar if b]
-        baslat(TAKVIM_ADIM[0], len(adaylar))
+        baslat(TAKVIM_ADIM[0], len(adaylar), len(adaylar))
 
         def is_(ad, bicim):
             def calis():
@@ -771,7 +886,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                         durum.setdefault("takvim", {})[ad] = {"bicim": bicim, "hata": str(e).split("\n")[0][:200]}
                 ilerle(TAKVIM_ADIM[0], 1)
             return calis
-        _es_zamanli([is_(ad, b) for ad, b in adaylar], es_zamanli)
+        _es_zamanli([is_(ad, b) for ad, b in adaylar], es_zamanli, grupla)
         bitir(TAKVIM_ADIM[0])
 
     # COK BUYUK TABLO: (1) dosya bilgilerinden kesin olculer, (2) orneklemden ozet, (3) kategoriklerin butun degerleri
@@ -779,6 +894,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
     # DURMAZ: o adim atlanir, tablonun tamami hesaplanir.
     hazir = set()
     orneklem_yeter = False
+    orn = None
     if ornek_satir and satir > ornek_satir * ORNEK_KAT:
         with kilit:
             durum["tam_tarama"] = bool(tam_tarama)
@@ -824,7 +940,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
             adim_ekle(None, (ERKEN_ADIM,))
             with kilit:
                 adim["dagilim"]["ad"] = KALAN_DAGILIM_ADI
-            baslat(ERKEN_ADIM[0], len(erken))
+            baslat(ERKEN_ADIM[0], len(erken), len(erken))
 
             def erken_say(ad, tur):
                 def calis():
@@ -837,7 +953,7 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                                 hazir.add(ad)
                     ilerle(ERKEN_ADIM[0], 1)
                 return calis
-            _es_zamanli([erken_say(ad, tur) for ad, tur in erken], es_zamanli)
+            _es_zamanli([erken_say(ad, tur) for ad, tur in erken], es_zamanli, grupla)
             bitir(ERKEN_ADIM[0])
         if orn:
             # TAKVIM de oteki tam tarama adimlarindan ONCE (pencereleri kurmak icin gereken bilgi): hangi kolonun tarih
@@ -853,7 +969,8 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
                         adim[k_].update(durum="atlandi", sure=None)
             haber(True)
     if not orneklem_yeter:
-        gecis(df, durum["hamlar"], "", None, hazir)
+        # (hizli tarama tamamlandiysa olculeri tam taramayi ucuzlatir: bkz. gecis, bilinen)
+        gecis(df, durum["hamlar"], "", None, hazir, bilinen=orn["hamlar"] if orn and orn.get("tamam") else None)
     if TAKVIM_ADIM[0] not in adim:          # (kucuk tablo ya da orneklem alinamadi: takvim olculerden sonra)
         with kilit:
             yeni = {"kod": TAKVIM_ADIM[0], "ad": TAKVIM_ADIM[1], "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}

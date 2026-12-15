@@ -829,11 +829,24 @@ def _spark_hamlar(sonuc, pii, kismi=False):
 
 def _adimlar(sonuc, baslama_sn=None):
     """Isin adimlari ve sureleri; basina Dataiku'nun isi baslatmasi (kuyruk, kaynak ayrilmasi) eklenir."""
+    from fe_agent import ozet_spark
     adimlar = [{"kod": a.get("kod"), "ad": a.get("ad"), "durum": a.get("durum"), "sure": a.get("sure"),
                 "biten": int(a.get("biten") or 0), "toplam": int(a.get("toplam") or 0)} for a in sonuc.get("adimlar") or []]
     for a, ham in zip(adimlar, sonuc.get("adimlar") or []):
         if ham.get("not"):              # atlanan adimin nedeni
             a["not"] = str(ham["not"])[:300]
+        # CALISAN ADIMIN GOREV ILERLEMESI (ozet_spark.gorev_izle): biten / toplam Spark gorevi ve, adimin butun isleri
+        # basladiysa ("tam") ve yeterince gorev bittiyse, KALAN SURE TAHMINI (gecen sure x kalan gorev / biten gorev).
+        g = ham.get("gorev") if isinstance(ham.get("gorev"), dict) else None
+        if a["durum"] == "calisiyor" and g:
+            try:
+                biten, toplam, gecen = int(g.get("biten") or 0), int(g.get("toplam") or 0), float(g.get("gecen") or 0)
+            except (TypeError, ValueError):
+                continue
+            if toplam > 0 and 0 <= biten <= toplam:
+                a["gorev"] = {"biten": biten, "toplam": toplam}
+                if g.get("tam") and gecen > 0 and biten >= max(ozet_spark.GOREV_EN_AZ, toplam * 0.01) and biten < toplam:
+                    a["kalan"] = int(round(gecen * (toplam - biten) / biten))
     if baslama_sn is not None:
         adimlar.insert(0, {"kod": "baslama", "ad": "Dataiku'nun işi başlatması (kuyruk, kaynak ayrılması)", "durum": "bitti",
                            "sure": round(max(0.0, baslama_sn), 1), "biten": 0, "toplam": 0})

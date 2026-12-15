@@ -24470,7 +24470,18 @@ function kaynakSayfasiAc(alan, kart) {
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, ((t.ozet || {}).iz || {}).durum || "", ((t.ozet || {}).iz || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
                       JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
                       JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(","), ""].join("|");
-        if (k.ozetImza === imza) return;
+        /* ÇALIŞAN ADIMIN GÖREV İLERLEMESİ (biten / toplam Spark görevi) ve kalan süre tahmini: 20 saniyede bir yenilenir.
+           Bölüm bunun için YENİDEN ÇİZİLMEZ (açık listeler ve kaydırma yerinde kalır): yalnız o adımın hücreleri yazılır.
+           Sayılar sunucudan; kalan süre sunucuda kodla hesaplanır. */
+        const adimIlerleme = a => (a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : "")
+            + (a.durum === "calisiyor" && a.gorev ? (a.toplam > 1 ? " · " : "") + "görev " + ftBinlik(a.gorev.biten) + " / " + ftBinlik(a.gorev.toplam) : "");
+        const adimSuresi = a => (a.durum === "calisiyor" && a.kalan ? "≈ " + sureYaz(a.kalan) + " kaldı" : a.sure === null || a.sure === undefined ? "" : sureYaz(a.sure));
+        const adimHucreYaz = (a, h_) => { h_.il.textContent = adimIlerleme(a); h_.su.textContent = adimSuresi(a); h_.su.title = a.durum === "calisiyor" && a.kalan ? "Tahmin: geçen süre × kalan görev / biten görev" : ""; };
+        const gorevYaz = () => ((t.ozet || {}).adimlar || []).forEach(a => {
+            const h_ = (k.ozetAdimHucre || {})[a.kod];
+            if (h_ && h_.il.isConnected) adimHucreYaz(a, h_);
+        });
+        if (k.ozetImza === imza) { gorevYaz(); return; }
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
         k.ozetImza = imza;
@@ -24496,7 +24507,7 @@ function kaynakSayfasiAc(alan, kart) {
         };
         const isMetni = () => (adimCanli_ ? adimSure() : "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + "." + ondeMetni());
         /* yalnız aşama ya da geçen süre değiştiyse bölüm yeniden kurulmaz (açık değer listeleri ve kaydırma yerinde kalır) */
-        if (yalnizSure && k.ozetIsNot.isConnected) { k.ozetIsNot.textContent = isMetni(); return; }
+        if (yalnizSure && k.ozetIsNot.isConnected) { k.ozetIsNot.textContent = isMetni(); gorevYaz(); return; }
         if (g_.ozetZaman !== ((t.ozet || {}).zaman || 0)) { g_.ozetZaman = (t.ozet || {}).zaman || 0; g_.dagilim = {}; g_.dagilimAcik = {}; g_.takvim = {}; g_.takvimAcik = {}; }
         g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {}; g_.takvim = g_.takvim || {}; g_.takvimAcik = g_.takvimAcik || {};
         el.textContent = "";
@@ -24637,15 +24648,18 @@ function kaynakSayfasiAc(alan, kart) {
             const tb = elYap("table", "dg-tablo kts-ozet-adim-tablo"), hr = elYap("tr"), gv = elYap("tbody");
             ["Adım", "Durum", "İlerleme", "Süre"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr);
+            k.ozetAdimHucre = {};
             adimlar_.forEach(a => {
                 const tr_ = elYap("tr"), td2 = elYap("td", "");
                 const ad_ = ADIM_DURUM[a.durum] || ["gri", "Bekliyor"];
                 td2.appendChild(elYap("span", "kts-cip " + ad_[0], ad_[1]));
-                const td4 = elYap("td", "", sureMetni(a.sure));
+                const td3 = elYap("td", "kts-ozet-adim-ilerleme", ""), td4 = elYap("td", "kts-ozet-adim-sure", "");
                 const td1 = elYap("td", "gl-dg-kolon", a.ad);
                 if (a.not) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
-                tr_.append(td1, td2, elYap("td", "", a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : ""), td4);
+                tr_.append(td1, td2, td3, td4);
                 gv.appendChild(tr_);
+                adimHucreYaz(a, { il: td3, su: td4 });
+                if (a.kod) k.ozetAdimHucre[a.kod] = { il: td3, su: td4 };
             });
             tb.append(thd, gv); sar.appendChild(tb);
             el.appendChild(ab);
