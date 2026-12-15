@@ -1110,7 +1110,7 @@ def _ozet_calistir(klasor, tablo, devam=None):
                 def kosu_bildir(kosu, _iz=iz):
                     kosu_yazildi[0] = True
                     _kosu_yaz(klasor, tablo, {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz})
-                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir,
+                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir, tam_tarama=bool(kayit.get("tam")),
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
                                              kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""),
@@ -1155,11 +1155,13 @@ def _ozet_calistir(klasor, tablo, devam=None):
             _kosu_yaz(klasor, tablo, None)
 
 
-def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False):
+def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False, tam=False):
     """Tablonun kolon ozetini TABLONUN TAMAMINDAN arka planda hesaplar ve taslaga yazar (isler sirayla calisir).
     Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
     kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir.
-    yol "is": Spark DATAIKU ISI olarak calisir (kullanici istedi); bos: webapp surecinin icinden (is acilmaz)."""
+    yol "is": Spark DATAIKU ISI olarak calisir (kullanici istedi); bos: webapp surecinin icinden (is acilmaz).
+    tam («Tamamını Tara»): COK BUYUK tabloda orneklemden sonra tablonun tamami da taranir (varsayilan: taranmaz; olculer
+    orneklemden, kategorik degerler ve kesin olculer tablonun tamamindan)."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     o = t.get("ozet") or {}
@@ -1186,7 +1188,7 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=Fal
         if (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor":
             return
         _ISLER[(klasor, tablo, "ozet")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None,
-                                           "asama": "sırada bekliyor", "dur": False, "yol": "is" if yol == "is" else ""}
+                                           "asama": "sırada bekliyor", "dur": False, "yol": "is" if yol == "is" else "", "tam": bool(tam)}
     if esli:
         _ozet_calistir(klasor, tablo)
     else:
@@ -1200,14 +1202,74 @@ def ornek_adi(tablo):
     return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_ORNEK"
 
 
-def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None):
+# KIMLIK BAZLI ORNEKLEM (fe_agent/ornek_spark.py): tablonun «Tekil Kimlik» rolu seciliyse orneklem veri seti rastgele
+# dosyalardan DEGIL, kimlik bazinda kurulur: secilen kimligin butun satirlari; hedefte az olan sinif en az 1 / 10; secilen
+# kimliklerin islemlerinde gecen TARAFLARIN (alici / gonderen; t["ornek_taraf"]) tablodaki butun satirlari.
+ORNEK_TARAF_EN_COK = 6
+
+
+def ornek_hedefi(veri, tablo):
+    """Kimlik bazli orneklemde HEDEFIN nereden okunacagi: {"kolon"} (bu tablonun hedef rolu) | {"tablo", "kimlik",
+    "kolon"} (sayfadaki baska bir Dataiku veri seti: hedef rolu ve AYNI SAYIDA kimlik kolonu secili; kimlikler sirayla
+    eslestirilir) | None (hedef yok: denge kurulamaz)."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    rl = roller(t)
+    if rl["hedef"]["kolonlar"]:
+        return {"kolon": rl["hedef"]["kolonlar"][0]}
+    kimlik = rl["kimlik"]["kolonlar"]
+    for ad in veri.get("tablolar") or []:
+        if ad == tablo or sunucu_tablo.sunucu_mu(ad):
+            continue
+        r2 = roller((veri.get("tablo") or {}).get(ad) or {})
+        if r2["hedef"]["kolonlar"] and kimlik and len(r2["kimlik"]["kolonlar"]) == len(kimlik):
+            return {"tablo": ad, "kimlik": list(r2["kimlik"]["kolonlar"]), "kolon": r2["hedef"]["kolonlar"][0]}
+    return None
+
+
+def ornek_taraf_kaydet(durum, tablo, kolonlar):
+    """Kimlik bazli orneklemin TARAF kolonlari (alici / gonderen kimligi): secilen kimliklerin islemlerinde gecen her
+    taraf degerinin tablodaki butun satirlari da ornekleme alinir."""
+    klasor = _klasor(durum)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        var, kimlik, secili = list(t.get("kolonlar") or []), roller(t)["kimlik"]["kolonlar"], []
+        for k in kolonlar if isinstance(kolonlar, (list, tuple)) else []:
+            if str(k) not in var:
+                raise AdimHatasi("«%s» kolonu tabloda yok." % str(k)[:60])
+            if str(k) in kimlik:
+                raise AdimHatasi("«%s» tekil kimlik kolonu; taraf kolonu olarak seçilemez." % str(k)[:60])
+            if str(k) not in secili:
+                secili.append(str(k))
+        if len(secili) > ORNEK_TARAF_EN_COK:
+            raise AdimHatasi("En çok %d taraf kolonu seçilebilir." % ORNEK_TARAF_EN_COK)
+        t["ornek_taraf"] = secili
+    _guncelle(klasor, islev)
+
+
+def ornek_taraflari(t):
+    """Tablonun (hala var olan) taraf kolonlari."""
+    var = set(t.get("kolonlar") or [])
+    return [k for k in (t.get("ornek_taraf") or []) if k in var]
+
+
+def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None):
     from fe_agent import ornek_spark, spark_is
     try:
-        kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar}, klasor, cikti_adi=ad)
+        if kimlik_istek:
+            hedef = kimlik_istek.get("hedef") or {}
+            girdiler = [tablo] + ([hedef["tablo"]] if hedef.get("tablo") else [])
+            kosu = spark_is.calistir("ornek", girdiler, dict(kimlik_istek, cikti=ad, yontem="kimlik", kolonlar=kolonlar), klasor, cikti_adi=ad)
+        else:
+            kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar}, klasor, cikti_adi=ad)
         sonuc = spark_is.sonuc_oku("ornek", ornek_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
         if sonuc.get("hata"):
             raise AdimHatasi(str(sonuc["hata"]))
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "dosya": len(dosyalar), "zaman": time.time()}
+        if kimlik_istek:        # rapor: sayilarin hepsi iste hesaplandi (kimlik / sinif sayilari, cekirdek / baglam satir, taraflar)
+            kayit.update(yontem="kimlik", kimlik=sonuc.get("kimlik") or {}, hedef=dict(sonuc.get("hedef") or {}, tablo=gorunen_ad((kimlik_istek.get("hedef") or {}).get("tablo") or "") if (kimlik_istek.get("hedef") or {}).get("tablo") else ""),
+                         taraf=sonuc.get("taraf") or {}, cekirdek_satir=int(sonuc.get("cekirdek_satir") or 0), baglam_satir=int(sonuc.get("baglam_satir") or 0),
+                         kimlikli_satir=int(sonuc.get("kimlikli_satir") or 0))
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(ornek_veri=kayit))
         _is_yaz(klasor, tablo, "ornek", durum="bitti", bit=time.time())
     except Exception as e:      # pylint: disable=broad-except
@@ -1215,15 +1277,24 @@ def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None):
 
 
 def ornek_olustur(durum, tablo, esli=False):
-    """Orneklem veri setini arka planda olusturur. Orneklem kolon ozetinden gelir (cok buyuk tabloda secilir)."""
+    """Orneklem veri setini arka planda olusturur. Tablonun «Tekil Kimlik» rolu seciliyse KIMLIK BAZLI (kimligin butun
+    satirlari, hedef dengesi, taraflarin butun satirlari; kolon ozeti gerekmez); degilse kolon ozetinin sectigi
+    dosyalardan (cok buyuk tabloda secilir)."""
     klasor = _klasor(durum)
-    t = _tablo(_oku(klasor), tablo)
+    veri = _oku(klasor)
+    t = _tablo(veri, tablo)
     if sunucu_tablo.sunucu_mu(tablo):
         raise AdimHatasi("Örneklem veri seti yalnız Dataiku veri setleri için oluşturulur.")
-    dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
-    if not dosyalar:
-        raise AdimHatasi("Bu tablonun kolon özetinde örneklem yok: örneklem yalnız çok büyük tabloda seçilir. Özet eski bir "
-                         "hesaptansa «Yeniden Hesapla» ile yenileyin.")
+    kimlik = roller(t)["kimlik"]["kolonlar"]
+    kimlik_istek = None
+    if kimlik:
+        from fe_agent import ornek_spark, tam_ozet
+        kimlik_istek = {"kimlik": list(kimlik), "hedef": ornek_hedefi(veri, tablo), "taraflar": ornek_taraflari(t),
+                        "hedef_satir": tam_ozet.ORNEK_SATIR, "az_pay": ornek_spark.AZ_PAY}
+    dosyalar = [] if kimlik_istek else list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
+    if not dosyalar and not kimlik_istek:
+        raise AdimHatasi("Bu tablonun «Tekil Kimlik» rolü seçili değil ve kolon özetinde örneklem yok (örneklem yalnız çok büyük "
+                         "tabloda seçilir). Kimlik bazlı örneklem için «Tekil Kimlik» kolonunu seçin.")
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "ornek")) or {}).get("durum") == "calisiyor":
             return
@@ -1231,9 +1302,9 @@ def ornek_olustur(durum, tablo, esli=False):
     ad = ornek_adi(tablo)
     kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None     # orneklem veri seti de yalniz calisilan kolonlarla
     if esli:
-        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar)
+        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek)
     else:
-        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar), daemon=True).start()
+        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek), daemon=True).start()
 
 
 def ozet_durdur(durum, tablo):
@@ -1925,8 +1996,13 @@ def alan(durum):
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
                           "roller": roller(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
-                          "ornek_veri": {"olur": bool((t.get("ozet") or {}).get("ornek_dosyalar")) and not sunucu_tablo.sunucu_mu(ad),
-                                         "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek")},
+                          # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;
+                          # hedef: hedefin nereden okunacagi | None)
+                          "ornek_veri": {"olur": (bool((t.get("ozet") or {}).get("ornek_dosyalar")) or bool(roller(t)["kimlik"]["kolonlar"])) and not sunucu_tablo.sunucu_mu(ad),
+                                         "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek"),
+                                         "kimlikli": bool(roller(t)["kimlik"]["kolonlar"]) and not sunucu_tablo.sunucu_mu(ad),
+                                         "taraflar": ornek_taraflari(t), "taraf_en_cok": ORNEK_TARAF_EN_COK,
+                                         "hedef": (lambda h: None if not h else {"kolon": h["kolon"], "tablo": gorunen_ad(h["tablo"]) if h.get("tablo") else ""})(ornek_hedefi(veri, ad))},
                           "kolon": len(t.get("kolonlar") or []), "sozluk": t.get("sozluk") or "",
                           "sozluk_gorunen": sozluk_gorunen(t.get("sozluk")), "sozluk_bilgi": t.get("sozluk_bilgi"),
                           "sozluk_kolon": len(t.get("sozluk_metin") or {}),
@@ -1971,7 +2047,10 @@ def alan(durum):
                                     "ornek": oz.get("ornek") or None,
                                     # kaynak: Spark isinin kac yurutucu / cekirdekle calistigi (yavasligin nedeni olabilir)
                                     "kaynak": oz.get("kaynak") or None,
-                                    "toplam_sure": oz.get("toplam_sure")}
+                                    "toplam_sure": oz.get("toplam_sure"),
+                                    # tam_tarama False: COK BUYUK tabloda tam tarama yapilmadi / yapilmayacak (olculer orneklemden;
+                                    # kategorik degerler, takvim ve kesin olculer tablonun tamamindan). «Tamamını Tara» ile istenir.
+                                    "tam_tarama": False if oz.get("tam_tarama") is False else None}
                                    if oz else None)})
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
@@ -2002,9 +2081,11 @@ def islem(durum, ad, govde):
         if govde.get("hafiza"):         # sayfanin kendiliginden istegi: yalniz hafizadaki ozet
             ozet_baslat(durum, tablo, yalniz_hafiza=True)
         else:
-            ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""))
+            ozet_baslat(durum, tablo, zorla=bool(govde.get("zorla")), yol=str(govde.get("yol") or ""), tam=bool(govde.get("tam")))
     elif ad == "ornek_olustur":
         ornek_olustur(durum, tablo)
+    elif ad == "ornek_taraf_kaydet":
+        ornek_taraf_kaydet(durum, tablo, govde.get("kolonlar"))
     elif ad == "kolon_secim_kaydet":
         kolon_secim_kaydet(durum, tablo, govde.get("mod"), govde.get("kolonlar"))
     elif ad == "roller_kaydet":

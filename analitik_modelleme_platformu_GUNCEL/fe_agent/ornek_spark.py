@@ -9,12 +9,174 @@ da oradadir).
 Istek (proje degiskeni ISTEK_DEGISKENI): {"kosu_id", "cikti", "dosyalar": [orneklemin dosyalari]}.
 Sonuc (sonuc klasoru, SONUC_DOSYA): {"kosu_id", "satir", "kolon", "dosya"} ya da {"hata"}.
 Satir sayisi yazilan veri setinden SAYILIR.
+
+KIMLIK BAZLI ORNEKLEM (istek["yontem"] == "kimlik"; tablonun «Tekil Kimlik» rolu seciliyse)
+  Rastgele satir / dosya orneklemi bir kimligin (ve bir alicinin) islemlerini BOLER: «bu aliciya gecen hafta 30 EFT
+  geldi» orneklemde «3» gorunur; degisken gelistirmek icin ise yaramaz. Bu yontemde:
+    1) KIMLIK secilir, satir degil: secilen kimligin tablodaki BUTUN satirlari alinir (CEKIRDEK satirlar).
+    2) HEDEF DENGESI: kimligin hedefi (0 / 1; kimligin satirlarindaki en buyuk deger) bu tablonun kolonundan ya da ayri
+       bir hedef tablosundan (kimlikle eslestirilir) okunur. Az olan sinifin orneklemdeki payi en az AZ_PAY (1 / 10)
+       olacak bicimde sinif basina ayri oranla secilir (kimlik_plan). Hedefi bilinmeyen kimlik cekirdege alinmaz.
+       Her cekirdek satir kimliginin AGIRLIGINI tasir (1 / secilme orani): olay orani agirlikla tabloya geri cevrilir.
+    3) TARAFLAR: cekirdek satirlarda gecen her taraf degerinin (alici / gonderen) tabloda gectigi BUTUN satirlar da
+       alinir (BAGLAM satirlar; hangi taraf kolonunda gectigine bakilmaz). Bu satirlarin kimligi orneklemde EKSIKTIR:
+       yalniz taraf degiskenleri icindir; model gozlemi cekirdek kimliklerdir. Bos taraf degeri taraf sayilmaz.
+  Yazilan veri setinde iki ek kolon: AMP_ORNEK_ROL ("cekirdek" / "baglam") ve AMP_ORNEK_AGIRLIK (baglamda bos).
+  Tablo uc kez taranir (kimlik sayimi: yalniz kimlik / hedef kolonlari; taraf listesi; satirlarin yazilmasi).
+  Sonuc: {"yontem": "kimlik", "satir", "kolon", "kimlikli_satir", "cekirdek_satir", "baglam_satir", "kimlik": {...},
+  "hedef": {...}, "taraf": {...}} (sayilarin hepsi burada hesaplanir).
 """
 import datetime
 import json
 
 ISTEK_DEGISKENI = "amp_ornek_istek"
 SONUC_DOSYA = "/sonuc.json"
+AZ_PAY = 0.1                # az olan hedef sinifinin orneklemdeki (cekirdek kimliklerdeki) en az payi
+TOHUM = 20261215            # (secim yeniden uretilebilir olsun: ayni tablo, ayni kimlikler)
+ROL_KOLONU = "AMP_ORNEK_ROL"
+AGIRLIK_KOLONU = "AMP_ORNEK_AGIRLIK"
+YAYIN_SINIRI = 5000000      # secilen kimlik / taraf listesi bundan kucukse birlestirmede butun dugumlere dagitilir
+EN_BUYUK_TARAF = 5          # raporda taraf kolonu basina en cok satirli kac tarafin SATIR SAYISI yazilir (degerleri yazilmaz)
+
+
+def kimlik_plan(tablo_satir, sayim, hedef_satir, az_pay=AZ_PAY):
+    """Sinif basina SECILME ORANI (saf hesap; Spark gerekmez).
+    sayim: {"1": hedefi 1 olan kimlik sayisi, "0": ..., "bos": hedefi bilinmeyen kimlik sayisi}. hedef_satir: cekirdek
+    satirlar icin hedeflenen yaklasik satir sayisi (kimlik sayisina, kimlik basina ortalama satirla cevrilir).
+    Doner: {"oran": {"1", "0", "bos"}, "az": "1" | "0" | None, "hedef_kimlik", "beklenen": {...}, "neden": metin}.
+      - iki sinif da var ve az olanin dogal payi >= az_pay : iki sinif AYNI oranla (dogal oran korunur);
+      - az olanin dogal payi < az_pay : az siniftan en cok hedefin az_pay'i kadar (yetmiyorsa HEPSI), cok siniftan
+        onun (1 - az_pay) / az_pay kati -> az sinifin payi tam az_pay olur (orneklem hedeften KUCUK kalabilir);
+      - hedef yok / tek sinif var : denge kurulamaz, kimlikler tek oranla secilir (nedeni yazar)."""
+    n1, n0, nb = int(sayim.get("1") or 0), int(sayim.get("0") or 0), int(sayim.get("bos") or 0)
+    toplam = n1 + n0 + nb
+    if toplam <= 0:
+        return {"oran": {"1": 0.0, "0": 0.0, "bos": 0.0}, "az": None, "hedef_kimlik": 0, "beklenen": {"1": 0, "0": 0, "bos": 0}, "neden": "Tabloda kimliği dolu satır yok."}
+    ortalama = max(1.0, float(tablo_satir) / float(toplam))             # kimlik basina satir
+    k = max(1.0, float(hedef_satir) / ortalama)                         # hedeflenen kimlik sayisi
+    sinifli = n1 + n0
+    neden, az = "", None
+    if sinifli == 0:
+        f = min(1.0, k / toplam)
+        oran, neden = {"1": 0.0, "0": 0.0, "bos": f}, "Hedef bilinmiyor: hedef dengesi kurulamadı, kimlikler tek oranla seçildi."
+    elif min(n1, n0) == 0:
+        f = min(1.0, k / sinifli)
+        oran, neden = {"1": f if n1 else 0.0, "0": f if n0 else 0.0, "bos": 0.0}, "Hedefte tek sınıf var: hedef dengesi kurulamadı, kimlikler tek oranla seçildi."
+    else:
+        az = "1" if n1 <= n0 else "0"
+        cok = "0" if az == "1" else "1"
+        n_az, n_cok = (n1, n0) if az == "1" else (n0, n1)
+        k = min(k, float(sinifli))
+        if float(n_az) / sinifli >= az_pay:
+            f = k / sinifli
+            oran = {az: f, cok: f, "bos": 0.0}
+        else:
+            k_az = min(float(n_az), az_pay * k)
+            k_cok = min(float(n_cok), k_az * (1.0 - az_pay) / az_pay)
+            oran = {az: k_az / n_az, cok: k_cok / n_cok, "bos": 0.0}
+    return {"oran": oran, "az": az, "hedef_kimlik": int(round(k)), "neden": neden,
+            "beklenen": {"1": int(round(n1 * oran["1"])), "0": int(round(n0 * oran["0"])), "bos": int(round(nb * oran["bos"]))}}
+
+
+def _dolu_metin(F, kolon):
+    """Kolonun METIN hali; bos ve yalniz bosluk olan deger NULL (kimlik / taraf sayilmaz)."""
+    m = F.trim(F.col("`%s`" % str(kolon).replace("`", "``")).cast("string"))
+    return F.when(m == "", F.lit(None)).otherwise(m)
+
+
+def kimlik_ornegi(df, kimlik, taraflar=(), hedef_satir=100000000, az_pay=AZ_PAY, hedef_kolon=None, hedef_df=None, hedef_kimlik=None,
+                  hedef_df_kolon=None, tohum=TOHUM):
+    """KIMLIK BAZLI, HEDEF DENGELI orneklem (modul basindaki aciklama). df: kaynak tablo. kimlik: kimlik kolonlari.
+    hedef_kolon: hedef bu tablodaysa kolonu; hedef_df / hedef_kimlik / hedef_df_kolon: hedef ayri tablodaysa (kimlik
+    kolonlari SIRAYLA eslestirilir; tipler metne cevrilerek). Doner: (orneklem DataFrame, rapor sozlugu, birakilacak
+    onbellekler). Orneklem kaynak kolonlari + ROL_KOLONU + AGIRLIK_KOLONU tasir."""
+    from pyspark.sql import functions as F
+    kimlik, taraflar = list(kimlik), [t for t in (taraflar or []) if t in df.columns]
+    kad = ["k%d__" % i for i in range(len(kimlik))]
+    kaynak = df.select("*", *[_dolu_metin(F, k).alias(a) for k, a in zip(kimlik, kad)])
+    dolu = None
+    for a in kad:
+        dolu = F.col(a).isNotNull() if dolu is None else (dolu & F.col(a).isNotNull())
+    toplamalar = [F.count(F.lit(1)).alias("n__")]
+    if hedef_kolon:
+        toplamalar.append(F.max(F.col("`%s`" % hedef_kolon.replace("`", "``")).cast("double")).alias("h__"))
+    kimlikler = kaynak.where(dolu).groupBy(*kad).agg(*toplamalar)
+    hedef_kaynagi = "kolon" if hedef_kolon else "yok"
+    if not hedef_kolon and hedef_df is not None and hedef_df_kolon and len(hedef_kimlik or []) == len(kimlik):
+        hed = hedef_df.select(*[_dolu_metin(F, k).alias(a) for k, a in zip(hedef_kimlik, kad)],
+                              F.col("`%s`" % hedef_df_kolon.replace("`", "``")).cast("double").alias("hh__")).groupBy(*kad).agg(F.max("hh__").alias("h__"))
+        kimlikler = kimlikler.join(hed, on=kad, how="left")
+        hedef_kaynagi = "tablo"
+    elif not hedef_kolon:
+        kimlikler = kimlikler.withColumn("h__", F.lit(None).cast("double"))
+    kimlikler = kimlikler.withColumn("s__", F.when(F.col("h__") == 1, F.lit("1")).when(F.col("h__") == 0, F.lit("0")).otherwise(F.lit("bos"))).persist()
+    onbellek = [kimlikler]
+    sayim, satir_sayim = {"1": 0, "0": 0, "bos": 0}, {"1": 0, "0": 0, "bos": 0}
+    for r in kimlikler.groupBy("s__").agg(F.count(F.lit(1)).alias("k"), F.sum("n__").alias("n")).collect():
+        sayim[str(r["s__"])], satir_sayim[str(r["s__"])] = int(r["k"]), int(r["n"] or 0)
+    kimlikli_satir = sum(satir_sayim.values())
+    plan = kimlik_plan(kimlikli_satir, sayim, hedef_satir, az_pay)
+    oran = F.when(F.col("s__") == "1", F.lit(plan["oran"]["1"])).when(F.col("s__") == "0", F.lit(plan["oran"]["0"])).otherwise(F.lit(plan["oran"]["bos"]))
+    zar = F.pmod(F.xxhash64(*[F.col(a) for a in kad], F.lit(int(tohum))), F.lit(1000000)) / F.lit(1000000.0)
+    secilen = kimlikler.withColumn("o__", oran).where((F.col("o__") > 0) & (zar < F.col("o__"))) \
+        .select(*kad, F.col("s__"), (F.lit(1.0) / F.col("o__")).alias(AGIRLIK_KOLONU)).persist()
+    onbellek.append(secilen)
+    ornek_sayim, ornek_satir = {"1": 0, "0": 0, "bos": 0}, 0
+    for r in secilen.groupBy("s__").count().collect():
+        ornek_sayim[str(r["s__"])] = int(r["count"])
+    secilen_toplam = sum(ornek_sayim.values())
+    sec = secilen.select(*kad, AGIRLIK_KOLONU)
+    isaretli = kaynak.join(F.broadcast(sec) if secilen_toplam <= YAYIN_SINIRI else sec, on=kad, how="left")
+    kosul = F.col(AGIRLIK_KOLONU).isNotNull()
+    taraf_sayisi = 0
+    if taraflar and secilen_toplam:
+        cekirdek = isaretli.where(F.col(AGIRLIK_KOLONU).isNotNull())
+        parca = None
+        for t in taraflar:
+            p = cekirdek.select(_dolu_metin(F, t).alias("p__")).where(F.col("p__").isNotNull())
+            parca = p if parca is None else parca.union(p)
+        taraf_listesi = parca.distinct().persist()
+        onbellek.append(taraf_listesi)
+        taraf_sayisi = int(taraf_listesi.count())
+        for i, t in enumerate(taraflar):
+            ad = "p%d__" % i
+            liste = taraf_listesi.withColumnRenamed("p__", ad)
+            isaretli = isaretli.join(F.broadcast(liste) if taraf_sayisi <= YAYIN_SINIRI else liste, _dolu_metin(F, t) == F.col(ad), "left")
+            kosul = kosul | F.col(ad).isNotNull()
+    ornek = isaretli.where(kosul).select(*[F.col("`%s`" % c.replace("`", "``")) for c in df.columns],
+                                         F.when(F.col(AGIRLIK_KOLONU).isNotNull(), F.lit("cekirdek")).otherwise(F.lit("baglam")).alias(ROL_KOLONU),
+                                         F.col(AGIRLIK_KOLONU))
+    sinifli_tablo, sinifli_ornek = sayim["1"] + sayim["0"], ornek_sayim["1"] + ornek_sayim["0"]
+    az = plan["az"]
+    rapor = {"yontem": "kimlik",
+             "kimlik": {"kolonlar": kimlik, "tablo": sayim, "tablo_satir": satir_sayim, "ornek": ornek_sayim, "oran": plan["oran"],
+                        "agirlik": dict((s_, (1.0 / plan["oran"][s_]) if plan["oran"][s_] > 0 else None) for s_ in ("1", "0", "bos")),
+                        "az": az, "az_pay_hedef": az_pay,
+                        "az_pay_tablo": (float(sayim[az]) / sinifli_tablo) if az and sinifli_tablo else None,
+                        "az_pay_ornek": (float(ornek_sayim[az]) / sinifli_ornek) if az and sinifli_ornek else None,
+                        "hedef_satir": int(hedef_satir), "neden": plan["neden"]},
+             "hedef": {"kaynak": hedef_kaynagi, "kolon": hedef_kolon or hedef_df_kolon or ""},
+             "taraf": {"kolonlar": taraflar, "sayi": taraf_sayisi},
+             "kimlikli_satir": int(kimlikli_satir)}          # tabloda kimligi DOLU satir (kimligi bos satir orneklenmez)
+    return ornek, rapor, onbellek
+
+
+def kimlik_raporu(yazilan, rapor):
+    """Yazilan orneklemden sayilar (rapora eklenir): cekirdek / baglam satir, taraf kolonu basina en cok satirli
+    taraflarin SATIR SAYILARI (taraf degerleri yazilmaz)."""
+    from pyspark.sql import functions as F
+    roller = dict((str(r[ROL_KOLONU]), int(r["count"])) for r in yazilan.groupBy(ROL_KOLONU).count().collect())
+    rapor.update(cekirdek_satir=roller.get("cekirdek", 0), baglam_satir=roller.get("baglam", 0), satir=sum(roller.values()),
+                 kolon=len(yazilan.columns))
+    en_buyuk = {}
+    for t in rapor["taraf"]["kolonlar"]:
+        try:
+            en_buyuk[t] = [int(r["count"]) for r in yazilan.where(F.col("`%s`" % t.replace("`", "``")).isNotNull()).groupBy(F.col("`%s`" % t.replace("`", "``"))).count()
+                           .orderBy(F.col("count").desc()).limit(EN_BUYUK_TARAF).collect()]
+        except Exception:       # pylint: disable=broad-except
+            en_buyuk[t] = []
+    rapor["taraf"]["en_buyuk"] = en_buyuk
+    return rapor
 
 
 def oku(sql, df, dosyalar):
@@ -40,8 +202,8 @@ def recete_calistir():
     kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
     veri_cikti = [c for c in ciktilar if not kisa(c).upper().endswith("_SONUC")]
     klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
-    if len(girdiler) != 1 or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
-        raise RuntimeError("Örneklem recipe'inin tek girdisi, bir çıktı veri seti ve bir sonuç klasörü olmalı.")
+    if len(girdiler) not in (1, 2) or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
+        raise RuntimeError("Örneklem recipe'inin bir ya da iki girdisi (tablo; varsa hedef tablosu), bir çıktı veri seti ve bir sonuç klasörü olmalı.")
     klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     try:
         istek = json.loads(dataiku.get_custom_variables().get(ISTEK_DEGISKENI) or "{}")
@@ -50,16 +212,36 @@ def recete_calistir():
     sonuc = {"kosu_id": istek.get("kosu_id"), "_baslangic": datetime.datetime.now().isoformat()}
     try:
         dosyalar = [str(d) for d in (istek.get("dosyalar") or []) if d]
-        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not dosyalar:
+        kimlikli = istek.get("yontem") == "kimlik" and bool(istek.get("kimlik"))
+        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not (dosyalar or kimlikli):
             raise RuntimeError("Bu recipe için bekleyen bir örneklem isteği yok; örneklem veri setini Kaynak Tablolar sayfasından oluşturun.")
         sql = SQLContext(SparkContext.getOrCreate())
-        df = dkuspark.get_dataframe(sql, dataiku.Dataset(girdiler[0]))
+        hedef = istek.get("hedef") if isinstance(istek.get("hedef"), dict) else {}
+        hedef_girdi = [g for g in girdiler if hedef.get("tablo") and kisa(g) == kisa(hedef["tablo"])]
+        ana = [g for g in girdiler if g not in hedef_girdi[:1]] or girdiler
+        df = dkuspark.get_dataframe(sql, dataiku.Dataset(ana[0]))
         if istek.get("kolonlar"):       # kolon secimi: orneklem veri seti yalniz calisilan kolonlarla yazilir
             kalan = set(str(k).lower() for k in istek["kolonlar"])
             df = df.select(*[df[c] for c in df.columns if c.lower() in kalan])
-        dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), oku(sql, df, dosyalar))
-        yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
-        sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns), "dosya": len(dosyalar)})
+        if kimlikli:
+            hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
+            ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],
+                                                   int(istek.get("hedef_satir") or 100000000), float(istek.get("az_pay") or AZ_PAY),
+                                                   hedef_kolon=str(hedef["kolon"]) if hedef.get("kolon") and not hedef.get("tablo") else None,
+                                                   hedef_df=hedef_df, hedef_kimlik=[str(k) for k in hedef.get("kimlik") or []],
+                                                   hedef_df_kolon=str(hedef.get("kolon") or "") if hedef_df is not None else None)
+            dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), ornek)
+            yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
+            sonuc.update(kimlik_raporu(yazilan, rapor))
+            for o in onbellek:
+                try:
+                    o.unpersist()
+                except Exception:   # pylint: disable=broad-except
+                    pass
+        else:
+            dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), oku(sql, df, dosyalar))
+            yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
+            sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns), "dosya": len(dosyalar)})
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         sonuc["hata"] = str(e)[:500]

@@ -578,7 +578,7 @@ def _kaynak(df):
 
 
 def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
-               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None):
+               ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -587,7 +587,10 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
       1) dosya bilgilerinden tablonun TAMAMI icin kesin olculer ("dosya": {kolon: {"n", "min", "max", ...}}; veri okunmaz);
       2) bu buyuklukte ORNEKLEMDEN ozet ("ornek": {"satir", "hedef", "yontem", "dosya", "toplam_dosya", "tamam", "hamlar"});
       3) orneklemde kategorik cikan kolonlarin BUTUN degerleri tablonun TAMAMINDAN (orneklem deger kacirabilir);
-      4) kalan kolonlarin olculeri tablonun tamamindan ("hamlar").
+      4) kalan kolonlarin olculeri tablonun tamamindan ("hamlar"). tam_tarama False ise bu adim YAPILMAZ (orneklem
+         tamamlandiysa): 16 milyar satirlik tabloda ortalama, sapma, yuzdelik ve farkli deger sayisi 100 milyon satirlik
+         orneklemden yeterince yakindir; satir, bos orani, en kucuk / en buyuk (dosya bilgisinden), kategorik degerler ve
+         takvim zaten tablonun tamamindandir. Sonucta "tam_tarama": False; kalan adimlar "atlandi".
     "kaynak": isin Spark kaynagi (cekirdek, yurutucu, dosya sayisi).
     yerel_en_cok: Spark YEREL kipte (kume yok) aciksa en cok bu kadar satirlik tablo hesaplanir (ustunde hata: hesap
     Spark'in acildigi makinenin islemcisini tuketirdi; webapp surecinden calistirmada kullanilir)."""
@@ -773,7 +776,10 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
     # tablonun tamamindan, (4) kalan olculer tablonun tamamindan. (1)-(3) herhangi bir nedenle basarisiz olursa is
     # DURMAZ: o adim atlanir, tablonun tamami hesaplanir.
     hazir = set()
+    orneklem_yeter = False
     if ornek_satir and satir > ornek_satir * ORNEK_KAT:
+        with kilit:
+            durum["tam_tarama"] = bool(tam_tarama)
         dosyalar = _dosyalar(df)
         with kilit:
             durum["kaynak"] = dict(durum.get("kaynak") or {}, dosya=len(dosyalar))
@@ -836,7 +842,16 @@ def spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIML
             # niteliginde oldugu orneklemden okunur
             adim_ekle(None, (TAKVIM_ADIM,))
             takvim_adimi(orn["hamlar"], hazir)
-    gecis(df, durum["hamlar"], "", None, hazir)
+        if orn and not tam_tarama:
+            # TAM TARAMA ISTENMEDI: orneklem tamam, kategorikler ve takvim tablonun tamamindan sayildi -> is burada biter
+            orneklem_yeter = True
+            with kilit:
+                for k_, _a in ADIMLAR:
+                    if k_ != "satir" and adim[k_]["durum"] == "bekliyor":
+                        adim[k_].update(durum="atlandi", sure=None)
+            haber(True)
+    if not orneklem_yeter:
+        gecis(df, durum["hamlar"], "", None, hazir)
     if TAKVIM_ADIM[0] not in adim:          # (kucuk tablo ya da orneklem alinamadi: takvim olculerden sonra)
         with kilit:
             yeni = {"kod": TAKVIM_ADIM[0], "ad": TAKVIM_ADIM[1], "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}
@@ -938,7 +953,8 @@ def recete_calistir():
         asama = "özet hesaplanıyor"
         sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or (), bildir=bildir,
                            kimlik_esik=float(istek.get("kimlik_esik") or KIMLIK_ESIK), on_adimlar=on,
-                           ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"))
+                           ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"),
+                           tam_tarama=bool(istek.get("tam_tarama", True)))
     except Exception:           # pylint: disable=broad-except
         # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
         import traceback

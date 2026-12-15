@@ -24042,12 +24042,14 @@ function kaynakSayfasiAc(alan, kart) {
         bas.appendChild(ozBilgi);
         const eksik_ = t.ozet_eksik || [];
         ozBilgi.textContent = (!oz_ ? (is_.durum === "calisiyor" ? "" : eksik_.length ? "Henüz hesaplanmadı. Önce şunları verin: " + eksik_.join(", ") + "." : "Henüz hesaplanmadı.")
+            : oz_.kismi && orn_ && oz_.tam_tarama === false ? "Hesap sürüyor. Tablo " + ftBinlik(oz_.satir) + " satır." + (orn_.kolon ? " «Örneklem» işaretli " + ftBinlik(orn_.kolon) + " kolonun ölçüleri örneklemden (" + ornTanim + ")." : "")
+                + ornKesin + " Kategorik değerler ve tarih takvimi tablonun tamamından sayılınca iş biter."
             : oz_.kismi && orn_ ? "Hesap sürüyor. Tablo " + ftBinlik(oz_.satir) + " satır." + (orn_.kolon ? " «Örneklem» işaretli " + ftBinlik(orn_.kolon) + " kolonun ölçüleri geçici (" + ornTanim + "); tam tarama ilerledikçe kesinleşir." : "")
                 + ornKesin + (orn_.tamam && orn_.kolon ? " Beklemek istemezseniz «Durdur»: özet bu haliyle kalır." : "")
             : oz_.kismi ? "Hesap sürüyor: değerler geldikçe aşağıdaki tablolar dolar ve güncellenir." + (oz_.tam ? " Tablo " + ftBinlik(oz_.satir) + " satır." : "")
             : orn_ && orn_.kolon ? (oz_.hafizadan ? "Önceki hesap kullanılıyor. " : "") + (oz_.hesap_zaman ? "Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". " : "")
-                + "Tablo " + ftBinlik(oz_.satir) + " satır. Tam tarama durduruldu: «Örneklem» işaretli " + ftBinlik(orn_.kolon) + " kolonun ortalama, sapma, yüzdelik ve farklı değer sayısı örneklemden (" + ornTanim + ")."
-                + ornKesin + " Tamamı için «Yeniden Hesapla»."
+                + "Tablo " + ftBinlik(oz_.satir) + " satır. " + (oz_.tam_tarama === false ? "Çok büyük tabloda tam tarama yapılmadı" : "Tam tarama durduruldu") + ": «Örneklem» işaretli " + ftBinlik(orn_.kolon) + " kolonun ortalama, sapma, yüzdelik ve farklı değer sayısı örneklemden (" + ornTanim + ")."
+                + ornKesin + " Tamamı için «Tamamını Tara»."
             : !oz_.tam ? "Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk " + ftBinlik(oz_.satir) + " satırı. Tablonun tamamı hesaplanınca yenilenecek."
             : (oz_.hafizadan ? "Önceki hesap kullanılıyor: bu tablonun özeti daha önce hesaplanmıştı, yeniden hesaplanmadı. Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". Güncellemek için «Yeniden Hesapla»ya basın. "
                              : oz_.hesap_zaman ? "Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". " : "")
@@ -24078,10 +24080,20 @@ function kaynakSayfasiAc(alan, kart) {
             durdur.onclick = () => { durdur.disabled = true; istek("ozet_durdur", { tablo: t.ad }); };
             bas.appendChild(durdur);
         }
+        /* TAMAMINI TARA: çok büyük tabloda özet örneklemden sonra durur (ölçüler örneklemden; kategorik değerler, takvim ve kesin
+           ölçüler tablonun tamamından). Kalan ölçülerin tablonun tamamından hesaplanması isteğe bağlıdır. */
+        if (oz_ && !oz_.kismi && orn_ && orn_.kolon) {
+            const tamB = elYap("button", "dg-toplu-btn kts-ozet-tam", "Tamamını Tara");
+            tamB.type = "button";
+            tamB.disabled = is_.durum === "calisiyor";
+            tamB.title = "«Örneklem» işaretli kolonların ortalama, sapma, yüzdelik ve farklı değer sayısı da tablonun tamamından hesaplanır; çok büyük tabloda saatler sürebilir";
+            tamB.onclick = () => { tamB.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1, tam: 1 }); };
+            bas.appendChild(tamB);
+        }
         const yeniden = elYap("button", "dg-toplu-btn kts-ozet-yeniden", t.ozet ? "Yeniden Hesapla" : "Özeti Hesapla");
         yeniden.type = "button";
         yeniden.disabled = is_.durum === "calisiyor" || eksik_.length > 0;
-        yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Özet tablonun tamamından hesaplanır; büyük tabloda uzun sürebilir";
+        yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Özet tablonun tamamından hesaplanır. Çok büyük tabloda ortalama, sapma, yüzdelik ve farklı değer sayısı örneklemden; satır sayısı, boş oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tablonun tamamından";
         yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1 }); };
         /* ÖRNEKLEM VERİ SETİ: özetin seçtiği örneklem (aynı dosyalar) fiziksel bir Dataiku veri seti olarak yazılır */
         const ov_ = t.ornek_veri || {}, ovIs = ov_.is || {};
@@ -24089,7 +24101,8 @@ function kaynakSayfasiAc(alan, kart) {
             const ob_ = elYap("button", "dg-toplu-btn kts-ornek-veri-btn", ov_.son ? "Örneklem Veri Setini Yeniden Oluştur" : "Örneklem Veri Setini Oluştur");
             ob_.type = "button";
             ob_.disabled = ovIs.durum === "calisiyor" || is_.durum === "calisiyor";
-            ob_.title = "Örneklem «" + ov_.ad + "» adıyla, kaynak tablonun bağlantısında Dataiku veri seti olarak yazılır (Dataiku işi çalışır)";
+            ob_.title = ov_.kimlikli ? "Kimlik bazlı örneklem «" + ov_.ad + "» adıyla yazılır: seçilen kimliğin bütün satırları, hedefte az olan sınıf en az onda bir, seçilen kimliklerin işlemlerindeki tarafların tablodaki bütün satırları (Dataiku işi; tablo üç kez taranır)"
+                : "Örneklem «" + ov_.ad + "» adıyla, kaynak tablonun bağlantısında Dataiku veri seti olarak yazılır (Dataiku işi çalışır). Kimlik bazlı örneklem için tablonun «Tekil Kimlik» kolonunu seçin";
             ob_.onclick = () => { ob_.disabled = true; istek("ornek_olustur", { tablo: t.ad }); };
             bas.appendChild(ob_);
         }
@@ -24130,11 +24143,70 @@ function kaynakSayfasiAc(alan, kart) {
         }
         if (ovIs.durum === "calisiyor") el.appendChild(elYap("div", "gl-not kts-is kts-ornek-veri-is", "Örneklem veri seti «" + ov_.ad + "» oluşturuluyor. Geçen süre " + sureYaz(ovIs.sure) + "."));
         else if (ovIs.durum === "hata") el.appendChild(iskBulgu("", "Örneklem veri seti oluşturulamadı", ovIs.hata || ""));
+        /* KİMLİK BAZLI ÖRNEKLEMİN TARAFLARI: seçilen kimliklerin işlemlerinde geçen her tarafın (alıcı / gönderen) tablodaki
+           bütün satırları da örnekleme girer. Kolonlar çiple seçilir, seçim hemen kaydedilir. Hedefin nereden okunacağı yazar. */
+        if (ov_.kimlikli) {
+            const tr_ = elYap("div", "kts-ozet-kaynak kts-ornek-taraf"), secili_ = ov_.taraflar || [], kimlik_ = ((t.roller || {}).kimlik || {}).kolonlar || [];
+            const tKaydet = liste => { tr_.querySelectorAll("button, select").forEach(e => { e.disabled = true; }); istek("ornek_taraf_kaydet", { tablo: t.ad, kolonlar: liste }); };
+            tr_.appendChild(elYap("b", "", "Örneklemin tarafları"));
+            secili_.forEach(c => {
+                const c_ = elYap("span", "kts-isk-cip", c), x_ = elYap("button", "kts-isk-cip-x", "×");
+                x_.type = "button"; x_.title = c + " kolonunu çıkar"; x_.setAttribute("aria-label", x_.title); x_.onclick = () => tKaydet(secili_.filter(q => q !== c));
+                c_.appendChild(x_); tr_.appendChild(c_);
+            });
+            if (secili_.length < (ov_.taraf_en_cok || 6)) {
+                const sec_ = document.createElement("select");
+                sec_.className = "kts-ornek-taraf-sec"; sec_.setAttribute("aria-label", "Örneklemin taraf kolonu");
+                sec_.title = "Alıcı ve gönderen tarafın kimliğini taşıyan kolonlar: seçilen kimliklerin işlemlerinde geçen her tarafın tablodaki bütün satırları örnekleme alınır";
+                const ilk_ = document.createElement("option"); ilk_.value = ""; ilk_.textContent = secili_.length ? "Taraf kolonu ekle" : "Taraf kolonu seçin (alıcı / gönderen)"; sec_.appendChild(ilk_);
+                (kol[t.ad] || []).map(r => r.ad).filter(c => secili_.indexOf(c) < 0 && kimlik_.indexOf(c) < 0).forEach(c => { const o_ = document.createElement("option"); o_.value = c; o_.textContent = c; sec_.appendChild(o_); });
+                sec_.onchange = () => { if (sec_.value) tKaydet(secili_.concat([sec_.value])); };
+                tr_.appendChild(sec_);
+            }
+            const hc_ = elYap("span", "kts-cip " + (ov_.hedef ? "gri" : "sari"), ov_.hedef ? "Hedef: " + (ov_.hedef.tablo ? ov_.hedef.tablo + " tablosundan " : "") + ov_.hedef.kolon : "Hedef seçili değil");
+            hc_.classList.add("kts-ornek-hedef");
+            hc_.title = ov_.hedef ? "Kimliğin hedefi buradan okunur (kimliğin satırlarındaki en büyük değer); az olan sınıf örneklemde en az onda bir olur"
+                : "Hedef dengesi kurulamaz: örneklem kimlik bazlı olur ama sınıflar dengelenmez. Bu tabloda ya da sayfadaki başka bir tabloda (aynı kimlik kolonuyla) «Hedef» kolonunu seçin";
+            tr_.appendChild(hc_);
+            el.appendChild(tr_);
+        }
         if (ov_.son) {
+            const sn_ = ov_.son, kb_ = sn_.yontem === "kimlik";
             const od_ = elYap("div", "kts-ozet-kaynak kts-ornek-veri-son");
-            od_.append(elYap("b", "", "Örneklem veri seti"), elYap("span", "kts-cip yesil", ov_.son.ad), elYap("span", "kts-cip gri", ftBinlik(ov_.son.satir) + " satır"),
-                       elYap("span", "kts-cip gri", ftBinlik(ov_.son.kolon) + " kolon"), elYap("span", "kts-cip gri", tarihSaat(ov_.son.zaman)));
+            od_.append(elYap("b", "", "Örneklem veri seti"), elYap("span", "kts-cip yesil", sn_.ad));
+            if (kb_) od_.appendChild(elYap("span", "kts-cip mavi", "Kimlik bazlı"));
+            od_.appendChild(elYap("span", "kts-cip gri", ftBinlik(sn_.satir) + " satır"));
+            if (kb_) {
+                const cc_ = elYap("span", "kts-cip gri", "Çekirdek " + ftBinlik(sn_.cekirdek_satir) + " satır"); cc_.title = "Seçilen kimliklerin bütün satırları: model gözlemleri bunlardır";
+                const bc_ = elYap("span", "kts-cip gri", "Bağlam " + ftBinlik(sn_.baglam_satir) + " satır"); bc_.title = "Seçilen kimliklerin işlemlerinde geçen tarafların öteki satırları: yalnız taraf değişkenleri içindir; bu satırların kimliği örneklemde eksiktir";
+                od_.append(cc_, bc_);
+                if (sn_.kimlikli_satir) od_.appendChild(elYap("span", "kts-cip gri", "Tablonun " + ftOran(sn_.satir / sn_.kimlikli_satir) + " kadarı"));
+            }
+            od_.append(elYap("span", "kts-cip gri", ftBinlik(sn_.kolon) + " kolon"), elYap("span", "kts-cip gri", tarihSaat(sn_.zaman)));
             el.appendChild(od_);
+            /* KİMLİK RAPORU (sayıların hepsi işten): sınıf başına tabloda ve örneklemde kimlik, seçilme oranı, ağırlık */
+            const km_ = kb_ && sn_.kimlik;
+            if (km_ && km_.tablo) {
+                const sy_ = x => (x === null || x === undefined ? "Yok" : String(Math.round(Number(x) * 100) / 100).replace(".", ","));
+                const azAd = km_.az ? "Hedef = " + km_.az : "";
+                const ab_ = elYap("div", "kts-alt-bas kts-ornek-kimlik-bas");
+                ab_.append(elYap("b", "", "Örneklemin Kimlikleri"), elYap("span", "kts-ozet-bilgi", (km_.kolonlar || []).join(" + ") + " başına"
+                    + (km_.az && km_.az_pay_tablo !== null && km_.az_pay_ornek !== null ? " · az olan sınıf (" + azAd + ") tabloda " + ftOran(km_.az_pay_tablo) + ", örneklemde " + ftOran(km_.az_pay_ornek) : "")
+                    + (((sn_.taraf || {}).kolonlar || []).length ? " · " + ftBinlik(sn_.taraf.sayi) + " taraf" : "") + "." + (km_.neden ? " " + km_.neden : "")));
+                const sar_ = elYap("div", "kts-isk-sar kts-ornek-kimlik-sar");
+                const tb_ = elYap("table", "dg-tablo kts-ornek-kimlik-tablo"), hr_ = elYap("tr"), gv_ = elYap("tbody"), thd_ = elYap("thead");
+                ["Sınıf", "Tablodaki Kimlik", "Örneklemdeki Kimlik", "Seçilme Oranı", "Ağırlık"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
+                [["1", "Hedef = 1"], ["0", "Hedef = 0"], ["bos", "Hedefi bilinmeyen"]].forEach(r_ => {
+                    const tk_ = (km_.tablo || {})[r_[0]] || 0;
+                    if (!tk_ && r_[0] === "bos") return;
+                    const tr2 = elYap("tr");
+                    tr2.append(elYap("td", "gl-dg-kolon", r_[1]), elYap("td", "", ftBinlik(tk_)), elYap("td", "", ftBinlik((km_.ornek || {})[r_[0]] || 0)),
+                               elYap("td", "", ftOran(((km_.oran || {})[r_[0]]) || 0)), elYap("td", "", sy_((km_.agirlik || {})[r_[0]])));
+                    gv_.appendChild(tr2);
+                });
+                thd_.appendChild(hr_); tb_.append(thd_, gv_); sar_.appendChild(tb_);
+                el.append(ab_, sar_);
+            }
         }
         if (is_.durum === "calisiyor" && !adimCanli_) { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
         /* HESAP ADIMLARI: her adımın durumu, ilerlemesi ve süresi (yavaşlığın nerede olduğu buradan görünür). İş sürerken
@@ -24186,7 +24258,8 @@ function kaynakSayfasiAc(alan, kart) {
         const kt_ = orn_ && orn_.katman;
         if (kt_) {
             const kb_ = elYap("div", "kts-alt-bas kts-katman-bas");
-            kb_.append(elYap("b", "", "Örneklemin Dağılımı"), elYap("span", "kts-ozet-bilgi", ftBinlik(kt_.toplam_dosya) + " dosyadan " + ftBinlik(kt_.dosya) + " dosya; " + ftBinlik(kt_.satir) + " satır."
+            /* (örneklem veri seti kimlik bazlıysa iki ayrı örneklem vardır: bu tablo ÖZETİN hızlı örneklemini anlatır) */
+            kb_.append(elYap("b", "", ((t.ornek_veri || {}).son || {}).yontem === "kimlik" ? "Özet Örnekleminin Dağılımı" : "Örneklemin Dağılımı"), elYap("span", "kts-ozet-bilgi", ftBinlik(kt_.toplam_dosya) + " dosyadan " + ftBinlik(kt_.dosya) + " dosya; " + ftBinlik(kt_.satir) + " satır."
                 + (kt_.eksik_hucre ? " " + ftBinlik(kt_.eksik_hucre) + " dönem ve segment bileşiminin dosyası kalmadığı için hedeflenen paya ulaşılamadı." : "")));
             el.appendChild(kb_);
             const kutu_ = elYap("div", "kts-katman-kutu");

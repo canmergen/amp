@@ -5473,3 +5473,62 @@ sürdü. Biten adımların toplamı ...». Şimdi başlığın yanında tek sat�
 Adım tablosu olmayan yollarda (veritabanı, okuma) ve iş sırada beklerken not satırı eskisi gibidir («Kolon özeti
 tablonun tamamından hesaplanıyor: <aşama>. Geçen süre ...»). Görünen adım tablosu ÖNCEKİ hesabınsa yeni iş için not
 satırı ayrı yazılır, tablo başlığı önceki hesabın süresini gösterir.
+
+## Örneklem veri seti: kimlik bazlı, hedef dengeli, tarafların bütün satırlarıyla (`fe_agent/ornek_spark.py`)
+
+**Neden:** rastgele satır / dosya örneklemi bir kimliğin ve bir alıcının işlemlerini BÖLER. «Bu alıcıya geçen hafta 30
+EFT geldi» örneklemde «3» görünür; dolandırıcı hesap sıradan bir hesap gibi durur. Değişken geliştirmek için böyle bir
+örneklem işe yaramaz.
+
+**Ne zaman:** tablonun «Tekil Kimlik» rolü seçiliyse «Örneklem Veri Setini Oluştur» bu yöntemle çalışır (kolon özeti
+gerekmez). Kimlik rolü yoksa eski yöntem (özetin seçtiği dosyalar) kalır. Kolon özetinin kendi hızlı örneklemi
+RASTGELE kalır: özetin işi kolonları tanımaktır; hedef dengeli örneklemde ortalama ve yüzdelikler az sınıfa kayar.
+
+**Nasıl seçilir (`kimlik_plan`, `kimlik_ornegi`):**
+1. **Kimlik seçilir, satır değil.** Seçilen kimliğin tablodaki BÜTÜN satırları alınır (ÇEKİRDEK satırlar). Hedeflenen
+   büyüklük yaklaşık 100 milyon çekirdek satırdır (kimlik sayısına, kimlik başına ortalama satırla çevrilir).
+2. **Hedef dengesi.** Kimliğin hedefi (0 / 1; kimliğin satırlarındaki en büyük değer) bu tablonun «Hedef» kolonundan,
+   yoksa sayfadaki başka bir Dataiku veri setinden okunur (o tabloda «Hedef» ve aynı sayıda «Tekil Kimlik» kolonu
+   seçili olmalı; kimlikler sırayla eşleştirilir). Az olan sınıfın örneklemdeki payı en az 1 / 10 olur:
+   - doğal payı zaten 1 / 10 ve üstüyse iki sınıf aynı oranla seçilir;
+   - değilse az sınıftan hedefin onda biri (yetmiyorsa HEPSİ), çok sınıftan onun 9 katı alınır. Az sınıf çok azsa
+     örneklem hedeften KÜÇÜK kalır (denge bozulmaz);
+   - hedef yoksa ya da tek sınıf varsa denge kurulamaz; kimlikler tek oranla seçilir ve nedeni raporda yazar.
+   Hedefi bilinmeyen kimlik çekirdeğe alınmaz. Seçim kimliğin özetiyle (hash) yapılır: aynı tabloda aynı kimlikler.
+3. **Taraflar.** «Örneklemin tarafları» satırında seçilen kolonlar (alıcı / gönderen kimliği; en çok 6): çekirdek
+   satırlarda geçen her taraf değerinin tabloda geçtiği BÜTÜN satırlar da alınır (BAĞLAM satırlar; değer hangi taraf
+   kolonunda geçerse geçsin). Boş taraf değeri taraf sayılmaz. Hiçbir taraf dışarıda bırakılmaz; çok işlemli taraflar
+   (kurum, tahsilat hesabı, «bilinmiyor» kodu) örneklemi büyütür: boyut iş bitince raporda yazar.
+
+**Yazılan veri seti:** kaynak kolonlar + `AMP_ORNEK_ROL` («cekirdek» / «baglam») + `AMP_ORNEK_AGIRLIK`.
+- MODEL GÖZLEMİ ÇEKİRDEK KİMLİKLERDİR. Bağlam satırlarının kimliği örneklemde eksiktir (yalnız o tarafla olan
+  işlemleri vardır): yalnız taraf değişkenleri (ör. bu alıcıya gelen işlem sayısı) için kullanılır.
+- AĞIRLIK = 1 / kimliğin seçilme oranı (bağlamda boş). Hedef dengeli örneklemde olay oranı tablodakinden yüksektir;
+  tablonun olay oranına ağırlıkla dönülür. Ağırlıksız hesaplanan oran ve ortalamalar tabloyu değil örneklemi anlatır.
+
+**Rapor (ekranda; sayıların hepsi işte hesaplanır):** toplam / çekirdek / bağlam satır, tablonun payı; «Örneklemin
+Kimlikleri» tablosu (sınıf başına tabloda ve örneklemde kimlik, seçilme oranı, ağırlık), az sınıfın tablodaki ve
+örneklemdeki payı, taraf sayısı. Taraf kolonu başına en çok satırlı tarafların yalnız satır sayıları saklanır
+(değerleri yazılmaz).
+
+**Maliyet:** tablo üç kez taranır (kimlik sayımı: yalnız kimlik / hedef kolonları; taraf listesi; satırların
+yazılması) ve seçilen kimlik / taraf listeleriyle birleştirilir. Rastgele dosya örnekleminden çok daha pahalıdır.
+
+**Doğrulama:** yerel Spark'ta bağımsız pandas sayımıyla (kimlikler bölünmüyor, tarafların bütün satırları geliyor, az
+sınıf 1 / 10, ağırlıklar tabloya geri dönüyor). Canlı Dataiku'da ve gerçek boyutta çalıştırılmadı.
+
+## Kolon özeti: çok büyük tabloda tam tarama varsayılan olarak yapılmaz («Tamamını Tara»)
+
+Çok büyük tabloda (satır sayısı örneklemin 2 katını aşan; örneklem 100 milyon satır) iş şu adımlardan sonra BİTER:
+dosya bilgilerinden kesin ölçüler → örneklem → örneklemde kategorik çıkan kolonların bütün değerleri tablonun
+tamamından → tarih takvimi tablonun tamamından. Kalan tam tarama (temel ölçüler, kalan kategorikler, yüzdelikler)
+yapılmaz; o adımlar «Atlandı» görünür.
+
+- **Tablonun tamamından (kesin):** satır sayısı; en küçük / en büyük ve boş oranı (dosya bilgisinden; ondalık
+  kolonlarda boş oranı örneklemden: dosya bilgisi NaN'i boş saymaz); kategorik kolonların değerleri; tarih takvimi.
+- **Örneklemden («Örneklem» işaretli):** ortalama, sapma, yüzdelikler, farklı değer sayısı.
+- Başlık bunu yazar («Çok büyük tabloda tam tarama yapılmadı: ...»). **«Tamamını Tara»** kalan ölçüleri de tablonun
+  tamamından hesaplatır (`ozet_baslat(tam=True)` → işe `tam_tarama: true`). «Yeniden Hesapla» tam taramasız çalışır.
+- Örneklem dosya düzeyinde alınır (dosya listesine eşit aralıklarla yayılmış dosyalar; dönem / segment rolü varsa
+  onlara göre). Dosyalar ölçülen değere göre sıralıysa örneklem ortalaması sapabilir; şüphede «Tamamını Tara».
+- Küçük tabloda değişen bir şey yok: tablo zaten tamamından hesaplanır.
