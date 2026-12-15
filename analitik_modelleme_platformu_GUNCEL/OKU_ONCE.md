@@ -5474,6 +5474,15 @@ Adım tablosu olmayan yollarda (veritabanı, okuma) ve iş sırada beklerken not
 tablonun tamamından hesaplanıyor: <aşama>. Geçen süre ...»). Görünen adım tablosu ÖNCEKİ hesabınsa yeni iş için not
 satırı ayrı yazılır, tablo başlığı önceki hesabın süresini gösterir.
 
+**Süre biçimi (`sureYaz`, `sureDir`; Kaynak Tablolar sayfasının bütün süreleri):** gün, saat, dakika, saniye, salise;
+yalnız DOLU birimler yazılır, sıfır olan birim hiç yazılmaz («0 gün», «0 sa», «0 sn» yok).
+- 5.257 sn → «1 sa 27 dk 37 sn»; 93.784 sn → «1 gün 2 sa 3 dk 4 sn»; 3.600 sn → «1 sa»; 172.805 sn → «2 gün 5 sn»;
+- adım süreleri sunucudan saniyenin onda biri duyarlıkla gelir: 21,3 sn → «21 sn 30 salise» (salise burada saniyenin
+  yüzde biri; geçen süre tam saniye geldiği için onda salise yazmaz);
+- «...'dir sürüyor» eki son birime uyar: «1 sa'tir», «1 gün'dür», «2 sa 1 dk'dır», «37 sn'dir»;
+- aynı biçimleyici sayfadaki «Geçen süre ...» ve «... önce başladı» notlarında ve adım tablosunun «Süre» sütununda
+  kullanılır. Değişken geliştirme sayfasının üst şeridindeki sayaç ayrı bir işlevdir, değişmedi.
+
 ## Örneklem veri seti: kimlik bazlı, hedef dengeli, tarafların bütün satırlarıyla (`fe_agent/ornek_spark.py`)
 
 **Neden:** rastgele satır / dosya örneklemi bir kimliğin ve bir alıcının işlemlerini BÖLER. «Bu alıcıya geçen hafta 30

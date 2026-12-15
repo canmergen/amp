@@ -23604,7 +23604,23 @@ function kaynakSayfasiAc(alan, kart) {
         }).catch(() => { if (!kapandi) hataYaz("Sunucuya ulaşılamadı; yeniden deneyin."); return null; });
     };
 
-    const sureYaz = sn => { sn = Number(sn || 0); return sn >= 60 ? Math.floor(sn / 60) + " dk " + (sn % 60) + " sn" : sn + " sn"; };
+    /* SÜRE: gün, saat, dakika, saniye ve (veri taşıyorsa) salise; yalnız DOLU birimler yazılır («0 gün», «0 sa» yazılmaz).
+       5257 → «1 sa 27 dk 37 sn»; 93784 → «1 gün 2 sa 3 dk 4 sn»; 21,3 → «21 sn 30 salise» (salise: saniyenin yüzde biri). */
+    const sureYaz = sn => {
+        sn = Number(sn || 0);
+        if (!(sn > 0)) return "0 sn";
+        let tam = Math.floor(sn), salise = Math.round((sn - tam) * 100);
+        if (salise >= 100) { tam += 1; salise = 0; }
+        const gun = Math.floor(tam / 86400), saat = Math.floor(tam % 86400 / 3600), dk = Math.floor(tam % 3600 / 60), san = tam % 60, parca = [];
+        if (gun) parca.push(ftBinlik(gun) + " gün");
+        if (saat) parca.push(saat + " sa");
+        if (dk) parca.push(dk + " dk");
+        if (san) parca.push(san + " sn");
+        if (salise) parca.push(salise + " salise");
+        return parca.join(" ");
+    };
+    /* «…'dir sürüyor» eki SON BİRİME göre gelir (gündür, saattir, dakikadır, saniyedir): sıfır birim yazmadan dil doğru kalır. */
+    const sureDir = sn => { const m = sureYaz(sn), son = m.split(" ").pop(); return m + "'" + ({ "gün": "dür", "sa": "tir", "dk": "dır", "sn": "dir", "salise": "dir" }[son] || "dir"); };
     const gor = ad => (gorunum[ad] = gorunum[ad] || { ara: "", eksik: false, sayfa: 0 });
     /* BÖLÜM BAŞLIĞI: her bölüm ayrı, NUMARALI bir karttır; tablo sekmesinde başlıkta bölümün HANGİ TABLOYA ait olduğu
        etiketle yazar. Sıra: numara, başlık, tablo etiketi, esnek boşluk. Açıklama satırını ve düğmeleri çağıran ekler
@@ -24013,10 +24029,10 @@ function kaynakSayfasiAc(alan, kart) {
            sürdü. İş bitince: işin tamamı ve adımların toplamı. Adım tablosu yoksa (ya da ÖNCEKİ hesabınsa) ayrı not satırı. */
         const adimlarS_ = (t.ozet || {}).adimlar || [];
         const adimCanli_ = is_.durum === "calisiyor" && !!(t.ozet || {}).kismi && adimlarS_.length > 0;
-        const sureMetni = sn => (sn === null || sn === undefined ? "" : Number(sn) < 60 ? String(Math.round(Number(sn) * 10) / 10).replace(".", ",") + " sn" : sureYaz(Math.round(Number(sn))));
+        const sureMetni = sn => (sn === null || sn === undefined ? "" : sureYaz(sn));
         const adimSure = () => {
             const bitenler_ = adimlarS_.filter(a => a.sure !== null && a.sure !== undefined), biten_ = bitenler_.reduce((x, a) => x + Number(a.sure), 0);
-            if (adimCanli_) return sureYaz(is_.sure) + "'dir sürüyor" + (bitenler_.length ? " · biten adımlar " + sureMetni(biten_) + " sürdü" : "") + ".";
+            if (adimCanli_) return sureDir(is_.sure) + " sürüyor" + (bitenler_.length ? " · biten adımlar " + sureMetni(biten_) + " sürdü" : "") + ".";
             return ((t.ozet || {}).toplam_sure ? "İşin tamamı " + sureMetni(t.ozet.toplam_sure) + " sürdü · adımların toplamı " + sureMetni(biten_) : "Adımların toplamı " + sureMetni(biten_)) + ".";
         };
         const isMetni = () => (adimCanli_ ? adimSure() : "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + "." + ondeMetni());
