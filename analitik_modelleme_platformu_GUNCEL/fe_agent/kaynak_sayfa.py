@@ -988,10 +988,78 @@ def takvim_metni(o):
     return " · ".join(parca)
 
 
-def _ozet_calistir(klasor, tablo):
+# SUREN SPARK ISININ KAYDI (taslakta, tablonun "ozet_kosu" alani): {"kosu", "bas", "iz"}. Kolon ozeti Dataiku isi
+# olarak calisirken is baslamadan ONCE yazilir, is bitince (her sonucta) silinir. Webapp'in arka ucu is surerken yeniden
+# baslarsa (HTML / kod kaydedilince olur) bellekteki is durumu silinir ama Dataiku'daki is surer: sayfa acilinca bu
+# kayittan isin SURDUGU anlasilir ve ona YENIDEN BAGLANILIR (ozet_devam_dene); is o arada bittiyse sonucu dogrudan alinir.
+def _kosu_yaz(klasor, tablo, kayit):
+    def islev(veri):
+        t2 = (veri.get("tablo") or {}).get(tablo)
+        if t2 is not None:
+            if kayit:
+                t2["ozet_kosu"] = kayit
+            else:
+                t2.pop("ozet_kosu", None)
+    try:
+        _guncelle(klasor, islev)
+    except Exception:           # pylint: disable=broad-except
+        pass                    # (kayit yazilamadi: yalniz yeniden baglanma olmaz; hesap etkilenmez)
+
+
+_DEVAM_ARANDI = set()       # (klasor, tablo): kaydi olmayan suren is bu surecte bir kez aranir
+
+
+def _sahipsiz_kosu(klasor, tablo):
+    """Suren is KAYDI YOKKEN (kayit yazilamadi ya da is bu ozellikten once baslatildi): isin kilidi hala bu calismada
+    ve bu tablo icinse (is bitince birakilir; kalmissa arka uc is surerken yeniden baslamistir) son istegin kosusu bu
+    calismanindir. Doner: {"kosu", "bas"} | None."""
+    try:
+        from fe_agent import spark_is
+        kilit = spark_is.kilit_bilgisi("ozet")
+        if kilit.get("sahip") != klasor or kilit.get("veri_seti") != tablo:
+            return None
+        yas = time.time() - float(kilit.get("zaman") or 0)
+        if not 0 <= yas < spark_is.sure():
+            return None
+        istek = spark_is.istek_kaydi("ozet")
+        if istek.get("veri_seti") != tablo or not istek.get("kosu_id"):
+            return None
+        return {"kosu": str(istek["kosu_id"]), "bas": float(kilit["zaman"])}
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def ozet_devam_dene(klasor, tablo, t, ara=False):
+    """Tablonun suren Spark isi kaydi var ama BU SUREC onu tanimiyorsa (arka uc yeniden basladi) isi «calisiyor» diye
+    kaydeder ve arka planda yeniden baglanir. Her surecte kayit basina bir kez. ara: kayit yoksa isin kilidinden de
+    aranir (Dataiku'ya sorulur; sayfa verisi kurulurken degil, kullanicinin isteginde). Doner: baglanildi mi."""
+    with _KILIT:
+        if (klasor, tablo, "ozet") in _ISLER:       # bu surec isi biliyor (suruyor ya da bitti)
+            return False
+        aranacak = ara and (klasor, tablo) not in _DEVAM_ARANDI
+        if ara:
+            _DEVAM_ARANDI.add((klasor, tablo))
+    kosu = t.get("ozet_kosu") if isinstance(t.get("ozet_kosu"), dict) else None
+    if (not kosu or not kosu.get("kosu")) and aranacak and not sunucu_tablo.sunucu_mu(tablo):
+        kosu = _sahipsiz_kosu(klasor, tablo)
+        if kosu:
+            _kosu_yaz(klasor, tablo, dict(kosu))
+    if not kosu or not kosu.get("kosu"):
+        return False
+    with _KILIT:
+        if (klasor, tablo, "ozet") in _ISLER:
+            return False
+        _ISLER[(klasor, tablo, "ozet")] = {"durum": "calisiyor", "hata": "", "bas": float(kosu.get("bas") or time.time()), "bit": None,
+                                           "asama": "süren Spark işi aranıyor", "dur": False, "yol": "is"}
+    threading.Thread(target=_ozet_calistir, args=(klasor, tablo, dict(kosu)), daemon=True).start()
+    return True
+
+
+def _ozet_calistir(klasor, tablo, devam=None):
     from fe_agent import tam_ozet
     with _KILIT:        # isin kaydi: tablo sayfadan cikarilsa da (kayit listeden dusse de) «dur» isareti buradan okunur
         kayit = _ISLER.setdefault((klasor, tablo, "ozet"), {})
+    kosu_yazildi = [bool(devam)]
 
     def dur():
         return bool(kayit.get("dur"))
@@ -1005,7 +1073,8 @@ def _ozet_calistir(klasor, tablo):
                 _OZET_KISMI[(klasor, tablo)] = {"ozet": dict(ozet, zaman=time.time(), surum=OZET_SURUM), "dagilim": dagilim or {}}
     with _KILIT:
         _OZET_KISMI.pop((klasor, tablo), None)
-    _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="sırada bekliyor", ayrinti="", neden="")
+    _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=float((devam or {}).get("bas") or time.time()), bit=None, hata="",
+            asama="süren Spark işi aranıyor" if devam else "sırada bekliyor", ayrinti="", neden="")
     try:
         # SIRA: ozet isleri tek tek calisir. Beklerken «Durdur» hemen etki eder (sira gelmesi beklenmez).
         while not _OZET_SIRA.acquire(timeout=1.0):
@@ -1019,13 +1088,29 @@ def _ozet_calistir(klasor, tablo):
                 raise tam_ozet.Durduruldu()
             # Bu is sirada beklerken AYNI TABLONUN ozeti baska bir calismada hesaplandiysa o kullanilir.
             hazir = _ozet_hafizadan(klasor, tablo, en_erken=float(kayit.get("bas") or time.time()))
-            if not hazir:
+            if not hazir and devam:
+                # YENIDEN BAGLANMA: yeni is baslatilmaz; suren isin bitmesi beklenir (ilerleme ve kismi sonuc ayni bicimde
+                # gelir), bitmisse sonucu okunur. Parmak izi isin BASINDA alinan izdir (kayitta).
+                t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
+                ornek = _satir_oku(tablo, ONERI_SATIR)
+                if t.get("kolon_secim") and t.get("kolonlar"):
+                    ornek = ornek[[c for c in ornek.columns if str(c) in set(str(k) for k in t["kolonlar"])]]
+                iz = devam.get("iz") if isinstance(devam.get("iz"), dict) else tablo_izi.olc(tablo, taze=True)
+                ozet, dag = tam_ozet.spark_ozet(tablo, ornek, klasor, ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m),
+                                                kismi=kismi_yaz, dur=dur, devam=devam)
+                if dur() and not ozet.get("ornek"):
+                    raise tam_ozet.Durduruldu()
+            elif not hazir:
                 _is_yaz(klasor, tablo, "ozet", asama="ilk satırlar okunuyor")
                 t = (_oku(klasor).get("tablo") or {}).get(tablo) or {}
                 ornek = _satir_oku(tablo, ONERI_SATIR)           # kolon tipleri ve kisisel veri denetimi icin
                 # PARMAK IZI hesabin BASINDA alinir: hesap surerken tablo degisirse sonraki denetimde yakalanir
                 iz = tablo_izi.olc(tablo, taze=True)
-                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"),
+
+                def kosu_bildir(kosu, _iz=iz):
+                    kosu_yazildi[0] = True
+                    _kosu_yaz(klasor, tablo, {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz})
+                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir,
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
                                              kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""),
@@ -1052,6 +1137,10 @@ def _ozet_calistir(klasor, tablo):
         except Exception:       # pylint: disable=broad-except
             pass
         _is_yaz(klasor, tablo, "ozet", durum="durduruldu", bit=time.time(), asama="", hata="")
+    except tam_ozet.DevamYok:
+        # yeniden baglanilacak is yok ve sonucu da yok: is, arka uc yeniden baslarken ya da Dataiku'da durmus
+        _is_yaz(klasor, tablo, "ozet", durum="hata", bit=time.time(), asama="",
+                hata="Önceki kolon özeti hesabı tamamlanmadan durmuş (Dataiku'da süren işi ve sonucu yok). Özeti yeniden hesaplayın.")
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         print("01.1 kolon özeti hesaplanamadı (%s): %s" % (tablo, traceback.format_exc()[-1500:]), flush=True)
@@ -1062,6 +1151,8 @@ def _ozet_calistir(klasor, tablo):
     finally:
         with _KILIT:
             _OZET_KISMI.pop((klasor, tablo), None)
+        if kosu_yazildi[0]:         # is bitti (her sonucta): suren is kaydi kalkar
+            _kosu_yaz(klasor, tablo, None)
 
 
 def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False):
@@ -1072,6 +1163,10 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=Fal
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     o = t.get("ozet") or {}
+    # ARKA UC YENIDEN BASLADIYSA: bu tablonun Dataiku'da SUREN (ya da o arada bitmis) ozet isine yeniden baglanilir;
+    # yeni is baslatilmaz. «Yeniden Hesapla» (zorla) bastan hesaplar.
+    if not zorla and ozet_devam_dene(klasor, tablo, t, ara=True):
+        return
     with _KILIT:
         calisiyor = (_ISLER.get((klasor, tablo, "ozet")) or {}).get("durum") == "calisiyor"
     if not zorla and not calisiyor:
@@ -1824,6 +1919,7 @@ def alan(durum):
                 yer = "Sunucu tablosu, bağlantı: %s" % sunucu_tablo.gorunen(ad)[1]
             except AdimHatasi:
                 yer = "Sunucu tablosu"
+        ozet_devam_dene(klasor, ad, t)              # arka uc yeniden basladiysa suren Spark isine yeniden baglanilir
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler

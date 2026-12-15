@@ -5434,3 +5434,31 @@ genişletir; gerekiyorsa karşı taraf ölçülerini ayrı, az boyutlu bir özet
 **Doğrulama:** pandas = SQL (sqlite) = bağımsız iki aşamalı hesap; yerel Spark'ta iki senaryo (gönderen / alıcı ve
 tek kolon). Gerçek Oracle'da ve canlı Dataiku'da çalıştırılmadı. Ayrıca: 1.320 değişkenli geniş tarif yerel Spark'ta
 1 GB bellekle kod üretiminde bellek hatası verdi, 3 GB ile geçti; canlıda sürücü / yürütücü belleği buna göre olmalı.
+
+## Kolon özeti: arka uç iş sürerken yeniden başlarsa süren Spark işine yeniden bağlanılır
+
+**Sorun:** özet işinin durumu yalnız webapp arka ucunun belleğindeydi. HTML / JS / Python kaydedilince Dataiku arka
+ucu yeniden başlatır; bellek silinir. Dataiku'daki Spark işi (Jobs ekranında) sürer ama sayfa onu tanımaz: «Henüz
+hesaplanmadı» ve «Özeti Hesapla» görünür, iş bitince sonucunu okuyan da kalmaz. «Özeti Hesapla»ya yeniden basılırsa
+süren iş durdurulup baştan başlatılırdı.
+
+**Çözüm (`kaynak_sayfa.ozet_devam_dene`, `tam_ozet.spark_ozet(devam=...)`, `spark_is.devam_bekle`):**
+- Spark işi Dataiku işi olarak başlamadan ÖNCE taslağa «süren iş kaydı» yazılır (tablonun `ozet_kosu` alanı: koşu
+  kimliği, başlangıç zamanı, tablonun o andaki parmak izi). İş bitince (her sonuçta) kayıt silinir.
+- Sayfa verisi kurulurken kaydı olup bu sürecin tanımadığı iş «çalışıyor» diye gösterilir ve arka planda yeniden
+  bağlanılır. Yeni iş BAŞLATILMAZ, süren iş durdurulmaz:
+  - iş hâlâ sürüyorsa (Dataiku'da aynı çıktıyı kuran süren iş var ve istek değişkenindeki koşu kimliği aynı) bitmesi
+    beklenir; ilerleme, adımlar ve o ana kadar gelen değerler eskisi gibi ekrana gelir, süre ilk başlangıçtan sayılır;
+  - iş o arada bittiyse (sonuç dosyası bu koşunun) sonuç doğrudan okunur ve özet yazılır;
+  - ne süren iş ne sonuç varsa ne olduğu yazılır («Önceki kolon özeti hesabı tamamlanmadan durmuş ...»).
+- Özet, işin BAŞINDA alınan parmak iziyle yazılır; tablo o günden beri değiştiyse sonraki denetim «Tablo değişti» der.
+- Kayıt yokken (iş bu özellikten önce başlatılmış ya da kayıt yazılamamış): sekme açılınca ya da «Özeti Hesapla»
+  denince işin kilidine bakılır; kilit hâlâ bu çalışmada ve bu tablo içinse (iş bitince bırakılır; kalmışsa arka uç iş
+  sürerken yeniden başlamıştır) son isteğin koşusuna bağlanılır. Kilit başka çalışmadaysa ya da iş süresinden eskiyse
+  bağlanılmaz.
+- «Yeniden Hesapla» bağlanmaz: baştan hesaplar (süren iş, yeni iş başlatılırken durdurulur).
+
+**Kapsam dışı:** Spark webapp sürecinin İÇİNDE çalışıyorsa (Dataiku işi açılmadıysa) ya da tablo veritabanında /
+okuyarak özetleniyorsa hesap arka uçla birlikte durur; bağlanılacak iş yoktur. Örneklem veri seti, baz tablo ve
+gösterge paneli işlerinde aynı yeniden bağlanma henüz yok. Canlı Dataiku'da doğrulanmadı (testler sahte proje / iş
+nesneleriyle).

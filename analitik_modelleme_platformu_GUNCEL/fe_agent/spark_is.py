@@ -345,16 +345,13 @@ def _istek_yaz(proje, degisken_adi, istek):
 _SUREN_DURUMLAR = ("RUNNING", "NOT_STARTED", "COMPUTING_DEPS", "WAITING_CONFIRMATION", "PENDING")
 
 
-def _onceki_isleri_durdur(proje, cikti_id, bekle_sn=30):
-    """AYNI CIKTIYI kuran ve hala suren Dataiku islerini durdurur. Doner: durdurulan is kimlikleri.
-    Neden: webapp'in arka ucu yeniden baslatilinca bekledigi Dataiku isi DURMAZ, sahipsiz calismaya devam eder;
-    ayni ciktiyi kuran yeni is o bitene kadar baslatilamaz (hemen basarisiz olur). Bu noktaya is kilidi alindiktan
-    sonra gelinir (baska bir calismanin suren isi kilitte yakalanir), yani suren is sahipsizdir."""
-    durdurulan = []
+def _suren_isler(proje, cikti_id):
+    """AYNI CIKTIYI kuran ve hala suren Dataiku islerinin kimlikleri."""
+    suren = []
     try:
         isler = proje.list_jobs() or []
     except Exception:           # pylint: disable=broad-except
-        return durdurulan
+        return suren
     for j in isler:
         try:
             tanim = j.get("def") or {}
@@ -362,10 +359,23 @@ def _onceki_isleri_durdur(proje, cikti_id, bekle_sn=30):
             if not suruyor or not tanim.get("id"):
                 continue
             ciktilar = json.dumps(tanim.get("outputs") or [], default=str)
-            if ('"%s"' % cikti_id) not in ciktilar:
-                continue
-            proje.get_job(tanim["id"]).abort()
-            durdurulan.append(str(tanim["id"]))
+            if ('"%s"' % cikti_id) in ciktilar:
+                suren.append(str(tanim["id"]))
+        except Exception:       # pylint: disable=broad-except
+            continue
+    return suren
+
+
+def _onceki_isleri_durdur(proje, cikti_id, bekle_sn=30):
+    """AYNI CIKTIYI kuran ve hala suren Dataiku islerini durdurur. Doner: durdurulan is kimlikleri.
+    Neden: webapp'in arka ucu yeniden baslatilinca bekledigi Dataiku isi DURMAZ, sahipsiz calismaya devam eder;
+    ayni ciktiyi kuran yeni is o bitene kadar baslatilamaz (hemen basarisiz olur). Bu noktaya is kilidi alindiktan
+    sonra gelinir (baska bir calismanin suren isi kilitte yakalanir), yani suren is sahipsizdir."""
+    durdurulan = []
+    for kimlik in _suren_isler(proje, cikti_id):
+        try:
+            proje.get_job(kimlik).abort()
+            durdurulan.append(kimlik)
         except Exception:       # pylint: disable=broad-except
             continue
     son = time.time() + (bekle_sn if durdurulan else 0)
@@ -549,6 +559,58 @@ def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_ad
                    "MANAGED_FOLDER" if ilk_tur == "KLASOR" else "DATASET",
                    sure_sn, etiket)
         return kosu_id
+    finally:
+        _kilit_birak(is_adi, sahip)
+
+
+DEVAM_YOKLAMA_SN = 5.0      # yeniden baglanilan isin durumu bu aralikla sorulur
+
+
+def istek_kaydi(is_adi, proje=None):
+    """WEBAPP TARAFI: isin SON yazilan istegi (kosu kimligi, veri seti, ayarlar); proje degiskeninden TAZE okunur."""
+    try:
+        proje = proje or dataiku.api_client().get_default_project()
+        istek = json.loads(((proje.get_variables() or {}).get("standard") or {}).get(istek_degiskeni(is_adi)) or "{}")
+    except Exception:           # pylint: disable=broad-except
+        istek = {}
+    return istek if isinstance(istek, dict) else {}
+
+
+def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None):
+    """ARKA UC YENIDEN BASLADIKTAN SONRA: bu calismanin `kosu_id` kosusu Dataiku'da hala suruyorsa BITMESINI bekler
+    (yeni is BASLATMAZ, suren isi durdurmaz). Suren isin bu kosuya ait oldugu istek degiskeninden anlasilir (her
+    calistirma kosu kimligini oraya yazar). Doner: True (is suruyordu, DONE ile bitti) | False (bu kosunun suren isi
+    yok: bitmis ya da hic baslamamis; sonuc dosyasina cagiran bakar). Is basarisiz / durdurulmus bittiyse AdimHatasi.
+    Isin kilidi (onceki surecten kalmis) her durumda birakilir."""
+    tanim = tanim_al(is_adi, ad_eki, cikti_adi)
+    etiket = tanim["etiket"]
+    try:
+        proje = dataiku.api_client().get_default_project()
+        ad, tur = tanim["ciktilar"][0]
+        ref = _klasor_kimligi(proje, ad) if tur == "KLASOR" else ad
+        kimlikler = _suren_isler(proje, ref) if ref and istek_kaydi(is_adi, proje).get("kosu_id") == kosu_id else []
+        if not kimlikler:
+            return False
+        is_ = proje.get_job(kimlikler[0])
+        son = time.time() + sure()
+        durum = None
+        while time.time() < son:
+            try:
+                durum = ((is_.get_status() or {}).get("baseStatus") or {}).get("state")
+            except Exception:   # pylint: disable=broad-except
+                durum = None    # (gecici okuma hatasi: bir sonraki yoklamada yeniden sorulur)
+            if durum is not None and durum not in _SUREN_DURUMLAR:
+                break
+            time.sleep(DEVAM_YOKLAMA_SN)
+        else:
+            raise AdimHatasi("%s %d dakikada bitmedi; Dataiku'da çalışmaya devam ediyor olabilir (Jobs ekranından "
+                             "izleyebilirsiniz)." % (etiket, sure() // 60))
+        if durum != "DONE":
+            ozet = hata_ozeti(is_)
+            neden = bilinen_neden(ozet)
+            raise AdimHatasi("%s başarısız bitti (%s).%s%s\n\nDataiku işi: %s."
+                             % (etiket, durum or "durum okunamadı", (" " + neden) if neden else "", ("\n\nHata:\n" + ozet) if ozet else "", kimlikler[0]))
+        return True
     finally:
         _kilit_birak(is_adi, sahip)
 
