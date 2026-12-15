@@ -7444,6 +7444,28 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .dg-tablo.kts-oz-tema-tablo th:nth-child(2) { width: 44%; }
 .dg-tablo.kts-oz-tema-tablo th:nth-child(3), .dg-tablo.kts-oz-tema-tablo th:nth-child(4), .dg-tablo.kts-oz-tema-tablo th:nth-child(5) { width: 12%; }
 .kts-oz-tema-tablo td { overflow-wrap: anywhere; }
+/* GRUP BAŞLIĞI (A · Tabloya Bakış, B · Tabloyu Tanımla, C · Çalışma Örneklemi): sekme yukarıdan aşağı dört gruptur; başlıkta
+   grubun harfi, adı, KAPSAMI (hangi veriye bakıldığı) ve tek satır ne yapıldığı. Bölüm kartlarından ayrı durur (sol şerit). */
+.kts-grup-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); margin-top: var(--b-3); padding: var(--b-3) var(--b-4);
+  background: var(--yuzey); border: 1px solid var(--kenar-guclu); border-left: 5px solid var(--kirmizi); border-radius: var(--r); }
+.kts-grup-bas[hidden] { display: none; }
+.kts-grup-bas > b { font-size: var(--fs-blok); }
+.kts-grup-harf { flex: none; min-width: 30px; box-sizing: border-box; padding: 1px 7px; text-align: center; border-radius: var(--r-kucuk);
+  background: var(--kirmizi); color: var(--yuzey); font-weight: var(--fw-kalin); }
+.kts-grup-acik { flex: 1 1 100%; color: var(--metin-soluk); font-size: var(--fs-kucuk); }
+.kts-tablo > .kts-bolum[hidden] { display: none; }
+/* ön filtre: koşul satırı (kolon, koşul türü, değer); seçim kutuları, değer kutuları ve çipler aynı yükseklikte */
+.kts-filtre-kosul select, .kts-filtre-kosul .kts-filtre-deger { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-filtre-kosul select.kts-filtre-kolon { flex: 0 1 260px; }
+.kts-filtre-kosul select.kts-filtre-islem { flex: 0 1 190px; }
+.kts-filtre-kosul .kts-filtre-deger { flex: 0 1 160px; width: 160px; }
+.kts-filtre-kosul .kts-filtre-ekle-kutu { flex: 0 1 200px; width: 200px; }
+.kts-filtre-kosul .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.kts-filtre-kosul .kts-filtre-sil { margin-left: auto; }
+.kts-filtre-kosul > b { min-width: 4.5rem; }
+.kts-filtre-liste { padding-left: calc(4.5rem + var(--b-2)); max-height: 220px; overflow: auto; }
+.kts-filtre-ekle-satir .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
 /* hedef dengesi: yüzde kutusu çiplerle aynı yükseklikte */
 .kts-ornek-denge .kts-ornek-denge-kutu { flex: 0 0 4.5rem; width: 4.5rem; height: auto; box-sizing: border-box; text-align: center; font: inherit; font-size: var(--fs-kucuk); line-height: inherit; padding: 1px 4px; border-width: 1px; }
 /* kendi yüzdesi yürürlükteyse (hazır seçeneklerden biri değilse) kutu seçili çip gibi görünür */

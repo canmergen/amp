@@ -258,6 +258,39 @@ def _cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket):
                      % (etiket, ad, str(son_hata)[:200]))
 
 
+# AKIS BOLGESI: orneklem veri seti (ve sonuc klasoru) ILK KEZ olusturuldugunda platformun kayit klasorunun
+# (AMP_KAYITLAR) bulundugu akis bolgesine konur: platformun urettikleri akista ayni yerde durur. Yalniz olusturulurken
+# (kullanici sonradan baska bolgeye tasidiysa geri alinmaz). Bolge okunamazsa / tasinamazsa is DURMAZ: veri seti
+# olustugu yerde kalir (False doner).
+BOLGEYE_KONANLAR = ("ornek",)
+
+
+def _kayit_bolgesine_koy(proje, nesneler):
+    """nesneler: [(tur, ref)] (tur: "KLASOR" | "VERI"). Doner: tasinan nesne sayisi (hata / bolge yok: 0)."""
+    try:
+        from fe_agent import akis_durum
+        kimlik = _klasor_kimligi(proje, akis_durum.HAFIZA_FOLDER)
+        if not kimlik or not nesneler:
+            return 0
+        akis = proje.get_flow()
+        bolge = akis.get_zone_of_object(proje.get_managed_folder(kimlik))
+        if bolge is None:
+            return 0
+        tasinan = 0
+        for tur, ref in nesneler:
+            try:
+                nesne = proje.get_managed_folder(ref) if tur == "KLASOR" else proje.get_dataset(ref)
+                if getattr(akis.get_zone_of_object(nesne), "id", None) == getattr(bolge, "id", None):
+                    continue
+                bolge.add_item(nesne)
+                tasinan += 1
+            except Exception:   # pylint: disable=broad-except
+                pass
+        return tasinan
+    except Exception:           # pylint: disable=broad-except
+        return 0
+
+
 def _bolum_boyutlari(ref):
     """Girdi veri setinin BOLUM (partition) boyutlarinin adlari; bolumlu degilse ya da okunamazsa []."""
     try:
@@ -547,9 +580,19 @@ def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_ad
         except Exception as e:      # pylint: disable=broad-except
             raise AdimHatasi("%s tablosunun bağlantısı okunamadı: %s"
                              % (girdiler[0], str(e)[:200]))
+        yeni = []           # bu cagrida ILK KEZ olusturulan ciktilar (akis bolgesine yalniz bunlar konur)
+        if is_adi in BOLGEYE_KONANLAR:
+            try:
+                yeni = [(tur, ad) for ad, tur in tanim["ciktilar"]
+                        if not (_klasor_kimligi(proje, ad) if tur == "KLASOR" else _veri_seti_var_mi(proje, ad))]
+            except Exception:   # pylint: disable=broad-except
+                yeni = []
         refler = [_cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket)
                   for ad, tur in tanim["ciktilar"]]
         _recete_kur(proje, tanim, girdiler, refler)
+        if yeni:
+            ref_ = dict((ad, r) for (ad, _t), r in zip(tanim["ciktilar"], refler))
+            _kayit_bolgesine_koy(proje, [(tur, ref_.get(ad, ad)) for tur, ad in yeni])
         kosu_id = kosu_id or uuid.uuid4().hex
         istek = dict(istek or {}, kosu_id=kosu_id, girdiler=girdiler,
                      veri_seti=girdiler[0])

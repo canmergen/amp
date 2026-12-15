@@ -5575,3 +5575,57 @@ işlem tablosunda kimlik bazlı gerekir. Bu yüzden yöntem varsayılanla seçil
     bakmaz.
 - Seçenek listeleri sunucudan gelir (`ORNEK_YONTEMLER`, `ORNEK_AZ_PAYLAR`, `ORNEK_BUYUKLUKLER`); arayüz kendi listesini
   tutmaz. Sonuç satırında örneklemin hangi yöntemle kurulduğu çiple yazar.
+
+## Kaynak tablo sekmesi: yukarıdan aşağı dört grup, ön filtre, az olan sınıfın tamamı
+
+**Neden:** örneklem stratejisi kolon özetinin İÇİNDEYDİ ama kimlik ve hedef sayfanın en altındaydı; hangi tablonun
+tablonun tamamından, hangisinin örneklemden olduğu da anlaşılmıyordu. Sekme artık HEP yukarıdan aşağı ilerler; her
+adım yalnız üstündekilere dayanır. Her grubun başlığında harfi, adı, KAPSAMI (mavi çip) ve tek satır ne yapıldığı yazar.
+
+| Grup | Kapsam | Bölümler |
+|---|---|---|
+| A · Tabloya Bakış | tablonun tamamı (çok büyük tabloda «Örneklem» işaretli ölçüler hızlı örneklemden) | 01 İlk Satırlar, 02 Kolon Özeti, dil modelinin yorumu |
+| B · Tabloyu Tanımla | tablonun tamamı | 03 Tablo Açıklaması, 04 Kolon Açıklamaları, 05 Tekil Kimlik / Hedef / Dönem / Segment, 06 Çalışılacak Kolonlar (eski «00 Konfigürasyon») |
+| C · Çalışma Örneklemi | filtre yoksa bütün satırlar, varsa filtreden geçenler | 07 Ön Filtre, 08 Örneklem Stratejisi, 09 Örneklem Veri Seti |
+
+C grubu yalnız Dataiku veri setlerinde görünür (sunucu tablosunda örneklem veri seti kurulmaz). Arayüzde C grubunu
+`ornekCiz` çizer (eskiden `ozetCiz` içindeydi).
+
+**07 Ön Filtre (`fe_agent/on_filtre.py`):** örneklem seçilmeden ÖNCE evren daraltılır. Koşul satırları VE ile bağlanır
+(en çok 20). Kolonun ailesi tablonun şemasından gelir ve kullanılabilecek koşulları belirler:
+- sayı: eşittir, eşit değildir, büyüktür, büyük ya da eşittir, küçüktür, küçük ya da eşittir, arasında (iki uç dahil),
+  şunlardan biri, şunlar hariç, dolu, boş;
+- tarih: aynı karşılaştırmalar, arasında, dolu, boş (GÜN düzeyinde: saat atılır; tarihi metin tutan kolonda ilk 10 karakter);
+- metin: şunlardan biri, şunlar hariç, içerir (büyük / küçük harf ayırmaz), karşılaştırmalar (sözlük sırası: `202401`
+  biçimli dönem için doğru çalışır), dolu, boş.
+- BOŞ DEĞER: karşılaştırma, «biri» ve «içerir» boş satırı almaz; «eşit değildir» ve «hariç» boş satırı ALIR.
+- Kolon özetinde kategorik olan kolonda «Değerlerden Seç» bütün değerleri (paylarıyla) çip olarak açar; tıklanan değer
+  koşula girer. Değer elle de yazılabilir.
+- Koşul tamamlanınca HEMEN kaydedilir (`ornek_filtre_kaydet`, `t["ornek_filtre"]`); eksik koşul yalnız ekranda durur
+  (sarı «Eksik») ve uygulanmaz. «Yürürlükteki filtre» satırı sunucuda kayıtlı filtreyi gösterir.
+- Filtre KAYNAK VERİYİ DEĞİŞTİRMEZ. Örneklem işinde kolon seçiminden ÖNCE uygulanır (filtre kolonu çalışılan kolonlar
+  arasında olmak zorunda değil), her yöntemde geçerlidir; kimlik bazlıda karşı tarafların ek satırları da filtreye uyar
+  («kimliğin bütün satırları» artık «filtreden geçen bütün satırları» demektir).
+- Spark koşulu (`spark_kosul`) ve aynı kuralın pandas karşılığı (`pandas_maske`) testte birbirine karşı denetlenir.
+- Filtreden geçen satır sayısı önceden yazılmaz (ayrı bir tam tarama ister); iş bitince raporda görünür.
+
+**08 Örneklem Stratejisi: «Az olan sınıfın tamamı»** (kimlik bazlıda büyüklük seçeneği; `hedef_satir = 0`,
+`kimlik_plan(..., az_hepsi=True)`): büyüklüğü satır hedefi değil az olan sınıf belirler. Hedefte az olan sınıfın BÜTÜN
+kimlikleri alınır, öteki sınıftan hedef dengesindeki yüzdeyi tam tutturacak kadar ((100 − yüzde) / yüzde katı) alınır.
+Ör. tabloda %5 olan sınıf ve %10 denge: az sınıfın hepsi + 9 katı öteki sınıf. Az sınıfın tablodaki payı istenen
+yüzdeden büyükse bütün kimlikler alınır (nedeni raporda yazar). Hedef yoksa ya da denge %0 ise iş başlamaz (nedeni
+söylenir). «Yaklaşık N milyon satır» seçenekleri eskisi gibidir (satır hedefi; az sınıftan hedefin yüzdesi kadar).
+
+**09 Örneklem Veri Seti:** sonuç satırında örneklemin hangi ön filtreyle kurulduğu mavi çiple yazar. Örneklem kurulduktan
+sonra filtre / strateji / karşı taraf / kimlik / hedef / kolon seçimi değişirse sarı «Ayarlar değişti: yeniden
+oluşturun» çıkar (`ornek_ayar_imzasi`; veri seti yeniden oluşturulana kadar eski ayarlarla kalır).
+
+**Akış bölgesi (`spark_is._kayit_bolgesine_koy`):** örneklem veri seti zaten platform kayıt klasörüyle AYNI projede,
+kaynak tablonun bağlantısında (kaynak nesne deposundaysa orada) Parquet olarak kurulur. İlk kez oluşturulurken veri seti
+ve sonuç klasörü kayıt klasörünün bulunduğu akış bölgesine de konur; bölge okunamazsa iş durmaz, veri seti oluştuğu
+yerde kalır. Sonradan elle başka bölgeye taşınırsa geri alınmaz.
+
+**Doğrulanmayanlar:** canlı Dataiku'da ve gerçek veri boyutunda çalıştırılmadı (akış bölgesi çağrıları sahte proje
+nesneleriyle denendi). «Çalışma verisi: örneklem / tablonun tamamı» seçimi ve örneklemin kendi kolon özeti (D grubu)
+ayrı adımdır.
+
