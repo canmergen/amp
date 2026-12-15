@@ -7517,3 +7517,5 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 /* kimlik bazlı örneklem: taraf kolonu seçimi (çipler ve seçim kutusu aynı yükseklikte), kimlik raporu (beş eşit sütun; başlıklar tek satır) */
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
+/* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
+:root { --amp-stil-surum: sef8f66692d; }

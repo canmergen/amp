@@ -5693,3 +5693,21 @@ tablonun bir bölümünü okuması artık «hızlı tarama», oradan gelen ölç
   (Tablodaki Satır / Taranan Satır / Taranan Oran).
 Kod içindeki adlar (`ornek`, `ornekten`, `ORNEK_ADIMLAR`) ve dil modeline giden metinler değişmedi.
 
+## Dosya uyumu: sekmelerden biri eski kalırsa sayfa KIRMIZI uyarı verir (`araclar/surum_yaz.py`)
+
+**Sorun (canlıda yaşandı):** webapp dört dosyadır ve Dataiku'da ayrı sekmelere elle yapıştırılır. JS sekmesi
+güncellenip CSS sekmesi eski kalınca sayfa sessizce bozuk göründü: yeni blokların biçimi hiç yüklenmedi (blok başlığı
+düz yazı, geçiş düğmeleri çıplak kutu, bölüm açıklaması başlığın sağına kaymış). Yerelde yeni `app.js` + eski
+`style.css` ile aynı görüntü üretilerek doğrulandı.
+
+**Çözüm:** `style.css` ve `index.html` SONLARINDA içeriklerinin özetini (SHA-1'in ilk 10 hanesi) taşır; `app.js`
+beklediği özetleri bilir (`AMP_DOSYA_SURUM`). Sayfa açılınca `ampDosyaUyumuDenetle` ikisini okur; uymuyorsa sayfanın
+üstünde kırmızı uyarı çıkar: hangi sekmenin eski (ya da yarım yapıştırılmış) olduğunu ve ne yapılacağını söyler. Uyarı
+biçimini kendi taşır (eski olan CSS olabilir). Damga dosyanın sonunda olduğu için yarım yapıştırma da yakalanır.
+
+**Kural:** `style.css`, `index.html` ya da `app.js` değişince depo kökünden `python3 araclar/surum_yaz.py` çalıştırılır
+(damgaları yeniden yazar); `--denetle` yalnız denetler. Arayüz testi (`uyum_ui.js`) damgaların güncel olduğunu ayrıca
+denetler: unutulursa test kırılır. Canlıya alırken ÜÇ dosya (HTML, CSS, JS sekmeleri) birlikte güncellenir.
+
+**Kapsam dışı:** Python sekmesi (`backend.py`) ve `fe_agent/` kitaplığının eski kalması bu uyarıyla yakalanmaz.
+

@@ -29807,3 +29807,40 @@ function gpPanoCiz(kok) {
     }
     kok.appendChild(calisma);
 }
+
+/* ================================================================================================================
+   DOSYA UYUMU: webapp dört dosyadır ve Dataiku'da AYRI sekmelere elle yapıştırılır (HTML, CSS, JS, Python). Biri
+   güncellenip öteki unutulursa sayfa SESSİZCE bozuk görünür (ör. yeni JS + eski CSS: yeni bölümlerin biçimi hiç
+   yüklenmez). style.css ve index.html sonlarında içeriklerinin özetini taşır (araclar/surum_yaz.py yazar); burada
+   beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
+   ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
+   ================================================================================================================ */
+const AMP_DOSYA_SURUM = { stil: "sef8f66692d", html: "h698b656c94" };
+function ampDosyaUyumuDenetle() {
+    const eski = document.getElementById("amp-dosya-uyari");
+    if (eski) eski.remove();
+    const stil = getComputedStyle(document.documentElement).getPropertyValue("--amp-stil-surum").trim();
+    const im = document.getElementById("amp-html-surum"), html = im ? String(im.getAttribute("data-surum") || "") : "";
+    const sorun = [];
+    if (stil !== AMP_DOSYA_SURUM.stil) sorun.push("CSS sekmesi (style.css)");
+    if (html !== AMP_DOSYA_SURUM.html) sorun.push("HTML sekmesi (index.html)");
+    if (!sorun.length) return true;
+    const u = document.createElement("div");
+    u.id = "amp-dosya-uyari";
+    u.setAttribute("role", "alert");
+    u.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;display:flex;align-items:center;gap:12px;padding:10px 16px;"
+        + "background:#B00020;color:#FFFFFF;font:600 14px/1.45 system-ui,-apple-system,Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)";
+    const m = document.createElement("span");
+    m.style.cssText = "flex:1;min-width:0";
+    m.textContent = "Webapp dosyaları birbirine uymuyor: " + sorun.join(" ve ") + " eski ya da eksik yapıştırılmış. Sayfa bu yüzden bozuk görünür. "
+        + "Güncel dosyayı o sekmeye yapıştırıp kaydedin, sonra sayfayı yenileyin.";
+    const k = document.createElement("button");
+    k.type = "button"; k.textContent = "Kapat";
+    k.style.cssText = "flex:none;padding:4px 12px;border:1px solid #FFFFFF;border-radius:6px;background:transparent;color:#FFFFFF;font:inherit;cursor:pointer";
+    k.onclick = () => u.remove();
+    u.append(m, k);
+    document.body.appendChild(u);
+    return false;
+}
+if (document.readyState === "complete") setTimeout(ampDosyaUyumuDenetle, 0);
+else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
