@@ -24008,9 +24008,18 @@ function kaynakSayfasiAc(alan, kart) {
                 + (o.asama ? "; aşaması: " + o.asama : "") + "; " + sureYaz(o.sure) + " önce başladı)."
                 + (o.birakildi ? " O iş durduruldu; o an çalışan adımı bitince sıra boşalır." : o.ayni_tablo ? " Aynı tablo olduğu için o iş bitince sonucu burada da kullanılır; yeniden hesaplanmaz." : "");
         };
-        /* adım tablosu görünüyorsa (Spark yolu) çalışan adım orada yazar: burada yalnız geçen süre */
-        const adimVar_ = !!((t.ozet || {}).adimlar || []).length;
-        const isMetni = () => (adimVar_ ? "Geçen süre " + sureYaz(is_.sure) + "." : "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".") + ondeMetni();
+        /* SÜRE TEK SATIRDA: bu hesabın adım tablosu görünüyorsa (Spark yolu; değerler geldikçe dolan kısmi özet) çalışan adım
+           orada yazar; süre «Hesap Adımları» başlığının yanında tek satırdır: iş ne zamandır sürüyor ve biten adımlar ne kadar
+           sürdü. İş bitince: işin tamamı ve adımların toplamı. Adım tablosu yoksa (ya da ÖNCEKİ hesabınsa) ayrı not satırı. */
+        const adimlarS_ = (t.ozet || {}).adimlar || [];
+        const adimCanli_ = is_.durum === "calisiyor" && !!(t.ozet || {}).kismi && adimlarS_.length > 0;
+        const sureMetni = sn => (sn === null || sn === undefined ? "" : Number(sn) < 60 ? String(Math.round(Number(sn) * 10) / 10).replace(".", ",") + " sn" : sureYaz(Math.round(Number(sn))));
+        const adimSure = () => {
+            const bitenler_ = adimlarS_.filter(a => a.sure !== null && a.sure !== undefined), biten_ = bitenler_.reduce((x, a) => x + Number(a.sure), 0);
+            if (adimCanli_) return sureYaz(is_.sure) + "'dir sürüyor" + (bitenler_.length ? " · biten adımlar " + sureMetni(biten_) + " sürdü" : "") + ".";
+            return ((t.ozet || {}).toplam_sure ? "İşin tamamı " + sureMetni(t.ozet.toplam_sure) + " sürdü · adımların toplamı " + sureMetni(biten_) : "Adımların toplamı " + sureMetni(biten_)) + ".";
+        };
+        const isMetni = () => (adimCanli_ ? adimSure() : "Kolon özeti tablonun tamamından hesaplanıyor" + (is_.asama ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + "." + ondeMetni());
         /* yalnız aşama ya da geçen süre değiştiyse bölüm yeniden kurulmaz (açık değer listeleri ve kaydırma yerinde kalır) */
         if (yalnizSure && k.ozetIsNot.isConnected) { k.ozetIsNot.textContent = isMetni(); return; }
         if (g_.ozetZaman !== ((t.ozet || {}).zaman || 0)) { g_.ozetZaman = (t.ozet || {}).zaman || 0; g_.dagilim = {}; g_.dagilimAcik = {}; g_.takvim = {}; g_.takvimAcik = {}; }
@@ -24127,16 +24136,15 @@ function kaynakSayfasiAc(alan, kart) {
                        elYap("span", "kts-cip gri", ftBinlik(ov_.son.kolon) + " kolon"), elYap("span", "kts-cip gri", tarihSaat(ov_.son.zaman)));
             el.appendChild(od_);
         }
-        if (is_.durum === "calisiyor") { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
+        if (is_.durum === "calisiyor" && !adimCanli_) { k.ozetIsNot = elYap("div", "gl-not kts-is", isMetni()); el.appendChild(k.ozetIsNot); }
         /* HESAP ADIMLARI: her adımın durumu, ilerlemesi ve süresi (yavaşlığın nerede olduğu buradan görünür). İş sürerken
            canlı; bittikten sonra da kalır. */
         const adimlar_ = (oz_ && oz_.adimlar) || [];
         if (adimlar_.length) {
-            const sureMetni = sn => (sn === null || sn === undefined ? "" : Number(sn) < 60 ? String(Math.round(Number(sn) * 10) / 10).replace(".", ",") + " sn" : sureYaz(Math.round(Number(sn))));
             const ab = elYap("div", "kts-alt-bas kts-ozet-adim-bas");
-            const biten_ = adimlar_.filter(a => a.sure !== null && a.sure !== undefined).reduce((x, a) => x + Number(a.sure), 0);
-            ab.append(elYap("b", "", "Hesap Adımları"), elYap("span", "kts-ozet-bilgi", "Hangi adım ne kadar sürdü. Biten adımların toplamı " + sureMetni(biten_) + "."
-                + (!oz_.kismi && oz_.toplam_sure ? " İşin tamamı " + sureMetni(oz_.toplam_sure) + " sürdü." : "")));
+            const sb_ = elYap("span", "kts-ozet-bilgi kts-ozet-sure", adimSure());
+            if (adimCanli_) k.ozetIsNot = sb_;          /* iş sürerken süre burada, yerinde güncellenir (bölüm yeniden kurulmaz) */
+            ab.append(elYap("b", "", "Hesap Adımları"), sb_);
             /* SPARK KAYNAĞI: iş kaç yürütücü / çekirdekle çalışıyor (süre çekirdek sayısıyla ters orantılı) */
             const ky = oz_.kaynak;
             let kaynakEl = null;

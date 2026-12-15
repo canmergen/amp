@@ -5462,3 +5462,14 @@ süren iş durdurulup baştan başlatılırdı.
 okuyarak özetleniyorsa hesap arka uçla birlikte durur; bağlanılacak iş yoktur. Örneklem veri seti, baz tablo ve
 gösterge paneli işlerinde aynı yeniden bağlanma henüz yok. Canlı Dataiku'da doğrulanmadı (testler sahte proje / iş
 nesneleriyle).
+
+## Kolon özeti: süre «Hesap Adımları» başlığının yanında tek satır
+
+Spark yolunda (adım tablosu görünürken) süre iki ayrı satırdaydı: üstte «Geçen süre ...», altında «Hangi adım ne kadar
+sürdü. Biten adımların toplamı ...». Şimdi başlığın yanında tek satır:
+- iş sürerken: «12 dk 45 sn'dir sürüyor · biten adımlar 7 dk 13 sn sürdü.» (yerinde güncellenir; bölüm yeniden kurulmaz);
+- iş bitince: «İşin tamamı 8 dk 32 sn sürdü · adımların toplamı 8 dk 33 sn.»
+
+Adım tablosu olmayan yollarda (veritabanı, okuma) ve iş sırada beklerken not satırı eskisi gibidir («Kolon özeti
+tablonun tamamından hesaplanıyor: <aşama>. Geçen süre ...»). Görünen adım tablosu ÖNCEKİ hesabınsa yeni iş için not
+satırı ayrı yazılır, tablo başlığı önceki hesabın süresini gösterir.
