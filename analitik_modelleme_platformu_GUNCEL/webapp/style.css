@@ -7479,7 +7479,8 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-blok-govde > .kts-bolum > .kts-bolum-bas { background: color-mix(in srgb, var(--blok) 5%, var(--yuzey)); border-bottom-color: color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
 .kts-blok .kts-bolum-no { background: var(--blok); color: var(--blok-yazi); }
 .kts-blok-govde > .kts-bolum[hidden] { display: none; }
-.kts-blok-govde > .kts-yorum { margin-top: 0; }
+/* dil modelinin yorumu blok içinde: öteki kartlarla aynı kenar ve gölge; sol şerit bloğun renginde */
+.kts-blok-govde > .kts-yorum { margin-top: 0; border-color: color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-left: 4px solid var(--blok); border-radius: var(--r); box-shadow: var(--golge-1); }
 /* içeriği henüz olmayan bölüm (ör. özet hesaplanmadı): kartın altında boş şerit kalmaz, başlık kartı doldurur */
 .kts-ozet-govde:empty { display: none; }
 .kts-blok-govde > .kts-bolum > .kts-bolum-bas:last-child,
