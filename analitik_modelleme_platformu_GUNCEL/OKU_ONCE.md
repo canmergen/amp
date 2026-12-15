@@ -5743,3 +5743,43 @@ işaretli), sonra tablonun tamamı taranır ve ölçüler kesinleşir. Saatler s
 kendiliğinden yeniden hesaplanmaz. Spark'ta medyan, yüzdelik ve kategorik olmayan kolonların farklı değer sayısı tam
 taramada da yaklaşık algoritmayla, ama bütün veri üzerinden hesaplanır.
 
+
+## Sade tablo: büyük kaynak tablo önce düzenlenir, sonraki adımlar `<TABLO>_SADE` ile yürür
+
+Amaç: çok büyük ham tabloya BİR KEZ bakılır (ilk satırlar, kolon özeti), karar verilir, tablo küçültülüp düzenlenir ve ham
+tablo kenara alınır. Birleştirme, baz tablo ve örneklem bundan sonra sade tabloyla çalışır.
+
+**Ekran (kaynak tablonun sekmesi): dört renkli blok.** 1 Genel Bakış, 2 Tanımlar, **3 Düzenleme**, 4 Örneklem.
+
+| Bölüm | Ne yapar |
+| --- | --- |
+| 07 Ön Filtre | Hangi satırlar kalacak (koşulların hepsi sağlanmalı). Sade tabloya da örnekleme de uygulanır. |
+| 08 Türetilen Kolonlar | Başka kolonların değerlerinden KURALLA yeni bir etiket kolonu (ör. işlem türü). Kurallar sırayla denenir; ilk sağlananın etiketi yazılır, hiçbiri sağlanmazsa «hiçbiri değilse» etiketi (varsayılan `DIGER`). |
+| 09 Sade Veri Seti | «Sade Tabloyu Oluştur»: ön filtre + türetilen kolonlar + kolon seçimi (06) uygulanır, sonuç `<TABLO>_SADE` adıyla yazılır. ÖRNEKLEME YOK: bütün satırlar. |
+| 10 Strateji, 11 Veri Seti, 12 Örneklemin Kolon Özeti | Örneklem (eski 08–10). |
+
+- **Türetilen kolon tanımı** (`fe_agent/duzenleme.py`): `{"ad", "kurallar": [{"etiket", "kosullar": [...]}], "diger"}`. Koşullar ön
+  filtreyle AYNI biçimdedir (`fe_agent/on_filtre.py`) ve ekranda aynı koşul satırıyla yazılır. Ad: harfle başlar, harf / rakam /
+  alt çizgi, en çok 30 karakter (Oracle'da oluşturulabilir), tablodaki bir kolonun adı olamaz. En çok 10 kolon, kolon başına 30 kural.
+  Dil modeli hesaplamaz: etiket Spark'ta `CASE WHEN` ile yazılır; aynı tanımın SQL'i `duzenleme.sql` ile üretilir.
+- **Tanım tamamlanınca hemen kaydedilir** (`sade_turet_kaydet`); eksik tanım «Eksik» işaretiyle ekranda durur, sunucuya yazılmaz.
+- **Hiçbir tanım yokken** (filtre yok, türetme yok, kolon seçimi yok) düğme kapalıdır: sade tablo ham tablonun kopyası olurdu.
+- **İş bitince** (`kaynak_sayfa._sade_tabloyu_ekle`): `<TABLO>_SADE` sayfaya AYRI TABLO olarak eklenir (kendi sekmesi). Ortak
+  kolonların açıklamaları, sözlük metinleri ve rolleri (kimlik, hedef, dönem, segment) kaynak tablodan kopyalanır; türetilen
+  kolonun açıklaması kuraldan kodla yazılır (kaynağı «Kural»). Kaynak tablo **kenara** alınır.
+- **Kenara alma**: kaynak tablonun sekmesi ve tanımları durur; birleştirme, baz tablo önerisi ve iskelet adımları onu ÖNERMEZ
+  (`kaynak_sayfa.calisilan_tablolar`). Başlık kartında «Sonraki adımlar: Kenarda: yerine … kullanılıyor» ve «Geri Getir» / «Kenara Al».
+- **«Ayarlar değişti: yeniden oluşturun»**: sade tablo oluştuktan sonra filtre, türetme ya da kolon seçimi değişirse (sarı).
+- **«Türetilen Kolonların Değerleri»** tablosu: yazılan veri setinde her etiketin satır sayısı ve payı (sayılar işten gelir).
+- **Sade tablonun kendi sekmesi**: düzenleme bloğu yoktur (sade tablo yeniden sadeleştirilmez; düzenleme kaynağında yapılır).
+  Üç blok kalır, ön filtre örneklem bloğunun ilk bölümüdür (07–10). Başlık kartında kaynağı, ön filtresi ve türetilen kolonları yazar.
+- **Yazarken**: bir kutuya yazıp doğrudan başka bir kutuya ya da düğmeye tıklanınca çizim tıklama bitene kadar bekler ve odak
+  korunur (tıklama boşa gitmez). `ornekCiz` sarmalayıcısı, `sonraCiz`, `kutuBagla`, `data-odak`.
+
+Bilinen sınırlar:
+- Kaynak tablonun sekmesindeki örneklem yalnız ön filtreyi uygular, türetilen kolonları İÇERMEZ. Türetilen kolonlu örneklem
+  için örneklem sade tablonun sekmesinden alınır.
+- «Çalışma verisi: Tablonun tamamı» ham tabloyu filtresiz okur; filtreli tam veri için sade tablo kullanılır.
+
+Testler: `duzenleme_test.py` (5), `on_filtre_test.py` (13), `spark_ornek_test.py` (sade dalı), `kaynak_test.py`, `sade_ui.js` (25),
+`rol_ui.js` (53; dört blok), `filtre_ui.js` (17), `calisma_ui.js` (7).

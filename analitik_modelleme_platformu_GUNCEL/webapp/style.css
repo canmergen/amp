@@ -7456,9 +7456,11 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-blok, .kts-blok-gecis-btn { --blok: #46586E; --blok-yazi: #FFFFFF; }
 .kts-blok-genel { --blok: #3F5773; }
 .kts-blok-tanim { --blok: #6A4C93; }
+.kts-blok-duzen { --blok: #7B5536; }
 .kts-blok-ornek { --blok: #0F766E; }
 #kabuk.koyu .kts-blok-genel { --blok: #8FA9C9; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-tanim { --blok: #B79CE0; --blok-yazi: #10141A; }
+#kabuk.koyu .kts-blok-duzen { --blok: #D2A679; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-ornek { --blok: #4DB6AC; --blok-yazi: #10141A; }
 .kts-blok { display: flex; flex-direction: column; scroll-margin-top: var(--b-4);
   border: 1px solid color-mix(in srgb, var(--blok) 45%, var(--yuzey)); border-radius: calc(var(--r) + 6px);
@@ -7495,7 +7497,23 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-blok-gecis-btn:focus-visible { outline: none; box-shadow: 0 0 0 var(--halka) color-mix(in srgb, var(--blok) 40%, transparent); }
 .kts-blok-gecis-btn .kts-blok-no { width: 22px; height: 22px; font-size: var(--fs-ustbar); }
 /* örneklem bloğunda satır başlıkları aynı genişlikte: çipler ve kutular alt alta aynı hizadan başlar */
-.kts-filtre-bolum > .kts-ozet-kaynak > b, .kts-strateji-bolum > .kts-ozet-kaynak > b, .kts-ornek-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+.kts-filtre-bolum > .kts-ozet-kaynak > b, .kts-strateji-bolum > .kts-ozet-kaynak > b, .kts-ornek-bolum > .kts-ozet-kaynak > b,
+.kts-turet-bolum > .kts-ozet-kaynak > b, .kts-turet-kolon > .kts-ozet-kaynak > b, .kts-sade-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+/* türetilen kolon: her kolon kendi çerçevesinde (ad satırı, kurallar ve koşulları); kutular filtre satırlarıyla aynı */
+.kts-turet-kolon { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-radius: var(--r);
+  background: color-mix(in srgb, var(--blok) 4%, var(--yuzey)); }
+.kts-turet-bas .kts-filtre-deger, .kts-turet-kural .kts-filtre-deger { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 240px; width: 240px; }
+.kts-turet-bas .dg-toplu-btn, .kts-turet-kural .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.kts-turet-bas .kts-filtre-sil, .kts-turet-kural .kts-filtre-sil { margin-left: auto; }
+/* kuralın koşulları kuralın ALTINDA: başlıkları ince ve soluk (kural başlığı kalın kalır) */
+.kts-turet-kolon > .kts-filtre-kosul > b { font-weight: 500; color: var(--metin-soluk); }
+.kts-turet-ara { color: var(--metin-soluk); white-space: nowrap; }
+.kts-turet-kural { margin-top: var(--b-2); padding-top: var(--b-2); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
+.dg-tablo.kts-sade-sayim-tablo th { width: 25%; }
+.kts-tablo-bas > .kts-kenar { flex: 0 0 100%; }
+.kts-tablo-bas > .kts-kenar[hidden] { display: none; }
+.kts-tablo-bas > .kts-kenar .dg-toplu-btn { flex: 0 0 auto; }
 /* ön filtre: koşul satırı (kolon, koşul türü, değer); seçim kutuları, değer kutuları ve çipler aynı yükseklikte */
 .kts-filtre-kosul select, .kts-filtre-kosul .kts-filtre-deger { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0;
   border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
@@ -7518,4 +7536,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sef8f66692d; }
+:root { --amp-stil-surum: s03b98f91d8; }
