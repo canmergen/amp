@@ -53,6 +53,7 @@ import time
 
 from fe_agent import hafiza_duzeni
 from fe_agent import metin_tema
+from fe_agent import on_filtre
 from fe_agent import sunucu_tablo
 from fe_agent import tablo_izi
 from fe_agent import tablo_yorum
@@ -1219,6 +1220,9 @@ ORNEK_YONTEMLER = (
 # %0 - %100 arasinda kendi degerini de yazabilir (0 = dengeleme yok; 1 = yalniz az olan sinifin kimlikleri).
 ORNEK_AZ_PAYLAR = ((0.0, "Dengeleme yok"), (0.05, "%5"), (0.1, "%10"), (0.2, "%20"), (0.5, "%50"))
 ORNEK_BUYUKLUKLER = (10000000, 50000000, 100000000, 500000000)
+# AZ OLAN SINIFIN TAMAMI (yalniz kimlik bazli; hedef_satir = 0): buyuklugu satir hedefi degil AZ SINIF belirler: hedefte
+# az olan sinifin butun kimlikleri alinir, oteki siniftan secilen yuzdeyi tutturacak kadar doldurulur.
+ORNEK_AZ_HEPSI = 0
 ORNEK_AZ_PAY_VARSAYILAN = 0.1
 ORNEK_BUYUKLUK_VARSAYILAN = 100000000
 
@@ -1229,7 +1233,8 @@ def ornek_stratejisi(t):
     yontem = ham.get("yontem") if ham.get("yontem") in [y[0] for y in ORNEK_YONTEMLER] else ""
     az = ham.get("az_pay")
     az = az if isinstance(az, (int, float)) and not isinstance(az, bool) and 0.0 <= az <= 1.0 else ORNEK_AZ_PAY_VARSAYILAN
-    buyukluk = ham.get("hedef_satir") if ham.get("hedef_satir") in ORNEK_BUYUKLUKLER else ORNEK_BUYUKLUK_VARSAYILAN
+    buyukluk = ham.get("hedef_satir") if ham.get("hedef_satir") in ORNEK_BUYUKLUKLER or (ham.get("hedef_satir") == ORNEK_AZ_HEPSI and yontem == "kimlik" and not isinstance(ham.get("hedef_satir"), bool)) \
+        else ORNEK_BUYUKLUK_VARSAYILAN
     return {"yontem": yontem, "az_pay": float(az), "hedef_satir": int(buyukluk)}
 
 
@@ -1267,11 +1272,54 @@ def ornek_strateji_kaydet(durum, tablo, govde):
                 n = int(govde["hedef_satir"])
             except (TypeError, ValueError):
                 n = 0
-            if n not in ORNEK_BUYUKLUKLER:
+            if n not in ORNEK_BUYUKLUKLER and not (n == ORNEK_AZ_HEPSI and govde["hedef_satir"] in (0, "0") and st["yontem"] == "kimlik"):
                 raise AdimHatasi("Örneklem büyüklüğü geçersiz.")
             st["hedef_satir"] = n
+        if st["yontem"] != "kimlik" and st["hedef_satir"] == ORNEK_AZ_HEPSI:       # (az sinifin tamami yalniz kimlik bazlida)
+            st["hedef_satir"] = ORNEK_BUYUKLUK_VARSAYILAN
         t["ornek_strateji"] = st
     _guncelle(klasor, islev)
+
+
+# ON FILTRE (fe_agent/on_filtre.py): orneklem secilmeden ONCE tablonun hangi satirlarinin evren sayilacagi. Tabloyla
+# saklanir (t["ornek_filtre"]); kaynak veriyi degistirmez. Kolon turleri tablonun semasindan (t["tur"]).
+def ornek_filtresi(t):
+    """Tablonun (hala var olan kolonlara dayanan) on filtresi: temiz kosul listesi."""
+    var = set(_tum_kolonlar(t))
+    return [dict(k) for k in (t.get("ornek_filtre") or []) if isinstance(k, dict) and k.get("kolon") in var]
+
+
+def ornek_filtre_kaydet(durum, tablo, filtre):
+    """On filtreyi dogrulayip kaydeder (bos liste: filtre yok)."""
+    klasor = _klasor(durum)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        try:
+            t["ornek_filtre"] = on_filtre.dogrula(filtre, t.get("tur") or {}, _tum_kolonlar(t))
+        except ValueError as e:
+            raise AdimHatasi(str(e))
+    _guncelle(klasor, islev)
+
+
+def ornek_filtre_kolonlari(t):
+    """[{"ad", "aile"}]: filtrede kullanilabilecek kolonlar ve aileleri (sayi / tarih / metin)."""
+    tur = t.get("tur") or {}
+    return [{"ad": k, "aile": on_filtre.aile(tur.get(k))} for k in (_tum_kolonlar(t))]
+
+
+def ornek_ayar_imzasi(veri, tablo):
+    """Orneklemi BELIRLEYEN ayarlarin kisa ozeti (strateji, filtre, karsi taraf, hedef, kimlik, kolon secimi): kayitli
+    orneklem bu ayarlarla mi kuruldu, ekranda bununla anlasilir."""
+    import hashlib
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    st = ornek_stratejisi(t)
+    govde = {"st": st, "filtre": ornek_filtresi(t), "kolonlar": list(t.get("kolonlar") or []) if t.get("kolon_secim") else None}
+    if st["yontem"] == "kimlik":
+        govde.update(kimlik=list(roller(t)["kimlik"]["kolonlar"]), hedef=ornek_hedefi(veri, tablo), taraf=ornek_taraflari(t))
+    else:
+        govde["st"] = dict(st, az_pay=None)
+    return hashlib.sha1(json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:12]
 
 
 def ornek_hedefi(veri, tablo):
@@ -1319,22 +1367,25 @@ def ornek_taraflari(t):
     return [k for k in (t.get("ornek_taraf") or []) if k in var]
 
 
-def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None, satir_istek=None):
+def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None, satir_istek=None, filtre=None, imza=""):
     from fe_agent import ornek_spark, spark_is
+    filtre = list(filtre or [])
     try:
         if satir_istek:
-            kosu = spark_is.calistir("ornek", [tablo], dict(satir_istek, cikti=ad, yontem="satir", kolonlar=kolonlar), klasor, cikti_adi=ad)
+            kosu = spark_is.calistir("ornek", [tablo], dict(satir_istek, cikti=ad, yontem="satir", kolonlar=kolonlar, filtre=filtre), klasor, cikti_adi=ad)
         elif kimlik_istek:
             hedef = kimlik_istek.get("hedef") or {}
             girdiler = [tablo] + ([hedef["tablo"]] if hedef.get("tablo") else [])
-            kosu = spark_is.calistir("ornek", girdiler, dict(kimlik_istek, cikti=ad, yontem="kimlik", kolonlar=kolonlar), klasor, cikti_adi=ad)
+            kosu = spark_is.calistir("ornek", girdiler, dict(kimlik_istek, cikti=ad, yontem="kimlik", kolonlar=kolonlar, filtre=filtre), klasor, cikti_adi=ad)
         else:
-            kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar}, klasor, cikti_adi=ad)
+            kosu = spark_is.calistir("ornek", [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar, "filtre": filtre}, klasor, cikti_adi=ad)
         sonuc = spark_is.sonuc_oku("ornek", ornek_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
         if sonuc.get("hata"):
             raise AdimHatasi(str(sonuc["hata"]))
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "dosya": len(dosyalar), "zaman": time.time(),
-                 "yontem": "satir" if satir_istek else "kimlik" if kimlik_istek else "dosya"}
+                 "yontem": "satir" if satir_istek else "kimlik" if kimlik_istek else "dosya",
+                 # filtre: orneklemin kuruldugu on filtre (okunur metniyle); imza: kuruldugu ayarlarin ozeti
+                 "filtre": filtre, "filtre_metin": on_filtre.metin(filtre), "imza": imza}
         if satir_istek:
             kayit.update(tablo_satir=int(sonuc.get("tablo_satir") or 0), oran=sonuc.get("oran"))
         if kimlik_istek:        # rapor: sayilarin hepsi iste hesaplandi (kimlik / sinif sayilari, cekirdek / baglam satir, taraflar)
@@ -1365,10 +1416,15 @@ def ornek_olustur(durum, tablo, esli=False):
         raise AdimHatasi("«%s» örneklemi bu tabloda kurulamıyor: %s." % (secilen["ad"], secilen["neden"]))
     kimlik_istek, satir_istek, dosyalar = None, None, []
     if st["yontem"] == "kimlik":
+        az_hepsi = st["hedef_satir"] == ORNEK_AZ_HEPSI
+        if az_hepsi and not ornek_hedefi(veri, tablo):
+            raise AdimHatasi("«Az olan sınıfın tamamı» için hedef gerekir: bu tabloda ya da sayfadaki başka bir tabloda (aynı kimlik kolonuyla) «Hedef» kolonunu seçin.")
+        if az_hepsi and not st["az_pay"] > 0:
+            raise AdimHatasi("«Az olan sınıfın tamamı» seçiliyken hedef dengesi %0 olamaz: öteki sınıftan ne kadar alınacağını yüzde belirler.")
         kimlik_istek = {"kimlik": list(roller(t)["kimlik"]["kolonlar"]), "hedef": ornek_hedefi(veri, tablo), "taraflar": ornek_taraflari(t),
-                        "hedef_satir": st["hedef_satir"], "az_pay": st["az_pay"]}
+                        "hedef_satir": st["hedef_satir"] or ORNEK_BUYUKLUK_VARSAYILAN, "az_pay": st["az_pay"], "az_hepsi": az_hepsi}
     elif st["yontem"] == "satir":
-        satir_istek = {"hedef_satir": st["hedef_satir"]}
+        satir_istek = {"hedef_satir": st["hedef_satir"] or ORNEK_BUYUKLUK_VARSAYILAN}
     else:
         dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
     with _KILIT:
@@ -1377,10 +1433,11 @@ def ornek_olustur(durum, tablo, esli=False):
         _ISLER[(klasor, tablo, "ornek")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
     ad = ornek_adi(tablo)
     kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None     # orneklem veri seti de yalniz calisilan kolonlarla
+    filtre, imza = ornek_filtresi(t), ornek_ayar_imzasi(veri, tablo)               # on filtre: evren (her yontemde)
     if esli:
-        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek)
+        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza)
     else:
-        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek), daemon=True).start()
+        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza), daemon=True).start()
 
 
 def ozet_durdur(durum, tablo):
@@ -2080,6 +2137,15 @@ def alan(durum):
                                          "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek"),
                                          "strateji": ornek_stratejisi(t), "yontemler": ornek_yontem_durumu(t, ad),
                                          "az_paylar": [list(a) for a in ORNEK_AZ_PAYLAR], "buyuklukler": list(ORNEK_BUYUKLUKLER),
+                                         # az_hepsi: «az olan sinifin tamami» buyukluk secenegi (yalniz kimlik bazlida)
+                                         "az_hepsi": ORNEK_AZ_HEPSI,
+                                         # ON FILTRE: kosullar, okunur metni, kullanilabilecek kolonlar (aileleriyle), aile basina
+                                         # islemler (hepsi sunucudan); guncel: kayitli orneklem SIMDIKI ayarlarla mi kuruldu
+                                         "filtre": ornek_filtresi(t), "filtre_metin": on_filtre.metin(ornek_filtresi(t)),
+                                         "filtre_kolonlar": ornek_filtre_kolonlari(t),
+                                         "filtre_islemler": dict((a_, [[k_, on_filtre.ISLEM_ADI[k_]] for k_ in l_]) for a_, l_ in on_filtre.AILE_ISLEMLERI.items()),
+                                         "filtre_sinir": {"kosul": on_filtre.EN_COK_KOSUL, "deger": on_filtre.EN_COK_DEGER},
+                                         "guncel": (not t.get("ornek_veri")) or not (t.get("ornek_veri") or {}).get("imza") or (t.get("ornek_veri") or {}).get("imza") == ornek_ayar_imzasi(veri, ad),
                                          "kimlikli": ornek_stratejisi(t)["yontem"] == "kimlik" and not sunucu_tablo.sunucu_mu(ad),
                                          "taraflar": ornek_taraflari(t), "taraf_en_cok": ORNEK_TARAF_EN_COK,
                                          "hedef": (lambda h: None if not h else {"kolon": h["kolon"], "tablo": gorunen_ad(h["tablo"]) if h.get("tablo") else ""})(ornek_hedefi(veri, ad))},
@@ -2166,6 +2232,8 @@ def islem(durum, ad, govde):
         ornek_olustur(durum, tablo)
     elif ad == "ornek_strateji_kaydet":
         ornek_strateji_kaydet(durum, tablo, govde.get("strateji"))
+    elif ad == "ornek_filtre_kaydet":
+        ornek_filtre_kaydet(durum, tablo, govde.get("filtre"))
     elif ad == "ornek_taraf_kaydet":
         ornek_taraf_kaydet(durum, tablo, govde.get("kolonlar"))
     elif ad == "kolon_secim_kaydet":
