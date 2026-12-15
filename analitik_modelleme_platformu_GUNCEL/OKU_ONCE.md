@@ -5663,3 +5663,33 @@ hesaplanır ve AYNI çizimle gösterilir (`ozetCiz`; değer listeleri, takvim, a
 hesaplanmaz: «Özeti Hesapla» ile istenir. Örneklem yeniden oluşturulunca kayıt sıfırlanır (eski özet geçersizdir).
 Ana tablo sayfadan çıkarılınca gizli kayıt da silinir.
 
+## Kaynak tablo sekmesi: üç renkli blok (Genel Bakış, Tanımlar, Örneklem); Genel Bakış'ta «örneklem» sözü yok
+
+Önceki düzen (A / B / C / D harfli grup başlıkları ve «Kapsam: ...» çipleri) KALDIRILDI: başlıklar düz bir kutuydu,
+adlar yapaydı. Şimdi sekme yukarıdan aşağı üç BLOKtur (`blokYap`); her blok kendi renginde bir çerçevedir, bölüm
+kartları bloğun İÇİNDEDİR ve bölüm numaraları bloğun rengini taşır:
+
+| Blok | Renk | Bölümler |
+|---|---|---|
+| 1 · Genel Bakış | gri mavi | 01 İlk Satırlar, 02 Kolon Özeti, dil modelinin yorumu |
+| 2 · Tanımlar | mor | 03 Tablo Açıklaması, 04 Kolon Açıklamaları, 05 Tekil Kimlik / Hedef / Dönem / Segment, 06 Çalışılacak Kolonlar |
+| 3 · Örneklem | yeşil mavi | 07 Ön Filtre, 08 Strateji, 09 Veri Seti, 10 Örneklemin Kolon Özeti (örneklem oluşunca) |
+
+- Blok başlığı bloğun renginde dolu bir şerittir: sıra numarası, ad, tek satır açıklama. Blok renkleri durum
+  renklerinden (kırmızı / sarı / mavi / yeşil çipler) ayrı seçildi; durum bildirmez. Koyu görünümde açık tonları
+  kullanılır (`#kabuk.koyu`).
+- Başlık kartında «1 Genel Bakış · 2 Tanımlar · 3 Örneklem» geçiş düğmeleri: tıklanınca o bloğa kaydırır.
+- Örneklem bloğunda satır başlıkları aynı genişliktedir (çipler ve kutular alt alta aynı hizadan başlar); satır adları
+  kısaldı: «Yöntem», «Büyüklük», «Hedef dengesi», «Karşı taraf», «Veri seti».
+- Sunucu tablosunda Örneklem bloğu ve geçiş düğmesi görünmez.
+
+**Sözler:** «örneklem» ekranda YALNIZ 3. bloktaki örneklem veri seti için kullanılır. Kolon özetinin çok büyük tabloda
+tablonun bir bölümünü okuması artık «hızlı tarama», oradan gelen ölçü «Yaklaşık» diye yazar (eskiden ikisi de
+«örneklem»di ve Genel Bakış'ta «Örneklem işaretli N kolon ...» gibi alakasız görünen cümleler çıkıyordu):
+- kolon işareti «Yaklaşık» / «Yüzdelikler yaklaşık»;
+- başlık: «Tablo N satır. «Yaklaşık» işaretli K kolonun ortalama, sapma, yüzdelik ve farklı değer sayısı hızlı taramadan
+  (tablonun M satırı, %Y). Diğer ölçüler tablonun tamamından. Hepsi kesin olsun isterseniz «Tamamını Tara».»;
+- hesap adımları «Hızlı taramanın hazırlanması», «Hızlı tarama: ...»; dağılım tablosu «Hızlı Taramanın Dağılımı»
+  (Tablodaki Satır / Taranan Satır / Taranan Oran).
+Kod içindeki adlar (`ornek`, `ornekten`, `ORNEK_ADIMLAR`) ve dil modeline giden metinler değişmedi.
+

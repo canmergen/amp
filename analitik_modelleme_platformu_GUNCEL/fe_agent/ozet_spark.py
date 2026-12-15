@@ -66,8 +66,10 @@ ORNEK_SATIR = 100000000
 ORNEK_KAT = 2
 ORNEK_EN_AZ_DOSYA = 20       # dosya duzeyinde orneklemde en az bu kadar dosya okunur (az dosya temsil etmez)
 ORNEK_TOHUM = 20261204       # (rastgele secim yeniden uretilebilir olsun)
-ORNEK_ADIMLAR = (("o_hazirlik", "Örneklemin hazırlanması"), ("o_temel", "Örneklem: temel ölçüler ve farklı değer sayısı"),
-                 ("o_dagilim", "Örneklem: kategorik kolonların değerleri"), ("o_yuzdelik", "Örneklem: yüzdelikler"))
+# (EKRANDA «örneklem» DENMEZ: o soz Kaynak Tablolar sayfasinin «Örneklem» blogundaki orneklem VERI SETI icindir. Ozetin
+# cok buyuk tabloda once tablonun bir bolumunu okumasi ekranda «hızlı tarama», oradan gelen olcu «Yaklaşık» diye yazar.)
+ORNEK_ADIMLAR = (("o_hazirlik", "Hızlı taramanın hazırlanması"), ("o_temel", "Hızlı tarama: temel ölçüler ve farklı değer sayısı"),
+                 ("o_dagilim", "Hızlı tarama: kategorik kolonların değerleri"), ("o_yuzdelik", "Hızlı tarama: yüzdelikler"))
 # COK BUYUK TABLODA, VERI OKUNMADAN (parquet dosyalarinin sonundaki bilgilerden) tablonun TAMAMI icin KESIN olculer:
 # dolu deger sayisi (butun kolonlar) ve en kucuk / en buyuk (asagidaki tipler). Spark 3.3+ gerekir; olmazsa adim atlanir.
 DOSYA_ADIM = ("dosya", "Dosya bilgilerinden kesin ölçüler (boş, en küçük, en büyük)")

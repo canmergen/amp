@@ -1218,7 +1218,7 @@ ORNEK_TARAF_EN_COK = 6
 ORNEK_YONTEMLER = (
     ("kimlik", "Kimlik bazlı", "Kimlik seçilir: seçilen kimliğin bütün satırları alınır. Bir kimliğin birden çok satırı olan tablolar (işlem, hareket) için; kimlik başına tek satırlı tabloda da çalışır. Hedef dengesi yalnız bu yöntemde kurulur"),
     ("satir", "Rastgele satır", "Her satır aynı olasılıkla seçilir. Her kimliğin tek satırı olan tablolar (müşteri, başvuru) için; işlem tablosunda bir kimliğin satırlarını böler"),
-    ("dosya", "Rastgele dosyalar", "Kolon özetinin seçtiği dosyalar okunur (dönem / segment rolü varsa onlara göre). En hızlısı; bir kimliğin satırlarını böler"))
+    ("dosya", "Rastgele dosyalar", "Kolon özetinin hızlı taramasında okunan dosyalar alınır (dönem / segment rolü varsa onlara göre). En hızlısı; bir kimliğin satırlarını böler"))
 # HEDEF DENGESI: hedefte az olan sinifin orneklemdeki EN AZ payi. Hazir secenekler YUZDE olarak gosterilir; kullanici
 # %0 - %100 arasinda kendi degerini de yazabilir (0 = dengeleme yok; 1 = yalniz az olan sinifin kimlikleri).
 ORNEK_AZ_PAYLAR = ((0.0, "Dengeleme yok"), (0.05, "%5"), (0.1, "%10"), (0.2, "%20"), (0.5, "%50"))
@@ -1246,7 +1246,7 @@ def ornek_yontem_durumu(t, tablo):
     kimlik = bool(roller(t)["kimlik"]["kolonlar"])
     dosya = bool((t.get("ozet") or {}).get("ornek_dosyalar"))
     neden = {"kimlik": "" if kimlik else "Önce tablonun «Tekil Kimlik» kolonunu seçin",
-             "dosya": "" if dosya else "Kolon özetinde örneklem yok (örneklem yalnız çok büyük tabloda seçilir)", "satir": ""}
+             "dosya": "" if dosya else "Kolon özetinde hızlı tarama yok (yalnız çok büyük tabloda yapılır)", "satir": ""}
     return [{"kod": k, "ad": ad, "aciklama": ac, "olur": not neden[k], "neden": neden[k]} for k, ad, ac in ORNEK_YONTEMLER]
 
 
@@ -2179,7 +2179,7 @@ def calisma_verisi_kaydet(durum, tablo, secim):
         if secim not in [c[0] for c in CALISMA_VERILERI]:
             raise AdimHatasi("Çalışma verisi geçersiz.")
         if secim == "ornek" and not (t.get("ornek_veri") or {}).get("ad"):
-            raise AdimHatasi("Önce örneklem veri setini oluşturun (C · Çalışma Örneklemi).")
+            raise AdimHatasi("Önce örneklem veri setini oluşturun (3 · Örneklem).")
         t["calisma_verisi"] = secim
     _guncelle(klasor, islev)
 
