@@ -7511,6 +7511,18 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-turet-ara { color: var(--metin-soluk); white-space: nowrap; }
 .kts-turet-kural { margin-top: var(--b-2); padding-top: var(--b-2); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
 .dg-tablo.kts-sade-sayim-tablo th { width: 25%; }
+/* ÖZET KARŞILAŞTIRMASI (kolon özeti kartının sonunda): başlık + durum satırları + tam genişlik tablo; ayrıntı satırı içe gömülü */
+.kts-karsi { display: flex; flex-direction: column; gap: var(--b-2); margin-top: var(--b-3); padding-top: var(--b-3); border-top: 1px solid var(--kenar); }
+.kts-karsi-bas { margin-top: 0; }
+.kts-karsi-bas > .gl-cip { flex: 0 0 auto; }
+.kts-karsi > .kts-ozet-kaynak > b { flex: 0 0 auto; min-width: 11rem; white-space: nowrap; }
+.kts-karsi-sar { max-height: 560px; overflow: auto; }
+.dg-tablo.kts-karsi-tablo td .dg-toplu-btn { height: var(--btn-h); }
+.dg-tablo.kts-karsi-tablo tr.kts-karsi-ayrinti > td { padding: var(--b-3); background: color-mix(in srgb, var(--blok, var(--kenar-guclu)) 5%, var(--yuzey)); max-width: none; white-space: normal; font-weight: inherit; }
+.kts-karsi-ayrinti-kutu { display: flex; flex-direction: column; gap: var(--b-2); }
+.kts-karsi-ayrinti-kutu > .kts-alt-bas { text-align: left; }
+.dg-tablo.kts-karsi-alt th, .dg-tablo.kts-karsi-alt td { width: 20%; }
+.dg-tablo.kts-karsi-alt thead th { position: static; }
 .kts-tablo-bas > .kts-kenar { flex: 0 0 100%; }
 .kts-tablo-bas > .kts-kenar[hidden] { display: none; }
 .kts-tablo-bas > .kts-kenar .dg-toplu-btn { flex: 0 0 auto; }
@@ -7536,4 +7548,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s03b98f91d8; }
+:root { --amp-stil-surum: s37989a9756; }

@@ -5851,10 +5851,50 @@ bu kurala uymuyordu: (1) dönem ve segment kolon özetinin ALTINDAYDI ama özeti
 - Bu notun üstündeki bölümlerde geçen eski numaralar (02 Kolon Özeti, 05 roller, 06 Çalışılacak Kolonlar, 07 Ön Filtre,
   08 Türetilen Kolonlar) o tarihteki sıradır.
 
-## Özet karşılaştırması (arka uç hazır; EKRANI HENÜZ YOK)
+## Özet karşılaştırması: ham ↔ sade ↔ örneklem (`fe_agent/ozet_fark.py`)
 
-`fe_agent/ozet_fark.py`: aynı kolonların iki veri setindeki kolon özetini yan yana koyar ve farkı kodla ölçer (veri okunmaz;
-girdi hesaplanmış özetlerdir). Sayı kolonunda ortalama farkı / kaynağın sapması, kategorik kolonda PSI, pay ölçülerinde puan
-farkı; eşikler modülün başında. `kaynak_sayfa.ozet_karsilastir(durum, tablo, tur)`: `tur="kaynak"` sade tablo ↔ kaynağı,
-`tur="ornek"` tablo ↔ örneklemi. İşlem: `ozet_karsilastir`; sayfa alanında `karsilastirma` (hazır mı, hangi özet eksik).
-Ekranda gösterimi yazılmadı. Test: `ozet_fark_test.py` (18).
+Soru: türetilen veri seti kaynağını ne kadar temsil ediyor; fark hangi kolonda, ne kadar? Aynı kolonların iki veri setindeki
+kolon özeti yan yana konur ve fark KODLA ölçülür. Veri okunmaz: girdi hesaplanmış özetlerdir (ve kategorik kolonların değer
+sayımları). Dil modeli hesaplamaz.
+
+| Nerede | Neyle neyi | Ne söyler |
+| --- | --- | --- |
+| Sade tablonun sekmesi, 03 Kolon Özeti kartının sonu: «Kaynak Tabloyla Karşılaştırma» | kaynak tablo ↔ sade tablo | Düzenleme (filtre, kolon seçimi) dağılımları nasıl değiştirdi. |
+| Örneklemin Kolon Özeti kartının sonu: «Tabloyla Karşılaştırma» | tablo ↔ örneklemi | Örneklem tabloyu temsil ediyor mu. Sade tablonun sekmesinde bu, sade ↔ sadenin örneklemidir. |
+
+**Ölçüler ve «belirgin fark» eşikleri** (sabitler modülün başında; ekranda başlık cümlesinin ipucunda yazar):
+- Hepsi: boş oranı (fark 2 puan ve üstü), farklı değer sayısı (bilgi; işaretlenmez).
+- Sayı kolonu: ortalama ve medyan (fark, kaynağın standart sapmasının 0,10 katı ve üstü), standart sapma (1,25 kat ve üstü),
+  sıfır ve negatif oranı (2 puan), en küçük / en büyük (bilgi). Kayma ölçüsü: ortalama farkı / kaynağın sapması.
+- Kategorik kolon: değer başına pay (2 puan). Kayma ölçüsü: PSI = toplam (pay_B − pay_A) × ln(pay_B / pay_A); boş satırlar ayrı
+  bir değer sayılır; 0,10 ve üstü kayma, 0,25 ve üstü büyük kayma.
+- Tarih: en eski, en yeni (bilgi), kapsanan gün (bağıl fark yüzde 10). Metin: ortalama uzunluk ve kelime (yüzde 10).
+- Kimlik benzeri sayı kolonunda dağılım ölçüsü yoktur; tür iki tarafta farklıysa yalnız ortak ölçüler karşılaştırılır.
+
+**İşaret «yanlış» demek değildir, «burada fark var» demektir.** Filtre uygulanmış sade tabloda ve hedefi bilerek dengelenmiş
+örneklemde (hedef ve onunla ilişkili kolonlar) fark BEKLENEN sonuçtur.
+
+**Ekran:** başlıkta kaç ortak kolonun kaçında belirgin fark olduğu; satır sayıları ve oranı; yalnız bir tarafta olan kolonlar;
+tablo (kolon, tür, boş oranı ve farklı değer iki veri setinde, kayma ölçüsü, durum). Varsayılan «Yalnız Fark Olanlar»;
+«Bütün Kolonlar» ile hepsi. Satırdaki «Ölçüler» kolonun bütün ölçülerini (kategorikse değer paylarını: farkı en büyük 12 değer)
+açar. Özeti kısmen hızlı taramadan gelen veri seti mavi «bazı ölçüler yaklaşık» çipiyle belirtilir.
+
+**Akış:** iki özet de hazır olunca karşılaştırma bir kez istenir (`ozet_karsilastir` işlemi; `kaynak_sayfa.ozet_karsilastir`);
+özetlerden biri yeniden hesaplanınca (sayfa alanındaki `karsilastirma.imza` değişir) yeniden istenir. Özetlerden biri yoksa
+hangisinin eksik olduğu yazar.
+
+Testler: `ozet_fark_test.py` (18), `karsi_ui.js` (14).
+
+## Kolon özeti: çok büyük tabloda varsayılan yeniden HIZLI TARAMA + KESİN ADIMLAR
+
+`kaynak_sayfa.OZET_TAM_TARAMA_VARSAYILAN = False`. «Özeti Hesapla» / «Yeniden Hesapla» çok büyük tabloda şunları tablonun
+TAMAMINDAN, kesin verir: satır sayısı, boş oranı, en küçük / en büyük (dosya bilgilerinden), kategorik kolonların bütün
+değerleri, tarih kolonlarının takvimi. Ortalama, sapma, yüzdelik ve farklı değer sayısı hızlı taramadan gelir («Yaklaşık»).
+Onların da tablonun tamamından hesaplanması isteğe bağlıdır: hesap bitince «Tamamını Tara».
+
+Neden: ham tabloya bir kez bakılıp düzenlenir (ön filtre, türetme, kolon seçimi → sade tablo); o kararlar için gerekenler
+kesin adımlarda vardır. Kalan ölçülerin tam taraması 16,7 milyar satırda tahminen ~11 saat sürer (2 yürütücü × 8 çekirdek;
+hızlı taramanın süresinden doğrusal hesap) ve karara bir şey katmaz. Kesin ölçüler sade tabloda hesaplanır; sade tablo da
+çok büyükse aynı kural ona da uygulanır. (Bu, «varsayılan TAM TARAMA» başlıklı önceki notu geçersiz kılar.)
+
+Bilinen sınır: «Tamamını Tara» hesabı baştan başlatır (hızlı tarama ve kesin adımlar yeniden çalışır).

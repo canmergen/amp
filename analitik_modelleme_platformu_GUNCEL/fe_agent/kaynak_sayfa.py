@@ -1165,10 +1165,14 @@ def _ozet_calistir(klasor, tablo, devam=None):
             _kosu_yaz(klasor, tablo, None)
 
 
-# COK BUYUK TABLODA VARSAYILAN: TAM TARAMA. Ozet once hizli taramadan gelir (dakikalar; «Yaklaşık» isaretli), sonra tablonun
-# TAMAMI taranir ve butun olculer kesinlesir (saatler surebilir; beklemek istemeyen «Durdur» der, ozet o haliyle kalir).
-# Dil modeline giden ozet butun veriye dayansin diye varsayilan budur. False: hizli taramadan sonra durulur.
-OZET_TAM_TARAMA_VARSAYILAN = True
+# COK BUYUK TABLODA VARSAYILAN: HIZLI TARAMA + KESIN ADIMLAR; kalan olculerin tam taramasi ISTEGE BAGLI («Tamamını Tara»).
+# Varsayilan hesap sunlari tablonun TAMAMINDAN, kesin verir: satir sayisi, bos orani, en kucuk / en buyuk (dosya
+# bilgilerinden), kategorik kolonlarin BUTUN degerleri, tarih kolonlarinin takvimi. Ortalama, sapma, yuzdelik ve farkli deger
+# sayisi hizli taramadan gelir («Yaklaşık»). NEDEN: bu tablo bir kez gorulup DUZENLENIR (on filtre, turetme, kolon secimi ->
+# sade tablo); o kararlar icin gerekenler kesin adimlarda vardir. Kalan olculerin tam taramasi 16,7 milyar satirda
+# TAHMINEN ~11 saat (2 yurutucu x 8 cekirdek; hizli taramanin suresinden dogrusal hesap) ve karara bir sey katmaz. Kesin olculer SADE tabloda (kucuk) hesaplanir.
+# True: hizli taramadan sonra tablonun tamami da taranir.
+OZET_TAM_TARAMA_VARSAYILAN = False
 
 
 def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=False, tam=None):
@@ -1176,9 +1180,9 @@ def ozet_baslat(durum, tablo, esli=False, zorla=False, yol="", yalniz_hafiza=Fal
     Bu calismada guncel ozeti olmayan tablonun ozeti kalici hafizada varsa (baska bir calismada hesaplanmis) o
     kullanilir, is baslamaz. zorla («Yeniden Hesapla»): hafizaya bakilmaz, bastan hesaplanir.
     yol "is": Spark DATAIKU ISI olarak calisir (kullanici istedi); bos: webapp surecinin icinden (is acilmaz).
-    tam: COK BUYUK tabloda hizli taramadan sonra tablonun tamami da taranir mi. None: OZET_TAM_TARAMA_VARSAYILAN (tam
-    tarama); False: hizli taramadan sonra durulur (olculer yaklasik; kategorik degerler ve kesin olculer yine tablonun
-    tamamindan)."""
+    tam: COK BUYUK tabloda hizli taramadan sonra tablonun tamami da taranir mi. None: OZET_TAM_TARAMA_VARSAYILAN
+    (taranmaz); False: hizli taramadan sonra durulur (olculer yaklasik; kategorik degerler ve kesin olculer yine tablonun
+    tamamindan); True («Tamamını Tara»): kalan olculer de tablonun tamamindan."""
     tam = OZET_TAM_TARAMA_VARSAYILAN if tam is None else bool(tam)
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
