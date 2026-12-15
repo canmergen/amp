@@ -7444,6 +7444,12 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .dg-tablo.kts-oz-tema-tablo th:nth-child(2) { width: 44%; }
 .dg-tablo.kts-oz-tema-tablo th:nth-child(3), .dg-tablo.kts-oz-tema-tablo th:nth-child(4), .dg-tablo.kts-oz-tema-tablo th:nth-child(5) { width: 12%; }
 .kts-oz-tema-tablo td { overflow-wrap: anywhere; }
+/* hedef dengesi: yüzde kutusu çiplerle aynı yükseklikte */
+.kts-ornek-denge .kts-ornek-denge-kutu { flex: 0 0 4.5rem; width: 4.5rem; height: auto; box-sizing: border-box; text-align: center; font: inherit; font-size: var(--fs-kucuk); line-height: inherit; padding: 1px 4px; border-width: 1px; }
+/* kendi yüzdesi yürürlükteyse (hazır seçeneklerden biri değilse) kutu seçili çip gibi görünür */
+.kts-ornek-denge .kts-ornek-denge-kutu.secili { color: var(--yesil); background: var(--yesil-acik); border-color: color-mix(in srgb, var(--yesil) 40%, var(--yuzey)); font-weight: var(--fw-kalin); }
+/* karşı taraf seçilmediyse «Yok» çipi seçim kutusuyla aynı yükseklikte */
+.kts-ornek-taraf .kts-ornek-taraf-yok { display: inline-flex; align-items: center; height: var(--btn-h); box-sizing: border-box; }
 /* kimlik bazlı örneklem: taraf kolonu seçimi (çipler ve seçim kutusu aynı yükseklikte), kimlik raporu (beş eşit sütun; başlıklar tek satır) */
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }

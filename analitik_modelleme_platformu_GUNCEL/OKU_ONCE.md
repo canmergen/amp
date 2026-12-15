@@ -5498,13 +5498,19 @@ RASTGELE kalır: özetin işi kolonları tanımaktır; hedef dengeli örneklemde
    büyüklük yaklaşık 100 milyon çekirdek satırdır (kimlik sayısına, kimlik başına ortalama satırla çevrilir).
 2. **Hedef dengesi.** Kimliğin hedefi (0 / 1; kimliğin satırlarındaki en büyük değer) bu tablonun «Hedef» kolonundan,
    yoksa sayfadaki başka bir Dataiku veri setinden okunur (o tabloda «Hedef» ve aynı sayıda «Tekil Kimlik» kolonu
-   seçili olmalı; kimlikler sırayla eşleştirilir). Az olan sınıfın örneklemdeki payı en az 1 / 10 olur:
-   - doğal payı zaten 1 / 10 ve üstüyse iki sınıf aynı oranla seçilir;
-   - değilse az sınıftan hedefin onda biri (yetmiyorsa HEPSİ), çok sınıftan onun 9 katı alınır. Az sınıf çok azsa
-     örneklem hedeften KÜÇÜK kalır (denge bozulmaz);
+   seçili olmalı; kimlikler sırayla eşleştirilir). Az olan sınıfın örneklemdeki payı en az SEÇİLEN YÜZDE olur
+   (varsayılan %10; %0 – %100 arasında her değer yazılabilir):
+   - doğal payı zaten o kadar ve üstüyse iki sınıf aynı oranla seçilir (pay «en az»dır; doğal oran düşürülmez);
+   - değilse az sınıftan hedefin o yüzdesi kadar (yetmiyorsa HEPSİ), çok sınıftan onun (100 − yüzde) / yüzde katı
+     alınır (%10'da 9 katı). Az sınıf çok azsa örneklem hedeften KÜÇÜK kalır (denge bozulmaz);
+   - %0: dengeleme yok (doğal oran). %50'nin üstü: tabloda az olan sınıf örneklemde çoğunluk olur. %100: yalnız az
+     olan sınıfın kimlikleri alınır (öteki sınıfın ağırlığı olmaz);
    - hedef yoksa ya da tek sınıf varsa denge kurulamaz; kimlikler tek oranla seçilir ve nedeni raporda yazar.
    Hedefi bilinmeyen kimlik çekirdeğe alınmaz. Seçim kimliğin özetiyle (hash) yapılır: aynı tabloda aynı kimlikler.
-3. **Taraflar.** «Örneklemin tarafları» satırında seçilen kolonlar (alıcı / gönderen kimliği; en çok 6): çekirdek
+3. **Karşı taraflar (İSTEĞE BAĞLI).** Her tabloda ikinci bir taraf yoktur: tek kimlikli tabloda (kimlik başına tek
+   satır da olabilir; müşteri, başvuru) hiçbir kolon seçilmez, satırda «Yok» yazar; örneklem yalnız seçilen
+   kimliklerin satırlarından oluşur, çekirdek / bağlam ayrımı ve karşı taraf sayısı ekranda gösterilmez.
+   «Karşı taraf kolonları» satırında seçilen kolonlar (alıcı / gönderen kimliği; en çok 6): çekirdek
    satırlarda geçen her taraf değerinin tabloda geçtiği BÜTÜN satırlar da alınır (BAĞLAM satırlar; değer hangi taraf
    kolonunda geçerse geçsin). Boş taraf değeri taraf sayılmaz. Hiçbir taraf dışarıda bırakılmaz; çok işlemli taraflar
    (kurum, tahsilat hesabı, «bilinmiyor» kodu) örneklemi büyütür: boyut iş bitince raporda yazar.
@@ -5557,9 +5563,15 @@ işlem tablosunda kimlik bazlı gerekir. Bu yüzden yöntem varsayılanla seçil
   Bu tabloda kurulamayan yöntemin çipi kapalıdır; nedeni ipucunda yazar.
 - **Alt seçimler** yönteme göre görünür (varsayılanları seçili gelir, değiştirilebilir):
   - *Örneklem büyüklüğü* (kimlik bazlı, rastgele satır): 10 / 50 / 100 / 500 milyon satır; varsayılan 100 milyon.
-    Kimlik bazlıda çekirdek satırların hedefidir; tarafların satırları buna eklenir.
-  - *Hedef dengesi* (kimlik bazlı): dengeleme yok / az sınıf en az 1 / 20, 1 / 10, 1 / 5 / yarı yarıya; varsayılan
-    1 / 10. Yanında hedefin nereden okunacağı yazar.
-  - *Örneklemin tarafları* (kimlik bazlı): alıcı / gönderen kimlik kolonları.
+    Kimlik bazlıda seçilen kimliklerin satırlarının hedefidir; karşı taraf seçildiyse onların satırları buna eklenir.
+  - *Hedef dengesi* (kimlik bazlı): YÜZDE olarak. Hazır çipler: dengeleme yok / %5 / %10 / %20 / %50; yanındaki kutuya
+    %0 – %100 arasında istenen değer yazılır (küsuratlı da olur; Enter ya da kutudan çıkınca hemen kaydedilir). Kutu
+    hep yürürlükteki değeri gösterir; değer hazır çiplerden biri değilse kutu seçili görünür. Aralık dışı değer
+    kaydedilmez, sarı «0 ile 100 arasında yazın» çıkar; sunucu da reddeder. Varsayılan %10. Yanında hedefin nereden
+    okunacağı yazar.
+  - *Karşı taraf kolonları* (kimlik bazlı; isteğe bağlı): alıcı / gönderen gibi ikinci bir tarafın kimlik kolonları;
+    seçilmediyse gri «Yok». (Eski adı «Örneklemin tarafları»ydı; ne olduğu anlaşılmıyordu.)
+  - Kimlik başına tek satırlı tabloda hedef dengesi isteniyorsa da «Kimlik bazlı» seçilir: «Rastgele satır» hedefe
+    bakmaz.
 - Seçenek listeleri sunucudan gelir (`ORNEK_YONTEMLER`, `ORNEK_AZ_PAYLAR`, `ORNEK_BUYUKLUKLER`); arayüz kendi listesini
   tutmaz. Sonuç satırında örneklemin hangi yöntemle kurulduğu çiple yazar.

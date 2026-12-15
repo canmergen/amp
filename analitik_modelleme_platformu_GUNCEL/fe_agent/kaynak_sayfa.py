@@ -1204,16 +1204,20 @@ def ornek_adi(tablo):
 
 # KIMLIK BAZLI ORNEKLEM (fe_agent/ornek_spark.py): tablonun «Tekil Kimlik» rolu seciliyse orneklem veri seti rastgele
 # dosyalardan DEGIL, kimlik bazinda kurulur: secilen kimligin butun satirlari; hedefte az olan sinif en az 1 / 10; secilen
-# kimliklerin islemlerinde gecen TARAFLARIN (alici / gonderen; t["ornek_taraf"]) tablodaki butun satirlari.
+# kimliklerin islemlerinde gecen KARSI TARAFLARIN (alici / gonderen; t["ornek_taraf"]) tablodaki butun satirlari.
+# KARSI TARAF ISTEGE BAGLIDIR: tabloda ikinci bir taraf kimligi yoksa (tek kimlikli tablo; kimlik basina tek satir da
+# olabilir) hic secilmez; orneklem yalniz secilen kimliklerin satirlarindan olusur.
 ORNEK_TARAF_EN_COK = 6
 # ORNEKLEM STRATEJISI: dogru orneklem TABLODAN TABLOYA degisir (her kimligin tek satiri olan tabloda rastgele satir yeter;
 # islem tablosunda kimlik bazli gerekir). Orneklem veri seti olusturulmadan ONCE kullaniciya sorulur ve tabloyla saklanir
 # (t["ornek_strateji"] = {"yontem", "az_pay", "hedef_satir"}); yontem secilmeden is baslamaz.
 ORNEK_YONTEMLER = (
-    ("kimlik", "Kimlik bazlı", "Kimlik seçilir: seçilen kimliğin bütün satırları alınır. Bir kimliğin birden çok satırı olan tablolar (işlem, hareket) için"),
+    ("kimlik", "Kimlik bazlı", "Kimlik seçilir: seçilen kimliğin bütün satırları alınır. Bir kimliğin birden çok satırı olan tablolar (işlem, hareket) için; kimlik başına tek satırlı tabloda da çalışır. Hedef dengesi yalnız bu yöntemde kurulur"),
     ("satir", "Rastgele satır", "Her satır aynı olasılıkla seçilir. Her kimliğin tek satırı olan tablolar (müşteri, başvuru) için; işlem tablosunda bir kimliğin satırlarını böler"),
     ("dosya", "Rastgele dosyalar", "Kolon özetinin seçtiği dosyalar okunur (dönem / segment rolü varsa onlara göre). En hızlısı; bir kimliğin satırlarını böler"))
-ORNEK_AZ_PAYLAR = ((0.0, "Dengeleme yok"), (0.05, "En az 1 / 20"), (0.1, "En az 1 / 10"), (0.2, "En az 1 / 5"), (0.5, "Yarı yarıya"))
+# HEDEF DENGESI: hedefte az olan sinifin orneklemdeki EN AZ payi. Hazir secenekler YUZDE olarak gosterilir; kullanici
+# %0 - %100 arasinda kendi degerini de yazabilir (0 = dengeleme yok; 1 = yalniz az olan sinifin kimlikleri).
+ORNEK_AZ_PAYLAR = ((0.0, "Dengeleme yok"), (0.05, "%5"), (0.1, "%10"), (0.2, "%20"), (0.5, "%50"))
 ORNEK_BUYUKLUKLER = (10000000, 50000000, 100000000, 500000000)
 ORNEK_AZ_PAY_VARSAYILAN = 0.1
 ORNEK_BUYUKLUK_VARSAYILAN = 100000000
@@ -1223,7 +1227,8 @@ def ornek_stratejisi(t):
     """Tablonun orneklem stratejisi: {"yontem": "" (SECILMEDI) | "kimlik" | "satir" | "dosya", "az_pay", "hedef_satir"}."""
     ham = t.get("ornek_strateji") if isinstance(t.get("ornek_strateji"), dict) else {}
     yontem = ham.get("yontem") if ham.get("yontem") in [y[0] for y in ORNEK_YONTEMLER] else ""
-    az = ham.get("az_pay") if ham.get("az_pay") in [a[0] for a in ORNEK_AZ_PAYLAR] else ORNEK_AZ_PAY_VARSAYILAN
+    az = ham.get("az_pay")
+    az = az if isinstance(az, (int, float)) and not isinstance(az, bool) and 0.0 <= az <= 1.0 else ORNEK_AZ_PAY_VARSAYILAN
     buyukluk = ham.get("hedef_satir") if ham.get("hedef_satir") in ORNEK_BUYUKLUKLER else ORNEK_BUYUKLUK_VARSAYILAN
     return {"yontem": yontem, "az_pay": float(az), "hedef_satir": int(buyukluk)}
 
@@ -1250,13 +1255,13 @@ def ornek_strateji_kaydet(durum, tablo, govde):
                 raise AdimHatasi("Örneklem yöntemi geçersiz.")
             st["yontem"] = govde["yontem"]
         if "az_pay" in govde:
-            try:
+            try:                                    # pay (0 - 1): hazir seceneklerden biri ya da kullanicinin yazdigi yuzde / 100
                 az = float(govde["az_pay"])
             except (TypeError, ValueError):
                 az = -1.0
-            if az not in [a[0] for a in ORNEK_AZ_PAYLAR]:
-                raise AdimHatasi("Hedef dengesi geçersiz.")
-            st["az_pay"] = az
+            if isinstance(govde["az_pay"], bool) or not 0.0 <= az <= 1.0:      # (NaN da burada elenir)
+                raise AdimHatasi("Hedef dengesi %0 ile %100 arasında olmalı.")
+            st["az_pay"] = round(az, 4)
         if "hedef_satir" in govde:
             try:
                 n = int(govde["hedef_satir"])
@@ -1288,8 +1293,8 @@ def ornek_hedefi(veri, tablo):
 
 
 def ornek_taraf_kaydet(durum, tablo, kolonlar):
-    """Kimlik bazli orneklemin TARAF kolonlari (alici / gonderen kimligi): secilen kimliklerin islemlerinde gecen her
-    taraf degerinin tablodaki butun satirlari da ornekleme alinir."""
+    """Kimlik bazli orneklemin KARSI TARAF kolonlari (alici / gonderen kimligi; ISTEGE BAGLI, bos liste = yok): secilen
+    kimliklerin islemlerinde gecen her karsi taraf degerinin tablodaki butun satirlari da ornekleme alinir."""
     klasor = _klasor(durum)
 
     def islev(veri):
@@ -1299,11 +1304,11 @@ def ornek_taraf_kaydet(durum, tablo, kolonlar):
             if str(k) not in var:
                 raise AdimHatasi("«%s» kolonu tabloda yok." % str(k)[:60])
             if str(k) in kimlik:
-                raise AdimHatasi("«%s» tekil kimlik kolonu; taraf kolonu olarak seçilemez." % str(k)[:60])
+                raise AdimHatasi("«%s» tekil kimlik kolonu; karşı taraf kolonu olarak seçilemez." % str(k)[:60])
             if str(k) not in secili:
                 secili.append(str(k))
         if len(secili) > ORNEK_TARAF_EN_COK:
-            raise AdimHatasi("En çok %d taraf kolonu seçilebilir." % ORNEK_TARAF_EN_COK)
+            raise AdimHatasi("En çok %d karşı taraf kolonu seçilebilir." % ORNEK_TARAF_EN_COK)
         t["ornek_taraf"] = secili
     _guncelle(klasor, islev)
 
