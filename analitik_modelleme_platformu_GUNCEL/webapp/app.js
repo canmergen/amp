@@ -24348,7 +24348,8 @@ function kaynakSayfasiAc(alan, kart) {
         g_.dagilim = g_.dagilim || {}; g_.dagilimAcik = g_.dagilimAcik || {}; g_.takvim = g_.takvim || {}; g_.takvimAcik = g_.takvimAcik || {};
         el.textContent = "";
         k.ozetIsNot = null;
-        const bas = bolumBas("02", "Kolon Özeti", kisaAd(t));
+        /* (aynı çizim ÖRNEKLEMİN özeti için de kullanılır: D grubu; numara ve başlık çağırandan) */
+        const bas = bolumBas(k.ozetNo || "02", k.ozetBaslik || "Kolon Özeti", kisaAd(t));
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
@@ -24375,7 +24376,7 @@ function kaynakSayfasiAc(alan, kart) {
             : !oz_.tam ? "Aşağıdaki özet önceki hesaptan: tablonun yalnız ilk " + ftBinlik(oz_.satir) + " satırı. Tablonun tamamı hesaplanınca yenilenecek."
             : (oz_.hafizadan ? "Önceki hesap kullanılıyor: bu tablonun özeti daha önce hesaplanmıştı, yeniden hesaplanmadı. Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". Güncellemek için «Yeniden Hesapla»ya basın. "
                              : oz_.hesap_zaman ? "Son hesap: " + tarihSaat(oz_.hesap_zaman) + ". " : "")
-              + "Tablonun tamamından hesaplandı: " + ftBinlik(oz_.satir) + " satır (" + (oz_.motor === "veritabanı" ? "veritabanında" : oz_.motor === "spark" ? "Spark ile" : "tablo baştan sona okunarak") + ")."
+              + (t.ornek_mi ? "Örneklem veri setinin" : "Tablonun") + " tamamından hesaplandı: " + ftBinlik(oz_.satir) + " satır (" + (oz_.motor === "veritabanı" ? "veritabanında" : oz_.motor === "spark" ? "Spark ile" : "tablo baştan sona okunarak") + ")."
                 + (!oz_.yaklasik ? "" : oz_.motor === "spark" ? " Medyan, yüzdelikler ve kategorik olmayan kolonlarda farklı değer sayısı yaklaşık; diğer ölçüler tam."
                     : " Medyan ve yüzdelikler, değerlerin tamamı belleğe sığmadığı için rastgele bir örnekten yaklaşık hesaplandı; diğer ölçüler tam.")
                 + (oz_.uyari ? " " + oz_.uyari : ""));
@@ -26706,7 +26707,11 @@ function kaynakSayfasiAc(alan, kart) {
                 /* DURUM ÇİPLERİ: tablonun durumu tek bakışta (sayılar sunucudan). Yeşil = tamam, sarı = sizden iş bekliyor,
                    mavi = bilgi, gri = yok. */
                 k.cipler = elYap("div", "kts-tablo-cipler");
-                k.bas.append(elYap("span", "kts-tablo-ust", "TABLO"), k.ad, k.bilgi, cikar, k.cipler);
+                /* ÇALIŞMA VERİSİ: sonraki adımlar (baz tablo, metin konuları) bu tabloyu NEREDEN okur: tablonun tamamından ya da
+                   örneklem veri setinden. Çiple seçilir, hemen kaydedilir; örneklem ilk kez oluşunca kendiliğinden «Örneklem» olur. */
+                k.calisma = elYap("div", "kts-ozet-kaynak kts-calisma");
+                k.calisma.setAttribute("role", "group"); k.calisma.setAttribute("aria-label", "Çalışma verisi");
+                k.bas.append(elYap("span", "kts-tablo-ust", "TABLO"), k.ad, k.bilgi, cikar, k.cipler, k.calisma);
                 /* TABLO AÇIKLAMASI: açıklamayı DİL MODELİ yazar. Kullanıcı kutuya tablonun ne tuttuğunu, burada ne
                    yapıldığını ya da açıklamadan ne istediğini («daha geniş yaz», «şunu çıkar») yazar; yazdıkları açıklama
                    olmaz, dil modeline giden not olarak birikir. Beğenince ONAYLAR: onaylı metin kesin açıklamadır, kalıcı
@@ -26759,7 +26764,8 @@ function kaynakSayfasiAc(alan, kart) {
                      A · TABLOYA BAKIŞ (tablonun tamamı): 01 ilk satırlar, 02 kolon özeti, dil modelinin yorumu (ikisine dayanır)
                      B · TABLOYU TANIMLA: 03 tablo açıklaması, 04 kolon açıklamaları, 05 tekil kimlik / hedef / dönem / segment,
                          06 çalışılacak kolonlar
-                     C · ÇALIŞMA ÖRNEKLEMİ: 07 ön filtre, 08 örneklem stratejisi, 09 örneklem veri seti (ornekCiz) */
+                     C · ÇALIŞMA ÖRNEKLEMİ: 07 ön filtre, 08 örneklem stratejisi, 09 örneklem veri seti (ornekCiz)
+                     D · ÖRNEKLEMİN ÖZETİ (örneklem veri seti): 10 örneklemin kolon özeti (ozetCiz; örneklem oluşunca görünür) */
                 k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
                 const rb_ = bolumBas("05", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
                 rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin."));
@@ -26778,7 +26784,11 @@ function kaynakSayfasiAc(alan, kart) {
                 k.filtreBolum = elYap("div", "kts-bolum kts-filtre-bolum");
                 k.stratejiBolum = elYap("div", "kts-bolum kts-strateji-bolum");
                 k.ornekBolum = elYap("div", "kts-bolum kts-ornek-bolum");
-                k.kok.append(k.bas, k.grupA, k.onz, k.ozet, k.yorumKutu, k.grupB, k.tacik, k.acikBas, k.rolBolum, k.konf, k.grupC, k.filtreBolum, k.stratejiBolum, k.ornekBolum);
+                k.grupD = grupBas("D", "Örneklemin Özeti", "Kurduğunuz örneklem veri setinin kolon özeti: çalışma verisi örneklemken sonraki adımların okuduğu veri budur.", "Kapsam: örneklem veri seti");
+                k.ornekOzet = elYap("div", "kts-bolum kts-ornek-ozet");
+                k.d = { ozet: k.ornekOzet, ozetNo: "10", ozetBaslik: "Örneklemin Kolon Özeti" };
+                k.grupD.hidden = true; k.ornekOzet.hidden = true;
+                k.kok.append(k.bas, k.grupA, k.onz, k.ozet, k.yorumKutu, k.grupB, k.tacik, k.acikBas, k.rolBolum, k.konf, k.grupC, k.filtreBolum, k.stratejiBolum, k.ornekBolum, k.grupD, k.ornekOzet);
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
             }
@@ -26788,6 +26798,25 @@ function kaynakSayfasiAc(alan, kart) {
             k.bilgi.textContent = (tamOzet ? ftBinlik(t.ozet.satir) + " satır × " : "") + ftBinlik(t.kolon) + " kolon"
                 + (tamOzet ? "" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? " · satır sayısı hesaplanıyor" : " · satır sayısı henüz hesaplanmadı") + (t.yer ? " · " + t.yer : "");
             k.bilgi.title = tamOzet ? "Satır sayısı tablonun tamamından hesaplandı" : "Satır sayısı kolon özeti hesaplanınca yazılır";
+            { /* çalışma verisi çipleri (seçenekler sunucudan) */
+                const cl_ = t.calisma || {}, cImza = JSON.stringify([cl_, !!(t.ornek_veri || {}).olur]);
+                if (k.calismaImza !== cImza) {
+                    k.calismaImza = cImza;
+                    k.calisma.textContent = "";
+                    k.calisma.hidden = !(cl_.secenekler || []).length || !(t.ornek_veri || {}).olur;
+                    k.calisma.appendChild(elYap("b", "", "Çalışma verisi"));
+                    (cl_.secenekler || []).forEach(s_ => {
+                        const sec_ = cl_.secim === s_[0], yok_ = s_[0] === "ornek" && !cl_.ornek_ad;
+                        const b_ = elYap("button", "gl-cip gl-cip-tik" + (sec_ ? " secili" : ""), s_[0] === "ornek" && cl_.ornek_ad ? "Örneklem: " + cl_.ornek_ad + (cl_.ornek_satir ? " (" + ftBinlik(cl_.ornek_satir) + " satır)" : "") : s_[1]);
+                        b_.type = "button"; b_.disabled = yok_; b_.setAttribute("aria-pressed", sec_ ? "true" : "false");
+                        b_.title = yok_ ? "Önce örneklem veri setini oluşturun (C · Çalışma Örneklemi)"
+                            : s_[0] === "ornek" ? "Sonraki adımlar (baz tablo, metin konuları) bu tabloyu ÖRNEKLEM veri setinden okur; baz tablo örneklemden kurulur"
+                            : "Sonraki adımlar bu tabloyu tablonun tamamından okur";
+                        b_.onclick = () => { if (sec_) return; k.calisma.querySelectorAll("button").forEach(e => { e.disabled = true; }); istek("calisma_verisi_kaydet", { tablo: t.ad, secim: s_[0] }); };
+                        k.calisma.appendChild(b_);
+                    });
+                }
+            }
             tacikCiz(t, k);
             secimCiz(t, k);
             rolCiz(t, k);
@@ -26832,6 +26861,18 @@ function kaynakSayfasiAc(alan, kart) {
                     : ao_ && ao_.kolon ? "Kapsam: tablonun tamamı; «Örneklem» işaretli ölçüler hızlı örneklemden" : "Kapsam: tablonun tamamı";
                 k.grupKapsam.A.classList.toggle("sari", !!t.ozet && !t.ozet.tam);
                 k.grupKapsam.A.classList.toggle("mavi", !(t.ozet && !t.ozet.tam));
+                /* D · ÖRNEKLEMİN ÖZETİ: örneklem veri setinin (gizli kaydının) kolon özeti; ana tablonun özetiyle AYNI çizim */
+                const od_ = t.ornek_ozet || null;
+                k.grupD.hidden = !od_; k.ornekOzet.hidden = !od_;
+                if (od_) {
+                    const oz2_ = (od_.ozet || {}).zaman || 0;
+                    if (!kol[od_.ad] && !kolIstenen[od_.ad]) { kolIstenen[od_.ad] = 1; istek("kolonlar", { tablo: od_.ad, kolonlar_tablo: od_.ad }); }
+                    else if (k.d.ozetZaman !== undefined && oz2_ !== k.d.ozetZaman && kol[od_.ad]) istek("kolonlar", { tablo: od_.ad, kolonlar_tablo: od_.ad });
+                    k.d.ozetZaman = oz2_;
+                    if (!(od_.ozet_is && od_.ozet_is.durum === "calisiyor") && !k.d.ozetIstendi && (od_.ozet ? true : !od_.ozet_dur)) { k.d.ozetIstendi = 1; istek("ozet", { tablo: od_.ad, hafiza: 1, sessiz: 1 }); }
+                    ozetCiz(od_, k.d);
+                    k.grupKapsam.D.textContent = "Kapsam: örneklem veri seti " + od_.ad;
+                }
             }
             /* Kolon açıklamaları: sekme ilk açıldığında istenir, sonra yerinde kalır. */
             if (t.ad === secili && !kol[t.ad] && !kolIstenen[t.ad]) {

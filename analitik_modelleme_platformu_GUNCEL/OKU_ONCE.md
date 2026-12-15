@@ -5626,6 +5626,40 @@ ve sonuç klasörü kayıt klasörünün bulunduğu akış bölgesine de konur; 
 yerde kalır. Sonradan elle başka bölgeye taşınırsa geri alınmaz.
 
 **Doğrulanmayanlar:** canlı Dataiku'da ve gerçek veri boyutunda çalıştırılmadı (akış bölgesi çağrıları sahte proje
-nesneleriyle denendi). «Çalışma verisi: örneklem / tablonun tamamı» seçimi ve örneklemin kendi kolon özeti (D grubu)
-ayrı adımdır.
+nesneleriyle denendi).
+
+## Çalışma verisi (örneklem / tablonun tamamı) ve D · Örneklemin Özeti
+
+**Çalışma verisi** (tablonun başlık kartında, çiple; `t["calisma_verisi"]`, `kaynak_sayfa.calisma_tablosu`): sonraki
+adımların tabloyu NEREDEN okuduğu. Örneklem veri seti İLK KEZ oluşunca kendiliğinden «Örneklem» olur; kullanıcı
+«Tablonun tamamı»na dönebilir (sonraki yeniden oluşturmalarda seçimi korunur). Örneklem yokken «Örneklem» kapalıdır.
+
+Seçime UYAN adımlar:
+- **Baz tablo (Spark yolu; `baz_tarif.calisma_eslemesi`, `_spark_calistir`):** tarif ve sorgu DEĞİŞMEZ; yalnız okunan
+  veri seti değişir (işin girdileri ve görünümleri örneklem veri setine döner). Örneklemli tarif tablo küçük olsa da
+  Spark yolundan çalışır (pandas yolu kaynak tabloyu okurdu). Sonuç mesajında «Çalışma verisi: X tablosu ÖRNEKLEMİNDEN
+  okundu; baz tablo tablonun tamamı değildir» yazar.
+- **Metin konuları:** örneklem seçiliyse örneklem veri setinden, değilse ilk satırlardan.
+
+Seçime UYMAYAN (hep tablonun kendisinden): ilk satırlar, A grubundaki kolon özeti ve dil modeli yorumu, iskelet
+denetimi, gösterge paneli; veritabanı (sunucu) tabloları ve pandas yolu.
+
+**Çekirdek kısıtı (`tarif_spark.cekirdek_kisitla`):** kimlik bazlı örneklem, seçilen kimliklerin satırlarına ek olarak
+karşı tarafların BAŞKA kimliklere ait satırlarını da taşır (`AMP_ORNEK_ROL = "baglam"`); o kimliklerin verisi eksiktir
+ve model gözlemi değildir. Bağlam satırlar hesaba GİRER (karşı taraf düzeyindeki toplamalar için gereklidir), ama baz
+tablonun SONUCUNDAN bağlam kimliklerin satırları atılır: yalnız örnekleme seçilen (çekirdek) kimlikler kalır. Kısıt
+ancak tablonun «Tekil Kimlik» kolonları sonuçta AYNI adla varsa uygulanır (değerler metne çevrilip kırpılarak
+eşleştirilir); yoksa sonuç olduğu gibi kalır ve mesajda «DİKKAT: ... AYIKLANAMADI» yazar. Karşı taraf seçilmeden
+kurulan örneklemde bağlam satırı olmadığı için kısıt gerekmez.
+
+**Bilinen sınırlar:** örneklemden kurulan baz tabloda olay oranı örneklemin oranıdır (hedef dengesi nedeniyle tablonun
+oranı değildir); `AMP_ORNEK_AGIRLIK` baz tabloya kendiliğinden TAŞINMAZ. Aynı tarif tablonun tamamında koşulmak
+istenirse çalışma verisi «Tablonun tamamı» yapılıp baz tablo yeniden oluşturulur (aynı veri setinin üzerine yazar).
+
+**D · Örneklemin Özeti (10 Örneklemin Kolon Özeti):** örneklem veri seti oluşunca görünür. Örneklemin GİZLİ KAYDI
+(`_ornek_kaydi_ac`: `veri["tablo"][<X_ORNEK>]`, `ornek_kaynak` alanıyla) açılır; `veri["tablolar"]` listesine girmez
+(sekmesi olmaz, baz tablo adımlarında görünmez). Kolon özeti bu kayıt üzerinden, ana tablonunkiyle AYNI kodla
+hesaplanır ve AYNI çizimle gösterilir (`ozetCiz`; değer listeleri, takvim, adımlar dahil). Kendiliğinden
+hesaplanmaz: «Özeti Hesapla» ile istenir. Örneklem yeniden oluşturulunca kayıt sıfırlanır (eski özet geçersizdir).
+Ana tablo sayfadan çıkarılınca gizli kayıt da silinir.
 

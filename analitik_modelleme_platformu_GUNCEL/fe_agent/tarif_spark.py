@@ -41,6 +41,41 @@ def _json_oku(klasor, yol):
         return None
 
 
+def cekirdek_kisitla(df, okunan, kisitlar):
+    """Kimlik bazli ORNEKLEMDEN kurulan baz tabloyu CEKIRDEK kimliklerle sinirlar.
+    Kimlik bazli orneklem, secilen kimliklerin satirlarina ek olarak karsi taraflarin BASKA kimliklere ait satirlarini da
+    tasir (AMP_ORNEK_ROL = "baglam"); o kimliklerin verisi eksiktir ve model gozlemi DEGILDIR. Baglam satirlar hesaba
+    GIRER (karsi taraf duzeyindeki toplamalar icin gereklidir); yalniz SONUCTAN baglam kimliklerin satirlari atilir.
+    okunan: {orneklem veri setinin adi: DataFrame}; kisitlar: [{"tablo", "kimlik": [kolonlar]}].
+    Doner: (df, [{"tablo", "durum": "uygulandi" | "kolon_yok" | "rol_yok", "kimlik"}]). Kisit ancak kimlik kolonlarinin HEPSI
+    sonucta AYNI adla varsa uygulanir (degerler metne cevrilip kirpilarak eslestirilir); yoksa sonuc oldugu gibi kalir
+    ve durum bunu soyler (ekranda uyari olur)."""
+    from pyspark.sql import functions as F
+    from fe_agent import ornek_spark
+    durumlar = []
+    sonuc_ad = dict((c.lower(), c) for c in df.columns)
+    for k in kisitlar or []:
+        kimlik = [str(c) for c in k.get("kimlik") or []]
+        kaynak = okunan.get(str(k.get("tablo")).split(".")[-1])
+        if kaynak is None or ornek_spark.ROL_KOLONU not in kaynak.columns:
+            durumlar.append({"tablo": k.get("tablo"), "durum": "rol_yok", "kimlik": kimlik})
+            continue
+        kaynak_ad = dict((c.lower(), c) for c in kaynak.columns)
+        if not kimlik or any(c.lower() not in sonuc_ad or c.lower() not in kaynak_ad for c in kimlik):
+            durumlar.append({"tablo": k.get("tablo"), "durum": "kolon_yok", "kimlik": kimlik})
+            continue
+        metin = lambda d_, ad_: F.trim(d_["`%s`" % ad_.replace("`", "``")].cast("string"))      # noqa: E731
+        cek = kaynak.where(F.col(ornek_spark.ROL_KOLONU) == "cekirdek").select(
+            *[metin(kaynak, kaynak_ad[c.lower()]).alias("ck%d__" % i) for i, c in enumerate(kimlik)]).distinct()
+        kosul = None
+        for i, c in enumerate(kimlik):
+            p = metin(df, sonuc_ad[c.lower()]) == cek["ck%d__" % i]
+            kosul = p if kosul is None else (kosul & p)
+        df = df.join(cek, kosul, "left_semi")
+        durumlar.append({"tablo": k.get("tablo"), "durum": "uygulandi", "kimlik": kimlik})
+    return df, durumlar
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdiler: kaynak veri setleri. Ciktilar: baz veri seti ve sonuc klasoru."""
     import dataiku
@@ -80,6 +115,10 @@ def recete_calistir():
         sonuc["hata"] = "Tarifteki şu tablolar recipe'in girdileri arasında yok: %s" % ", ".join(eksik)
     else:
         df = calistir(sql, gorunumler, istek["sorgu"])
+        # CEKIRDEK KISITI: girdi KIMLIK BAZLI orneklemse sonuc yalniz CEKIRDEK kimliklerle sinirlanir (cekirdek_kisitla)
+        if istek.get("cekirdek"):
+            okunan = dict((kisa(str(t_)), d_) for d_, t_ in ((gorunumler[g_], t2) for g_, t2 in (istek.get("gorunumler") or {}).items()))
+            df, sonuc["cekirdek"] = cekirdek_kisitla(df, okunan, istek["cekirdek"])
         dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), df)
         yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
         sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns)})

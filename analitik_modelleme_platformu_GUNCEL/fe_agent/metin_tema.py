@@ -201,7 +201,7 @@ def _oku(veri, tablo, kolonlar):
     from fe_agent import adim_birlestirme as B
     t = (veri.get("tablo") or {}).get(tablo) or {}
     orn = ((t.get("ornek_veri") or {}).get("ad")) if isinstance(t.get("ornek_veri"), dict) else None
-    if orn:
+    if orn and t.get("calisma_verisi", "ornek") == "ornek":       # (calisma verisi «tablonun tamami» secildiyse ilk satirlar)
         try:
             from fe_agent import iskelet
             return iskelet._kolon_oku(orn, list(kolonlar), OKUNAN_SATIR), "ornek"

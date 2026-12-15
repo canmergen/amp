@@ -489,7 +489,8 @@ def _baz_tarif_uygula(durum):
         raise
     durum["veri_seti"] = ad
     durum["birlestirme"] = {"plan": None, "dataset": ad, "dosya": None, "tarif": True,
-                            "ozet": {"satir": oz["satir"], "kolon": oz["kolon"]}}
+                            "ozet": {"satir": oz["satir"], "kolon": oz["kolon"]},
+                            "ornekli": list(oz.get("ornekli") or []), "cekirdek": list(oz.get("cekirdek") or [])}
     onbellek_temizle()
     if baz is not None:
         # kucuk sonuc bellekte: kopya ve profil ayni tablodan (ayrica is calistirilmaz)
@@ -509,6 +510,15 @@ def _baz_tarif_uygula(durum):
         satirlar.append("  Üretilen değişken : %s" % _sayi(len(tarif["ozellikler"])))
     satirlar.append("  Baz veri seti : %s satır × %s kolon" % (_sayi(oz["satir"]), _sayi(oz["kolon"])))
     satirlar.append("  Hesap : %s" % _degerde(baz_tarif.YOL_ADI.get(oz["yol"], oz["yol"])))
+    # CALISMA VERISI: baz tablo ORNEKLEMDEN kurulduysa acikca yazar (tablonun tamami DEGILDIR)
+    for o_ in oz.get("ornekli") or []:
+        satirlar.append("  Çalışma verisi : %s tablosu ÖRNEKLEMİNDEN okundu (%s); baz tablo tablonun tamamı değildir"
+                        % (_degerde(o_["tablo"]), _degerde(o_["ornek"])))
+    for c_ in oz.get("cekirdek") or []:
+        satirlar.append("  Örneklem kimlikleri : %s" % (
+            "yalnız örnekleme seçilen kimlikler bırakıldı (karşı tarafların eksik verili kimlikleri atıldı)" if c_.get("durum") == "uygulandi"
+            else "DİKKAT: sonuçta %s kolonu aynı adla olmadığı için karşı tarafların eksik verili kimlikleri AYIKLANAMADI; "
+                 "baz tabloda kimlik kolonunu aynı adla tutun" % _degerde(", ".join(c_.get("kimlik") or []))))
     satirlar.append("  Kayıt : %s veri seti" % ad)
     # SON DENETIM (fe_agent/baz_denetim.py): tablo olustuktan sonra KODLA testler + dil modelinin yorumu (cift dikis)
     from fe_agent import baz_denetim

@@ -633,6 +633,9 @@ def tablo_cikar(durum, ad):
 
     def islev(veri):
         veri["tablolar"] = [t for t in veri.get("tablolar") or [] if t != ad]
+        orn = (((veri.get("tablo") or {}).get(ad) or {}).get("ornek_veri") or {}).get("ad")
+        if orn and ((veri.get("tablo") or {}).get(orn) or {}).get("ornek_kaynak") == ad:
+            veri["tablo"].pop(orn, None)             # orneklemin gizli kaydi da gider
         (veri.get("tablo") or {}).pop(ad, None)
         from fe_agent import iskelet        # iskelet bu tabloysa plani ve denetimi de silinir
         iskelet.tablo_cikti(veri, ad)
@@ -1392,7 +1395,15 @@ def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=Non
             kayit.update(yontem="kimlik", kimlik=sonuc.get("kimlik") or {}, hedef=dict(sonuc.get("hedef") or {}, tablo=gorunen_ad((kimlik_istek.get("hedef") or {}).get("tablo") or "") if (kimlik_istek.get("hedef") or {}).get("tablo") else ""),
                          taraf=sonuc.get("taraf") or {}, cekirdek_satir=int(sonuc.get("cekirdek_satir") or 0), baglam_satir=int(sonuc.get("baglam_satir") or 0),
                          kimlikli_satir=int(sonuc.get("kimlikli_satir") or 0))
-        _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(ornek_veri=kayit))
+        def yaz(veri):
+            t_ = _tablo(veri, tablo)
+            t_["ornek_veri"] = kayit
+            if "calisma_verisi" not in t_:          # orneklem ILK KEZ olustu: sonraki adimlar onunla calisir (geri alinabilir)
+                t_["calisma_verisi"] = "ornek"
+            _ornek_kaydi_ac(veri, tablo, kayit)     # orneklemin kolon ozeti icin gizli kayit (yenisi: eski ozet gecersiz)
+        _guncelle(klasor, yaz)
+        with _KILIT:
+            _DAGILIM.pop(_dagilim_yolu(klasor, ad), None)
         _is_yaz(klasor, tablo, "ornek", durum="bitti", bit=time.time())
     except Exception as e:      # pylint: disable=broad-except
         _is_yaz(klasor, tablo, "ornek", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
@@ -2106,6 +2117,99 @@ def kolon_yaz(durum, tablo, kolon, not_metni=""):
 # ===========================================================================
 # SAYFANIN VERISI
 # ===========================================================================
+def _ozet_alani(oz, t):
+    """Sayfaya giden kolon ozeti kaydi (ozet yoksa None)."""
+    if not oz:
+        return None
+    return {"satir": int(oz.get("satir") or 0), "zaman": oz.get("zaman") or 0,
+            "eski": oz.get("surum") != OZET_SURUM,
+            # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
+            "tam": bool(oz.get("tam")) and oz.get("satir_belli", True), "uyari": oz.get("uyari") or "",
+            "uyari_ayrinti": oz.get("uyari_ayrinti") or "",
+            "uyari_neden": oz.get("uyari_neden") or "",
+            "motor": oz.get("motor") or "", "yaklasik": bool(oz.get("yaklasik")),
+            # hafizadan: ozet bu calismada hesaplanmadi, tablonun kalici hafizasindan alindi
+            "hafizadan": bool(oz.get("hafizadan")),
+            # iz: tablo ozet hesaplandiktan sonra degisti mi ({"durum": "ayni" | "degisti" |
+            # "bilinmiyor", "farklar", "neden", "zaman", "devralindi", "boyut", "dosya"} | None)
+            "iz": t.get("iz_denetim") if isinstance(t.get("iz_denetim"), dict) else None,
+            "hesap_zaman": oz.get("hesap_zaman") or oz.get("zaman") or 0,
+            # kismi: hesap suruyor, degerler geldikce guncellenir. adimlar: hesabin adimlari ve
+            # sureleri ([{"kod", "ad", "durum", "sure", "biten", "toplam"}]); is bitince de kalir
+            "kismi": bool(oz.get("kismi")), "adimlar": oz.get("adimlar") or [],
+            # ornek: ozet (ya da bir bolumu) RASTGELE ORNEKLEMDEN ({"satir", "yontem", "dosya",
+            # "toplam_dosya", "tamam", "kolon": su an orneklemden gelen kolon sayisi, "yalniz"})
+            "ornek": oz.get("ornek") or None,
+            # kaynak: Spark isinin kac yurutucu / cekirdekle calistigi (yavasligin nedeni olabilir)
+            "kaynak": oz.get("kaynak") or None,
+            "toplam_sure": oz.get("toplam_sure"),
+            # tam_tarama False: COK BUYUK tabloda tam tarama yapilmadi / yapilmayacak (olculer orneklemden;
+            # kategorik degerler, takvim ve kesin olculer tablonun tamamindan). «Tamamını Tara» ile istenir.
+            "tam_tarama": False if oz.get("tam_tarama") is False else None}
+
+
+# ===========================================================================
+# CALISMA VERISI: sonraki adimlar (baz tablo, metin konulari) tabloyu NEREDEN okur: tablonun tamamindan ("tam") ya da
+# orneklem veri setinden ("ornek"). Tablo basina secilir (t["calisma_verisi"]); orneklem ilk kez olusturulunca
+# kendiliginden "ornek" olur (kullanici geri alabilir). Orneklem veri seti yoksa hep "tam".
+# ORNEKLEMIN GIZLI KAYDI: orneklem veri seti olusturulunca veri["tablo"][<X_ORNEK>] acilir ama veri["tablolar"]
+# listesine GIRMEZ (sekmesi olmaz, baz tablo adimlarinda gorunmez). Orneklemin kolon ozeti bu kayit uzerinden, ana
+# tabloninkiyle AYNI kodla hesaplanir ve gosterilir (D grubu). Orneklem yeniden olusturulunca kayit SIFIRLANIR (ozeti
+# eskimistir).
+# ===========================================================================
+CALISMA_VERILERI = (("tam", "Tablonun tamamı"), ("ornek", "Örneklem"))
+
+
+def calisma_verisi(t):
+    """"ornek" | "tam"."""
+    return "ornek" if t.get("calisma_verisi") == "ornek" and (t.get("ornek_veri") or {}).get("ad") else "tam"
+
+
+def calisma_tablosu(veri, ad):
+    """Sonraki adimlarin OKUYACAGI veri seti: calisma verisi orneklemse orneklem veri seti, degilse tablonun kendisi."""
+    t = (veri.get("tablo") or {}).get(ad) or {}
+    return (t.get("ornek_veri") or {}).get("ad") if calisma_verisi(t) == "ornek" else ad
+
+
+def calisma_verisi_kaydet(durum, tablo, secim):
+    klasor = _klasor(durum)
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if secim not in [c[0] for c in CALISMA_VERILERI]:
+            raise AdimHatasi("Çalışma verisi geçersiz.")
+        if secim == "ornek" and not (t.get("ornek_veri") or {}).get("ad"):
+            raise AdimHatasi("Önce örneklem veri setini oluşturun (C · Çalışma Örneklemi).")
+        t["calisma_verisi"] = secim
+    _guncelle(klasor, islev)
+
+
+def _ornek_kaydi_ac(veri, tablo, kayit):
+    """Orneklem veri setinin gizli kaydini (yeniden) acar. Ayni adla sayfaya EKLENMIS gercek bir tablo varsa dokunulmaz."""
+    from fe_agent import ornek_spark
+    ad = kayit["ad"]
+    if ad in (veri.get("tablolar") or []):
+        return
+    ana = veri["tablo"][tablo]
+    kolonlar, tur = list(ana.get("kolonlar") or []), dict(ana.get("tur") or {})
+    ek = [ornek_spark.ROL_KOLONU, ornek_spark.AGIRLIK_KOLONU] if kayit.get("yontem") == "kimlik" else []
+    turler = dict((k, tur.get(k, "")) for k in kolonlar)
+    turler.update(dict(zip(ek, ("metin", "ondalıklı"))))
+    veri["tablo"][ad] = {"kolonlar": kolonlar + ek, "tur": turler, "ornek_kaynak": tablo, "sozluk": "", "aciklama": {},
+                         "tablo_aciklama": "", "tablo_onay": False, "tablo_notlar": [], "tablo_surum": TABLO_SURUM}
+
+
+def _ornek_ozet_alani(klasor, veri, tablo, t):
+    """D grubu: orneklemin gizli kaydinin sayfaya giden ozeti ({"ad", "gorunen", "kolon", "ozet", "ozet_is", ...}) | None."""
+    ad = (t.get("ornek_veri") or {}).get("ad")
+    to = (veri.get("tablo") or {}).get(ad) if ad else None
+    if not isinstance(to, dict) or to.get("ornek_kaynak") != tablo:
+        return None
+    ozet_devam_dene(klasor, ad, to)
+    return {"ad": ad, "gorunen": ad, "yer": "", "kolon": len(to.get("kolonlar") or []), "ornek_mi": True, "ozet_eksik": [],
+            "ozet": _ozet_alani(_gosterilen_ozet(klasor, ad, to), to), "ozet_is": _is_durumu(klasor, ad, "ozet"), "ozet_dur": bool(to.get("ozet_dur"))}
+
+
 def alan(durum):
     """Sayfanin cizdigi her sey (kolon listeleri ve ilk satirlar haric: onlar tablo basina ayri istenir)."""
     klasor = _klasor(durum)
@@ -2172,32 +2276,12 @@ def alan(durum):
                           # eski: ozet su anki OZET_SURUM ile hesaplanmamis (sayfa bir kez yeniden hesaplatir)
                           # dur: kullanici hesabi durdurdu (sayfa kendiliginden yeniden baslatmaz)
                           "ozet_dur": bool(t.get("ozet_dur")),
-                          "ozet": ({"satir": int(oz.get("satir") or 0), "zaman": oz.get("zaman") or 0,
-                                    "eski": oz.get("surum") != OZET_SURUM,
-                                    # tam: tablonun tamamindan (onceki surumlerin ozeti yalniz ilk satirlardandi)
-                                    "tam": bool(oz.get("tam")) and oz.get("satir_belli", True), "uyari": oz.get("uyari") or "",
-                                    "uyari_ayrinti": oz.get("uyari_ayrinti") or "",
-                                    "uyari_neden": oz.get("uyari_neden") or "",
-                                    "motor": oz.get("motor") or "", "yaklasik": bool(oz.get("yaklasik")),
-                                    # hafizadan: ozet bu calismada hesaplanmadi, tablonun kalici hafizasindan alindi
-                                    "hafizadan": bool(oz.get("hafizadan")),
-                                    # iz: tablo ozet hesaplandiktan sonra degisti mi ({"durum": "ayni" | "degisti" |
-                                    # "bilinmiyor", "farklar", "neden", "zaman", "devralindi", "boyut", "dosya"} | None)
-                                    "iz": t.get("iz_denetim") if isinstance(t.get("iz_denetim"), dict) else None,
-                                    "hesap_zaman": oz.get("hesap_zaman") or oz.get("zaman") or 0,
-                                    # kismi: hesap suruyor, degerler geldikce guncellenir. adimlar: hesabin adimlari ve
-                                    # sureleri ([{"kod", "ad", "durum", "sure", "biten", "toplam"}]); is bitince de kalir
-                                    "kismi": bool(oz.get("kismi")), "adimlar": oz.get("adimlar") or [],
-                                    # ornek: ozet (ya da bir bolumu) RASTGELE ORNEKLEMDEN ({"satir", "yontem", "dosya",
-                                    # "toplam_dosya", "tamam", "kolon": su an orneklemden gelen kolon sayisi, "yalniz"})
-                                    "ornek": oz.get("ornek") or None,
-                                    # kaynak: Spark isinin kac yurutucu / cekirdekle calistigi (yavasligin nedeni olabilir)
-                                    "kaynak": oz.get("kaynak") or None,
-                                    "toplam_sure": oz.get("toplam_sure"),
-                                    # tam_tarama False: COK BUYUK tabloda tam tarama yapilmadi / yapilmayacak (olculer orneklemden;
-                                    # kategorik degerler, takvim ve kesin olculer tablonun tamamindan). «Tamamını Tara» ile istenir.
-                                    "tam_tarama": False if oz.get("tam_tarama") is False else None}
-                                   if oz else None)})
+                          "ozet": _ozet_alani(oz, t),
+                          # CALISMA VERISI: sonraki adimlar bu tabloyu nereden okur ("tam" | "ornek"); secenekler sunucudan
+                          "calisma": {"secim": calisma_verisi(t), "secenekler": [list(c) for c in CALISMA_VERILERI],
+                                      "ornek_ad": (t.get("ornek_veri") or {}).get("ad") or "", "ornek_satir": (t.get("ornek_veri") or {}).get("satir")},
+                          # ORNEKLEMIN KENDI KOLON OZETI (D grubu): orneklem veri setinin gizli kaydi | None
+                          "ornek_ozet": _ornek_ozet_alani(klasor, veri, ad, t)})
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
@@ -2232,6 +2316,8 @@ def islem(durum, ad, govde):
         ornek_olustur(durum, tablo)
     elif ad == "ornek_strateji_kaydet":
         ornek_strateji_kaydet(durum, tablo, govde.get("strateji"))
+    elif ad == "calisma_verisi_kaydet":
+        calisma_verisi_kaydet(durum, tablo, str(govde.get("secim") or ""))
     elif ad == "ornek_filtre_kaydet":
         ornek_filtre_kaydet(durum, tablo, govde.get("filtre"))
     elif ad == "ornek_taraf_kaydet":

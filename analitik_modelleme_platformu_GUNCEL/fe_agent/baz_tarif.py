@@ -274,10 +274,28 @@ def _df_yaz(ad, df):
         raise AdimHatasi("Baz tablo hesaplandı ama %s veri setine yazılamadı." % ad)
 
 
-def _spark_calistir(tarif, ad, sahip, kimlik=None):
+def calisma_eslemesi(veri, tablolar):
+    """CALISMA VERISI (kaynak_sayfa.calisma_verisi): {tablo: okunacak veri seti} (orneklem secili tabloda orneklem veri
+    seti) ve KIMLIK BAZLI orneklemlerin cekirdek kisitlari ([{"tablo": orneklem veri seti, "kimlik": [kimlik kolonlari]}]).
+    Kimlik bazli orneklem, secilen kimliklerin satirlarina EK olarak karsi taraflarin baska kimliklere ait satirlarini
+    da tasir (baglam); bu kimliklerin verisi EKSIKTIR. Baz tablo bu yuzden yalniz CEKIRDEK kimliklerle sinirlanir."""
+    esleme, cekirdek = {}, []
+    for ad in tablolar:
+        t = (veri.get("tablo") or {}).get(ad) or {}
+        okunan = ks.calisma_tablosu(veri, ad)
+        esleme[ad] = okunan
+        if okunan != ad and (t.get("ornek_veri") or {}).get("yontem") == "kimlik" and (((t.get("ornek_veri") or {}).get("taraf") or {}).get("kolonlar")):
+            cekirdek.append({"tablo": okunan, "kimlik": list(ks.roller(t)["kimlik"]["kolonlar"])})
+    return esleme, cekirdek
+
+
+def _spark_calistir(tarif, ad, sahip, kimlik=None, esleme=None, cekirdek=None):
     from fe_agent import spark_is, tarif_spark
-    girdiler = [t["ad"] for t in tarif["tablolar"]]
-    kosu = spark_is.calistir("tarif", girdiler, {"cikti": ad, "sorgu": tarif["sorgu"], "gorunumler": tarif["gorunumler"], "kimlik": list(kimlik or [])},
+    esleme = esleme or {}
+    girdiler = [esleme.get(t["ad"], t["ad"]) for t in tarif["tablolar"]]
+    gorunumler = dict((g, esleme.get(t_, t_)) for g, t_ in (tarif["gorunumler"] or {}).items())
+    kosu = spark_is.calistir("tarif", girdiler, {"cikti": ad, "sorgu": tarif["sorgu"], "gorunumler": gorunumler, "kimlik": list(kimlik or []),
+                                                 "cekirdek": list(cekirdek or [])},
                              sahip, cikti_adi=ad)
     return spark_is.sonuc_oku("tarif", tarif_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
 
@@ -297,6 +315,10 @@ def olustur(durum, ad):
     kolon = len(tarif["kolonlar"])
     baz = None
     tekil = None                # tablonun TAMAMINDA tekil kimlik sayisi (yalniz Spark yolunda isin icinde olculur)
+    # CALISMA VERISI: orneklem secili tablolar orneklem veri setinden okunur (yalniz Dataiku veri setlerinde; Spark yolu)
+    esleme, cekirdek = calisma_eslemesi(veri, tablolar) if tarif["tur"] != "veritabanı" else ({}, [])
+    ornekli = [{"tablo": ks.gorunen_ad(t_), "ornek": o_} for t_, o_ in esleme.items() if o_ != t_]
+    cekirdek_durum = None
     if tarif["tur"] == "veritabanı":
         yol = "veritabanı"
         try:
@@ -320,18 +342,23 @@ def olustur(durum, ad):
                                  "çalıştırıp sonucu %s adıyla yazabilirsiniz."
                                  % (ks._sayi(satir), ks._sayi(kolon), ad, sunucu_tablo._hata_metni(e), ad))
     else:
-        yol = _motor(tablolar)
+        yol = "spark" if ornekli else _motor(tablolar)      # (orneklemli tarif HEP Spark: pandas yolu kaynak tabloyu okur)
         if yol == "spark":
             from fe_agent import baz_denetim
-            sonuc = _spark_calistir(tarif, ad, klasor, baz_denetim.anahtar(veri, tarif["ref"])[0])
+            sonuc = _spark_calistir(tarif, ad, klasor, baz_denetim.anahtar(veri, tarif["ref"])[0], esleme, cekirdek)
             satir, kolon = int(sonuc.get("satir") or 0), int(sonuc.get("kolon") or kolon)
             tekil = sonuc.get("tekil")
+            cekirdek_durum = sonuc.get("cekirdek")
         else:
             baz = B._df(veri, tarif["ref"], tarif["kolonlar"], None, [])
             _veri_seti_kur(ad, tablolar)
             _df_yaz(ad, baz)
             satir = int(len(baz))
     ozet = {"satir": satir, "kolon": kolon, "yol": yol}
+    if ornekli:                 # baz tablo ORNEKLEMDEN kuruldu: hangi tablolar, cekirdek kisiti uygulandi mi
+        ozet["ornekli"] = ornekli
+        if cekirdek:
+            ozet["cekirdek"] = cekirdek_durum or []
     if tekil is not None:
         ozet["tekil"] = int(tekil)
     kayit = dict(tarif, veri_seti=ad, ozet=ozet, zaman=time.time())

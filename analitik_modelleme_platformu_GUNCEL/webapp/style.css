@@ -6833,6 +6833,9 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-tablo-ad { overflow-wrap: anywhere; font-size: var(--fs-blok); }
 .kts-tablo-bilgi { flex: 1; min-width: 0; color: var(--metin-soluk); }
 .kts-tablo-cipler { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: var(--b-2); }
+/* çalışma verisi: sonraki adımların bu tabloyu nereden okuduğu (başlık kartında, durum çiplerinin altında) */
+.kts-tablo-bas > .kts-calisma { flex: 0 0 100%; }
+.kts-tablo-bas > .kts-calisma[hidden] { display: none; }
 /* ÇİP: kısa durum etiketi. Yeşil = tamam, sarı = sizden iş bekliyor, kırmızı = bu haliyle olmaz, mavi = bilgi, gri = yok. */
 .kts-cip { display: inline-block; max-width: 100%; padding: 1px 10px; border: 1px solid var(--kenar-guclu); border-radius: 999px; background: var(--yuzey-alt);
   font-size: var(--fs-ustbar); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
