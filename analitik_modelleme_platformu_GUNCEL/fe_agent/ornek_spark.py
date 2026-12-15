@@ -10,7 +10,10 @@ Istek (proje degiskeni ISTEK_DEGISKENI): {"kosu_id", "cikti", "dosyalar": [ornek
 Sonuc (sonuc klasoru, SONUC_DOSYA): {"kosu_id", "satir", "kolon", "dosya"} ya da {"hata"}.
 Satir sayisi yazilan veri setinden SAYILIR.
 
-KIMLIK BAZLI ORNEKLEM (istek["yontem"] == "kimlik"; tablonun «Tekil Kimlik» rolu seciliyse)
+YONTEM kullanicinin sectigi STRATEJIDIR (kaynak_sayfa.ornek_stratejisi; her tabloda dogru yontem ayni degildir):
+"dosya" (yukaridaki; ozetin dosyalari), "satir" (rastgele satir: satir_ornegi) ya da "kimlik" (asagidaki).
+
+KIMLIK BAZLI ORNEKLEM (istek["yontem"] == "kimlik"; tablonun «Tekil Kimlik» rolu secili olmali)
   Rastgele satir / dosya orneklemi bir kimligin (ve bir alicinin) islemlerini BOLER: «bu aliciya gecen hafta 30 EFT
   geldi» orneklemde «3» gorunur; degisken gelistirmek icin ise yaramaz. Bu yontemde:
     1) KIMLIK secilir, satir degil: secilen kimligin tablodaki BUTUN satirlari alinir (CEKIRDEK satirlar).
@@ -161,6 +164,14 @@ def kimlik_ornegi(df, kimlik, taraflar=(), hedef_satir=100000000, az_pay=AZ_PAY,
     return ornek, rapor, onbellek
 
 
+def satir_ornegi(df, hedef_satir, tohum=TOHUM):
+    """RASTGELE SATIR orneklemi: (orneklem, secilme orani, tablonun satir sayisi). Her satir ayni olasilikla secilir;
+    tablo hedeften kucukse tamami alinir. Secim tohumla yeniden uretilebilir."""
+    tablo_satir = int(df.count())
+    oran = min(1.0, float(hedef_satir) / tablo_satir) if tablo_satir else 1.0
+    return (df if oran >= 1.0 else df.sample(False, oran, int(tohum))), oran, tablo_satir
+
+
 def kimlik_raporu(yazilan, rapor):
     """Yazilan orneklemden sayilar (rapora eklenir): cekirdek / baglam satir, taraf kolonu basina en cok satirli
     taraflarin SATIR SAYILARI (taraf degerleri yazilmaz)."""
@@ -213,7 +224,8 @@ def recete_calistir():
     try:
         dosyalar = [str(d) for d in (istek.get("dosyalar") or []) if d]
         kimlikli = istek.get("yontem") == "kimlik" and bool(istek.get("kimlik"))
-        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not (dosyalar or kimlikli):
+        satirli = istek.get("yontem") == "satir"
+        if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not (dosyalar or kimlikli or satirli):
             raise RuntimeError("Bu recipe için bekleyen bir örneklem isteği yok; örneklem veri setini Kaynak Tablolar sayfasından oluşturun.")
         sql = SQLContext(SparkContext.getOrCreate())
         hedef = istek.get("hedef") if isinstance(istek.get("hedef"), dict) else {}
@@ -226,7 +238,7 @@ def recete_calistir():
         if kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],
-                                                   int(istek.get("hedef_satir") or 100000000), float(istek.get("az_pay") or AZ_PAY),
+                                                   int(istek.get("hedef_satir") or 100000000), AZ_PAY if istek.get("az_pay") is None else float(istek["az_pay"]),
                                                    hedef_kolon=str(hedef["kolon"]) if hedef.get("kolon") and not hedef.get("tablo") else None,
                                                    hedef_df=hedef_df, hedef_kimlik=[str(k) for k in hedef.get("kimlik") or []],
                                                    hedef_df_kolon=str(hedef.get("kolon") or "") if hedef_df is not None else None)
@@ -238,6 +250,12 @@ def recete_calistir():
                     o.unpersist()
                 except Exception:   # pylint: disable=broad-except
                     pass
+        elif satirli:
+            # RASTGELE SATIR: her satir ayni olasilikla (her kimligin tek satiri olan tablolar icin)
+            ornek, oran, tablo_satir = satir_ornegi(df, int(istek.get("hedef_satir") or 100000000))
+            dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), ornek)
+            yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
+            sonuc.update({"yontem": "satir", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "tablo_satir": tablo_satir, "oran": oran})
         else:
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), oku(sql, df, dosyalar))
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))

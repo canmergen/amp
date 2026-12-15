@@ -5532,3 +5532,25 @@ yapılmaz; o adımlar «Atlandı» görünür.
 - Örneklem dosya düzeyinde alınır (dosya listesine eşit aralıklarla yayılmış dosyalar; dönem / segment rolü varsa
   onlara göre). Dosyalar ölçülen değere göre sıralıysa örneklem ortalaması sapabilir; şüphede «Tamamını Tara».
 - Küçük tabloda değişen bir şey yok: tablo zaten tamamından hesaplanır.
+
+## Örneklem stratejisi: örneklem veri seti oluşturulmadan önce tablo başına sorulur
+
+Doğru örneklem tablodan tabloya değişir: her kimliğin tek satırı olan tabloda (müşteri, başvuru) rastgele satır yeter;
+işlem tablosunda kimlik bazlı gerekir. Bu yüzden yöntem varsayılanla seçilmez, KULLANICIYA SORULUR:
+`t["ornek_strateji"] = {"yontem", "az_pay", "hedef_satir"}` (tabloyla saklanır; `kaynak_sayfa.ornek_stratejisi`).
+
+- **Yöntem seçilmeden iş başlamaz.** «Örneklem Veri Setini Oluştur» kapalıdır, sarı «Yöntem seçin» görünür; sunucu da
+  reddeder («Önce örneklem stratejisini seçin ...»).
+- **Yöntemler** (çiple seçilir, hemen kaydedilir; her birinin ne için olduğu ipucunda):
+  - *Kimlik bazlı*: kimliğin bütün satırları (yukarıdaki bölüm). «Tekil Kimlik» rolü ister.
+  - *Rastgele satır*: her satır aynı olasılıkla (`ornek_spark.satir_ornegi`). Rol ya da kolon özeti istemez.
+  - *Rastgele dosyalar*: kolon özetinin seçtiği dosyalar (önceki davranış). Özette örneklem olmasını ister.
+  Bu tabloda kurulamayan yöntemin çipi kapalıdır; nedeni ipucunda yazar.
+- **Alt seçimler** yönteme göre görünür (varsayılanları seçili gelir, değiştirilebilir):
+  - *Örneklem büyüklüğü* (kimlik bazlı, rastgele satır): 10 / 50 / 100 / 500 milyon satır; varsayılan 100 milyon.
+    Kimlik bazlıda çekirdek satırların hedefidir; tarafların satırları buna eklenir.
+  - *Hedef dengesi* (kimlik bazlı): dengeleme yok / az sınıf en az 1 / 20, 1 / 10, 1 / 5 / yarı yarıya; varsayılan
+    1 / 10. Yanında hedefin nereden okunacağı yazar.
+  - *Örneklemin tarafları* (kimlik bazlı): alıcı / gönderen kimlik kolonları.
+- Seçenek listeleri sunucudan gelir (`ORNEK_YONTEMLER`, `ORNEK_AZ_PAYLAR`, `ORNEK_BUYUKLUKLER`); arayüz kendi listesini
+  tutmaz. Sonuç satırında örneklemin hangi yöntemle kurulduğu çiple yazar.
