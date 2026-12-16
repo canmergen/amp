@@ -84,6 +84,14 @@ DOSYA_NAN_TIPLERI = ("FloatType", "DoubleType")     # dosya bilgisi NaN'i bos sa
 # (orneklem bir degeri kacirabilir: 12 donemden 2'sini gormek gibi; degerler ve oranlari bu adimla kesinlesir).
 ERKEN_ADIM = ("t_dagilim", "Kategorik kolonların bütün değerleri (tablonun tamamı)")
 KALAN_DAGILIM_ADI = "Kategorik kolonların değerleri: kalan kolonlar"
+# ADIMIN KAPSAMI (ekranda «Kapsam» sutunu; hizli tarama yapilan ozette gorunur): "hazirlik" (veri okunmaz), "hizli"
+# (tablonun bir bolumu), "tam" (tablonun tamami: listede olmayan her adim). Hizli tarama yapilan ozette tablonun tamamini
+# okuyan son uc adimin adi da bunu soyler (ayni olcunun hizli taramadaki adimiyla karismasin).
+ADIM_KAPSAM = {"baslama": "hazirlik", "oturum": "hazirlik", "acilis": "hazirlik",
+               "o_hazirlik": "hizli", "o_temel": "hizli", "o_dagilim": "hizli", "o_yuzdelik": "hizli"}
+TAM_ADIM_ADLARI = {"temel": "Temel ölçüler ve farklı değer sayısı (tablonun tamamı)",
+                   "dagilim": "Hızlı taramada kategorik görünmeyen kolonların değerleri (tablonun tamamı)",
+                   "yuzdelik": "Yüzdelikler (tablonun tamamı)"}
 # BILEREK ATLANAN ADIMIN NEDENI (ekranda adimin «İlerleme» hucresinde kisa neden, ipucunda aciklamasi): hata degildir.
 TAM_TARAMA_ATLAMA = ("tam tarama istenmedi", "Bu adım tablonun tamamını baştan sona okur; çok büyük tabloda istenmedikçe yapılmaz. Karşılığı olan "
                      "ölçüler hızlı taramadan «Yaklaşık» yazıldı. «Tamamını Tara» ile hesaplanır")

@@ -24834,7 +24834,11 @@ function kaynakSayfasiAc(alan, kart) {
             const ADIM_DURUM = { bitti: ["yesil", "Bitti"], calisiyor: ["mavi", "Çalışıyor"], atlandi: ["gri", "Atlandı"], durduruldu: ["gri", "Durduruldu"] };
             const sar = elYap("div", "kts-isk-sar kts-ozet-adim-sar");
             const tb = elYap("table", "dg-tablo kts-ozet-adim-tablo"), hr = elYap("tr"), gv = elYap("tbody");
-            ["Adım", "Durum", "İlerleme", "Süre"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            /* KAPSAM sütunu (yalnız hızlı tarama yapılan özette): her adımın tablonun ne kadarını okuduğu. Aynı ölçünün iki adımı
+               olabilir: biri hızlı taramadan (bitti), biri tablonun tamamından (tam tarama istenmediyse atlandı). */
+            const kapsamVar = adimlar_.some(a => a.kapsam === "hizli");
+            const KAPSAM = { hazirlik: "Hazırlık", hizli: "Hızlı tarama", tam: oz_ && oz_.filtre_metin ? "Süzülen satırların tamamı" : "Tablonun tamamı" };
+            ["Adım"].concat(kapsamVar ? ["Kapsam"] : [], ["Durum", "İlerleme", "Süre"]).forEach(b_ => hr.appendChild(elYap("th", "", b_)));
             const thd = elYap("thead"); thd.appendChild(hr);
             k.ozetAdimHucre = {};
             adimlar_.forEach(a => {
@@ -24844,7 +24848,7 @@ function kaynakSayfasiAc(alan, kart) {
                 const td3 = elYap("td", "kts-ozet-adim-ilerleme", ""), td4 = elYap("td", "kts-ozet-adim-sure", "");
                 const td1 = elYap("td", "gl-dg-kolon", a.ad);
                 if (a.not && !a.bilerek) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
-                tr_.append(td1, td2, td3, td4);
+                tr_.append.apply(tr_, [td1].concat(kapsamVar ? [elYap("td", "kts-ozet-adim-kapsam", KAPSAM[a.kapsam] || "")] : [], [td2, td3, td4]));
                 gv.appendChild(tr_);
                 adimHucreYaz(a, { il: td3, su: td4 });
                 if (a.kod) k.ozetAdimHucre[a.kod] = { il: td3, su: td4 };

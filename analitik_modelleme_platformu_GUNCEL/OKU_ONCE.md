@@ -6003,3 +6003,10 @@ Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44)
   HATAYLA atlanan adımda eskisi gibi adımın altında «Neden: … Hesap kalan adımlarla sürer.» yazar (`bilerek` yok).
 - **Eski özet.** Bu sürümden önce hesaplanmış özetin kaydında neden yoktur; sayfaya giderken eklenir
   (`kaynak_sayfa._adim_nedenleri`), yeniden hesaplamak gerekmez.
+- **«Kapsam» sütunu ve adım adları.** Hızlı tarama yapılan özette adım tablosuna «Kapsam» sütunu gelir: «Hazırlık», «Hızlı
+  tarama», «Tablonun tamamı» (ön filtreli özette «Süzülen satırların tamamı»). Aynı ölçünün iki adımı vardır: hızlı taramadaki
+  (biter) ve tablonun tamamındaki (tam tarama istenmediyse atlanır); adları eskiden neredeyse aynıydı ve «Kategorik kolonların
+  bütün değerleri (tablonun tamamı)» bitmişken «Kategorik kolonların değerleri: kalan kolonlar»ın atlanması çelişki gibi
+  okunuyordu. Tablonun tamamını okuyan son üç adımın adı artık bunu söyler (`ozet_spark.TAM_ADIM_ADLARI`; «kalan kolonlar» =
+  hızlı taramada kategorik görünmeyen kolonlar). Kapsam ve adlar sayfaya giderken kurulur (`_adim_nedenleri`,
+  `ozet_spark.ADIM_KAPSAM`): eski özet yeniden hesaplanmadan doğru görünür.

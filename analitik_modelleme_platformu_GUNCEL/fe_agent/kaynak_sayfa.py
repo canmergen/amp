@@ -2466,15 +2466,22 @@ def kolon_yaz(durum, tablo, kolon, not_metni=""):
 # SAYFANIN VERISI
 # ===========================================================================
 def _adim_nedenleri(oz):
-    """Ozetin adimlari; NEDENI YAZILMAMIS atlanan tam tarama adimina nedeni eklenir (bu surumden once hesaplanmis ozet:
-    tam tarama istenmedigi icin atlanan adimlarin nedeni kayda yazilmiyordu, ekranda yalniz «Atlandı» gorunuyordu)."""
+    """Ozetin adimlari, ekrana gidecek haliyle:
+      - kapsam: her adimin neyi okudugu ("hazirlik" | "hizli" | "tam"); hizli tarama yapilan ozette ekranda sutun olur;
+      - hizli tarama yapilan ozette tablonun tamamini okuyan son uc adimin adi bunu soyler (TAM_ADIM_ADLARI);
+      - NEDENI YAZILMAMIS atlanan tam tarama adimina nedeni eklenir (bu surumden once hesaplanmis ozet: tam tarama
+        istenmedigi icin atlanan adimlarin nedeni kayda yazilmiyordu, ekranda yalniz «Atlandı» gorunuyordu).
+    Kayit degismez (eski ozet yeniden hesaplanmadan dogru gorunur)."""
     from fe_agent import ozet_spark
     adimlar = [dict(a) for a in (oz.get("adimlar") or []) if isinstance(a, dict)]
-    if oz.get("tam_tarama") is False:
-        tam = set(k for k, _ad in ozet_spark.ADIMLAR) - {"satir"}
-        for a in adimlar:
-            if a.get("durum") == "atlandi" and not a.get("not") and a.get("kod") in tam:
-                a.update({"not": ozet_spark.TAM_TARAMA_ATLAMA[0], "ipucu": ozet_spark.TAM_TARAMA_ATLAMA[1], "bilerek": True})
+    hizli = any(ozet_spark.ADIM_KAPSAM.get(a.get("kod")) == "hizli" for a in adimlar)
+    tam = set(k for k, _ad in ozet_spark.ADIMLAR) - {"satir"}
+    for a in adimlar:
+        a["kapsam"] = ozet_spark.ADIM_KAPSAM.get(a.get("kod"), "tam")
+        if hizli and a.get("kod") in ozet_spark.TAM_ADIM_ADLARI:
+            a["ad"] = ozet_spark.TAM_ADIM_ADLARI[a["kod"]]
+        if oz.get("tam_tarama") is False and a.get("durum") == "atlandi" and not a.get("not") and a.get("kod") in tam:
+            a.update({"not": ozet_spark.TAM_TARAMA_ATLAMA[0], "ipucu": ozet_spark.TAM_TARAMA_ATLAMA[1], "bilerek": True})
     return adimlar
 
 
