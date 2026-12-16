@@ -110,10 +110,34 @@ def ayar(anahtar, varsayilan=None):
 
 
 def sure():
+    """KILIDIN OMRU (saniye): nabzi bundan eski kilit sahipsiz sayilir (sahibi olan arka uc durmus)."""
     try:
         return int(float(ayar("amp_is_sure") or VARSAYILAN_SURE))
     except (TypeError, ValueError):
         return VARSAYILAN_SURE
+
+
+# ISIN BEKLENMESI: webapp baslattigi (ya da yeniden baglandigi) Dataiku isini EN COK bu kadar bekler. Eskiden sinir kilidin
+# omruyle ayniydi (3 saat): cok buyuk tabloda kolon ozeti / sade tablo isi saatlerce surer; sure dolunca webapp isi «bitmedi»
+# diye BIRAKIYOR, is Dataiku'da suruyor ama bitince sonucunu OKUYAN OLMUYORDU (saatlerin hesabi bosa gidiyordu). Artik bekleme
+# ayri ve uzun; beklerken kilidin nabzi NABIZ_SN'de bir tazelenir (kilit, is surdugu surece bu calismada kalir).
+VARSAYILAN_BEKLEME = 7 * 24 * 3600
+NABIZ_SN = 300.0
+
+
+def bekleme():
+    try:
+        return int(float(ayar("amp_is_bekleme") or VARSAYILAN_BEKLEME))
+    except (TypeError, ValueError):
+        return VARSAYILAN_BEKLEME
+
+
+def kilit_yasi(kayit):
+    """Kilidin SON NABZINDAN (yoksa alindigi andan) bu yana gecen saniye; okunamazsa cok buyuk bir sayi."""
+    try:
+        return time.time() - max(float(kayit.get("zaman") or 0), float(kayit.get("nabiz") or 0))
+    except (TypeError, ValueError, AttributeError):
+        return float("inf")
 
 
 def json_oku(klasor, yol):
@@ -170,10 +194,7 @@ def _kilit_al(is_adi, etiket, sahip, veri_seti, sure_sn, devral=False):
     devralinan = {}
     if isinstance(kayit, dict) and kayit.get("sahip") \
             and kayit.get("sahip") != sahip:
-        try:
-            yas = time.time() - float(kayit.get("zaman") or 0)
-        except (TypeError, ValueError):
-            yas = sure_sn + 1
+        yas = kilit_yasi(kayit)
         if yas < sure_sn:
             if not devral:
                 raise AdimHatasi(
@@ -187,6 +208,17 @@ def _kilit_al(is_adi, etiket, sahip, veri_seti, sure_sn, devral=False):
     metin_yaz(yol, json.dumps({"sahip": sahip, "zaman": time.time(),
                                "veri_seti": veri_seti}, ensure_ascii=False))
     return devralinan
+
+
+def _kilit_tazele(is_adi, sahip):
+    """Is surerken kilidin NABZI: kilit bu calismadaysa «nabiz» simdiye cekilir («zaman» isin basladigi an olarak kalir)."""
+    try:
+        yol = _kilit_yolu(is_adi)
+        kayit = json_oku(_folder(), yol)
+        if isinstance(kayit, dict) and kayit.get("sahip") == sahip:
+            metin_yaz(yol, json.dumps(dict(kayit, nabiz=time.time()), ensure_ascii=False))
+    except Exception:           # pylint: disable=broad-except
+        pass                    # (nabiz yazilamadi diye is birakilmaz)
 
 
 def _kilit_birak(is_adi, sahip):
@@ -422,7 +454,8 @@ def _onceki_isleri_durdur(proje, cikti_id, bekle_sn=30):
     return durdurulan
 
 
-def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket):
+def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket, nabiz=None):
+    """Isi baslatir ve bitmesini EN COK sure_sn bekler. nabiz(): beklerken NABIZ_SN'de bir cagrilir (kilit tazelenir)."""
     kutu = {}
     durdurulan = _onceki_isleri_durdur(proje, cikti_id)
     if durdurulan:
@@ -439,7 +472,14 @@ def _isi_bekle(proje, cikti_id, cikti_tur, sure_sn, etiket):
     t = threading.Thread(target=calis, name="amp-" + etiket)
     t.daemon = True
     t.start()
-    t.join(sure_sn)
+    son = time.time() + sure_sn
+    while t.is_alive() and time.time() < son:
+        t.join(min(NABIZ_SN, max(0.0, son - time.time())))
+        if t.is_alive() and nabiz:
+            try:
+                nabiz()
+            except Exception:   # pylint: disable=broad-except
+                pass
     if t.is_alive():
         raise AdimHatasi(
             "%s %d dakikada bitmedi; Dataiku'da çalışmaya devam ediyor "
@@ -600,7 +640,7 @@ def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_ad
         ilk_ad, ilk_tur = tanim["ciktilar"][0]
         _isi_bekle(proje, refler[0],
                    "MANAGED_FOLDER" if ilk_tur == "KLASOR" else "DATASET",
-                   sure_sn, etiket)
+                   bekleme(), etiket, nabiz=lambda: _kilit_tazele(is_adi, sahip))
         return kosu_id
     finally:
         _kilit_birak(is_adi, sahip)
@@ -635,8 +675,8 @@ def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None):
         if not kimlikler:
             return False
         is_ = proje.get_job(kimlikler[0])
-        son = time.time() + sure()
-        durum = None
+        son = time.time() + bekleme()
+        durum, son_nabiz = None, time.time()
         while time.time() < son:
             try:
                 durum = ((is_.get_status() or {}).get("baseStatus") or {}).get("state")
@@ -644,10 +684,13 @@ def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None):
                 durum = None    # (gecici okuma hatasi: bir sonraki yoklamada yeniden sorulur)
             if durum is not None and durum not in _SUREN_DURUMLAR:
                 break
+            if time.time() - son_nabiz >= NABIZ_SN:
+                son_nabiz = time.time()
+                _kilit_tazele(is_adi, sahip)
             time.sleep(DEVAM_YOKLAMA_SN)
         else:
             raise AdimHatasi("%s %d dakikada bitmedi; Dataiku'da çalışmaya devam ediyor olabilir (Jobs ekranından "
-                             "izleyebilirsiniz)." % (etiket, sure() // 60))
+                             "izleyebilirsiniz)." % (etiket, bekleme() // 60))
         if durum != "DONE":
             ozet = hata_ozeti(is_)
             neden = bilinen_neden(ozet)
@@ -656,6 +699,15 @@ def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None):
         return True
     finally:
         _kilit_birak(is_adi, sahip)
+
+
+def suren_is_var(is_adi, ad_eki=None, cikti_adi=None):
+    """is_adi isinin ciktisini kuran, Dataiku'da HALA SUREN bir is var mi (Dataiku'ya sorulur)."""
+    tanim = tanim_al(is_adi, ad_eki, cikti_adi)
+    proje = dataiku.api_client().get_default_project()
+    ad, tur = tanim["ciktilar"][0]
+    ref = _klasor_kimligi(proje, ad) if tur == "KLASOR" else ad
+    return bool(ref and _suren_isler(proje, ref))
 
 
 def is_durdur(is_adi, ad_eki=None, cikti_adi=None):

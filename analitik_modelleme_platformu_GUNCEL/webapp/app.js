@@ -24607,10 +24607,20 @@ function kaynakSayfasiAc(alan, kart) {
             + (a.durum === "calisiyor" && a.gorev ? (a.toplam > 1 ? " · " : "") + "görev " + ftBinlik(a.gorev.biten) + " / " + ftBinlik(a.gorev.toplam) : "");
         const adimSuresi = a => (a.durum === "calisiyor" && a.kalan ? "≈ " + sureYaz(a.kalan) + " kaldı" : a.sure === null || a.sure === undefined ? "" : sureYaz(a.sure));
         const adimHucreYaz = (a, h_) => { h_.il.textContent = adimIlerleme(a); h_.su.textContent = adimSuresi(a); h_.su.title = a.durum === "calisiyor" && a.kalan ? "Tahmin: geçen süre × kalan görev / biten görev" : ""; };
-        const gorevYaz = () => ((t.ozet || {}).adimlar || []).forEach(a => {
-            const h_ = (k.ozetAdimHucre || {})[a.kod];
-            if (h_ && h_.il.isConnected) adimHucreYaz(a, h_);
-        });
+        /* İŞTEN HABER YOK: iş «çalışıyor» görünür ama ilerleme yazmıyorsa (sürücüsü ölmüş olabilir) sarı uyarı; süre sunucudan */
+        const haberYaz = () => {
+            const e_ = k.ozetHaberEl, h_ = is_.durum === "calisiyor" ? Number((t.ozet || {}).haber_sn || 0) : 0;
+            if (!e_ || !e_.isConnected) return;
+            e_.hidden = !h_;
+            e_.textContent = h_ ? "İşten " + sureDir(h_) + " haber gelmiyor" : "";
+        };
+        const gorevYaz = () => {
+            ((t.ozet || {}).adimlar || []).forEach(a => {
+                const h_ = (k.ozetAdimHucre || {})[a.kod];
+                if (h_ && h_.il.isConnected) adimHucreYaz(a, h_);
+            });
+            haberYaz();
+        };
         if (k.ozetImza === imza) { gorevYaz(); return; }
         const suresiz = imza.replace(/^([^|]*\|)[^|]*\|[^|]*/, "$1");          /* aşama ve geçen süre dışındaki her şey */
         const yalnizSure = k.ozetImzaSuresiz === suresiz && !!k.ozetIsNot;
@@ -24712,7 +24722,9 @@ function kaynakSayfasiAc(alan, kart) {
         yeniden.type = "button";
         yeniden.disabled = is_.durum === "calisiyor" || eksik_.length > 0;
         yeniden.title = eksik_.length ? "Önce şunları verin: " + eksik_.join(", ") : "Çok büyük tabloda satır sayısı, boş oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tablonun tamamından (kesin); ortalama, sapma, yüzdelik ve farklı değer sayısı hızlı taramadan («Yaklaşık») gelir. Onlar da kesin olsun isterseniz hesap bitince «Tamamını Tara»";
-        yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, zorla: 1 }); };
+        /* «Yeniden Hesapla» baştan hesaplar (zorla). «Özeti Hesapla» (özet yokken) ÖNCE bu tablonun Dataiku'da süren ya da o arada
+           bitmiş özet işini arar ve ona bağlanır; yoksa hesabı başlatır. (Zorla başlatmak süren işi durdururdu.) */
+        yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", t.ozet ? { tablo: t.ad, zorla: 1 } : { tablo: t.ad }); };
         bas.appendChild(yeniden);
         el.appendChild(bas);
         /* TABLO DEĞİŞTİ Mİ: özet hesaplanırkenki parmak iziyle (kolonlar, dosyaların toplam boyutu, dosya sayısı) tablonun
@@ -24757,6 +24769,12 @@ function kaynakSayfasiAc(alan, kart) {
             const sb_ = elYap("span", "kts-ozet-bilgi kts-ozet-sure", adimSure());
             if (adimCanli_) k.ozetIsNot = sb_;          /* iş sürerken süre burada, yerinde güncellenir (bölüm yeniden kurulmaz) */
             ab.append(elYap("b", "", "Hesap Adımları"), sb_);
+            k.ozetHaberEl = elYap("span", "kts-cip sari kts-ozet-haber", "");
+            k.ozetHaberEl.title = "İş çalışırken 20 saniyede bir ilerleme yazar. Yazmıyorsa durmuş olabilir: Dataiku'da Jobs ekranından işin günlüğüne bakın. Durmuşsa «Durdur»a basın; hızlı tarama bittiyse o ana kadarki özet kalır";
+            const hs_ = is_.durum === "calisiyor" ? Number(oz_.haber_sn || 0) : 0;
+            k.ozetHaberEl.hidden = !hs_;
+            k.ozetHaberEl.textContent = hs_ ? "İşten " + sureDir(hs_) + " haber gelmiyor" : "";
+            ab.appendChild(k.ozetHaberEl);
             /* SPARK KAYNAĞI: iş kaç yürütücü / çekirdekle çalışıyor (süre çekirdek sayısıyla ters orantılı) */
             const ky = oz_.kaynak;
             let kaynakEl = null;
@@ -30149,7 +30167,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s37989a9756", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "sce1d1e0b5f", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

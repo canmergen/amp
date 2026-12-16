@@ -5898,3 +5898,33 @@ hızlı taramanın süresinden doğrusal hesap) ve karara bir şey katmaz. Kesin
 çok büyükse aynı kural ona da uygulanır. (Bu, «varsayılan TAM TARAMA» başlıklı önceki notu geçersiz kılar.)
 
 Bilinen sınır: «Tamamını Tara» hesabı baştan başlatır (hızlı tarama ve kesin adımlar yeniden çalışır).
+
+## Uzun süren Dataiku işi artık bırakılmıyor; sahipsiz işe bağlanma; «işten haber gelmiyor» uyarısı
+
+**Sorun (canlıda yaşandı).** Webapp başlattığı Dataiku işini en çok 3 saat bekliyordu (`spark_is.sure()`, kilidin ömrüyle aynı
+sayı). Süre dolunca işi «bitmedi» diye bırakıyor, kaydını siliyordu; iş Dataiku'da sürüyor ama bitince sonucunu okuyan
+olmuyordu. Çok büyük tabloda kolon özeti, sade tablo ve örneklem işleri 3 saati aşar: saatlerin hesabı boşa gidiyordu. Üstüne,
+«Özeti Hesapla» her zaman baştan başlatıyor ve başlarken aynı çıktıyı kuran süren işi durduruyordu.
+
+**Düzeltmeler:**
+- **Bekleme ayrı ve uzun** (`spark_is.bekleme()`, varsayılan 7 gün; proje değişkeni `amp_is_bekleme`). Kilidin ömrü 3 saat
+  kalır (`amp_is_sure`) ama iş sürerken kilidin **nabzı** 5 dakikada bir tazelenir (`_kilit_tazele`; kilitte `nabiz` alanı,
+  `zaman` işin başladığı an olarak kalır). Nabzı 3 saatten eski kilit sahipsiz sayılır (sahibi olan arka uç durmuştur).
+  Bütün işler için geçerlidir (özet, örneklem, sade tablo, gösterge paneli).
+- **Sahipsiz işe bağlanma** (`kaynak_sayfa._sahipsiz_kosu`). Sekme açılınca (ya da «Özeti Hesapla» denince), kayıt yoksa:
+  son özet isteği bu tablo içinse ve Dataiku'da özet işi hâlâ sürüyorsa işe bağlanılır; iş bitmiş ve sonucu okunmamışsa
+  (en çok 3 gün eski, bu çalışmadaki özetten yeni) sonucu alınır. Yeni iş başlatılmaz. Kilit başka bir çalışmada ve tazeyse
+  ya da istek başka kolon seçimiyle çalıştıysa dokunulmaz.
+- **«Özeti Hesapla» zorlamaz** (özet yokken): önce süren / bitmiş iş aranır, hafızaya bakılır, yoksa hesap başlar.
+  «Yeniden Hesapla» (özet varken) baştan hesaplar.
+- **«İşten … haber gelmiyor»** (sarı; «Hesap Adımları» başlığında). İş ilerlemesini 20 saniyede bir yazar (nabız:
+  `ozet_spark.gorev_izle`, ilerleme kaydında `nabiz_sn`). 3 dakikadır yazmıyorsa (`tam_ozet.HABER_ESIK_SN`) iş durmuş olabilir:
+  Dataiku'da iş «çalışıyor» görünse de sürücüsü ölmüş olabilir. Uyarı yalnız nabız yazan (bu sürümle başlamış) işlerde çıkar.
+- **Yeniden çizim yok.** Görev ilerlemesi, kalan süre ve haber süresi 20–30 saniyede bir yenilenir; kısmi özetin `zaman`ı
+  yalnız içerik değişince ilerler (`_kismi_imza`), yoksa sayfa özet bölümünü her seferinde baştan çizer, açık listeler kapanırdı.
+
+**Bilinen sınır.** Sade tablo ve örneklem işlerinde arka uç iş sürerken yeniden başlarsa (ör. kütüphane dosyası güncellenirse)
+webapp işi unutur; iş Dataiku'da biter ama sade tablo sayfaya kendiliğinden eklenmez, düğmeye yeniden basmak işi baştan
+başlatır. Bu işler sürerken dosya güncellenmemeli. (Kolon özetinde bu sorun yok: yeniden bağlanılır.)
+
+Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44), `ozet_ui.js` (73), `calisma_ui.js` (7).

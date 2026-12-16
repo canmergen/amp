@@ -1015,22 +1015,50 @@ def _kosu_yaz(klasor, tablo, kayit):
 _DEVAM_ARANDI = set()       # (klasor, tablo): kaydi olmayan suren is bu surecte bir kez aranir
 
 
-def _sahipsiz_kosu(klasor, tablo):
-    """Suren is KAYDI YOKKEN (kayit yazilamadi ya da is bu ozellikten once baslatildi): isin kilidi hala bu calismada
-    ve bu tablo icinse (is bitince birakilir; kalmissa arka uc is surerken yeniden baslamistir) son istegin kosusu bu
-    calismanindir. Doner: {"kosu", "bas"} | None."""
+SAHIPSIZ_SONUC_SN = 3 * 24 * 3600      # sahipsiz kalmis BITMIS isin sonucu en cok bu kadar eskiyse kullanilir
+
+
+def _sahipsiz_kosu(klasor, tablo, t=None):
+    """Suren is KAYDI YOKKEN bu tablonun sahipsiz kalmis ozet isi: {"kosu", "bas"} | None. Uc durum (sirayla):
+      1) isin kilidi hala bu calismada ve bu tablo icin (arka uc is surerken yeniden baslamis; kayit yazilamamis);
+      2) KILITSIZ SUREN IS: son ozet istegi bu tablo icin ve Dataiku'da ozet isi HALA SURUYOR (webapp isi beklemeyi
+         birakmis ya da kayit silinmis): ise yeniden baglanilir. Yeni is baslatmak o isi DURDURURDU (saatlerin hesabi);
+      3) KILITSIZ BITMIS IS: son ozet isteginin sonucu yazilmis ama okunmamis: sonuc kullanilir (en cok SAHIPSIZ_SONUC_SN
+         eski ve bu calismadaki ozetten YENI ise).
+    2 ve 3 icin: kilit baska bir calismada ve taze ise (o calisma isi izliyor) dokunulmaz; istek baska kolonlarla
+    calistiysa (kolon secimi farkli) kullanilmaz. t: tablonun taslak kaydi (kolon secimi, eldeki ozet)."""
     try:
-        from fe_agent import spark_is
-        kilit = spark_is.kilit_bilgisi("ozet")
-        if kilit.get("sahip") != klasor or kilit.get("veri_seti") != tablo:
-            return None
-        yas = time.time() - float(kilit.get("zaman") or 0)
-        if not 0 <= yas < spark_is.sure():
-            return None
+        from fe_agent import ozet_spark, spark_is
         istek = spark_is.istek_kaydi("ozet")
         if istek.get("veri_seti") != tablo or not istek.get("kosu_id"):
             return None
-        return {"kosu": str(istek["kosu_id"]), "bas": float(kilit["zaman"])}
+        kosu = str(istek["kosu_id"])
+        kilit = spark_is.kilit_bilgisi("ozet")
+        taze = 0 <= spark_is.kilit_yasi(kilit) < spark_is.sure()
+        if kilit.get("sahip") == klasor and kilit.get("veri_seti") == tablo:
+            if taze:
+                return {"kosu": kosu, "bas": float(kilit["zaman"])}
+        elif kilit.get("sahip") and taze:
+            return None                 # baska bir calisma isi izliyor
+        t = t if isinstance(t, dict) else {}
+        istenen = sorted(str(k).lower() for k in (istek.get("kolonlar") or []))
+        secili = sorted(str(k).lower() for k in (t.get("kolonlar") or [])) if t.get("kolon_secim") else []
+        if istenen != secili:
+            return None
+        depo = spark_is.klasor("AMP_OZET")
+        if spark_is.suren_is_var("ozet"):
+            ilerleme = spark_is.json_oku(depo, ozet_spark.adim_yolu(tablo))
+            gecen = float(ilerleme.get("gecen") or 0) if isinstance(ilerleme, dict) and ilerleme.get("kosu_id") == kosu else 0.0
+            return {"kosu": kosu, "bas": time.time() - gecen}       # (baslangic: isin son yazdigi «gecen» sureden; yaklasik)
+        sonuc = spark_is.json_oku(depo, ozet_spark.sonuc_yolu(tablo))
+        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
+            return None
+        import datetime
+        bitis = datetime.datetime.fromisoformat(str(sonuc.get("_bitis"))).timestamp()
+        eldeki = float(((t.get("ozet") or {}).get("hesap_zaman")) or 0)
+        if not 0 <= time.time() - bitis < SAHIPSIZ_SONUC_SN or bitis <= eldeki:
+            return None
+        return {"kosu": kosu, "bas": bitis - float(sonuc.get("gecen") or 0)}
     except Exception:           # pylint: disable=broad-except
         return None
 
@@ -1047,7 +1075,7 @@ def ozet_devam_dene(klasor, tablo, t, ara=False):
             _DEVAM_ARANDI.add((klasor, tablo))
     kosu = t.get("ozet_kosu") if isinstance(t.get("ozet_kosu"), dict) else None
     if (not kosu or not kosu.get("kosu")) and aranacak and not sunucu_tablo.sunucu_mu(tablo):
-        kosu = _sahipsiz_kosu(klasor, tablo)
+        kosu = _sahipsiz_kosu(klasor, tablo, t)
         if kosu:
             _kosu_yaz(klasor, tablo, dict(kosu))
     if not kosu or not kosu.get("kosu"):
@@ -1059,6 +1087,16 @@ def ozet_devam_dene(klasor, tablo, t, ara=False):
                                            "asama": "süren Spark işi aranıyor", "dur": False, "yol": "is"}
     threading.Thread(target=_ozet_calistir, args=(klasor, tablo, dict(kosu)), daemon=True).start()
     return True
+
+
+def _kismi_imza(ozet, dagilim):
+    """Kismi ozetin ICERIK imzasi: gorev ilerlemesi, kalan sure ve haber suresi DISINDA her sey."""
+    govde = {k: v for k, v in (ozet or {}).items() if k not in ("adimlar", "haber_sn")}
+    adimlar = [{k: v for k, v in a.items() if k not in ("gorev", "kalan")} for a in (ozet or {}).get("adimlar") or []]
+    try:
+        return json.dumps([govde, adimlar, sorted((str(k), len(v or [])) for k, v in (dagilim or {}).items())], sort_keys=True, default=str)
+    except Exception:           # pylint: disable=broad-except
+        return str(time.time())
 
 
 def _ozet_calistir(klasor, tablo, devam=None):
@@ -1076,7 +1114,12 @@ def _ozet_calistir(klasor, tablo, devam=None):
             if ozet is None or kayit.get("durum") != "calisiyor":
                 _OZET_KISMI.pop((klasor, tablo), None)
             else:
-                _OZET_KISMI[(klasor, tablo)] = {"ozet": dict(ozet, zaman=time.time(), surum=OZET_SURUM), "dagilim": dagilim or {}}
+                # zaman yalniz ICERIK degisince ilerler: gorev ilerlemesi, kalan sure ve «haber yok» suresi 20-30 saniyede bir
+                # yenilenir; onlar icin zaman degisseydi sayfa ozet bolumunu her seferinde bastan cizer, acik listeler kapanirdi
+                imza = _kismi_imza(ozet, dagilim)
+                onceki = _OZET_KISMI.get((klasor, tablo)) or {}
+                zaman = onceki["ozet"]["zaman"] if onceki.get("imza") == imza else time.time()
+                _OZET_KISMI[(klasor, tablo)] = {"ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM), "dagilim": dagilim or {}, "imza": imza}
     with _KILIT:
         _OZET_KISMI.pop((klasor, tablo), None)
     _is_yaz(klasor, tablo, "ozet", durum="calisiyor", bas=float((devam or {}).get("bas") or time.time()), bit=None, hata="",
@@ -2310,6 +2353,8 @@ def _ozet_alani(oz, t):
             # kismi: hesap suruyor, degerler geldikce guncellenir. adimlar: hesabin adimlari ve
             # sureleri ([{"kod", "ad", "durum", "sure", "biten", "toplam"}]); is bitince de kalir
             "kismi": bool(oz.get("kismi")), "adimlar": oz.get("adimlar") or [],
+            # haber_sn: is suruyor gorunuyor ama bu kadar saniyedir ilerleme yazmiyor (durmus olabilir)
+            "haber_sn": int(oz.get("haber_sn") or 0) if oz.get("kismi") else 0,
             # ornek: ozet (ya da bir bolumu) RASTGELE ORNEKLEMDEN ({"satir", "yontem", "dosya",
             # "toplam_dosya", "tamam", "kolon": su an orneklemden gelen kolon sayisi, "yalniz"})
             "ornek": oz.get("ornek") or None,

@@ -715,24 +715,24 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         haber(True)
 
     def gorev_izle():
+        """Her GOREV_ARASI_SN'de: calisan adimin gorev ilerlemesi okunur ve ilerleme HER DURUMDA bildirilir (NABIZ: is
+        yasiyorsa ilerleme dosyasi bu aralikla yenilenir; webapp yenilenmediginden isin durdugunu anlar)."""
         while not _bitti.wait(GOREV_ARASI_SN):
             with kilit:
                 kod, grup = calisan["kod"], calisan["grup"]
-            if not kod:
-                continue
             try:
-                biten, toplam = gorev_oku(sc, grup)
+                biten, toplam = gorev_oku(sc, grup) if kod else (0, 0)
             except Exception:       # pylint: disable=broad-except   (ilerleme okunamadi diye hesap durmaz)
-                continue
+                biten, toplam = 0, 0
             with kilit:
-                a = adim.get(kod)
-                if not a or calisan["kod"] != kod or not toplam:
-                    continue
-                a["gorev"] = {"biten": biten, "toplam": toplam, "gecen": round(time.time() - a.get("_bas", time.time()), 1),
-                              "tam": int(a.get("_is") or 1) <= max(1, int(es_zamanli))}      # tam: adimin butun isleri basladi
+                a = adim.get(kod) if kod else None
+                if a and calisan["kod"] == kod and toplam:
+                    a["gorev"] = {"biten": biten, "toplam": toplam, "gecen": round(time.time() - a.get("_bas", time.time()), 1),
+                                  "tam": int(a.get("_is") or 1) <= max(1, int(es_zamanli))}      # tam: adimin butun isleri basladi
             haber(True)
 
     if bildir and sc is not None and _bitti is not None:
+        durum["nabiz_sn"] = GOREV_ARASI_SN          # (webapp: bu is ilerlemesini bu aralikla yazar)
         izleyici = threading.Thread(target=gorev_izle, name="amp-ozet-gorev")
         izleyici.daemon = True
         izleyici.start()

@@ -1031,6 +1031,11 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=
     return ozet, dagilim
 
 
+# ISTEN HABER GELMEMESI: is ilerlemesini ozet_spark.GOREV_ARASI_SN'de bir yazar; bu kadar suredir yazmadiysa ekranda uyarilir
+HABER_ESIK_SN = 180.0
+HABER_YENILE_SN = 30.0      # uyaridaki sure bu aralikla yenilenir
+
+
 class DevamYok(Exception):
     """Yeniden baglanilmak istenen kosunun ne suren isi ne de sonucu var (is bitmeden durmus)."""
 
@@ -1060,8 +1065,15 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
     bas_bilinmiyor = [False]        # yeniden baglanmada saklanan olcum yoksa: baslatma suresi UYDURULMAZ
     bas_suresi = lambda: None if baslama[0] is None or bas_bilinmiyor[0] else baslama[0]     # noqa: E731
 
+    def kismi_gonder(k, adimlar, haber_sn=None):
+        ozet, dag = _spark_ozet_kur(k, pii, kismi=True)
+        ozet.update(kismi=True, adimlar=adimlar, satir_belli=k.get("satir") is not None, kaynak=_kaynak(k), tam_tarama=k.get("tam_tarama"))
+        if haber_sn:
+            ozet["haber_sn"] = int(haber_sn)
+        kismi(ozet, dag)
+
     def yokla():
-        son = -1
+        son, son_degisim, son_uyari = -1, time.time(), 0.0
         while not bitti.wait(YOKLAMA_SN):
             if dur and dur() and not durduruldu[0]:
                 # «Durdur»: Dataiku'daki Spark isi de durdurulur (kumede bosuna calismasin)
@@ -1074,9 +1086,20 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                 k = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.adim_yolu(ad))
             except Exception:       # pylint: disable=broad-except
                 k = None
-            if not isinstance(k, dict) or k.get("kosu_id") != kosu or k.get("sayac") == son:
+            if not isinstance(k, dict) or k.get("kosu_id") != kosu:
                 continue
-            son = k.get("sayac")
+            if k.get("sayac") == son:
+                # ISTEN HABER YOK: is ilerlemesini duzenli yaziyorsa («nabiz_sn») ve HABER_ESIK_SN'dir yazmadiysa durmus
+                # olabilir (surucu olmus, Dataiku isi «calisiyor» gostermeye devam ediyor). Kismi ozet «haber_sn» ile yenilenir.
+                sessiz = time.time() - son_degisim
+                if kismi and k.get("nabiz_sn") and sessiz >= HABER_ESIK_SN and time.time() - son_uyari >= HABER_YENILE_SN:
+                    son_uyari = time.time()
+                    try:
+                        kismi_gonder(k, _adimlar(k, bas_suresi()), haber_sn=sessiz)
+                    except Exception:       # pylint: disable=broad-except
+                        pass
+                continue
+            son, son_degisim = k.get("sayac"), time.time()
             son_kayit[0] = k
             if baslama[0] is None:
                 if devam:
@@ -1099,9 +1122,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                     c = [a for a in adimlar if a["durum"] == "calisiyor"]
                     ilerleme("Spark: %s%s" % (c[0]["ad"] if c else "adımlar arası", (" (%d / %d kolon)" % (c[0]["biten"], c[0]["toplam"])) if c and c[0]["toplam"] > 1 else ""))
                 if kismi:
-                    ozet, dag = _spark_ozet_kur(k, pii, kismi=True)
-                    ozet.update(kismi=True, adimlar=adimlar, satir_belli=k.get("satir") is not None, kaynak=_kaynak(k), tam_tarama=k.get("tam_tarama"))
-                    kismi(ozet, dag)
+                    kismi_gonder(k, adimlar)
             except Exception:       # pylint: disable=broad-except
                 pass                # kismi sonuc gosterilemedi diye is etkilenmez
 
