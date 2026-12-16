@@ -211,9 +211,12 @@ def kimlik_raporu(yazilan, rapor):
 def turet_sayimi(df, turet):
     """Turetilen her kolonun etiketleri ve satir sayilari ({kolon: [[etiket, satir], ...]}, coktan aza): kurallarin ne
     yaptigi veri seti yazilir yazilmaz gorulsun (ör. «DIGER» cok cikiyorsa bir kural eksiktir)."""
+    from fe_agent import duzenleme
     cikti = {}
     for t in turet or []:
         ad = t["ad"]
+        if duzenleme.tur(t) not in duzenleme.SAYILAN_TURLER:        # (gun farki gibi cok degerli cikti sayilmaz)
+            continue
         try:
             cikti[ad] = sorted(([str(r[ad]), int(r["count"])] for r in df.groupBy(ad).count().collect()), key=lambda x: (-x[1], x[0]))
         except Exception:       # pylint: disable=broad-except
@@ -282,7 +285,12 @@ def recete_calistir():
             sonuc["filtre"] = {"kosul": len(filtre), "metin": on_filtre.metin(filtre)}
         if sadeli:
             # SADE TABLO: ornekleme yok; filtreden gecen butun satirlar + turetilen kolonlar + calisilan kolonlar
-            sade = sec(duzenleme.spark_uygula(ham_df.where(kosul) if kosul is not None else ham_df, turet))
+            # (sira: filtre -> tekrar eden satirlarin atilmasi (istenirse; BUTUN kolonlar ayni olan satirlarin teki kalir) ->
+            #  turetme -> kolon secimi)
+            suzulen = ham_df.where(kosul) if kosul is not None else ham_df
+            if istek.get("tekrar"):
+                suzulen = suzulen.dropDuplicates()
+            sade = sec(duzenleme.spark_uygula(suzulen, turet))
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})

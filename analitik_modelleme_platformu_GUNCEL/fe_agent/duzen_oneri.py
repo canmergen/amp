@@ -13,7 +13,9 @@ mi, yazilan deger tabloda goruluyor mu) ve sade tablo isinde KODLA uygulanir (Sp
 ISLEM KATALOGU (dil modelinin secebildigi islemler; yenisi buraya ve llm.SISTEM_DUZEN_ONERI'ye eklenir):
   "filtre"       satir filtresi: yalniz kosulu saglayan satirlar kalir            -> sekmede «Ön Filtre»
   "kolon_cikar"  kolon cikarma: kolon ozetine ve sonraki adimlara girmez          -> sekmede «Çalışılacak Kolonlar»
-  "turet"        kuralla yeni kolon: baska kolonlarin degerlerinden etiket        -> sekmede «Türetilen Kolonlar»
+  "turet"        yeni kolon (fe_agent/duzenleme.py; "tur" alani): kuralla etiket, tarihten parca, iki tarih arasi gun,
+                 araliklara bolme, seyrek degerleri toplama, ozel degeri bos sayma -> sekmede «Türetilen Kolonlar»
+  "tekrar_at"    birebir ayni satirlarin teki kalir                               -> sekmede «Sade Veri Seti»
   "yapma"        bilerek YAPILMAMASI onerilen sey (islem degil; gerekcesiyle bilgi)
   "fikir"        KATALOG DISI fikir: dil modelinin yararli gordugu ama katalogda karsiligi OLMAYAN duzenleme (islem degil;
                  uygulanamaz). Iki asamali calisma: dil modeli ONCE yalniz hazir, denenmis islemlerden secer; SONRA bunlarin
@@ -32,7 +34,9 @@ from fe_agent import baz_oneri, duzenleme, on_filtre
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
-KATALOG = (("filtre", "Satır filtresi"), ("kolon_cikar", "Kolon çıkarma"), ("turet", "Yeni kolon"), ("yapma", "Yapılmasın"), ("fikir", "Katalog dışı fikir"))
+KATALOG = (("filtre", "Satır filtresi"), ("kolon_cikar", "Kolon çıkarma"), ("turet", "Yeni kolon"), ("tekrar_at", "Tekrar eden satırları atma"),
+           ("yapma", "Yapılmasın"), ("fikir", "Katalog dışı fikir"))
+TURET_ALANLARI = ("ad", "kurallar", "diger", "kolon", "kolon2", "parca", "sinirlar", "tut", "degerler")     # ("turetme": turetme turu; yoksa kural)
 ISLEM_OLMAYAN = ("yapma", "fikir")          # uygulanacak bir govdesi olmayan (yalniz bilgi) oneri turleri
 KATALOG_ADI = dict(KATALOG)
 OGE_EN_COK = 20
@@ -54,9 +58,39 @@ def _tek(veri, tablo):
     return {"tablolar": [tablo], "tablo": {tablo: t}}
 
 
+def _sayi(x):
+    return duzenleme._sayi_yaz(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and x == x else str(x)
+
+
+def sayi_bilgisi(t):
+    """Dil modeline giden SAYI KOLONLARI blogu: aralik sinirlari ve ozel degerler icin dayanak. Yuzdelikler yalniz degerleri
+    dil modeline gidebilen sayi kolonlarinda; kimlik benzeri kolonda YALNIZ kodun tanidigi ozel deger (or. -999) yazilir
+    (kimlik degeri yazilmaz). Butun sayilar kolon ozetinden."""
+    from fe_agent import tablo_yorum
+    satirlar = []
+    for k in t.get("kolonlar") or []:
+        o = (((t.get("ozet") or {}).get("kolon")) or {}).get(k) or {}
+        if o.get("tur") != "sayısal" and o.get("kaynak_tur") != "sayısal":
+            continue
+        ozel = [_sayi(v) for v in (o.get("min"), o.get("max")) if isinstance(v, (int, float)) and not isinstance(v, bool) and v in tablo_yorum.OZEL_DEGERLER]
+        parca = []
+        if not baz_oneri._gizli(o) and o.get("tur") == "sayısal":
+            for ad, alan_ in (("en küçük", "min"), ("%1", "p1"), ("%5", "p5"), ("medyan", "medyan"), ("%95", "p95"), ("%99", "p99"), ("en büyük", "max")):
+                if isinstance(o.get(alan_), (int, float)) and not isinstance(o.get(alan_), bool):
+                    parca.append("%s %s" % (ad, _sayi(o[alan_])))
+        if ozel:
+            parca.append("özel değer olabilir («bilinmiyor / yok» anlamında): %s" % ", ".join(ozel))
+        if parca:
+            satirlar.append("  - %s | %s" % (k, " · ".join(parca)))
+    return "\n".join(satirlar)
+
+
 def bilgi_metni(klasor, veri, tablo):
-    """Dil modeline giden TABLO blogu (aciklamalar, roller, kolonlarin ozeti; butun sayilar kolon ozetinden)."""
-    return baz_oneri.bilgi_metni(klasor, _tek(veri, tablo))
+    """Dil modeline giden TABLO blogu (aciklamalar, roller, kolonlarin ozeti; butun sayilar kolon ozetinden) ve ardindan
+    sayi kolonlarinin yuzdelikleri / ozel degerleri."""
+    metin = baz_oneri.bilgi_metni(klasor, _tek(veri, tablo))
+    sayilar = sayi_bilgisi(ks._tablo(veri, tablo))
+    return metin + ("\nSAYI KOLONLARI (yüzdelikler ve özel değerler):\n" + sayilar if sayilar else "")
 
 
 def mevcut_metni(t):
@@ -66,7 +100,8 @@ def mevcut_metni(t):
     filtre, turet = ks.ornek_filtresi(t), ks.sade_turetleri(t)
     return "\n".join(["Satır filtresi: %s" % (on_filtre.metin(filtre) or "yok (tablonun bütün satırları)"),
                       "Çıkarılan kolonlar: %s" % (", ".join(cikan) or "yok"),
-                      "Türetilen kolonlar: %s" % ("; ".join("%s = %s" % (x["ad"], duzenleme.aciklama(x)) for x in turet) or "yok")])
+                      "Türetilen kolonlar: %s" % ("; ".join("%s = %s" % (x["ad"], duzenleme.aciklama(x)) for x in turet) or "yok")]
+                     + (["Tekrar eden satırlar: atılıyor"] if ks.sade_tekrar(t) else []))
 
 
 def _deger_denetle(kolon, degerler, gorulen, kaynak):
@@ -121,17 +156,32 @@ def _oge(t, x, gorulen, kaynak, turet_adlari):
             raise AdimHatasi("Bütün kolonlar çıkarılamaz.")
         return tur, {"kolonlar": [k for k in tum if k in kolonlar]}, "Çıkarılır: %s" % ", ".join(k for k in tum if k in kolonlar)
     if tur == "turet":
+        ham = dict((a, x.get(a)) for a in TURET_ALANLARI if x.get(a) is not None)
+        ham["tur"] = str(x.get("turetme") or "kural")
         try:
-            temiz = duzenleme.dogrula([{"ad": x.get("ad"), "kurallar": x.get("kurallar"), "diger": x.get("diger")}], t.get("tur") or {}, ks._tum_kolonlar(t))[0]
+            temiz = duzenleme.dogrula([ham], t.get("tur") or {}, ks._tum_kolonlar(t))[0]
         except ValueError as e:
             raise AdimHatasi(str(e))
         if temiz["ad"].lower() in turet_adlari:
             raise AdimHatasi("«%s» adında bir türetilen kolon bu öneride ya da tabloda zaten var." % temiz["ad"])
-        for kural in temiz["kurallar"]:
-            for k in kural["kosullar"]:
-                _deger_denetle(k["kolon"], _kosul_degerleri(k), gorulen, kaynak)
+        tr = duzenleme.tur(temiz)
+        if tr == "kural":
+            for kural in temiz["kurallar"]:
+                for k in kural["kosullar"]:
+                    _deger_denetle(k["kolon"], _kosul_degerleri(k), gorulen, kaynak)
+        elif tr == "seyrek":
+            _deger_denetle(temiz["kolon"], temiz["tut"], gorulen, kaynak)
+        elif tr == "ozel_bos":
+            _deger_denetle(temiz["kolon"], temiz["degerler"], {temiz["kolon"]: None}, kaynak)      # (ozel deger: dil modeline verilen metinde gecmeli)
+        elif tr == "aralik":
+            # SINIRLARI dil modeli HESAPLAMAZ: her sinir ona verilen sayilardan (yuzdelikler) ya da kullanicinin yazdiklarindan olmali
+            for sinir in temiz["sinirlar"]:
+                if not baz_oneri._notta_var(duzenleme._sayi_yaz(sinir), kaynak):
+                    raise AdimHatasi("Dil modeli «%s» için kendisine verilmeyen ve sizin yazmadığınız bir sınır yazdı (%s)." % (temiz["kolon"], duzenleme._sayi_yaz(sinir)))
         turet_adlari.add(temiz["ad"].lower())
         return tur, temiz, "Yeni kolon «%s». %s" % (temiz["ad"], duzenleme.aciklama(temiz).replace("Kuralla türetilen etiket (ilk sağlanan kural geçerli). ", ""))
+    if tur == "tekrar_at":
+        return tur, {"tekrar": True}, "Bütün kolonları aynı olan satırların yalnız biri kalır."
     if tur in ISLEM_OLMAYAN:
         konu = baz_oneri._temiz(x.get("konu"), kaynak, KONU_EN_UZUN)
         if not konu:
@@ -141,7 +191,7 @@ def _oge(t, x, gorulen, kaynak, turet_adlari):
 
 
 def _ayni_turet(a, b):
-    return a.get("ad") == b.get("ad") and a.get("kurallar") == b.get("kurallar") and a.get("diger") == b.get("diger")
+    return dict(a) == dict(b)           # (ikisi de dogrulanmis temiz bicimde)
 
 
 def uygulandi(t, oge):
@@ -156,6 +206,8 @@ def uygulandi(t, oge):
         return bool(g.get("kolonlar")) and all(k not in kalan for k in g["kolonlar"])
     if oge["tur"] == "turet":
         return any(_ayni_turet(x, g) for x in ks.sade_turetleri(t))
+    if oge["tur"] == "tekrar_at":
+        return ks.sade_tekrar(t)
     return False
 
 
@@ -262,6 +314,8 @@ def uygula(durum, tablo, no=None):
                     ks.kolon_secim_kaydet(durum, tablo, "tut", [k for k in secim["kolonlar"] if k not in g["kolonlar"]])
                 else:
                     ks.kolon_secim_kaydet(durum, tablo, "cikar", [k for k in secim["tum"] if k in set(secim["kolonlar"] if secim["mod"] == "cikar" else []) | set(g["kolonlar"])])
+            elif o["tur"] == "tekrar_at":
+                ks.sade_tekrar_kaydet(durum, tablo, True)
             else:
                 ks.sade_turet_kaydet(durum, tablo, ks.sade_turetleri(t) + [g])
             uygulanan.append(o["no"])

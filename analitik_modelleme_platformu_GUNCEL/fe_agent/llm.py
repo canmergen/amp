@@ -1621,7 +1621,8 @@ GİRDİ
   TABLO: tablonun adı, satır sayısı, açıklaması, kullanıcının belirttiği kolonlar (tekil kimlik, hedef, dönem,
     segment) ve kolonları. Her kolon için: tür, farklı değer sayısı, boş oranı, tarih biçimi, TAKVİM (tarih
     kolonunun aralığı, günlük mü aylık mı olduğu), kategorik kolonun değerleri ve açıklaması. Bu sayıları sistem
-    hesapladı. Kimlik benzeri / kişisel veri kolonlarının değerleri sana verilmez.
+    hesapladı. Kimlik benzeri / kişisel veri kolonlarının değerleri sana verilmez. Bloğun sonundaki SAYI
+    KOLONLARI bölümünde sayı kolonlarının yüzdelikleri ve sistemin tanıdığı özel değerler (ör. -999) yazar.
   MEVCUT AYARLAR: tabloda şu an tanımlı satır filtresi, çıkarılan kolonlar ve türetilen kolonlar. Bunları
     yeniden önerme; üzerine kur.
   KULLANICININ YAZDIKLARI: kesin bilgidir ve en önceliklidir. Sonuncusu en günceldir.
@@ -1644,23 +1645,42 @@ HAZIR İŞLEMLER
                   Ne zaman: kolon bilgi taşımıyorsa (tamamı boş, tek değerli), başka bir kolonun aynısıysa,
                   ya da modele girmemesi gereken bir bilgi taşıyorsa. Tekil kimlik, hedef, dönem ve segment
                   olarak belirtilen kolonları ÇIKARMA.
-  "turet"       : kuralla yeni kolon; başka kolonların değerlerinden bir ETİKET kolonu yazar:
-                  "ad" (harfle başlar; yalnız İngilizce harf, rakam ve _; en çok 30 karakter; tablodaki
-                  kolonlardan farklı), "kurallar": [{"etiket": yazılacak değer, "kosullar": [koşul, ...]}],
-                  "diger" (hiçbir kural sağlanmayan satıra yazılacak değer). Kurallar SIRAYLA denenir, ilk
-                  sağlanan yazılır; bir kuralın koşulları VE ile bağlıdır; koşullar "filtre"deki biçimdedir.
-                  Ne zaman: anlamlı bir ayrım birden çok kolona dağılmışsa (ör. işlemin türü bir kolonda, yönü
-                  başka bir kolonda kodluysa ikisinden tek «işlem türü» kolonu). Sonraki adımda her etiket
-                  için AYRI değişkenler üretilir; bu yüzden etiketler işe yarar ayrımlar olmalı.
+  "turet"       : YENİ KOLON; kaynak kolonlar değişmez. Her öneride "ad" (harfle başlar; yalnız İngilizce harf,
+                  rakam ve _; en çok 30 karakter; tablodaki kolonlardan farklı) ve "turetme" (aşağıdaki türlerden
+                  biri) yazılır:
+                  "kural"       : başka kolonların değerlerinden ETİKET: "kurallar": [{"etiket": yazılacak değer,
+                                  "kosullar": [koşul, ...]}], "diger" (hiçbir kural sağlanmayan satıra yazılacak
+                                  değer). Kurallar SIRAYLA denenir, ilk sağlanan yazılır; bir kuralın koşulları VE
+                                  ile bağlıdır; koşullar "filtre"deki biçimdedir. Ne zaman: anlamlı bir ayrım birden
+                                  çok kolona dağılmışsa (ör. işlemin türü bir kolonda, yönü başka bir kolonda
+                                  kodluysa ikisinden tek «işlem türü» kolonu); bir metnin belli bir sözcüğü içerip
+                                  içermediği de böyle yazılır ("icerir" koşulu, etiket "1", diger "0").
+                  "tarih_parca" : tarih kolonundan parça: "kolon", "parca": "yil_ay" (YYYYAA), "yil", "ay",
+                                  "hafta_gunu" (1 Pazartesi - 7 Pazar), "hafta_sonu" (1 / 0), "saat" (0 - 23;
+                                  yalnız saat taşıyan kolonda). Ne zaman: işlemin günü / saati davranışı ayırıyorsa.
+                  "gun_farki"   : iki tarih arasındaki gün: "kolon" (sonraki tarih), "kolon2" (önceki tarih).
+                                  Ne zaman: bir referans tarihi ile olay tarihi ayrı kolonlardaysa.
+                  "aralik"      : sayı kolonunu aralıklara böler: "kolon", "sinirlar": [artan sayılar]. Sınırları
+                                  YALNIZ SAYI KOLONLARI bloğundaki sayılardan (yüzdelikler) ya da kullanıcının
+                                  yazdıklarından seç; kendin sayı üretme.
+                  "seyrek"      : seçilen değerler kalır, ötekiler tek değerde toplanır: "kolon", "tut": [kalacak
+                                  değerler], "diger". Ne zaman: kolonun çok değeri var ve birkaçı satırların
+                                  çoğunu taşıyorsa.
+                  "ozel_bos"    : özel değer boş sayılır: "kolon", "degerler": [özel değerler]. Yalnız SAYI
+                                  KOLONLARI bloğunda «özel değer olabilir» yazan ya da kullanıcının yazdığı değer.
+                  Sonraki adımda her etiket / değer için AYRI değişkenler üretilir; bu yüzden işe yarar ayrımlar öner.
+  "tekrar_at"   : bütün kolonları aynı olan satırların yalnız biri kalır (alan yok). Ne zaman: tabloda aynı
+                  satırın birden çok kez bulunduğuna dair bir dayanak varsa (kullanıcı yazdıysa ya da açıklamada
+                  geçiyorsa); dayanak yoksa önerme, "sorular"a yaz. Çok büyük tabloda pahalı bir işlemdir.
   "yapma"       : bilerek YAPILMAMASINI önerdiğin şey; "konu" (kısa: ne yapılmasın). Ne zaman: akla gelen ama
                   bu tabloda zararlı ya da gereksiz olan bir düzenleme varsa (ör. boş oranı yüksek ama boşluğun
                   kendisi bilgi taşıyan kolonu çıkarmak; hedefi sonradan öğrenilen bir bilgiyle süzmek).
 
 HAZIR İŞLEMLERİN DIŞI
   "fikir"       : hazır işlemlerle YAPILAMAYAN ama bu tabloda yararlı olacağını düşündüğün düzenleme; "konu" (kısa:
-                  ne yapılsın, hangi kolonlarla). Ör. tarih kolonundan haftanın günü, iki tarih arasındaki gün,
-                  sayı kolonunu aralıklara bölme, seyrek değerleri tek değerde toplama, metinden parça çıkarma,
-                  tekrar eden satırları atma. Hazır işlemle yapılabilen şeyi fikir olarak yazma.
+                  ne yapılsın, hangi kolonlarla). Ör. metinden düzenli ifadeyle parça çıkarma, iki sayı kolonunun
+                  oranı, kolonun başka bir tablodan zenginleştirilmesi, satırların kimlik başına özetlenmesi.
+                  Hazır işlemle yapılabilen şeyi fikir olarak yazma.
 
 KURALLAR
   1. Yalnızca TABLO bloğundaki kolon adlarını, AYNEN yazıldığı gibi kullan. Ad uydurma.
@@ -1682,8 +1702,14 @@ KURALLAR
  "oneriler": [
    {"tur": "filtre", "kosul": {"kolon": "...", "islem": "buyuk_esit", "deger": "..."}, "gerekce": "..."},
    {"tur": "kolon_cikar", "kolonlar": ["...", "..."], "gerekce": "..."},
-   {"tur": "turet", "ad": "...", "kurallar": [{"etiket": "...", "kosullar": [{"kolon": "...", "islem": "esit", "deger": "..."}]}],
+   {"tur": "turet", "turetme": "kural", "ad": "...", "kurallar": [{"etiket": "...", "kosullar": [{"kolon": "...", "islem": "esit", "deger": "..."}]}],
     "diger": "DIGER", "gerekce": "..."},
+   {"tur": "turet", "turetme": "tarih_parca", "ad": "...", "kolon": "...", "parca": "hafta_gunu", "gerekce": "..."},
+   {"tur": "turet", "turetme": "gun_farki", "ad": "...", "kolon": "...", "kolon2": "...", "gerekce": "..."},
+   {"tur": "turet", "turetme": "aralik", "ad": "...", "kolon": "...", "sinirlar": [0, 0], "gerekce": "..."},
+   {"tur": "turet", "turetme": "seyrek", "ad": "...", "kolon": "...", "tut": ["..."], "diger": "DIGER", "gerekce": "..."},
+   {"tur": "turet", "turetme": "ozel_bos", "ad": "...", "kolon": "...", "degerler": ["..."], "gerekce": "..."},
+   {"tur": "tekrar_at", "gerekce": "..."},
    {"tur": "yapma", "konu": "...", "gerekce": "..."},
    {"tur": "fikir", "konu": "...", "gerekce": "..."}],
  "sorular": ["..."]}"""

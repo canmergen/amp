@@ -24328,11 +24328,14 @@ function kaynakSayfasiAc(alan, kart) {
             el.appendChild(tb);
             const tSinir = sd_.turet_sinir || {};
             const kuralTaslak = r_ => ({ etiket: r_.etiket || "", kosullar: (r_.kosullar || []).map(taslakYap) });
-            const turetTaslak = x => ({ ad: x.ad || "", diger: x.diger === undefined ? (sd_.diger || "DIGER") : x.diger, kurallar: (x.kurallar || []).map(kuralTaslak) });
+            /* «hazir»: kuralla etiket DIŞINDAKİ türler (tarihten parça, gün farkı, aralık, seyrek değer, özel değer). Tanımı dil
+               modelinin önerisinden gelir ve sunucuda doğrulanmıştır: burada adı değişir ya da kolon silinir; tanımı aynen korunur. */
+            const turetTaslak = x => (x.tur && x.tur !== "kural" ? { ad: x.ad || "", hazir: x, diger: "", kurallar: [] }
+                : { ad: x.ad || "", diger: x.diger === undefined ? (sd_.diger || "DIGER") : x.diger, kurallar: (x.kurallar || []).map(kuralTaslak) });
             const adGecerli = a_ => /^[A-Za-z][A-Za-z0-9_]{0,29}$/.test(a_) && !fKolon.some(c => c.ad.toLowerCase() === a_.toLowerCase());
             const kuralTam = r_ => String(r_.etiket).trim() !== "" && r_.kosullar.length > 0 && r_.kosullar.every(kosulTam);
-            const turetTam = x => adGecerli(String(x.ad).trim()) && x.kurallar.length > 0 && x.kurallar.every(kuralTam);
-            const turetGovde = x => ({ ad: String(x.ad).trim(), diger: String(x.diger).trim() || (sd_.diger || "DIGER"), kurallar: x.kurallar.map(r_ => ({ etiket: String(r_.etiket).trim(), kosullar: r_.kosullar.map(govde) })) });
+            const turetTam = x => adGecerli(String(x.ad).trim()) && (!!x.hazir || (x.kurallar.length > 0 && x.kurallar.every(kuralTam)));
+            const turetGovde = x => x.hazir ? Object.assign({}, x.hazir, { ad: String(x.ad).trim() }) : ({ ad: String(x.ad).trim(), diger: String(x.diger).trim() || (sd_.diger || "DIGER"), kurallar: x.kurallar.map(r_ => ({ etiket: String(r_.etiket).trim(), kosullar: r_.kosullar.map(govde) })) });
             const sunucuT = JSON.stringify(sd_.turet || []);
             if (g_.turetSunucu !== sunucuT || !g_.turet) {
                 g_.turet = (sd_.turet || []).map(turetTaslak).concat((g_.turet || []).filter(x => !turetTam(x)));
@@ -24362,9 +24365,18 @@ function kaynakSayfasiAc(alan, kart) {
                 const adS_ = String(x.ad).trim();
                 if (adS_ && !adGecerli(adS_)) { const u_ = elYap("span", "kts-cip sari kts-turet-ad-uyari", fKolon.some(c => c.ad.toLowerCase() === adS_.toLowerCase()) ? "Bu ad tabloda var" : "Ad geçersiz"); u_.title = "Harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter; tablodaki bir kolonun adı olamaz"; br_.appendChild(u_); }
                 else if (!turetTam(x)) { const u_ = elYap("span", "kts-cip sari kts-turet-eksik", "Eksik"); u_.title = "Yeni kolonun adı, her değer ve koşulları tamamlanınca kaydedilir"; br_.appendChild(u_); }
+                if (x.hazir) { const c_ = elYap("span", "kts-cip mavi kts-turet-tur", (sd_.turet_tur || {})[x.hazir.ad] || "Yeni kolon"); br_.insertBefore(c_, adK_.nextSibling); }
                 const ks2 = dugme("Kolonu Sil", "kts-filtre-sil kts-turet-sil", "t" + xi + ":sil", () => { g_.turet.splice(xi, 1); g_.filtreAcik = {}; tDegisti(); });
                 br_.appendChild(ks2);
                 kutu_.appendChild(br_);
+                if (x.hazir) {
+                    /* tanımı sunucu yazar (kodla); değiştirmek için 08'de dil modeline yazıp yeniden önerilir */
+                    const tn_ = elYap("div", "kts-ozet-kaynak kts-turet-kalan kts-turet-tanim");
+                    tn_.append(elYap("b", "", "Ne yazılır"), elYap("span", "kts-turet-tanim-metin", (sd_.turet_metin || {})[x.hazir.ad] || ""));
+                    kutu_.appendChild(tn_);
+                    el.appendChild(kutu_);
+                    return;
+                }
                 x.kurallar.forEach((r_, ri) => {
                     const kr2 = elYap("div", "kts-ozet-kaynak kts-turet-kural");
                     kr2.append(elYap("b", "", (ri + 1) + ". değer"), yazi(r_.etiket, "ör. GIDEN_HAVALE", (xi + 1) + ". yeni kolona yazılacak " + (ri + 1) + ". değer", "kts-turet-etiket", "t" + xi + "_" + ri + ":etiket", v => { r_.etiket = v.trim(); tDegisti(true); }),
@@ -24408,6 +24420,19 @@ function kaynakSayfasiAc(alan, kart) {
             el.appendChild(bas);
             if (sdMesgul) el.appendChild(elYap("div", "gl-not kts-is kts-sade-is", "Sade tablo «" + sd_.ad + "» oluşturuluyor. Geçen süre " + sureYaz(sdIs.sure) + "."));
             else if (sdIs.durum === "hata") el.appendChild(iskBulgu("", "Sade tablo oluşturulamadı", sdIs.hata || ""));
+            /* TEKRAR EDEN SATIRLAR: bütün kolonları aynı olan satırların teki mi kalsın (seçim hemen kaydedilir; çok büyük tabloda pahalı) */
+            const tk_ = elYap("div", "kts-ozet-kaynak kts-sade-tekrar");
+            tk_.appendChild(elYap("b", "", "Tekrar eden satırlar"));
+            const tg_ = elYap("div", "gl-cipler kts-sade-tekrar-cipler"); tg_.setAttribute("role", "group"); tg_.setAttribute("aria-label", "Tekrar eden satırlar");
+            [[false, "Kalsın"], [true, "Atılsın"]].forEach(sc_ => {
+                const b_ = elYap("button", "gl-cip gl-cip-tik" + (!!sd_.tekrar === sc_[0] ? " secili" : ""), sc_[1]);
+                b_.type = "button"; b_.disabled = duzMesgul; b_.setAttribute("aria-pressed", !!sd_.tekrar === sc_[0] ? "true" : "false");
+                b_.title = sc_[0] ? "Bütün kolonları aynı olan satırların yalnız biri kalır (çok büyük tabloda pahalı bir işlemdir)" : "Satırlar olduğu gibi kalır";
+                b_.onclick = () => { if (!!sd_.tekrar !== sc_[0]) istek("sade_tekrar_kaydet", { tablo: t.ad, tekrar: sc_[0] ? 1 : 0 }); };
+                tg_.appendChild(b_);
+            });
+            tk_.appendChild(tg_);
+            el.appendChild(tk_);
             const ss_ = sd_.son, sr_ = elYap("div", "kts-ozet-kaynak kts-sade-son");
             sr_.appendChild(elYap("b", "", "Veri seti"));
             if (!ss_) sr_.appendChild(elYap("span", "kts-cip gri", "Henüz oluşturulmadı"));
@@ -30293,7 +30318,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s2bfcf7b87f", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s2095508ed9", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

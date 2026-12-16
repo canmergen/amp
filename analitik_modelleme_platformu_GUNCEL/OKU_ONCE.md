@@ -6038,3 +6038,22 @@ Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44)
 - **Sınırlar.** Katalog bugün üç işlemdir; tabloyu kimlik başına özetleyip başka bir tabloya dönüştüren öneri (özetleme,
   değişken üretimi) hâlâ Birleştirme sekmesindeki baz tablo önerisindedir (`baz_oneri`). Dil modelinin gerçek cevabıyla canlı
   ortamda denenmedi; testlerde dil modeli taklit edilir.
+
+## Düzenleme kataloğu genişledi: yeni türetme türleri ve tekrar eden satırları atma (`fe_agent/duzenleme.py`)
+
+- **Türetme türleri** (kayıtta `tur`; alan yoksa «kural»: eski kayıtlar değişmedi). Hepsi YENİ kolon yazar, kaynak kolon
+  değişmez; her birinin Spark, pandas ve SQL (Oracle) karşılığı ve okunur tanımı (`aciklama`) vardır:
+  `tarih_parca` (yıl-ay, yıl, ay, haftanın günü 1 Pazartesi - 7 Pazar, hafta sonu, saat), `gun_farki` (iki tarih arası gün),
+  `aralik` (sayı kolonu sınırlarla bölünür; alt uç dahil, üst uç hariç; etiketler `100_ALTI`, `100_1000`, `1000_USTU`),
+  `seyrek` (seçilen değerler kalır, ötekiler tek değerde toplanır), `ozel_bos` (ör. -999 boş sayılır). Boş değer her türde boş
+  kalır. Spark ve pandas birbirine karşı sınanır (`turet_tur_test.py`).
+- **Tekrar eden satırlar** (`sade_tekrar`; 10 Sade Veri Seti'nde «Kalsın / Atılsın»): bütün kolonları aynı olan satırların teki
+  kalır (`dropDuplicates`; filtreden sonra, türetmeden önce). Çok büyük tabloda pahalıdır; varsayılan kapalı. Kapalıyken ayar
+  imzaya ve iş isteğine hiç yazılmaz (`sade_ek_ayarlar`): önceden kurulmuş sade tablolar «Ayarlar değişti» göstermez.
+- **Dil modelinin önerisi** bu türleri de seçebilir (`turet` önerisinde `turetme` alanı; `tekrar_at`). Sayıyı dil modeli
+  üretmez: aralık sınırı ona verilen yüzdeliklerden ya da kullanıcının yazdıklarından değilse öneri alınmaz; özel değer yalnız
+  kodun tanıdığı (-999 gibi; `tablo_yorum.OZEL_DEGERLER`) ya da kullanıcının yazdığı değer olabilir. Bunun için dil modeline
+  «SAYI KOLONLARI» bloğu gider (`duzen_oneri.sayi_bilgisi`): sayı kolonunun yüzdelikleri; kimlik benzeri kolonda yalnız özel
+  değer (kimlik değeri gitmez).
+- **Ekranda** (09): kural dışındaki türlerin tanımı sunucudan gelir ve salt okunurdur («Ne yazılır»); adı değişir, kolon silinir.
+  Bu türler için elle oluşturma formu yoktur: 08'de dil modeline yazılıp önerilir.

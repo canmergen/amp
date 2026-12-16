@@ -1472,10 +1472,32 @@ def sade_turet_kaydet(durum, tablo, turet):
     _guncelle(klasor, islev)
 
 
+def sade_tekrar(t):
+    """Sade tabloda birebir AYNI satirlarin teki mi kalsin (tekrar eden satirlar atilsin mi)."""
+    return bool(t.get("sade_tekrar"))
+
+
+def sade_tekrar_kaydet(durum, tablo, tekrar):
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if tekrar:
+            t["sade_tekrar"] = True
+        else:
+            t.pop("sade_tekrar", None)
+    _guncelle(_klasor(durum), islev)
+
+
+def sade_ek_ayarlar(t):
+    """Sade tablonun YALNIZ ACIKKEN yazilan ayarlari (kapaliyken anahtar hic yazilmaz: bu ayarlar eklenmeden once kurulmus
+    sade tablolarin imzasi ve suren islerin istegi degismesin)."""
+    return {"tekrar": True} if sade_tekrar(t) else {}
+
+
 def sade_ayar_imzasi(t):
-    """Sade tabloyu BELIRLEYEN ayarlarin ozeti (on filtre, turetilen kolonlar, kolon secimi)."""
+    """Sade tabloyu BELIRLEYEN ayarlarin ozeti (on filtre, turetilen kolonlar, kolon secimi; aciksa ek ayarlar)."""
     import hashlib
     govde = {"filtre": ornek_filtresi(t), "turet": sade_turetleri(t), "kolonlar": list(t.get("kolonlar") or []) if t.get("kolon_secim") else None}
+    govde.update(sade_ek_ayarlar(t))
     return hashlib.sha1(json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:12]
 
 
@@ -1670,7 +1692,8 @@ def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
         sonuc = _veri_isi_kos(klasor, tablo, "sade", ad, [tablo], _sade_istegi(ad, istek), {"istek": istek, "imza": imza}, devam)
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "zaman": time.time(),
                  "filtre": list(istek.get("filtre") or []), "filtre_metin": on_filtre.metin(istek.get("filtre") or []),
-                 "turet": list(istek.get("turet") or []), "turet_sayim": sonuc.get("turet_sayim") or {}, "imza": imza}
+                 "turet": list(istek.get("turet") or []), "turet_sayim": sonuc.get("turet_sayim") or {}, "imza": imza,
+                 "tekrar": bool(istek.get("tekrar"))}
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(sade_veri=kayit))
         try:
             _sade_tabloyu_ekle(durum, klasor, tablo, kayit)
@@ -1693,7 +1716,8 @@ def sade_olustur(durum, tablo, esli=False):
         raise AdimHatasi("Bu tablo zaten bir sade tablo; düzenlemeyi kaynak tablosunda (%s) yapın." % gorunen_ad(t["sade_kaynak"].get("tablo") or ""))
     filtre, turet = ornek_filtresi(t), sade_turetleri(t)
     kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None
-    if not filtre and not turet and not kolonlar:
+    ek = sade_ek_ayarlar(t)
+    if not filtre and not turet and not kolonlar and not ek:
         raise AdimHatasi("Önce bir ön filtre, türetilen kolon ya da kolon seçimi tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur.")
     try:
         turet = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t))      # (tablo degismis olabilir)
@@ -1704,7 +1728,7 @@ def sade_olustur(durum, tablo, esli=False):
             return
         _ISLER[(klasor, tablo, "sade")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
     ad, imza = sade_adi(tablo), sade_ayar_imzasi(t)
-    istek = {"filtre": filtre, "turet": turet, "kolonlar": kolonlar}
+    istek = dict({"filtre": filtre, "turet": turet, "kolonlar": kolonlar}, **ek)
     # kaydi olmayan SUREN / yeni bitmis is (ayni ayarlarla baslatilmis): yeni is baslatilmaz (o isi durdururdu), ona baglanilir
     devam = _sahipsiz_veri_isi(klasor, tablo, ad, _sade_istegi(ad, istek), (t.get("sade_veri") or {}).get("zaman"))
     if devam:
@@ -2723,7 +2747,10 @@ def alan(durum):
                           "sade": {"olur": not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak"), "ad": sade_adi(ad),
                                    "turet": sade_turetleri(t), "turet_sinir": {"kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL},
                                    "diger": duzenleme.DIGER, "son": t.get("sade_veri") or None, "is": _is_durumu(klasor, ad, "sade"),
-                                   "tanim_var": bool(ornek_filtresi(t) or sade_turetleri(t) or t.get("kolon_secim")),
+                                   "tanim_var": bool(ornek_filtresi(t) or sade_turetleri(t) or t.get("kolon_secim") or sade_ek_ayarlar(t)),
+                                   # tekrar: birebir ayni satirlarin teki mi kalacak; turet_metin: her turetilen kolonun kodla yazilan tanimi
+                                   "tekrar": sade_tekrar(t), "turet_metin": dict((x["ad"], duzenleme.aciklama(x)) for x in sade_turetleri(t)),
+                                   "turet_tur": dict((x["ad"], duzenleme.TUR_ADI[duzenleme.tur(x)]) for x in sade_turetleri(t)),
                                    "guncel": (not t.get("sade_veri")) or (t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)},
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
@@ -2773,6 +2800,8 @@ def islem(durum, ad, govde):
         ornek_strateji_kaydet(durum, tablo, govde.get("strateji"))
     elif ad == "sade_turet_kaydet":
         sade_turet_kaydet(durum, tablo, govde.get("turet"))
+    elif ad == "sade_tekrar_kaydet":
+        sade_tekrar_kaydet(durum, tablo, bool(govde.get("tekrar")))
     elif ad == "sade_olustur":
         sade_olustur(durum, tablo)
     elif ad == "kenara_al":
