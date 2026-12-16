@@ -1174,8 +1174,9 @@ def esleme_yolu(veri_seti):
 
 
 def esleme_olc(df, diger, ciftler):
-    """ciftler: [[df kolonu, diger kolonu], ...] (ortak kolonlar). Doner: {"ana_satir", "oteki_satir", "satirlar": [{"kolonlar":
-    [df kolonlari], "ana_anahtar": bu tabloda farkli anahtar, "eslesen_anahtar", "eslesen_satir", "eslesmeyen_satir",
+    """ciftler: [[df kolonu, diger kolonu], ...] (eslesme adaylari: adi ayni olan ortak kolonlar ve kullanicinin tanimladigi
+    FARKLI ADLI ciftler). Doner: {"ana_satir", "oteki_satir", "satirlar": [{"kolonlar": [df kolonlari], "ciftler": [[df kolonu,
+    diger kolonu]], "ana_anahtar": bu tabloda farkli anahtar, "eslesen_anahtar", "eslesen_satir", "eslesmeyen_satir",
     "bos_satir": anahtari bos oldugu icin eslesemeyen satir, "oteki_anahtar": oteki tabloda farkli anahtar, "oteki_coklu":
     oteki tabloda BIRDEN COK satiri olan anahtar sayisi (0 ise tekil), "cogalan_satir": join yapilsa cogalacak (birden cok
     satirla eslesen) satir}]} (birlesimler kolon sayisina, sonra sirasina gore). Degerler metin olarak karsilastirilir (bas /
@@ -1219,7 +1220,7 @@ def esleme_olc(df, diger, ciftler):
                     F.sum(F.when(F.col("m__").isNotNull(), F.col("n__")).otherwise(0)), F.sum(F.when(dolu, 0).otherwise(F.col("n__"))),
                     F.sum(F.when(F.col("m__") > 1, F.col("n__")).otherwise(0))).collect()[0]
                 eslesen = int(r[2] or 0)
-                satirlar.append({"kolonlar": [temiz[i][2] for i in secim], "ana_anahtar": int(r[0] or 0), "eslesen_anahtar": int(r[1] or 0), "eslesen_satir": eslesen,
+                satirlar.append({"kolonlar": [temiz[i][2] for i in secim], "ciftler": [[temiz[i][2], temiz[i][1]] for i in secim], "ana_anahtar": int(r[0] or 0), "eslesen_anahtar": int(r[1] or 0), "eslesen_satir": eslesen,
                                  "eslesmeyen_satir": ana_satir - eslesen, "bos_satir": int(r[3] or 0), "oteki_anahtar": int(o[0] or 0), "oteki_coklu": int(o[1] or 0),
                                  "cogalan_satir": int(r[4] or 0)})
         return {"ana_satir": ana_satir, "oteki_satir": oteki_satir, "satirlar": satirlar}

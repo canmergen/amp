@@ -6195,8 +6195,8 @@ Dataiku veri setinde YERİNDE tanımlanır (sunucu tablosunda eski yol sürer).
   satırların en büyüğüdür (herhangi bir döneminde 1 ise 1). Tekil kimlik dönemi de içeriyorsa (ör. kimlik + dönem) örnekleme
   birimi kimlik-dönem çiftidir ve hedef çift başına okunur. Dönem bazında AYRICA dengeleme yoktur (hedef sınıfı içinde seçim
   rastgeledir; dönemler o sınıftaki paylarıyla gelir).
-- **Sınır.** Ana tablonun kendi kolon özetinde ve profilinde hedef görünmez; sade tablonun özetinde görünür. Eşleşme yalnız adı
-  aynı olan kolonlarla kurulur (adı farklı kolonlar için «03 Yeni Kolonlar» ya da Birleştirme sekmesi).
+- **Sınır.** Ana tablonun kendi kolon özetinde ve profilinde hedef görünmez; sade tablonun özetinde görünür. (Adı farklı kolonlarla
+  eşleşme sonradan eklendi: «Adı farklı kolonlarla eşleşme» bölümü.)
 - Denetim: `hedef_ek_test.py` (tanım, denetim, iş isteği, sade tablonun rolü ve açıklaması; gerçek Spark'ta left join pandas ile
   karşılaştırılır, çoğalan anahtar ve tip farkı dahil), `rol_ui.js`.
 
@@ -6221,7 +6221,7 @@ sorun çıkaracaksa sistem başka çözüm önerebilmeli.» Cevabı ölçüm ver
   olabileceğini söyler; tekil kimlik ortak kolonlarda yoksa onu söyler.
 - **Ekran.** Satır başına «Tekil» (yeşil) / «Tekil değil» (kırmızı), eşleşen ve eşleşmeyen satır; «Önerilen» (yeşil), «Seçili»
   (mavi), ötekilerde «Bunu Seç» (ortak kolon çiplerini o birleşime getirir; sunucuya gitmez).
-- İş kolon özetinin tarifini kullanır («esleme» modu, iki girdi); özet sürerken başlatılmaz. Yeniden bağlanma yoktur.
+- İş kolon özetinin tarifini kullanır («esleme» modu, iki girdi). Yeniden bağlanma ve süren özet işini bekleme: aşağıdaki bölüm.
 - Denetim: `hedef_ek_test.py` (gerçek Spark'ta her birleşim pandas ile karşılaştırılır; yorum kuralları), `rol_ui.js`.
 
 ## Örneklemde dönem dengesi: hedef dengesi her dönemde ayrı (`ornek_spark.donem_planlari`)
@@ -6244,3 +6244,29 @@ Dil modelinin düzenleme önerisi bölüm 10'da duruyordu; yeni kolon ve filtre 
 başlığında «Dil Modeline Önerdir» var: bölüm 10'daki isteğin AYNISINI gönderir (aynı kayıt) ve yalnız o bölüme ait önerileri
 bölümün içinde gösterir; «Uygula» öneriyi o bölüme yazar, orada değiştirilebilir. Numaralar bölüm 10'dakiyle aynıdır. Kolon özeti
 yokken düğme kapalıdır (öneri kolonların değerlerine dayanır; nedeni ipucunda). Not yazmak ve önerinin tamamı için bölüm 10.
+
+## Adı farklı kolonlarla eşleşme (hedef başka tablodan)
+
+Eşleşme yalnız iki tabloda adı aynı olan kolonlarla kurulabiliyordu. Hedef formunda artık «Farklı adlı kolon» satırı var: bu
+tablonun bir kolonu = öteki tablonun başka adlı bir kolonu seçilir, «Eşleşme Ekle» çifti «A = B» çipi olarak «Eşleşme kolonları»na
+ekler (seçili gelir; çiple çıkarılır). Hedef kolonunun kendisi eşleşme kolonu olamaz.
+
+- Tanım çiftleri taşır (`anahtar: [[bu tablonun kolonu, öteki tablonun kolonu], ...]`); left join (`ornek_spark.hedef_ekle`) ve
+  örneklemin hedefi okuması çiftlerle çalışır. Tipleri farklı kolonlar metin olarak karşılaştırılır.
+- Eşleşme denetimi eklenen çiftleri de ölçer: adaylar = adı aynı ortak kolonlar + eklenen çiftler (en çok 6 aday; fazlasında
+  hangilerinin olduğu yazılarak reddedilir). Sonuç satırları çiftleri taşır («MBB + TUTAR = SKOR»); denetimden sonra eklenen
+  çift için sarı «Ölçülmemiş eşleşme var: yeniden denetleyin» çıkar. «Bunu Seç» çiftleriyle seçer.
+- Denetim: `hedef_ek_test.py` (farklı adlı çiftle ölçüm ve left join, pandas ile aynı), `rol_ui.js`.
+
+## Kimlik içi profil ve eşleşme denetimi: yeniden bağlanma; süren özet işini bekleme
+
+Bu iki iş kolon özetinin tarifini kullanır ve önceden: (1) arka uç iş sürerken yeniden başlarsa (HTML / kod kaydedilince olur)
+yarıda kalıyordu, (2) Dataiku'da süren bir kolon özeti işi varsa reddediliyordu.
+
+- **Yeniden bağlanma** (`MOD_ISI_ALANI`, `_mod_isi_kos`, `mod_isi_devam_dene`): iş başlamadan önce koşu kaydı taslağa yazılır
+  (tablonun `profil_kosu` / `esleme_kosu` alanı: koşu kimliği, başlangıç, işin ayarları). Sayfa açılınca bu süreç işi tanımıyorsa
+  iş «çalışıyor» görünür (süre kayıttaki başlangıçtan), Dataiku'da süren işe bağlanılır (yeni iş başlatılmaz) ve bitince sonucu
+  kaydedilir. İş sürmüyor ve sonucu da yoksa nedeniyle «hata»; önceki sonuç durur. Bekleme sınırından eski kayıt silinir.
+- **Süren özet işi** (bu süreçte izlenmeyen, Dataiku'da süren): iş reddedilmez; özetin bitmesi beklenir (ekranda «süren kolon
+  özeti işinin bitmesi bekleniyor» yazar), sonra başlar. Bekleme sınırında da bitmezse nedeniyle vazgeçilir; özet durdurulmaz.
+- Denetim: `profil_test.py`, `hedef_ek_test.py`.

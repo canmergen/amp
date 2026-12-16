@@ -1664,22 +1664,15 @@ def _yuzde_metni(oran):
     return "Yok" if oran is None else ("%" + ("%.1f" % (float(oran) * 100.0)).replace(".", ","))
 
 
-def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek):
-    from fe_agent import ozet_spark, spark_is
+def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek, devam=None):
+    from fe_agent import ozet_spark
     alindi = False
     try:
         _is_yaz(klasor, tablo, "esleme", asama="sırada bekliyor")
         _OZET_SIRA.acquire()
         alindi = True
         _is_yaz(klasor, tablo, "esleme", asama="")
-        if spark_is.suren_is_var("ozet"):
-            raise AdimHatasi("Dataiku'da süren bir kolon özeti işi var; eşleşme denetimi aynı işi kullanır ve başlatmak onu durdururdu. Özet bitince yeniden deneyin.")
-        kosu = spark_is.calistir("ozet", [tablo, oteki], istek, klasor)
-        sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.esleme_yolu(tablo))
-        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
-            raise AdimHatasi("Eşleşme denetimi işi bitti ama sonucu okunamadı.")
-        if sonuc.get("hata"):
-            raise AdimHatasi(str(sonuc["hata"]))
+        sonuc = _mod_isi_kos(klasor, tablo, "esleme", [tablo, oteki], istek, ozet_spark.esleme_yolu(tablo), {"oteki": oteki, "kaynak": kaynak, "istek": istek}, devam, "Eşleşme denetimi")
         kayit = {"tablo": oteki, "ciftler": [list(c) for c in istek["ciftler"]], "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "turet": list(istek.get("turet") or []),
                  "ana_satir": int(sonuc.get("ana_satir") or 0), "oteki_satir": int(sonuc.get("oteki_satir") or 0), "satirlar": list(sonuc.get("satirlar") or []),
                  "zaman": time.time(), "sure": sonuc.get("gecen")}
@@ -1692,9 +1685,10 @@ def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek):
             _OZET_SIRA.release()
 
 
-def hedef_esleme_baslat(durum, tablo, oteki, tam=False, esli=False):
-    """Eslesme denetimini arka planda hesaplar: bu tablo ile `oteki` tablonun BUTUN ortak kolonlarinin her birlesimi. Kaynak:
-    hizli taramanin dosyalari (varsa; tam=True ise tablonun tamami). Oteki tablo her zaman tamamen okunur."""
+def hedef_esleme_baslat(durum, tablo, oteki, tam=False, esli=False, ek=None):
+    """Eslesme denetimini arka planda hesaplar: bu tablo ile `oteki` tablonun eslesme adaylarinin her birlesimi. Adaylar: adi
+    ayni olan BUTUN ortak kolonlar + ek ([[bu tablonun kolonu, oteki tablonun kolonu], ...]: kullanicinin tanimladigi FARKLI
+    ADLI ciftler). Kaynak: hizli taramanin dosyalari (varsa; tam=True ise tablonun tamami). Oteki tablo her zaman tamamen okunur."""
     from fe_agent import ozet_spark
     klasor = _klasor(durum)
     veri = _oku(klasor)
@@ -1702,9 +1696,23 @@ def hedef_esleme_baslat(durum, tablo, oteki, tam=False, esli=False):
     secenek = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == str(oteki or "")] if not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak") else []
     if not secenek:
         raise AdimHatasi("Eşleşme denetimi için hedefin alınacağı tabloyu seçin.")
-    ciftler = [list(c) for c in secenek[0]["ortak"]][:ozet_spark.ESLEME_KOLON_EN_COK]
+    ciftler = [list(c) for c in secenek[0]["ortak"]]
+    bu, oteki_kolonlar = list(t.get("kolonlar") or []), list(secenek[0]["kolonlar"])
+    for cift in ek if isinstance(ek, (list, tuple)) else []:
+        if not (isinstance(cift, (list, tuple)) and len(cift) == 2):
+            continue
+        sol, sag = str(cift[0]), str(cift[1])
+        if sol not in bu:
+            raise AdimHatasi("Eşleşme kolonu «%s» bu tablonun çalışılan kolonlarında yok." % sol[:60])
+        if sag not in oteki_kolonlar:
+            raise AdimHatasi("Eşleşme kolonu «%s» %s tablosunda yok." % (sag[:60], gorunen_ad(secenek[0]["ad"])))
+        if [sol, sag] not in ciftler:
+            ciftler.append([sol, sag])
     if not ciftler:
-        raise AdimHatasi("İki tabloda adı aynı olan kolon yok: denetlenecek eşleşme yok.")
+        raise AdimHatasi("Denetlenecek eşleşme yok: iki tabloda adı aynı olan kolon yok; farklı adlı kolonları eşleşme olarak ekleyin.")
+    if len(ciftler) > ozet_spark.ESLEME_KOLON_EN_COK:
+        raise AdimHatasi("En çok %d eşleşme adayı birlikte denetlenir (şu an %d: %s). Farklı adlı eşleşmelerden bazılarını çıkarın."
+                         % (ozet_spark.ESLEME_KOLON_EN_COK, len(ciftler), ", ".join(a if a == b else "%s = %s" % (a, b) for a, b in ciftler)))
     dosyalar = [] if tam else list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "esleme")) or {}).get("durum") == "calisiyor":
@@ -1727,10 +1735,13 @@ def hedef_esleme_alani(klasor, veri, tablo):
     if k and k.get("satirlar"):
         yorum = hedef_esleme_yorumu(k, list(roller(t)["kimlik"]["kolonlar"]))
         simdi = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == k.get("tablo")]
-        guncel = bool(simdi) and [list(c) for c in simdi[0]["ortak"]][:len(k.get("ciftler") or [])] == [list(c) for c in k.get("ciftler") or []] \
+        bu_ = list(t.get("kolonlar") or [])
+        # guncel: olculen her eslesme kolonu iki tabloda hala var ve bu tablonun on filtresi / yeni kolonlari ayni
+        guncel = bool(simdi) and all(a in bu_ and b in simdi[0]["kolonlar"] for a, b in k.get("ciftler") or []) \
             and on_filtre.imza(k.get("filtre") or []) == on_filtre.imza(ornek_filtresi(t)) and (k.get("turet") or []) == sade_turetleri(t)
         cikti["son"] = dict(yorum, tablo=k.get("tablo"), gorunen=gorunen_ad(k.get("tablo") or ""), kaynak=k.get("kaynak") or "tam", kesin=k.get("kaynak") != "hizli",
-                            zaman=k.get("zaman") or 0, sure=k.get("sure"), ana_satir=int(k.get("ana_satir") or 0), oteki_satir=int(k.get("oteki_satir") or 0), guncel=guncel)
+                            zaman=k.get("zaman") or 0, sure=k.get("sure"), ana_satir=int(k.get("ana_satir") or 0), oteki_satir=int(k.get("oteki_satir") or 0), guncel=guncel,
+                            ciftler=[list(c) for c in k.get("ciftler") or []])
     return cikti
 
 
@@ -1827,23 +1838,99 @@ def profil_kaynagi(t, tam=False):
     return "tam", None, []
 
 
-def _profil_calistir(klasor, tablo, kaynak, girdi, istek):
-    from fe_agent import ozet_spark, spark_is
+# OZET TARIFININ «MOD» ISLERI (kimlik ici profil, eslesme denetimi): SUREN ISIN KAYDI taslakta tutulur (tablonun "profil_kosu" /
+# "esleme_kosu" alani: {"kosu", "bas", "arg"}). Arka uc is surerken yeniden baslarsa (HTML / kod kaydedilince olur) sayfa
+# acilinca bu kayittan isin surdugu anlasilir ve ona YENIDEN BAGLANILIR (mod_isi_devam_dene); is o arada bittiyse sonucu alinir.
+MOD_ISI_ALANI = {"profil": "profil_kosu", "esleme": "esleme_kosu"}
+MOD_BEKLEME_SN = 20.0       # suren kolon ozeti isinin bitmesi bu aralikla yoklanir
+
+
+def _mod_kosu_yaz(klasor, tablo, tur, kayit):
+    alan_ = MOD_ISI_ALANI[tur]
+
+    def islev(veri):
+        t2 = (veri.get("tablo") or {}).get(tablo)
+        if t2 is not None:
+            if kayit:
+                t2[alan_] = kayit
+            else:
+                t2.pop(alan_, None)
+    try:
+        _guncelle(klasor, islev)
+    except Exception:           # pylint: disable=broad-except
+        pass                    # (kayit yazilamadi: yalniz yeniden baglanma olmaz; is etkilenmez)
+
+
+def _mod_isi_kos(klasor, tablo, tur, girdiler, istek, sonuc_yolu, arg, devam, etiket):
+    """Ozet tarifinin mod isini calistirir ve sonucunu (sozluk) doner. devam (suren isin kaydi) verildiyse yeni is BASLATMAZ:
+    suren ise yeniden baglanip bitmesini bekler, bittiyse sonucunu alir. Sonucun bu kosuya ait oldugu sonuc dosyasindaki kosu
+    kimliginden dogrulanir."""
+    import uuid
+    from fe_agent import spark_is
+    try:
+        if devam:
+            kosu = str(devam["kosu"])
+            spark_is.devam_bekle("ozet", kosu, klasor)
+        else:
+            # ayni recipe'in SUREN bir isi varsa (arka uc yeniden basladiktan sonra sahipsiz kalmis kolon ozeti) baslatmak onu
+            # durdururdu: is REDDEDILMEZ, o isin bitmesi BEKLENIR (ne beklendigi ekranda yazar), sonra baslar
+            son_ = time.time() + spark_is.bekleme()
+            while spark_is.suren_is_var("ozet"):
+                if time.time() > son_:
+                    raise AdimHatasi("Dataiku'da süren kolon özeti işi %d dakikada bitmedi; %s başlatılamadı. Özet bitince yeniden deneyin." % (spark_is.bekleme() // 60, etiket.lower()))
+                _is_yaz(klasor, tablo, tur, asama="süren kolon özeti işinin bitmesi bekleniyor")
+                time.sleep(MOD_BEKLEME_SN)
+            _is_yaz(klasor, tablo, tur, asama="")
+            kosu = uuid.uuid4().hex
+            _mod_kosu_yaz(klasor, tablo, tur, {"kosu": kosu, "bas": time.time(), "arg": arg})
+            kosu = spark_is.calistir("ozet", girdiler, istek, klasor, kosu_id=kosu)
+        sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), sonuc_yolu)
+        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
+            raise AdimHatasi("İş sürerken sayfanın arka ucu yeniden başladı; iş Dataiku'da sürmüyor ve sonucu da yazılmamış (durdurulmuş ya da başarısız bitmiş olabilir). Yeniden başlatın."
+                             if devam else "%s işi bitti ama sonucu okunamadı." % etiket)
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        return sonuc
+    finally:
+        _mod_kosu_yaz(klasor, tablo, tur, None)
+
+
+def mod_isi_devam_dene(klasor, tablo, t):
+    """Tablonun suren profil / eslesme denetimi isi kaydi var ama BU SUREC onu tanimiyorsa (arka uc yeniden basladi) isi
+    «calisiyor» diye kaydeder ve arka planda yeniden baglanir. Bekleme sinirindan eski kayit silinir."""
+    from fe_agent import spark_is
+    for tur, alan_ in MOD_ISI_ALANI.items():
+        kosu = t.get(alan_) if isinstance(t.get(alan_), dict) else None
+        if not kosu or not kosu.get("kosu"):
+            continue
+        with _KILIT:
+            if (klasor, tablo, tur) in _ISLER:      # bu surec isi biliyor (suruyor ya da bitti)
+                continue
+        bas = float(kosu.get("bas") or 0)
+        if not 0 <= time.time() - bas < spark_is.bekleme():
+            _mod_kosu_yaz(klasor, tablo, tur, None)
+            continue
+        with _KILIT:
+            if (klasor, tablo, tur) in _ISLER:
+                continue
+            _ISLER[(klasor, tablo, tur)] = {"durum": "calisiyor", "hata": "", "bas": bas, "bit": None}
+        arg = kosu.get("arg") if isinstance(kosu.get("arg"), dict) else {}
+        if tur == "profil":
+            hedef, argl = _profil_calistir, (klasor, tablo, arg.get("kaynak") or "tam", arg.get("girdi"), dict(arg.get("istek") or {}), dict(kosu))
+        else:
+            hedef, argl = _hedef_esleme_calistir, (klasor, tablo, arg.get("oteki") or "", arg.get("kaynak") or "tam", dict(arg.get("istek") or {}), dict(kosu))
+        threading.Thread(target=hedef, args=argl, daemon=True).start()
+
+
+def _profil_calistir(klasor, tablo, kaynak, girdi, istek, devam=None):
+    from fe_agent import ozet_spark
     alindi = False
     try:
         _is_yaz(klasor, tablo, "profil", asama="sırada bekliyor")
         _OZET_SIRA.acquire()
         alindi = True
         _is_yaz(klasor, tablo, "profil", asama="")
-        # ayni recipe'in SUREN bir isi varsa (arka uc yeniden basladiktan sonra sahipsiz kalmis kolon ozeti) baslatmak onu durdururdu
-        if spark_is.suren_is_var("ozet"):
-            raise AdimHatasi("Dataiku'da süren bir kolon özeti işi var; kimlik içi profil aynı işi kullanır ve başlatmak onu durdururdu. Özet bitince yeniden deneyin.")
-        kosu = spark_is.calistir("ozet", [girdi or tablo], istek, klasor)
-        sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.profil_yolu(girdi or tablo))
-        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
-            raise AdimHatasi("Kimlik içi profil işi bitti ama sonucu okunamadı.")
-        if sonuc.get("hata"):
-            raise AdimHatasi(str(sonuc["hata"]))
+        sonuc = _mod_isi_kos(klasor, tablo, "profil", [girdi or tablo], istek, ozet_spark.profil_yolu(girdi or tablo), {"kaynak": kaynak, "girdi": girdi, "istek": istek}, devam, "Kimlik içi profil")
         kayit = dict((a, sonuc.get(a)) for a in ("kimlik_sayisi", "satir", "cok_satirli", "satir_medyan", "satir_p95", "satir_en_cok", "kolon", "olculemeyen"))
         kayit.update({"kimlik": list(istek["kimlik"]), "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "zaman": time.time(), "sure": sonuc.get("gecen")})
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(kimlik_profil=kayit))
@@ -3165,6 +3252,7 @@ def alan(durum):
                 yer = "Sunucu tablosu"
         ozet_devam_dene(klasor, ad, t)              # arka uc yeniden basladiysa suren Spark isine yeniden baglanilir
         veri_isi_devam_dene(durum, klasor, ad, t)   # (sade tablo ve orneklem isleri icin de)
+        mod_isi_devam_dene(klasor, ad, t)           # (kimlik ici profil ve eslesme denetimi icin de)
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
@@ -3369,7 +3457,7 @@ def islem(durum, ad, govde):
         hedef_ek_sil(durum, tablo)
     elif ad == "hedef_esleme":
         # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
-        hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=bool(govde.get("tam")))
+        hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=bool(govde.get("tam")), ek=govde.get("ek"))
     elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
         # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
         # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular
