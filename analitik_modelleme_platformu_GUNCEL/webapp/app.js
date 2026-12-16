@@ -24331,10 +24331,52 @@ function kaynakSayfasiAc(alan, kart) {
         if (k.blokDuzen) k.blokDuzen.hidden = !ov_.olur;             /* (düzenleme bloğu sade tablonun kendi sekmesinde kurulmaz) */
         if (!ov_.olur) return;
         const no_ = k.duzenli ? { s: "13", v: "14" } : { s: "08", v: "09" };     /* (düzenleme bloğu yoksa örneklem 08'den başlar) */
-        const imza = JSON.stringify([ov_, t.sade || 0, t.profil || 0, (t.ozet || {}).satir || 0, is_.durum || "", (kol[t.ad] || []).map(r => [r.ad, (r.ozet && r.ozet.tur) || ""])]);
+        const imza = JSON.stringify([ov_, t.sade || 0, t.profil || 0, (t.ozet || {}).satir || 0, is_.durum || "", (kol[t.ad] || []).map(r => [r.ad, (r.ozet && r.ozet.tur) || ""]),
+                                     t.duzen_oneri || 0, g_.oneriMesgul || "", g_.oneriHata || "", g_.yerindeOneri || ""]);
         if (k.ornekImza === imza) return;
         k.ornekImza = imza;
         const mesgulOv = ovIs.durum === "calisiyor";
+        /* YERİNDE ÖNERİ (03 Yeni Kolonlar, 04 Ön Filtre): bölümün başlığındaki «Dil Modeline Önerdir» düğmesi, bölüm 10'daki
+           önerinin AYNISINI ister (aynı istek, aynı kayıt) ve yalnız O BÖLÜME ait önerileri bölümün içinde gösterir; «Uygula»
+           öneriyi o bölüme yazar. Kolon özeti yokken düğme kapalıdır (öneri kolonların değerlerine dayanır). */
+        const yerindeOneri = (el_, bas_, tur_, bolumAdi) => {
+            const bo = t.duzen_oneri;
+            if (!bo) return;
+            const mesgul_ = g_.oneriMesgul || "";
+            const iste_ = (islem, ek) => {
+                if (g_.oneriMesgul) return;
+                g_.oneriMesgul = islem; g_.oneriHata = ""; g_.yerindeOneri = tur_; ciz();
+                istek(islem, Object.assign({ tablo: t.ad, sessiz: 1 }, ek || {})).then(j => {
+                    g_.oneriMesgul = ""; g_.oneriHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
+                    ciz();
+                });
+            };
+            const b_ = elYap("button", "dg-toplu-btn kts-yerinde-oneri-btn", mesgul_ === "duzen_oneri_yaz" && g_.yerindeOneri === tur_ ? "Dil Modeli Yazıyor" : "Dil Modeline Önerdir");
+            b_.type = "button"; b_.disabled = !!mesgul_ || !bo.ozet_var;
+            b_.title = bo.ozet_var ? "Dil modeli tablonun açıklamasına ve kolon özetine bakıp düzenleme önerir; bu bölüme ait öneriler burada görünür (hepsi bölüm 10'da)" : "Önce kolon özetini hesaplayın (06): öneri kolonların değerlerine ve boş oranlarına dayanır";
+            b_.onclick = () => iste_("duzen_oneri_yaz", {});
+            bas_.appendChild(b_);
+            if (g_.oneriHata && g_.yerindeOneri === tur_) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-yerinde-oneri-hata"); h_.append(elYap("b", "", "Öneri alınamadı"), elYap("span", "", g_.oneriHata)); el_.appendChild(h_); }
+            const o_ = bo.oneri;
+            if (!o_) return;
+            const ogeler = o_.ogeler.filter(x => x.tur === tur_);
+            const ab_ = elYap("div", "kts-alt-bas kts-yerinde-oneri-bas");
+            ab_.appendChild(elYap("b", "", "Dil Modelinin Önerisi"));
+            el_.appendChild(ab_);
+            if (!ogeler.length) { const r_ = elYap("div", "kts-ozet-kaynak kts-yerinde-oneri-yok"); r_.append(elYap("b", "", bolumAdi), elYap("span", "kts-cip gri", "Yok")); r_.lastChild.title = "Dil modeli bu bölüm için bir şey önermedi; öteki önerileri bölüm 10'da"; el_.appendChild(r_); return; }
+            const sar = elYap("div", "kts-isk-sar kts-oneri-sar"), tb = elYap("table", "dg-tablo kts-oneri-tablo kts-yerinde-oneri-tablo"), hr = elYap("tr"), thd = elYap("thead"), gv = elYap("tbody");
+            ["No", "Ne Yapar", "Gerekçe", "Durum"].forEach(x => hr.appendChild(elYap("th", "", x)));
+            ogeler.forEach(a => {
+                const tr_ = elYap("tr", a.gecerli ? "" : "kts-oneri-alinmaz"), tdD = elYap("td", "kts-oneri-durum");
+                if (!a.gecerli) { const c_ = elYap("span", "kts-cip kirmizi", "Alınamaz"); c_.title = "Sistem bu öneriyi bu haliyle alamaz; nedenini bölüm 10'da yazıp öneriyi yeniden yazdırabilirsiniz"; tdD.appendChild(c_); }
+                else if (a.uygulandi) tdD.appendChild(elYap("span", "kts-cip yesil", "Uygulandı"));
+                else { const u_ = elYap("button", "dg-toplu-btn kts-yerinde-oneri-uygula", "Uygula"); u_.type = "button"; u_.disabled = !!mesgul_; u_.title = "Öneriyi bu bölüme yazar; burada değiştirebilir ya da kaldırabilirsiniz"; u_.onclick = () => iste_("duzen_oneri_uygula", { no: a.no }); tdD.appendChild(u_); }
+                tr_.append(elYap("td", "", String(a.no)), elYap("td", a.gecerli ? "kts-oneri-metin" : "kts-oneri-hata", a.gecerli ? a.metin : (a.hata || "Öneri doğrulanamadı.")),
+                           elYap("td", a.gerekce ? "kts-oneri-gerekce kts-oneri-metin" : "kts-oneri-gerekce kts-ozet-yok", a.gerekce || "Gerekçe yazılmadı"), tdD);
+                gv.appendChild(tr_);
+            });
+            thd.appendChild(hr); tb.append(thd, gv); sar.appendChild(tb); el_.appendChild(sar);
+        };
         const yenidenCiz = () => { k.ornekImza = null; ornekCiz(t, k); };
         const sonraCiz = () => {                     /* yazı kutusundaki değişiklikten sonra: basılı tıklama bitince çiz */
             if (g_.cizimBekliyor) return;
@@ -24471,6 +24513,7 @@ function kaynakSayfasiAc(alan, kart) {
             const fb = bolumBas(bolumNo(t, 4), "Ön Filtre", kisaAd(t));
             fb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Kolon özeti, sade tablo ve örneklem yalnız aşağıdaki koşulların hepsini sağlayan satırlarla çalışır; kaynak veri değişmez."));
             el.appendChild(fb);
+            yerindeOneri(el, fb, "filtre", "Filtre önerisi");
             /* taslak: sunucudaki filtre + ekranda henüz tamamlanmamış koşullar (sunucudaki filtre değişince yeniden kurulur) */
             const sunucuF = JSON.stringify(ov_.filtre || []);
             if (g_.filtreSunucu !== sunucuF || !g_.filtre) {
@@ -24508,6 +24551,7 @@ function kaynakSayfasiAc(alan, kart) {
             const tb = bolumBas("03", "Yeni Kolonlar", kisaAd(t));
             tb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Tablonun kolonlarından yeni kolon üretir; kaynak kolonlar değişmez. Yeni kolon ön filtrede, kolon özetinde ve sonraki her adımda tablonun kolonu gibi kullanılır."));
             el.appendChild(tb);
+            yerindeOneri(el, tb, "turet", "Yeni kolon önerisi");
             const tSinir = sd_.turet_sinir || {};
             const TUR_ = [["kural", "Koşullara göre değer"], ["tarih_parca", "Tarihten parça"], ["gun_farki", "İki tarih arası gün"], ["aralik", "Aralıklara bölme"], ["seyrek", "Seyrek değerleri toplama"], ["ozel_bos", "Özel değeri boş sayma"]];
             const PARCA_ = [["yil_ay", "Yıl ve ay (YYYYAA)"], ["yil", "Yıl"], ["ay", "Ay (1 - 12)"], ["hafta_gunu", "Haftanın günü (1 Pazartesi - 7 Pazar)"], ["hafta_sonu", "Hafta sonu mu (1 / 0)"], ["saat", "Günün saati (0 - 23)"]];
@@ -24820,6 +24864,14 @@ function kaynakSayfasiAc(alan, kart) {
                         : "Hedef dengesi kurulamaz: örneklem kimlik bazlı olur ama sınıflar dengelenmez. Bu tabloda ya da sayfadaki başka bir tabloda (aynı kimlik kolonuyla) «Hedef» kolonunu seçin";
                     rd_.appendChild(hc_);
                     el.appendChild(rd_);
+                    /* DÖNEM DENGESİ: hedef dengesi tablonun tamamında mı, HER DÖNEMDE AYRI mı kurulsun (tekil kimlik dönemi de
+                       içeriyorsa seçilebilir; koşul ve nedeni sunucudan). Seçim çiple yapılır ve hemen kaydedilir. */
+                    const dd_ = ov_.donem_denge || {};
+                    el.appendChild(cipSatiri("kts-ornek-donem-denge", "Dönem dengesi", [
+                        { deger: false, ad: "Genel", ipucu: "Hedef dengesi tablonun tamamında kurulur; dönemler o sınıftaki paylarıyla gelir (küçük bir dönem az temsil edilebilir)" },
+                        { deger: true, ad: "Her dönemde ayrı", kapali: !dd_.olur, ipucu: dd_.olur ? "Hedef dengesi her dönemde (" + (dd_.kolonlar || []).join(" + ") + ") ayrı kurulur: az olan sınıfın payı her dönemde ayrı ayrı tutturulur. Büyüklük dönemlere tablodaki satır paylarıyla bölüşülür"
+                                                                                               : (dd_.neden || "Bu tabloda kurulamaz") + ". Dönem içinde denge için örnekleme birimi kimlik ve dönem çifti olmalıdır" }],
+                        !!dd_.secili, (r_, v) => stKaydet(r_, { donem_denge: v ? 1 : 0 })));
                 }
             }
             if (ov_.kimlikli) {
@@ -24908,6 +24960,25 @@ function kaynakSayfasiAc(alan, kart) {
                     });
                     thd_.appendChild(hr_); tb_.append(thd_, gv_); sar_.appendChild(tb_);
                     el.append(ab_, sar_);
+                    /* DÖNEM BAZINDA (dönem içinde denge kurulduysa; sayılar işten): her dönemde tablodaki ve örneklemdeki kimlikler,
+                       az olan sınıfın payı. Dengesi kurulamayan dönemin nedeni ipucunda. */
+                    const dn_ = km_.donem;
+                    if (dn_ && (dn_.satirlar || []).length) {
+                        const db_ = elYap("div", "kts-alt-bas kts-ornek-donem-bas");
+                        db_.append(elYap("b", "", "Dönem Bazında"), elYap("span", "kts-ozet-bilgi", "Hedef dengesi her dönemde (" + (dn_.kolonlar || []).join(" + ") + ") ayrı kuruldu."));
+                        const ds_ = elYap("div", "kts-isk-sar kts-ornek-kimlik-sar"), dt_ = elYap("table", "dg-tablo kts-ornek-kimlik-tablo kts-ornek-donem-tablo"), dh_ = elYap("tr"), dg_ = elYap("tbody"), dth_ = elYap("thead");
+                        ["Dönem", "Tabloda Hedef = 1", "Tabloda Hedef = 0", "Örneklemde Hedef = 1", "Örneklemde Hedef = 0", "Az Sınıf Tabloda", "Az Sınıf Örneklemde"].forEach(b_ => dh_.appendChild(elYap("th", "", b_)));
+                        dn_.satirlar.forEach(x_ => {
+                            const r2 = elYap("tr"), py_ = v => (v === null || v === undefined ? "Yok" : ftOran(v));
+                            const a1 = elYap("td", "", py_(x_.az_pay_tablo)), a2 = elYap("td", "", py_(x_.az_pay_ornek));
+                            if (x_.neden) { a1.title = x_.neden; a2.title = x_.neden; }
+                            r2.append(elYap("td", "gl-dg-kolon", x_.donem), elYap("td", "", ftBinlik((x_.tablo || {})["1"] || 0)), elYap("td", "", ftBinlik((x_.tablo || {})["0"] || 0)),
+                                      elYap("td", "", ftBinlik((x_.ornek || {})["1"] || 0)), elYap("td", "", ftBinlik((x_.ornek || {})["0"] || 0)), a1, a2);
+                            dg_.appendChild(r2);
+                        });
+                        dth_.appendChild(dh_); dt_.append(dth_, dg_); ds_.appendChild(dt_);
+                        el.append(db_, ds_);
+                    }
                 }
             }
             if (!ov_.son && ovIs.durum !== "calisiyor" && ovIs.durum !== "hata") { const yk_ = elYap("div", "kts-ozet-kaynak kts-ornek-veri-yok"); yk_.append(elYap("b", "", "Veri seti"), elYap("span", "kts-cip gri", "Henüz oluşturulmadı")); el.appendChild(yk_); }
@@ -27505,6 +27576,57 @@ function kaynakSayfasiAc(alan, kart) {
             ciz();
         }); };
         const satir = baslik => { const r_ = elYap("div", "kts-ozet-kaynak kts-hedef-ek"); r_.appendChild(elYap("b", "", baslik)); hk.appendChild(r_); return r_; };
+        /* EŞLEŞME DENETİMİ (fe_agent/ozet_spark.esleme_olc; sayılar ve öneri sunucudan): ortak kolonların her birleşimi için öteki
+           tabloda tekil mi (değilse left join satırları çoğaltır: iş durur) ve bu tablonun kaç satırı eşleşiyor. Kod en iyi
+           birleşimi önerir; tekil kimlik seçimi eşleşmeye yetmiyorsa nedenini ve çözümünü yazar. */
+        const es_ = he_.esleme || {}, esIs = es_.is || {}, esMesgul = esIs.durum === "calisiyor";
+        const esIste = (oteki, tam) => { k.hedefEkHata = ""; k.rolImza = ""; istek("hedef_esleme", { tablo: t.ad, oteki: oteki, tam: tam ? 1 : 0, sessiz: 1 }).then(j => {
+            k.hedefEkHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi."; k.rolImza = ""; ciz(); }); };
+        const esDugmeler = (kutu, oteki, olur) => {
+            const b1 = hDugme(es_.son && es_.son.tablo === oteki ? "Yeniden Denetle" : "Eşleşmeyi Denetle", "kts-hedef-esleme-btn", () => esIste(oteki, false),
+                              olur ? "Ortak kolonların her birleşimi için ölçer: öteki tabloda tekil mi, bu tablonun kaç satırı eşleşiyor" + (es_.hizli_var ? " (bu tablo hızlı taramanın dosyalarından okunur)" : " (tablo baştan sona okunur)") : "Önce tabloyu seçin; iki tabloda ortak kolon olmalı");
+            b1.disabled = !!k.rolMesgul || esMesgul || !olur;
+            kutu.appendChild(b1);
+            if (es_.hizli_var) { const b2 = hDugme("Tablonun Tamamında Denetle", "kts-hedef-esleme-tam", () => esIste(oteki, true), "Bu tablo baştan sona okunur; çok büyük tabloda saatler sürebilir"); b2.disabled = b1.disabled; kutu.appendChild(b2); }
+        };
+        const esCiz = (oteki, secili_, sec) => {
+            if (esMesgul) hk.appendChild(elYap("div", "gl-not kts-is kts-hedef-esleme-is", "Eşleşme denetleniyor" + (esIs.asama ? " (" + esIs.asama + ")" : "") + ". Geçen süre " + sureYaz(esIs.sure) + "."));
+            else if (esIs.durum === "hata") hk.appendChild(iskBulgu("", "Eşleşme denetlenemedi", esIs.hata || ""));
+            const sn = es_.son;
+            if (!sn || sn.tablo !== oteki) return;
+            const r_ = satir("Eşleşme denetimi");
+            r_.classList.add("kts-hedef-esleme-son");
+            r_.append(elYap("span", "kts-cip mavi", "Kaynak: " + (sn.kesin ? "Tablonun tamamı" : "Hızlı tarama")), elYap("span", "kts-cip gri", tarihSaat(sn.zaman)));
+            if (sn.sure) r_.appendChild(elYap("span", "kts-cip gri", sureYaz(sn.sure)));
+            r_.append(elYap("span", "kts-cip gri", "Bu tabloda " + ftBinlik(sn.ana_satir) + " satır"), elYap("span", "kts-cip gri", sn.gorunen + " tablosunda " + ftBinlik(sn.oteki_satir) + " satır"));
+            if (!sn.kesin) { const c_ = elYap("span", "kts-cip sari kts-hedef-esleme-yaklasik", "Yaklaşık"); c_.title = "Eşleşen satır sayıları bu tablonun hızlı taramada okunan dosyalarından; payları tablonun tamamı için yaklaşık değerdir. Öteki tablonun tekilliği kesindir (tamamı okunur)"; r_.appendChild(c_); }
+            if (sn.guncel === false) r_.appendChild(elYap("span", "kts-cip sari kts-hedef-esleme-eski", "Ayarlar değişti: yeniden denetleyin"));
+            const sar = elYap("div", "kts-isk-sar"), tb = elYap("table", "dg-tablo kts-hedef-esleme-tablo"), hr = elYap("tr"), thd = elYap("thead"), gv = elYap("tbody");
+            ["Eşleşme Kolonları", "Öteki Tabloda", "Eşleşen Satır", "Eşleşmeyen Satır", "Durum"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            const ayni = (a, b) => a.length === b.length && a.every(x => b.indexOf(x) >= 0);
+            sn.satirlar.forEach(x => {
+                const tr_ = elYap("tr", x.tekil ? "" : "kts-hedef-esleme-coklu"), tdT = elYap("td", ""), tdD = elYap("td", "kts-hedef-esleme-durum");
+                const tc_ = elYap("span", "kts-cip " + (x.tekil ? "yesil" : "kirmizi"), x.tekil ? "Tekil" : "Tekil değil: " + ftBinlik(x.oteki_coklu) + " anahtar");
+                tc_.title = x.tekil ? "Öteki tabloda bu kolonlar için her anahtarın tek satırı var (" + ftBinlik(x.oteki_anahtar) + " anahtar)" : "Öteki tabloda " + ftBinlik(x.oteki_coklu) + " anahtarın birden çok satırı var: left join bu tablonun " + ftBinlik(x.cogalan_satir) + " satırını çoğaltırdı; sistem bu eşleşmeyle işi durdurur";
+                tdT.appendChild(tc_);
+                const secMi = ayni(x.kolonlar, secili_ || []);
+                if (x.onerilen) tdD.appendChild(elYap("span", "kts-cip yesil kts-hedef-esleme-onerilen", "Önerilen"));
+                if (secMi) tdD.appendChild(elYap("span", "kts-cip mavi kts-hedef-esleme-secili", "Seçili"));
+                else if (sec) { const b_ = hDugme("Bunu Seç", "kts-hedef-esleme-sec", () => sec(x.kolonlar), "Eşleşme kolonlarını bu birleşim yapar"); tdD.appendChild(b_); }
+                if (!tdD.childNodes.length) tdD.appendChild(elYap("span", "kts-cip gri", "Yok"));
+                tr_.append(elYap("td", "gl-dg-kolon", x.kolonlar.join(" + ")), tdT, elYap("td", "", ftBinlik(x.eslesen_satir) + (x.pay === null || x.pay === undefined ? "" : " (" + ftOran(x.pay) + ")")),
+                           elYap("td", "", ftBinlik(x.eslesmeyen_satir) + (x.pay === null || x.pay === undefined ? "" : " (" + ftOran(1 - x.pay) + ")")), tdD);
+                gv.appendChild(tr_);
+            });
+            thd.appendChild(hr); tb.append(thd, gv); sar.appendChild(tb); hk.appendChild(sar);
+            if ((sn.notlar || []).length) {
+                const n_ = elYap("div", "gl-olcum-uyari bilgi kts-hedef-esleme-not");
+                n_.appendChild(elYap("b", "", "Kodun Önerisi"));
+                const ol = elYap("ol", "kts-oneri-soru-liste");
+                sn.notlar.forEach(m => ol.appendChild(elYap("li", "", m)));
+                n_.appendChild(ol); hk.appendChild(n_);
+            }
+        };
         const hDugme = (metin, sinif, basildi, ipucu) => { const b_ = elYap("button", "dg-toplu-btn " + sinif, metin); b_.type = "button"; b_.disabled = !!k.rolMesgul; b_.title = ipucu || ""; b_.onclick = basildi; return b_; };
         if (he_.tanim) {
             const tn = he_.tanim, r_ = satir("Hedefin kaynağı");
@@ -27513,7 +27635,9 @@ function kaynakSayfasiAc(alan, kart) {
                       elYap("span", "kts-cip gri kts-hedef-ek-esleme", "Eşleşme: " + tn.anahtar.map(c => c[0] === c[1] ? c[0] : c[0] + " = " + c[1]).join(", ")));
             if (he_.neden) { const c_ = elYap("span", "kts-cip sari kts-hedef-ek-gecersiz", he_.neden); c_.title = "Tanım bu haliyle uygulanamaz; kaldırıp yeniden tanımlayın ya da nedeni giderin"; r_.appendChild(c_); }
             else { const c_ = elYap("span", "kts-cip gri kts-hedef-ek-ne-zaman", "Sade veri seti yazılırken eklenir"); c_.title = "Ayrı bir kopya yazılmaz: kolon sade veri seti (12) yazılırken left join ile eklenir ve sade tablonun hedefi olur. Eşleşmeyen satırda boş kalır"; r_.appendChild(c_); }
+            esDugmeler(r_, tn.tablo, true);
             r_.appendChild(hDugme("Kaldır", "kts-hedef-ek-sil", () => hIste("hedef_ek_sil", {}), "Tanımı siler; hedef yeniden «Yok (oluşturulacak)» olur"));
+            esCiz(tn.tablo, tn.anahtar.map(c => c[0]), null);
         } else {
             const f = k.hedefEkForm || { tablo: "", kolon: "", anahtar: [] }, sc_ = he_.secenekler || [], secili = sc_.find(x => x.ad === f.tablo);
             const r1 = satir("Hedefin kaynağı");
@@ -27556,7 +27680,9 @@ function kaynakSayfasiAc(alan, kart) {
                                tam ? "Tanımı kaydeder: hedef, sade veri seti (12) yazılırken bu eşleşmeyle (left join) eklenir" : "Tabloyu, hedef kolonunu ve en az bir ortak kolonu seçin");
             al_.disabled = !!k.rolMesgul || !tam;
             r3.append(al_, hDugme("Vazgeç", "kts-hedef-ek-vazgec", () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); }, ""));
+            esDugmeler(r3, f.tablo, !!secili && secili.ortak.length > 0);
             hk.appendChild(r3);
+            if (secili) esCiz(f.tablo, f.anahtar, kolonlar_ => { f.anahtar = secili.ortak.map(c => c[0]).filter(a => kolonlar_.indexOf(a) >= 0 && (secili.ortak.find(c => c[0] === a) || [])[1] !== f.kolon); k.hedefEkForm = f; rolCiz(t, k); });
         }
         if (k.hedefEkHata) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-hedef-ek-hata"); h_.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", k.hedefEkHata)); hk.appendChild(h_); }
     };
@@ -30738,7 +30864,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s71f86af70a", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s201a85d3a3", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

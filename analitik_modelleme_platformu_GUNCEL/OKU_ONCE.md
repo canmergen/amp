@@ -6199,3 +6199,48 @@ Dataiku veri setinde YERİNDE tanımlanır (sunucu tablosunda eski yol sürer).
   aynı olan kolonlarla kurulur (adı farklı kolonlar için «03 Yeni Kolonlar» ya da Birleştirme sekmesi).
 - Denetim: `hedef_ek_test.py` (tanım, denetim, iş isteği, sade tablonun rolü ve açıklaması; gerçek Spark'ta left join pandas ile
   karşılaştırılır, çoğalan anahtar ve tip farkı dahil), `rol_ui.js`.
+
+## Eşleşme denetimi: hedef hangi ortak kolonlarla eşleştirilmeli (`ozet_spark.esleme_olc`, `kaynak_sayfa.hedef_esleme*`)
+
+Soru: «Bir ortak kolon seçsem kaç satır birleşiyor, iki tane seçsem kaç; hangisi birleşmiyor? Tekil kimlik kararım eşleşmede
+sorun çıkaracaksa sistem başka çözüm önerebilmeli.» Cevabı ölçüm verir, karar kullanıcıda kalır.
+
+- **Nerede.** 05'teki hedef formunda (ve tanım kaydedildikten sonra tanım satırında) «Eşleşmeyi Denetle». Tanımı kaydetmek
+  gerekmez: tablo seçilince çalışır ve o tablonun BÜTÜN ortak kolonlarının her birleşimini ölçer (en çok 6 kolon: 63 birleşim).
+- **Ne ölçer** (her birleşim için): öteki tabloda TEKİL mi (birden çok satırı olan anahtar sayısı; tekil değilse left join satırları
+  çoğaltır ve sistem o eşleşmeyle işi durdurur), bu tablonun kaç satırı EŞLEŞİYOR / eşleşmiyor (pay ile), eşleşme kolonu boş olan
+  satırlar, join yapılsa çoğalacak satırlar.
+- **Nasıl.** İki tablo ortak kolonlarda BİR KEZ toplanır (önbellekte tutulur), her birleşim o toplamlardan hesaplanır: tablolar
+  birleşim başına yeniden okunmaz. Bu tablo sade tablo işiyle aynı sırayla hazırlanır (yeni kolonlar → ön filtre).
+- **Kaynak.** Bu tablo için varsayılan hızlı taramanın dosyalarıdır: eşleşen satır payları «Yaklaşık»tır. Öteki tablo her zaman
+  tamamen okunur: tekillik KESİNDİR. «Tablonun Tamamında Denetle» paylar için de kesin değeri verir.
+- **Kodun önerisi** (`hedef_esleme_yorumu`; dil modeli yok): öteki tabloda tekil olan birleşimler içinde en çok satır eşleşen
+  (eşitlikte az kolonlu) «Önerilen»dir. Ayrıca: tekil kimlik tek başına öteki tabloda tekil değilse bunu ve eklenecek kolonu
+  söyler; hiçbir birleşim tekil değilse nedenini ve çözümünü yazar (hedef tablosunu önce tekilleştirin ya da ayırt edici kolonu
+  iki tabloda aynı adla bulundurun); en iyi eşleşmede bile satırların yarısından azı eşleşiyorsa iki tablonun kapsamının farklı
+  olabileceğini söyler; tekil kimlik ortak kolonlarda yoksa onu söyler.
+- **Ekran.** Satır başına «Tekil» (yeşil) / «Tekil değil» (kırmızı), eşleşen ve eşleşmeyen satır; «Önerilen» (yeşil), «Seçili»
+  (mavi), ötekilerde «Bunu Seç» (ortak kolon çiplerini o birleşime getirir; sunucuya gitmez).
+- İş kolon özetinin tarifini kullanır («esleme» modu, iki girdi); özet sürerken başlatılmaz. Yeniden bağlanma yoktur.
+- Denetim: `hedef_ek_test.py` (gerçek Spark'ta her birleşim pandas ile karşılaştırılır; yorum kuralları), `rol_ui.js`.
+
+## Örneklemde dönem dengesi: hedef dengesi her dönemde ayrı (`ornek_spark.donem_planlari`)
+
+- **Seçenek.** 13 Strateji'de, kimlik bazlı yöntemde «Dönem dengesi»: «Genel» (önceki davranış) ya da «Her dönemde ayrı».
+- **Koşul.** Dönem kolonu tekil kimliğin PARÇASI olmalı (örnekleme birimi kimlik-dönem çifti) ve hedef bilinmeli. Değilse çip
+  kapalıdır ve nedeni ipucunda yazar: bir kimlik birden çok döneme yayılıyorsa hangi döneme sayılacağı belirsizdir.
+- **Nasıl.** Hedeflenen büyüklük dönemlere tablodaki satır paylarıyla bölüşülür; her dönem kendi sınıf sayılarıyla ayrı planlanır
+  (`kimlik_plan`). Az olan sınıfın payı her dönemde ayrı ayrı tutturulur. Az sınıfı yetmeyen dönem bütçesinden küçük kalır
+  (şişirilmez); tek sınıflı dönemde denge kurulamaz, nedeni dönem tablosunda yazar. «Az olan sınıfın tamamı» dönem içinde de geçerlidir.
+- **Ağırlık** dönem ve sınıf başınadır (1 / seçilme oranı): ağırlıkla her dönemin tablodaki olay oranı geri gelir.
+- **Rapor.** «Dönem Bazında» tablosu: her dönemde tablodaki ve örneklemdeki kimlikler, az sınıfın iki taraftaki payı. Genel
+  tablodaki «Seçilme Oranı» bu durumda GERÇEKLEŞEN orandır (sınıf başına oran dönemden döneme değişir).
+- Seçenek yalnız açıkken kayda yazılır: önceki örneklemlerde «Ayarlar değişti» çıkmaz.
+- Denetim: `donem_denge_test.py` (saf plan; gerçek Spark'ta dönem başına paylar, ağırlıkla geri dönüş; sayfa koşulları), `rol_ui.js`.
+
+## Yerinde öneri: 03 Yeni Kolonlar ve 04 Ön Filtre başlığında «Dil Modeline Önerdir»
+
+Dil modelinin düzenleme önerisi bölüm 10'da duruyordu; yeni kolon ve filtre ise yukarıda (03, 04) tanımlanıyor. Artık iki bölümün
+başlığında «Dil Modeline Önerdir» var: bölüm 10'daki isteğin AYNISINI gönderir (aynı kayıt) ve yalnız o bölüme ait önerileri
+bölümün içinde gösterir; «Uygula» öneriyi o bölüme yazar, orada değiştirilebilir. Numaralar bölüm 10'dakiyle aynıdır. Kolon özeti
+yokken düğme kapalıdır (öneri kolonların değerlerine dayanır; nedeni ipucunda). Not yazmak ve önerinin tamamı için bölüm 10.

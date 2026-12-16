@@ -1159,6 +1159,112 @@ def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0):
         raise RuntimeError(sonuc["hata"])
 
 
+# ===========================================================================
+# ESLESME DENETIMI (kaynak_sayfa.hedef_esleme*): hedef baska tablodan alinirken (left join) ORTAK KOLONLARIN hangi birlesimi
+# kullanilmali? Karar olcumle verilir: her birlesim icin (1) oteki tabloda TEKIL mi (degilse join satirlari cogaltir),
+# (2) bu tablonun kac satiri ESLESIYOR. Iki tablo ortak kolonlarda BIR KEZ toplanir (onbellekte tutulur); her birlesim o
+# toplamlardan hesaplanir (tablolar yeniden okunmaz).
+# ===========================================================================
+ESLEME_DOSYA = "hedef_esleme.json"
+ESLEME_KOLON_EN_COK = 6          # en cok bu kadar ortak kolonun BUTUN birlesimleri denenir (6 kolon: 63 birlesim)
+
+
+def esleme_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, ESLEME_DOSYA)
+
+
+def esleme_olc(df, diger, ciftler):
+    """ciftler: [[df kolonu, diger kolonu], ...] (ortak kolonlar). Doner: {"ana_satir", "oteki_satir", "satirlar": [{"kolonlar":
+    [df kolonlari], "ana_anahtar": bu tabloda farkli anahtar, "eslesen_anahtar", "eslesen_satir", "eslesmeyen_satir",
+    "bos_satir": anahtari bos oldugu icin eslesemeyen satir, "oteki_anahtar": oteki tabloda farkli anahtar, "oteki_coklu":
+    oteki tabloda BIRDEN COK satiri olan anahtar sayisi (0 ise tekil), "cogalan_satir": join yapilsa cogalacak (birden cok
+    satirla eslesen) satir}]} (birlesimler kolon sayisina, sonra sirasina gore). Degerler metin olarak karsilastirilir (bas /
+    son boslugu atilir); bos deger eslesmez. Kolon adlari buyuk / kucuk harf ayirmadan bulunur."""
+    import itertools
+    from pyspark.sql import functions as F
+    sol_ad, sag_ad = dict((c.lower(), c) for c in df.columns), dict((c.lower(), c) for c in diger.columns)
+    temiz = []
+    for sol, sag in ciftler or []:
+        if str(sol).lower() not in sol_ad:
+            raise RuntimeError("«%s» kolonu tabloda yok." % sol)
+        if str(sag).lower() not in sag_ad:
+            raise RuntimeError("«%s» kolonu öteki tabloda yok." % sag)
+        temiz.append((sol_ad[str(sol).lower()], sag_ad[str(sag).lower()], str(sol)))
+    if not temiz:
+        raise RuntimeError("Denetlenecek ortak kolon yok.")
+    if len(temiz) > ESLEME_KOLON_EN_COK:
+        raise RuntimeError("En çok %d ortak kolon birlikte denetlenir." % ESLEME_KOLON_EN_COK)
+
+    def metin(c):
+        m = F.trim(F.col("`%s`" % c.replace("`", "``")).cast("string"))
+        return F.when(m == "", F.lit(None)).otherwise(m)
+    ad = ["e%d__" % i for i in range(len(temiz))]
+    A = df.select(*[metin(s).alias(a) for (s, _g, _e), a in zip(temiz, ad)]).groupBy(*ad).agg(F.count(F.lit(1)).alias("n__")).persist()
+    B = diger.select(*[metin(g).alias(a) for (_s, g, _e), a in zip(temiz, ad)]).groupBy(*ad).agg(F.count(F.lit(1)).alias("m__")).persist()
+    try:
+        ana_satir = int(A.agg(F.sum("n__")).collect()[0][0] or 0)
+        oteki_satir = int(B.agg(F.sum("m__")).collect()[0][0] or 0)
+        satirlar = []
+        for boy in range(1, len(temiz) + 1):
+            for secim in itertools.combinations(range(len(temiz)), boy):
+                k = [ad[i] for i in secim]
+                dolu = None
+                for a in k:
+                    dolu = F.col(a).isNotNull() if dolu is None else (dolu & F.col(a).isNotNull())
+                bs = B.where(dolu).groupBy(*k).agg(F.sum("m__").alias("m__"))
+                o = bs.agg(F.count(F.lit(1)), F.sum(F.when(F.col("m__") > 1, 1).otherwise(0))).collect()[0]
+                as_ = A.groupBy(*k).agg(F.sum("n__").alias("n__"))
+                r = as_.join(bs, on=k, how="left").agg(
+                    F.sum(F.when(dolu, 1).otherwise(0)), F.sum(F.when(F.col("m__").isNotNull(), 1).otherwise(0)),
+                    F.sum(F.when(F.col("m__").isNotNull(), F.col("n__")).otherwise(0)), F.sum(F.when(dolu, 0).otherwise(F.col("n__"))),
+                    F.sum(F.when(F.col("m__") > 1, F.col("n__")).otherwise(0))).collect()[0]
+                eslesen = int(r[2] or 0)
+                satirlar.append({"kolonlar": [temiz[i][2] for i in secim], "ana_anahtar": int(r[0] or 0), "eslesen_anahtar": int(r[1] or 0), "eslesen_satir": eslesen,
+                                 "eslesmeyen_satir": ana_satir - eslesen, "bos_satir": int(r[3] or 0), "oteki_anahtar": int(o[0] or 0), "oteki_coklu": int(o[1] or 0),
+                                 "cogalan_satir": int(r[4] or 0)})
+        return {"ana_satir": ana_satir, "oteki_satir": oteki_satir, "satirlar": satirlar}
+    finally:
+        for x in (A, B):
+            try:
+                x.unpersist()
+            except Exception:       # pylint: disable=broad-except
+                pass
+
+
+def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0):
+    """Recipe'in «esleme» modu: ozet hesaplanmaz; eslesme denetimi hesaplanip esleme_yolu'na yazilir. Bu tablo, sade tablo
+    isiyle AYNI sirayla hazirlanir (yeni kolonlar -> on filtre); istek["dosyalar"] verildiyse yalniz hizli taramanin dosyalari."""
+    from fe_agent import on_filtre
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
+    try:
+        dosyalar = [str(x) for x in (istek.get("dosyalar") or []) if x]
+        if dosyalar:
+            parca = sql.read.parquet(*dosyalar)
+            dosya_kolon = dict((c.lower(), c) for c in parca.columns)
+            eksik = [c for c in df.columns if c.lower() not in dosya_kolon]
+            if eksik:
+                raise RuntimeError("Veri setinin şu kolonları dosyalarda yok: %s" % ", ".join(eksik[:10]))
+            df = parca.select(*[parca[dosya_kolon[c.lower()]].alias(c) for c in df.columns])
+        turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
+        if turet:
+            from fe_agent import duzenleme
+            df = duzenleme.spark_uygula(df, turet)
+        filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
+        kosul = on_filtre.spark_kosul(df, filtre)
+        if kosul is not None:
+            df = df.where(kosul)
+        sonuc.update(esleme_olc(df, diger, istek.get("ciftler") or []))
+        sonuc["dosya"] = len(dosyalar)
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = str(e)[:500]
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(esleme_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdi: ozeti cikarilacak veri seti. Cikti: AMP_OZET klasoru
     (sonuc /<veri_seti>/ozet.json'a yazilir). istek["mod"] == "profil" ise ozet DEGIL kimlik ici profil hesaplanir."""
@@ -1170,19 +1276,27 @@ def recete_calistir():
 
     girdiler = recipe.get_input_names_for_role("main")
     ciktilar = recipe.get_output_names_for_role("main")
-    if len(girdiler) != 1 or len(ciktilar) != 1:
-        raise RuntimeError("AMP kolon özeti recipe'inin tek girdisi (veri seti) ve tek çıktısı (AMP_OZET klasörü) olmalı.")
-    tam_ad = girdiler[0]
+    istek = _istek()
+    esleme = istek.get("mod") == "esleme"               # (eslesme denetimi: ikinci girdi hedefin alinacagi tablo)
+    if len(girdiler) != (2 if esleme else 1) or len(ciktilar) != 1:
+        raise RuntimeError("AMP kolon özeti recipe'inin tek girdisi (veri seti; eşleşme denetiminde ikinci girdi öteki tablo) ve tek çıktısı (AMP_OZET klasörü) olmalı.")
+    # (iki girdide ASIL tablo istekteki veri setidir; sirasina guvenilmez)
+    asil = [g for g in girdiler if istek.get("veri_seti") in (g, g.split(".")[-1])]
+    tam_ad = asil[0] if asil else girdiler[0]
     kisa_ad = tam_ad.split(".")[-1]
     klasor = dataiku.Folder(ciktilar[0].split(".")[-1])
     # Webapp veri setini kendi projesindeyse kisa adla, baska projedeyse tam adla ister; ikisi de ayni veri setidir.
-    istek = _istek()
     eslesir = istek.get("veri_seti") in (tam_ad, kisa_ad)
     veri_ad = istek["veri_seti"] if eslesir else kisa_ad
     baslangic = datetime.datetime.now().isoformat()
     kosu = istek.get("kosu_id") if eslesir else None
     t0, son_yazim, sayac = time.time(), [0.0], [0]
     yazim_kilidi = threading.Lock()
+    if eslesir and esleme:                              # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        oteki = [g for g in girdiler if g != tam_ad][0]
+        _esleme_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), dkuspark.get_dataframe(sql_, dataiku.Dataset(oteki)), istek, klasor, veri_ad, kosu, baslangic, t0)
+        return
     if eslesir and istek.get("mod") == "profil":        # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
         _profil_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0)

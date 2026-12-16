@@ -32,6 +32,10 @@ KIMLIK BAZLI ORNEKLEM (istek["yontem"] == "kimlik"; tablonun «Tekil Kimlik» ro
     3) TARAFLAR: cekirdek satirlarda gecen her taraf degerinin (alici / gonderen) tabloda gectigi BUTUN satirlar da
        alinir (BAGLAM satirlar; hangi taraf kolonunda gectigine bakilmaz). Bu satirlarin kimligi orneklemde EKSIKTIR:
        yalniz taraf degiskenleri icindir; model gozlemi cekirdek kimliklerdir. Bos taraf degeri taraf sayilmaz.
+    4) DONEM ICINDE DENGE (istek["donem"]; istege bagli): tekil kimlik DONEM kolonunu da iceriyorsa (ornekleme birimi kimlik -
+       donem cifti) hedef dengesi HER DONEMDE AYRI kurulur (donem_planlari): hedeflenen satir donemlere tablodaki satir
+       paylariyla bolusulur, her donem kendi sinif sayilariyla planlanir. Boylece az sinifin payi her donemde ayri ayri
+       tutturulur; kucuk bir donem buyuk donemlerin arasinda kaybolmaz. Rapor donem basina sayilari da tasir.
   Yazilan veri setinde iki ek kolon: AMP_ORNEK_ROL ("cekirdek" / "baglam") ve AMP_ORNEK_AGIRLIK (baglamda bos).
   Tablo uc kez taranir (kimlik sayimi: yalniz kimlik / hedef kolonlari; taraf listesi; satirlarin yazilmasi).
   Sonuc: {"yontem": "kimlik", "satir", "kolon", "kimlikli_satir", "cekirdek_satir", "baglam_satir", "kimlik": {...},
@@ -47,6 +51,7 @@ TOHUM = 20261215            # (secim yeniden uretilebilir olsun: ayni tablo, ayn
 ROL_KOLONU = "AMP_ORNEK_ROL"
 AGIRLIK_KOLONU = "AMP_ORNEK_AGIRLIK"
 YAYIN_SINIRI = 5000000      # secilen kimlik / taraf listesi bundan kucukse birlestirmede butun dugumlere dagitilir
+DONEM_EN_COK = 600          # donem icinde dengede en cok farkli donem (yanlis kolon secilirse plan tablosu sismesin)
 EN_BUYUK_TARAF = 5          # raporda taraf kolonu basina en cok satirli kac tarafin SATIR SAYISI yazilir (degerleri yazilmaz)
 
 
@@ -99,6 +104,15 @@ def kimlik_plan(tablo_satir, sayim, hedef_satir, az_pay=AZ_PAY, az_hepsi=False):
             "beklenen": {"1": int(round(n1 * oran["1"])), "0": int(round(n0 * oran["0"])), "bos": int(round(nb * oran["bos"]))}}
 
 
+def donem_planlari(donemler, hedef_satir, az_pay=AZ_PAY, az_hepsi=False):
+    """DONEM ICINDE DENGE (saf hesap): her donem icin ayri kimlik_plan. donemler: {donem: {"sayim": {"1", "0", "bos"},
+    "satir": o donemin kimligi dolu satir sayisi}}. hedef_satir donemlere tablodaki SATIR PAYLARIYLA bolusulur (her donem
+    orneklemde tablodaki agirligiyla kalir); sinif oranlari donemin KENDI sayilarindan. Doner: {donem: kimlik_plan sonucu}."""
+    toplam = float(sum(int(v.get("satir") or 0) for v in donemler.values()))
+    return dict((d, kimlik_plan(int(v.get("satir") or 0), v.get("sayim") or {}, (float(hedef_satir) * int(v.get("satir") or 0) / toplam) if toplam else 0.0, az_pay, az_hepsi))
+                for d, v in donemler.items())
+
+
 def _dolu_metin(F, kolon):
     """Kolonun METIN hali; bos ve yalniz bosluk olan deger NULL (kimlik / taraf sayilmaz)."""
     m = F.trim(F.col("`%s`" % str(kolon).replace("`", "``")).cast("string"))
@@ -106,7 +120,7 @@ def _dolu_metin(F, kolon):
 
 
 def kimlik_ornegi(df, kimlik, taraflar=(), hedef_satir=100000000, az_pay=AZ_PAY, hedef_kolon=None, hedef_df=None, hedef_kimlik=None,
-                  hedef_df_kolon=None, tohum=TOHUM, az_hepsi=False):
+                  hedef_df_kolon=None, tohum=TOHUM, az_hepsi=False, donem=None):
     """KIMLIK BAZLI, HEDEF DENGELI orneklem (modul basindaki aciklama). df: kaynak tablo. kimlik: kimlik kolonlari.
     hedef_kolon: hedef bu tablodaysa kolonu; hedef_df / hedef_kimlik / hedef_df_kolon: hedef ayri tablodaysa (kimlik
     kolonlari SIRAYLA eslestirilir; tipler metne cevrilerek). Doner: (orneklem DataFrame, rapor sozlugu, birakilacak
@@ -130,22 +144,58 @@ def kimlik_ornegi(df, kimlik, taraflar=(), hedef_satir=100000000, az_pay=AZ_PAY,
         hedef_kaynagi = "tablo"
     elif not hedef_kolon:
         kimlikler = kimlikler.withColumn("h__", F.lit(None).cast("double"))
-    kimlikler = kimlikler.withColumn("s__", F.when(F.col("h__") == 1, F.lit("1")).when(F.col("h__") == 0, F.lit("0")).otherwise(F.lit("bos"))).persist()
+    # DONEM ICINDE DENGE: yalniz tekil kimligin PARCASI olan donem kolonlariyla (her kimligin tek donemi olur)
+    donem = [d for d in (donem or []) if d in kimlik]
+    kimlikler = kimlikler.withColumn("s__", F.when(F.col("h__") == 1, F.lit("1")).when(F.col("h__") == 0, F.lit("0")).otherwise(F.lit("bos")))
+    kimlikler = kimlikler.withColumn("d__", F.concat_ws(" | ", *[F.col(kad[kimlik.index(d)]) for d in donem]) if donem else F.lit("")).persist()
     onbellek = [kimlikler]
-    sayim, satir_sayim = {"1": 0, "0": 0, "bos": 0}, {"1": 0, "0": 0, "bos": 0}
-    for r in kimlikler.groupBy("s__").agg(F.count(F.lit(1)).alias("k"), F.sum("n__").alias("n")).collect():
-        sayim[str(r["s__"])], satir_sayim[str(r["s__"])] = int(r["k"]), int(r["n"] or 0)
+    sayim, satir_sayim, donemler = {"1": 0, "0": 0, "bos": 0}, {"1": 0, "0": 0, "bos": 0}, {}
+    for r in kimlikler.groupBy("d__", "s__").agg(F.count(F.lit(1)).alias("k"), F.sum("n__").alias("n")).collect():
+        d_, s_ = str(r["d__"]), str(r["s__"])
+        sayim[s_] += int(r["k"])
+        satir_sayim[s_] += int(r["n"] or 0)
+        kayit = donemler.setdefault(d_, {"sayim": {"1": 0, "0": 0, "bos": 0}, "satir": 0, "ornek": {"1": 0, "0": 0, "bos": 0}})
+        kayit["sayim"][s_] += int(r["k"])
+        kayit["satir"] += int(r["n"] or 0)
+        if donem and len(donemler) > DONEM_EN_COK:
+            raise RuntimeError("Dönem içinde denge için %d'den çok farklı dönem var (%s); dönem kolonu doğru seçilmemiş olabilir." % (DONEM_EN_COK, ", ".join(donem)))
     kimlikli_satir = sum(satir_sayim.values())
-    plan = kimlik_plan(kimlikli_satir, sayim, hedef_satir, az_pay, az_hepsi)
-    oran = F.when(F.col("s__") == "1", F.lit(plan["oran"]["1"])).when(F.col("s__") == "0", F.lit(plan["oran"]["0"])).otherwise(F.lit(plan["oran"]["bos"]))
+    if donem:
+        planlar = donem_planlari(donemler, hedef_satir, az_pay, az_hepsi)
+        parcalar = []
+        for d_, p_ in planlar.items():
+            for s_ in ("1", "0", "bos"):
+                parcalar += [F.lit(d_ + "\x01" + s_), F.lit(float(p_["oran"][s_]))]
+        oran = F.coalesce(F.create_map(*parcalar)[F.concat(F.col("d__"), F.lit("\x01"), F.col("s__"))], F.lit(0.0))
+    else:
+        plan = kimlik_plan(kimlikli_satir, sayim, hedef_satir, az_pay, az_hepsi)
+        oran = F.when(F.col("s__") == "1", F.lit(plan["oran"]["1"])).when(F.col("s__") == "0", F.lit(plan["oran"]["0"])).otherwise(F.lit(plan["oran"]["bos"]))
     zar = F.pmod(F.xxhash64(*[F.col(a) for a in kad], F.lit(int(tohum))), F.lit(1000000)) / F.lit(1000000.0)
     secilen = kimlikler.withColumn("o__", oran).where((F.col("o__") > 0) & (zar < F.col("o__"))) \
-        .select(*kad, F.col("s__"), (F.lit(1.0) / F.col("o__")).alias(AGIRLIK_KOLONU)).persist()
+        .select(*kad, F.col("s__"), F.col("d__"), (F.lit(1.0) / F.col("o__")).alias(AGIRLIK_KOLONU)).persist()
     onbellek.append(secilen)
     ornek_sayim, ornek_satir = {"1": 0, "0": 0, "bos": 0}, 0
-    for r in secilen.groupBy("s__").count().collect():
-        ornek_sayim[str(r["s__"])] = int(r["count"])
+    for r in secilen.groupBy("d__", "s__").count().collect():
+        ornek_sayim[str(r["s__"])] += int(r["count"])
+        if str(r["d__"]) in donemler:
+            donemler[str(r["d__"])]["ornek"][str(r["s__"])] += int(r["count"])
     secilen_toplam = sum(ornek_sayim.values())
+    donem_raporu = None
+    if donem:
+        # rapor: genel oran artik GERCEKLESEN orandir (secilen / tablodaki; sinif basina oran donemden doneme degisir)
+        iki = sayim["1"] > 0 and sayim["0"] > 0
+        kurulamayan = [d_ for d_, p_ in planlar.items() if p_["neden"]]
+        plan = {"oran": dict((s_, (float(ornek_sayim[s_]) / sayim[s_]) if sayim[s_] else 0.0) for s_ in ("1", "0", "bos")),
+                "az": ("1" if sayim["1"] <= sayim["0"] else "0") if iki else None,
+                "neden": ("%d dönemde hedef dengesi kurulamadı (o dönemde hedef yok ya da tek sınıf var); ayrıntısı dönem tablosunda." % len(kurulamayan)) if kurulamayan else ""}
+
+        def pay(sayilar, az_):
+            ikisi = sayilar["1"] + sayilar["0"]
+            return (float(sayilar[az_]) / ikisi) if az_ and ikisi else None
+        donem_raporu = {"kolonlar": donem, "satirlar": [
+            {"donem": d_, "tablo": donemler[d_]["sayim"], "ornek": donemler[d_]["ornek"], "satir": donemler[d_]["satir"], "az": planlar[d_]["az"],
+             "az_pay_tablo": pay(donemler[d_]["sayim"], planlar[d_]["az"]), "az_pay_ornek": pay(donemler[d_]["ornek"], planlar[d_]["az"]), "neden": planlar[d_]["neden"]}
+            for d_ in sorted(donemler)]}
     sec = secilen.select(*kad, AGIRLIK_KOLONU)
     isaretli = kaynak.join(F.broadcast(sec) if secilen_toplam <= YAYIN_SINIRI else sec, on=kad, how="left")
     kosul = F.col(AGIRLIK_KOLONU).isNotNull()
@@ -175,7 +225,9 @@ def kimlik_ornegi(df, kimlik, taraflar=(), hedef_satir=100000000, az_pay=AZ_PAY,
                         "az": az, "az_pay_hedef": az_pay, "az_hepsi": bool(az_hepsi),
                         "az_pay_tablo": (float(sayim[az]) / sinifli_tablo) if az and sinifli_tablo else None,
                         "az_pay_ornek": (float(ornek_sayim[az]) / sinifli_ornek) if az and sinifli_ornek else None,
-                        "hedef_satir": int(hedef_satir), "neden": plan["neden"]},
+                        "hedef_satir": int(hedef_satir), "neden": plan["neden"],
+                        # donem: donem icinde denge kurulduysa donem basina sayilar ({"kolonlar", "satirlar": [...]}) | None
+                        "donem": donem_raporu},
              "hedef": {"kaynak": hedef_kaynagi, "kolon": hedef_kolon or hedef_df_kolon or ""},
              "taraf": {"kolonlar": taraflar, "sayi": taraf_sayisi},
              "kimlikli_satir": int(kimlikli_satir)}          # tabloda kimligi DOLU satir (kimligi bos satir orneklenmez)
@@ -363,7 +415,7 @@ def recete_calistir():
                                                    hedef_kolon=str(hedef["kolon"]) if hedef.get("kolon") and not hedef.get("tablo") else None,
                                                    hedef_df=hedef_df, hedef_kimlik=[str(k) for k in hedef.get("kimlik") or []],
                                                    hedef_df_kolon=str(hedef.get("kolon") or "") if hedef_df is not None else None,
-                                                   az_hepsi=bool(istek.get("az_hepsi")))
+                                                   az_hepsi=bool(istek.get("az_hepsi")), donem=[str(k) for k in istek.get("donem") or []])
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), ornek)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update(kimlik_raporu(yazilan, rapor))

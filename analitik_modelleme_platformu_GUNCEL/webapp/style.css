@@ -7118,6 +7118,15 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
 .kts-hedef-ek-kutu .kts-cip { flex: 0 1 auto; max-width: none; overflow: visible; white-space: normal; }
 .kts-hedef-ek-kutu .gl-olcum-uyari { margin: 0; }
+/* eşleşme denetimi: tam genişlik tablo, hücreler ortalı; durum çipleri ve «Bunu Seç» tek satırda */
+.dg-tablo.kts-hedef-esleme-tablo { width: 100%; margin: 0; table-layout: auto; }
+.dg-tablo.kts-hedef-esleme-tablo th, .dg-tablo.kts-hedef-esleme-tablo td { width: auto; text-align: center; vertical-align: middle; white-space: nowrap; }
+.dg-tablo.kts-hedef-esleme-tablo td.kts-hedef-esleme-durum > * { margin: 0 2px; vertical-align: middle; }
+.kts-hedef-ek-kutu .kts-is, .kts-hedef-ek-kutu .kts-bulgu { margin: 0; }
+/* YERİNDE ÖNERİ (03, 04): bölüm 10'daki öneri tablosuyla aynı tablo; «Ne Yapar» ve «Gerekçe» satır kırar */
+.dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-metin { white-space: normal; overflow-wrap: anywhere; }
+.dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
+.kts-turet-bolum > .gl-olcum-uyari, .kts-filtre-bolum > .gl-olcum-uyari { margin: 0; }
 /* kolon arama: tür seçimiyle aynı yükseklikte kutu; aramaya uymayan çip ve tablo satırı gizlenir */
 .kts-konf-ust .kts-konf-ara { flex: 0 1 260px; width: 260px; height: var(--btn-h); box-sizing: border-box; text-align: left; }
 .kts-konf-kolon[hidden], .kts-konf-durum tbody tr[hidden], .kts-konf-ara-sayi[hidden] { display: none; }
@@ -7616,4 +7625,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s71f86af70a; }
+:root { --amp-stil-surum: s201a85d3a3; }

@@ -1354,7 +1354,28 @@ def ornek_stratejisi(t):
     az = az if isinstance(az, (int, float)) and not isinstance(az, bool) and 0.0 <= az <= 1.0 else ORNEK_AZ_PAY_VARSAYILAN
     buyukluk = ham.get("hedef_satir") if ham.get("hedef_satir") in ORNEK_BUYUKLUKLER or (ham.get("hedef_satir") == ORNEK_AZ_HEPSI and yontem == "kimlik" and not isinstance(ham.get("hedef_satir"), bool)) \
         else ORNEK_BUYUKLUK_VARSAYILAN
-    return {"yontem": yontem, "az_pay": float(az), "hedef_satir": int(buyukluk)}
+    st = {"yontem": yontem, "az_pay": float(az), "hedef_satir": int(buyukluk)}
+    if ham.get("donem_denge") is True and yontem == "kimlik":       # (yalniz ACIKKEN yazilir: onceki orneklemlerin imzasi degismesin)
+        st["donem_denge"] = True
+    return st
+
+
+def ornek_donem_dengesi(veri, tablo):
+    """DONEM ICINDE DENGE (kimlik bazli orneklem; ornek_spark.donem_planlari): {"olur", "neden", "kolonlar": donem kolonlari,
+    "secili"}. Hedef dengesi her donemde AYRI kurulur. Kosullar: donem kolonu secili, donem kolonlarinin HEPSI tekil kimligin
+    parcasi (ornekleme birimi kimlik - donem cifti; yoksa bir kimlik birden cok doneme yayilir ve hangi doneme sayilacagi
+    belirsizdir) ve hedef biliniyor."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    rl, st = roller(t), ornek_stratejisi(t)
+    donem, kimlik = list(rl["donem"]["kolonlar"]), list(rl["kimlik"]["kolonlar"])
+    neden = ""
+    if not donem:
+        neden = "Dönem kolonu seçili değil"
+    elif [d for d in donem if d not in kimlik]:
+        neden = "Dönem kolonu (%s) tekil kimliğin parçası değil: bir kimlik birden çok döneme yayılıyorsa hangi döneme sayılacağı belirsizdir. Tekil kimliğe dönem kolonunu ekleyin" % ", ".join(d for d in donem if d not in kimlik)
+    elif not ornek_hedefi(veri, tablo):
+        neden = "Hedef bilinmiyor: denge kurulamaz"
+    return {"olur": not neden, "neden": neden, "kolonlar": donem, "secili": bool(st.get("donem_denge"))}
 
 
 def ornek_yontem_durumu(t, tablo):
@@ -1396,6 +1417,18 @@ def ornek_strateji_kaydet(durum, tablo, govde):
             st["hedef_satir"] = n
         if st["yontem"] != "kimlik" and st["hedef_satir"] == ORNEK_AZ_HEPSI:       # (az sinifin tamami yalniz kimlik bazlida)
             st["hedef_satir"] = ORNEK_BUYUKLUK_VARSAYILAN
+        if "donem_denge" in govde:
+            if govde["donem_denge"] in (True, 1, "1"):
+                dd = ornek_donem_dengesi(veri, tablo)
+                if st["yontem"] != "kimlik":
+                    raise AdimHatasi("Dönem içinde denge yalnız kimlik bazlı örneklemde kurulur.")
+                if not dd["olur"]:
+                    raise AdimHatasi("Dönem içinde denge kurulamıyor: %s." % dd["neden"])
+                st["donem_denge"] = True
+            else:
+                st.pop("donem_denge", None)
+        if st["yontem"] != "kimlik":
+            st.pop("donem_denge", None)
         t["ornek_strateji"] = st
     _guncelle(klasor, islev)
 
@@ -1592,6 +1625,113 @@ def hedef_ek_alani(veri, tablo):
     h = hedef_ek(t) if olur else None
     return {"olur": olur, "tanim": dict(h, gorunen=gorunen_ad(h["tablo"])) if h else None, "neden": hedef_ek_denetle(veri, tablo, h) if h else "",
             "secenekler": hedef_ek_secenekleri(veri, tablo) if olur else []}
+
+
+# ---------------------------------------------------------------------------
+# ESLESME DENETIMI (ozet_spark.esleme_olc): «hangi ortak kolonlarla eslestirmeliyim?» sorusunun OLCUMU. Ortak kolonlarin her
+# birlesimi icin oteki tabloda tekil mi ve bu tablonun kac satiri eslesiyor; kod en iyi birlesimi ONERIR ve tekil kimlik
+# secimiyle celisen durumu soyler. Kayit: t["hedef_esleme"] (son olcum; oteki tablo, ciftler, kaynak, sayilar).
+# ---------------------------------------------------------------------------
+def hedef_esleme_yorumu(kayit, kimlik):
+    """Olcumun YORUMU (kod; saf): {"satirlar": [olcum + "tekil", "pay", "onerilen"], "oneri": onerilen kolonlar | None,
+    "notlar": [duz metin]}. ONERI: oteki tabloda TEKIL olan birlesimler icinde en cok satir eslesen (esitlikte az kolonlu)."""
+    ana = int(kayit.get("ana_satir") or 0)
+    satirlar_ = [dict(x, tekil=not x.get("oteki_coklu"), pay=(float(x.get("eslesen_satir") or 0) / ana) if ana else None, onerilen=False) for x in kayit.get("satirlar") or []]
+    tekiller = [x for x in satirlar_ if x["tekil"] and x["oteki_anahtar"]]
+    oneri, notlar = None, []
+    if tekiller:
+        oneri = sorted(tekiller, key=lambda x: (-int(x["eslesen_satir"]), len(x["kolonlar"])))[0]
+        oneri["onerilen"] = True
+        notlar.append("Önerilen eşleşme: %s. Öteki tabloda tekil ve satırların %s kadarı eşleşiyor." % (" + ".join(oneri["kolonlar"]), _yuzde_metni(oneri["pay"])))
+        if oneri["pay"] is not None and oneri["pay"] < 0.5:
+            notlar.append("En iyi tekil eşleşmede bile satırların yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda hedef boş kalır.")
+    elif satirlar_:
+        # tekile EN YAKIN birlesim: oteki tablodaki anahtarlarinin en kucuk PAYI birden cok satirli olan
+        en_az = sorted(satirlar_, key=lambda x: (float(x["oteki_coklu"]) / max(1, int(x["oteki_anahtar"])), -len(x["kolonlar"])))[0]
+        notlar.append("Öteki tabloda ortak kolonların hiçbir birleşimi tekil değil (en iyisi %s: %d anahtarın birden çok satırı var). Bu haliyle left join satırları çoğaltır ve iş durur. "
+                      "Çözüm: hedef tablosunu önce bu kolonlar başına tek satıra indirin ya da iki tabloda ayırt edici bir kolonu (ör. dönem) aynı adla bulundurun."
+                      % (" + ".join(en_az["kolonlar"]), en_az["oteki_coklu"]))
+    kim = [x for x in satirlar_ if kimlik and sorted(x["kolonlar"]) == sorted(kimlik)]
+    if kimlik and kim and not kim[0]["tekil"]:
+        notlar.append("Tekil kimliğiniz (%s) öteki tabloda tek başına tekil değil: %d anahtarın birden çok satırı var. Eşleşmeye ayırt edici kolonu ekleyin%s."
+                      % (" + ".join(kimlik), kim[0]["oteki_coklu"], (" (önerilen: %s)" % " + ".join(oneri["kolonlar"])) if oneri else ""))
+    elif kimlik and not kim:
+        notlar.append("Tekil kimliğiniz (%s) ortak kolonların içinde değil: iki tablo kimlikle eşleştirilemiyor." % " + ".join(kimlik))
+    return {"satirlar": satirlar_, "oneri": list(oneri["kolonlar"]) if oneri else None, "notlar": notlar}
+
+
+def _yuzde_metni(oran):
+    return "Yok" if oran is None else ("%" + ("%.1f" % (float(oran) * 100.0)).replace(".", ","))
+
+
+def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek):
+    from fe_agent import ozet_spark, spark_is
+    alindi = False
+    try:
+        _is_yaz(klasor, tablo, "esleme", asama="sırada bekliyor")
+        _OZET_SIRA.acquire()
+        alindi = True
+        _is_yaz(klasor, tablo, "esleme", asama="")
+        if spark_is.suren_is_var("ozet"):
+            raise AdimHatasi("Dataiku'da süren bir kolon özeti işi var; eşleşme denetimi aynı işi kullanır ve başlatmak onu durdururdu. Özet bitince yeniden deneyin.")
+        kosu = spark_is.calistir("ozet", [tablo, oteki], istek, klasor)
+        sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.esleme_yolu(tablo))
+        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
+            raise AdimHatasi("Eşleşme denetimi işi bitti ama sonucu okunamadı.")
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        kayit = {"tablo": oteki, "ciftler": [list(c) for c in istek["ciftler"]], "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "turet": list(istek.get("turet") or []),
+                 "ana_satir": int(sonuc.get("ana_satir") or 0), "oteki_satir": int(sonuc.get("oteki_satir") or 0), "satirlar": list(sonuc.get("satirlar") or []),
+                 "zaman": time.time(), "sure": sonuc.get("gecen")}
+        _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(hedef_esleme=kayit))
+        _is_yaz(klasor, tablo, "esleme", durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "esleme", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+    finally:
+        if alindi:
+            _OZET_SIRA.release()
+
+
+def hedef_esleme_baslat(durum, tablo, oteki, tam=False, esli=False):
+    """Eslesme denetimini arka planda hesaplar: bu tablo ile `oteki` tablonun BUTUN ortak kolonlarinin her birlesimi. Kaynak:
+    hizli taramanin dosyalari (varsa; tam=True ise tablonun tamami). Oteki tablo her zaman tamamen okunur."""
+    from fe_agent import ozet_spark
+    klasor = _klasor(durum)
+    veri = _oku(klasor)
+    t = _tablo(veri, tablo)
+    secenek = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == str(oteki or "")] if not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak") else []
+    if not secenek:
+        raise AdimHatasi("Eşleşme denetimi için hedefin alınacağı tabloyu seçin.")
+    ciftler = [list(c) for c in secenek[0]["ortak"]][:ozet_spark.ESLEME_KOLON_EN_COK]
+    if not ciftler:
+        raise AdimHatasi("İki tabloda adı aynı olan kolon yok: denetlenecek eşleşme yok.")
+    dosyalar = [] if tam else list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "esleme")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "esleme")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    istek = {"mod": "esleme", "ciftler": ciftler, "filtre": ornek_filtresi(t), "turet": sade_turetleri(t), "dosyalar": dosyalar}
+    kaynak = "hizli" if dosyalar else "tam"
+    if esli:
+        _hedef_esleme_calistir(klasor, tablo, secenek[0]["ad"], kaynak, istek)
+    else:
+        threading.Thread(target=_hedef_esleme_calistir, args=(klasor, tablo, secenek[0]["ad"], kaynak, istek), daemon=True).start()
+
+
+def hedef_esleme_alani(klasor, veri, tablo):
+    """Sayfaya giden: {"is", "hizli_var": hizli taramanin dosyalari var mi, "son": {"tablo", "gorunen", "kaynak", "kesin", "zaman",
+    "sure", "ana_satir", "oteki_satir", "guncel", "satirlar", "oneri", "notlar"} | None}."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    k = t.get("hedef_esleme") if isinstance(t.get("hedef_esleme"), dict) else None
+    cikti = {"is": _is_durumu(klasor, tablo, "esleme"), "hizli_var": bool((t.get("ozet") or {}).get("ornek_dosyalar")), "son": None}
+    if k and k.get("satirlar"):
+        yorum = hedef_esleme_yorumu(k, list(roller(t)["kimlik"]["kolonlar"]))
+        simdi = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == k.get("tablo")]
+        guncel = bool(simdi) and [list(c) for c in simdi[0]["ortak"]][:len(k.get("ciftler") or [])] == [list(c) for c in k.get("ciftler") or []] \
+            and on_filtre.imza(k.get("filtre") or []) == on_filtre.imza(ornek_filtresi(t)) and (k.get("turet") or []) == sade_turetleri(t)
+        cikti["son"] = dict(yorum, tablo=k.get("tablo"), gorunen=gorunen_ad(k.get("tablo") or ""), kaynak=k.get("kaynak") or "tam", kesin=k.get("kaynak") != "hizli",
+                            zaman=k.get("zaman") or 0, sure=k.get("sure"), ana_satir=int(k.get("ana_satir") or 0), oteki_satir=int(k.get("oteki_satir") or 0), guncel=guncel)
+    return cikti
 
 
 def ornek_taraf_kaydet(durum, tablo, kolonlar):
@@ -2128,6 +2268,11 @@ def ornek_olustur(durum, tablo, esli=False):
             raise AdimHatasi("«Az olan sınıfın tamamı» seçiliyken hedef dengesi %0 olamaz: öteki sınıftan ne kadar alınacağını yüzde belirler.")
         kimlik_istek = {"kimlik": list(roller(t)["kimlik"]["kolonlar"]), "hedef": ornek_hedefi(veri, tablo), "taraflar": ornek_taraflari(t),
                         "hedef_satir": st["hedef_satir"] or ORNEK_BUYUKLUK_VARSAYILAN, "az_pay": st["az_pay"], "az_hepsi": az_hepsi}
+        if st.get("donem_denge"):       # DONEM ICINDE DENGE: hedef dengesi her donemde ayri (kosullar is baslamadan denetlenir)
+            dd = ornek_donem_dengesi(veri, tablo)
+            if not dd["olur"]:
+                raise AdimHatasi("Dönem içinde denge kurulamıyor: %s. Seçeneği kapatın ya da nedeni giderin." % dd["neden"])
+            kimlik_istek["donem"] = list(dd["kolonlar"])
     elif st["yontem"] == "satir":
         satir_istek = {"hedef_satir": st["hedef_satir"] or ORNEK_BUYUKLUK_VARSAYILAN}
     else:
@@ -3032,6 +3177,7 @@ def alan(durum):
                           "ornek_veri": {"olur": not sunucu_tablo.sunucu_mu(ad),
                                          "ad": ornek_adi(ad), "son": t.get("ornek_veri") or None, "is": _is_durumu(klasor, ad, "ornek"),
                                          "strateji": ornek_stratejisi(t), "yontemler": ornek_yontem_durumu(t, ad),
+                                         "donem_denge": ornek_donem_dengesi(veri, ad),
                                          "az_paylar": [list(a) for a in ORNEK_AZ_PAYLAR], "buyuklukler": list(ORNEK_BUYUKLUKLER),
                                          # az_hepsi: «az olan sinifin tamami» buyukluk secenegi (yalniz kimlik bazlida)
                                          "az_hepsi": ORNEK_AZ_HEPSI,
@@ -3091,7 +3237,7 @@ def alan(durum):
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)
                           "profil": profil_alani(klasor, ad, t),
                           # HEDEF BASKA TABLODAN (left join; sade tablo yazilirken eklenir): tanim, gecerliligi ve formun secenekleri
-                          "hedef_ek": hedef_ek_alani(veri, ad),
+                          "hedef_ek": dict(hedef_ek_alani(veri, ad), esleme=hedef_esleme_alani(klasor, veri, ad)),
                           # DIL MODELININ DUZENLEME ONERISI (yalniz sade tablo olusturulabilen tabloda): notlar ve oneriler;
                           # her onerinin «uygulandi» durumu tablonun SIMDIKI ayarlarindan okunur
                           "duzen_oneri": duzen_oneri.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
@@ -3110,7 +3256,8 @@ def alan(durum):
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
-                        or any(((t.get(i) or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("sade", "profil")))}
+                        or any(((t.get(i) or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("sade", "profil"))
+                        or any((((t.get("hedef_ek") or {}).get("esleme") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -3220,6 +3367,9 @@ def islem(durum, ad, govde):
         hedef_ek_kaydet(durum, tablo, govde.get("hedef_ek"))      # (govde["tablo"] bu tablodur; tanim ayri alanda gelir)
     elif ad == "hedef_ek_sil":
         hedef_ek_sil(durum, tablo)
+    elif ad == "hedef_esleme":
+        # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
+        hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=bool(govde.get("tam")))
     elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
         # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
         # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular
