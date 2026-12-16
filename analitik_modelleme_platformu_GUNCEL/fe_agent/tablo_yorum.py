@@ -613,7 +613,7 @@ def _calistir(klasor, durum, tablo, satir):
             raise AdimHatasi(OZET_GEREK)
         ks.ozet_gecerli_iste(t, tablo)
         ozet = t["ozet"]
-        df = ks._satir_oku(tablo, satir, onbellek=satir == ks.ONIZLEME_SATIR).head(satir)
+        df = ks._yeni_kolonlu(ks._satir_oku(tablo, satir, onbellek=satir == ks.ONIZLEME_SATIR).head(satir), ks.sade_turetleri(t))   # (yeni kolonlar da yorumlanir)
         if t.get("kolon_secim"):
             kalan = set(t.get("kolonlar") or [])
             df = df[[c for c in df.columns if str(c) in kalan]]

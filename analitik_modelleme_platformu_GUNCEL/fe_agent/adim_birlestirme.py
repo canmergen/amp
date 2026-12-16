@@ -130,7 +130,9 @@ def ref_kolonlari(veri, ref, sira, bellek=None):
         t = (veri.get("tablo") or {}).get(ref["ad"])
         if t is None:
             raise AdimHatasi("«%s» tablosu sayfada yok." % ks.gorunen_ad(ref["ad"]) if ref["ad"] else "Kaynak seçin.")
-        return list(t.get("kolonlar") or [])
+        # (tablonun YENI kolonlari veri setinde durmaz: adimlar yalniz kaynak kolonlari kullanabilir; yeni kolonlar sade tabloda vardir)
+        yeni = set(ks.turet_adlari(t))
+        return [k for k in (t.get("kolonlar") or []) if k not in yeni]
     for i, a in enumerate(_adimlar(veri)):
         if a.get("id") == ref["id"]:
             if i >= sira:

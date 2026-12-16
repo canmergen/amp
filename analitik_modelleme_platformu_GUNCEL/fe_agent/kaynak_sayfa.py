@@ -331,8 +331,31 @@ ROL_KOLON_EN_COK = {"donem": 6, "segment": 6, "kimlik": 6, "hedef": 6}      # he
 SECIM_MODLARI = {"hepsi": "Bütün kolonlar kalsın", "tut": "Yalnız seçtiklerim kalsın", "cikar": "Seçtiklerim çıkarılsın"}
 
 
+def turet_adlari(t):
+    """Tablonun YENI (turetilen) kolonlarinin adlari (fe_agent/duzenleme.py; t["sade_turet"])."""
+    return [str(x["ad"]) for x in (t.get("sade_turet") or []) if isinstance(x, dict) and x.get("ad")]
+
+
 def _tum_kolonlar(t):
-    return list(t.get("tum_kolonlar") or t.get("kolonlar") or [])
+    """Tablonun KAYNAK (veri setinde duran) kolonlari; yeni kolonlar HARIC."""
+    yeni = set(turet_adlari(t))
+    return [k for k in (t.get("tum_kolonlar") or t.get("kolonlar") or []) if k not in yeni]
+
+
+def butun_kolonlar(t):
+    """Kaynak kolonlar + yeni kolonlar: on filtrenin ve rollerin bakabildigi kolonlar."""
+    return _tum_kolonlar(t) + turet_adlari(t)
+
+
+def _calisilan_kur(t, kaynak=None):
+    """t["kolonlar"] = secime gore kalan KAYNAK kolonlar + YENI kolonlar (yeni kolon her zaman calisilan kolondur; kolon
+    seciminde yer almaz). kaynak: kaynak kolonlar (verilmezse simdiki kayittan). Yeni kolon VARSA kaynak kolonlar
+    t["tum_kolonlar"]a da yazilir (t["kolonlar"] artik yeni kolonlari da tasidigi icin kaynak liste ayri durmali)."""
+    kaynak = list(kaynak if kaynak is not None else _tum_kolonlar(t))
+    yeni = turet_adlari(t)
+    if yeni or t.get("tum_kolonlar"):
+        t["tum_kolonlar"] = kaynak
+    t["kolonlar"] = _etkin_kolonlar(kaynak, t.get("kolon_secim")) + yeni
 
 
 def _etkin_kolonlar(tum, secim):
@@ -387,7 +410,7 @@ def kolon_secim_kaydet(durum, tablo, mod, kolonlar):
             for k in r[kod]["kolonlar"]:
                 if k not in kalan:
                     raise AdimHatasi("«%s» kolonu %s olarak seçili; çıkarmak için önce oradan kaldırın." % (k, ad))
-        t["tum_kolonlar"], t["kolon_secim"], t["kolonlar"] = tum, secim, kalan
+        t["tum_kolonlar"], t["kolon_secim"], t["kolonlar"] = tum, secim, kalan + turet_adlari(t)
     _guncelle(klasor, islev)
 
 
@@ -623,7 +646,7 @@ def onizleme(durum, tablo, satir=None):
     t = _tablo(_oku(_klasor(durum)), tablo)
     satir = onizleme_satiri(satir)
     try:
-        bas = _satir_oku(tablo, satir, onbellek=satir == ONIZLEME_SATIR)
+        bas = _yeni_kolonlu(_satir_oku(tablo, satir, onbellek=satir == ONIZLEME_SATIR), sade_turetleri(t))      # (yeni kolonlar sonda)
         kalan = set(t.get("kolonlar") or [])
         return _onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas, satir)
     except Exception as e:      # pylint: disable=broad-except
@@ -796,7 +819,7 @@ def _ozet_hafiza_yolu(ad):
     return hafiza_duzeni.tablo_dosyasi(hafiza_anahtari(ad), hafiza_duzeni.TABLO_OZET)
 
 
-def _ozet_hafiza_oku(ad, kolonlar, filtre=None):
+def _ozet_hafiza_oku(ad, kolonlar, filtre=None, turet=None):
     """Tablonun hafizadaki ozeti: {"ozet", "dagilim", "zaman", "iz"}; yoksa, eski surumse ya da istenen kolonlarin
     hepsi hafizadaki ozette yoksa None. Ozet tablonun TAMAMINDAN da ORNEKLEMDEN de olabilir (kapsami ozetin icinde
     yazar). Calismada daha az kolon secildiyse (konfigurasyon) ozet o kolonlara INDIRILIR; yeniden hesaplanmaz."""
@@ -808,6 +831,8 @@ def _ozet_hafiza_oku(ad, kolonlar, filtre=None):
         return None
     # ON FILTRE: hafizadaki ozet BASKA bir filtreyle (ya da filtresiz) hesaplandiysa bu calismanin filtresine uymaz
     if on_filtre.imza(h["ozet"].get("filtre") or []) != on_filtre.imza(filtre or []):
+        return None
+    if list(h["ozet"].get("turet") or []) != list(turet or []):      # yeni kolonlar BASKA tanimlarla hesaplanmis
         return None
     if kolonlar != var:
         sec = set(kolonlar)
@@ -874,7 +899,7 @@ def _ozet_hafizadan(klasor, tablo, en_erken=0.0):
     t = (_oku(klasor).get("tablo") or {}).get(tablo)
     if t is None:
         return False
-    h = _ozet_hafiza_oku(tablo, t.get("kolonlar") or [], ornek_filtresi(t))
+    h = _ozet_hafiza_oku(tablo, t.get("kolonlar") or [], ornek_filtresi(t), sade_turetleri(t))
     if not h or float(h.get("zaman") or 0) < en_erken:
         return False
     _ozet_yaz(klasor, tablo, h["ozet"], h.get("dagilim") or {}, hafizadan=float(h.get("zaman") or 0) or time.time(), iz=h.get("iz"))
@@ -1033,11 +1058,13 @@ def _sahipsiz_kosu(klasor, tablo, t=None):
     try:
         from fe_agent import ozet_spark, spark_is
         istek = spark_is.istek_kaydi("ozet")
-        if istek.get("veri_seti") != tablo or not istek.get("kosu_id"):
-            return None
+        if istek.get("veri_seti") != tablo or not istek.get("kosu_id") or istek.get("mod"):
+            return None                 # (mod: ayni recipe'in kimlik ici profil kosusu; ozet degildir)
         kosu = str(istek["kosu_id"])
         if on_filtre.imza(istek.get("filtre") or []) != on_filtre.imza(ornek_filtresi(t if isinstance(t, dict) else {})):
             return None                 # is BASKA bir on filtreyle calisti
+        if list(istek.get("turet") or []) != sade_turetleri(t if isinstance(t, dict) else {}):
+            return None                 # is BASKA yeni kolon tanimlariyla calisti
         kilit = spark_is.kilit_bilgisi("ozet")
         taze = 0 <= spark_is.kilit_yasi(kilit) < spark_is.sure()
         if kilit.get("sahip") == klasor and kilit.get("veri_seti") == tablo:
@@ -1104,6 +1131,16 @@ def _kismi_imza(ozet, dagilim):
         return str(time.time())
 
 
+def _yeni_kolonlu(ornek, turet):
+    """Ilk satirlara YENI kolonlari ekler (kolon tipleri ve kisisel veri denetimi onlari da gorsun); eklenemezse oldugu gibi."""
+    if not turet:
+        return ornek
+    try:
+        return duzenleme.pandas_uygula(ornek, turet)
+    except Exception:           # pylint: disable=broad-except
+        return ornek
+
+
 def _ozet_calistir(klasor, tablo, devam=None):
     from fe_agent import tam_ozet
     with _KILIT:        # isin kaydi: tablo sayfadan cikarilsa da (kayit listeden dusse de) «dur» isareti buradan okunur
@@ -1152,6 +1189,8 @@ def _ozet_calistir(klasor, tablo, devam=None):
                 iz = devam.get("iz") if isinstance(devam.get("iz"), dict) else tablo_izi.olc(tablo, taze=True)
                 # (suren is BASLARKENKI on filtreyle calisiyor: kayitta yazar; kayit eskiyse simdiki filtre)
                 filtre_ = list(devam.get("filtre") or []) if "filtre" in devam else ornek_filtresi(t)
+                turet_ = list(devam.get("turet") or []) if "turet" in devam else sade_turetleri(t)
+                ornek = _yeni_kolonlu(ornek, turet_)
                 ozet, dag = tam_ozet.spark_ozet(tablo, ornek, klasor, ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m),
                                                 kismi=kismi_yaz, dur=dur, devam=devam)
                 if dur() and not ozet.get("ornek"):
@@ -1163,20 +1202,24 @@ def _ozet_calistir(klasor, tablo, devam=None):
                 # PARMAK IZI hesabin BASINDA alinir: hesap surerken tablo degisirse sonraki denetimde yakalanir
                 iz = tablo_izi.olc(tablo, taze=True)
                 filtre_ = ornek_filtresi(t)        # ON FILTRE: ozet yalniz bu satirlardan
+                turet_ = sade_turetleri(t)          # YENI KOLONLAR: tablonun kolonu gibi ozetlenir (filtreden once eklenir)
+                ornek = _yeni_kolonlu(ornek, turet_)
 
-                def kosu_bildir(kosu, _iz=iz, baslama=None, _filtre=filtre_):
+                def kosu_bildir(kosu, _iz=iz, baslama=None, _filtre=filtre_, _turet=turet_):
                     # baslama: Dataiku'nun isi baslatma suresi (ilk olculdugunde ikinci kez bildirilir; yeniden baglanmada kullanilir)
                     kosu_yazildi[0] = True
-                    kosu_kaydi = {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz, "filtre": list(_filtre)}
+                    kosu_kaydi = {"kosu": kosu, "bas": float(kayit.get("bas") or time.time()), "iz": _iz, "filtre": list(_filtre), "turet": list(_turet)}
                     if baslama is not None:
                         kosu_kaydi["baslama"] = round(max(0.0, float(baslama)), 1)
                     _kosu_yaz(klasor, tablo, kosu_kaydi)
-                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir, tam_tarama=bool(kayit.get("tam")), filtre=filtre_,
+                ozet, dag = tam_ozet.hesapla(tablo, ornek, t.get("tur"), kosu_bildir=kosu_bildir, tam_tarama=bool(kayit.get("tam")), filtre=filtre_, turet=turet_,
                                              ilerleme=lambda m: _is_yaz(klasor, tablo, "ozet", asama=m), dur=dur, sahip=klasor,
                                              ayrinti=lambda m, n="": _is_yaz(klasor, tablo, "ozet", ayrinti=m, neden=n),
                                              kismi=kismi_yaz, spark_yolu=str(kayit.get("yol") or ""),
                                              # orneklem kullanicinin soyledigi DONEM ve SEGMENT kolonlarina gore secilir
-                                             katman={"donem": roller(t)["donem"]["kolonlar"], "segment": roller(t)["segment"]["kolonlar"]},
+                                             # (yeni kolon dosyalarda durmaz: dosya haritasiyla yayilan hizli tarama ona gore yayilamaz)
+                                             katman={"donem": [k for k in roller(t)["donem"]["kolonlar"] if k not in turet_adlari(t)],
+                                                     "segment": [k for k in roller(t)["segment"]["kolonlar"] if k not in turet_adlari(t)]},
                                              # KOLON SECIMI: cikarilan kolonlarin ozeti HESAPLANMAZ
                                              kolonlar=list(t.get("kolonlar") or []) if t.get("kolon_secim") else None)
         finally:
@@ -1187,6 +1230,7 @@ def _ozet_calistir(klasor, tablo, devam=None):
             # ozetin HANGI on filtreyle hesaplandigi ozetle birlikte saklanir (veritabani yolunda filtre uygulanmaz: bos)
             ozet["filtre"] = [] if ozet.pop("filtre_uygulanmadi", None) else list(filtre_)
             ozet["filtre_istenen"] = list(filtre_)
+            ozet["turet"] = list(turet_)            # (ozet hangi yeni kolon tanimlariyla hesaplandi)
             _ozet_yaz(klasor, tablo, ozet, dag, iz=iz)
         else:
             iz_denetle(klasor, tablo, zorla=True)
@@ -1360,7 +1404,7 @@ def ornek_strateji_kaydet(durum, tablo, govde):
 # saklanir (t["ornek_filtre"]); kaynak veriyi degistirmez. Kolon turleri tablonun semasindan (t["tur"]).
 def ornek_filtresi(t):
     """Tablonun (hala var olan kolonlara dayanan) on filtresi: temiz kosul listesi."""
-    var = set(_tum_kolonlar(t))
+    var = set(butun_kolonlar(t))     # (filtre YENI kolonlara da bakabilir: yeni kolonlar filtreden once eklenir)
     return [dict(k) for k in (t.get("ornek_filtre") or []) if isinstance(k, dict) and k.get("kolon") in var]
 
 
@@ -1371,7 +1415,7 @@ def ornek_filtre_kaydet(durum, tablo, filtre):
     def islev(veri):
         t = _tablo(veri, tablo)
         try:
-            t["ornek_filtre"] = on_filtre.dogrula(filtre, t.get("tur") or {}, _tum_kolonlar(t))
+            t["ornek_filtre"] = on_filtre.dogrula(filtre, t.get("tur") or {}, butun_kolonlar(t))
         except ValueError as e:
             raise AdimHatasi(str(e))
     _guncelle(klasor, islev)
@@ -1380,7 +1424,7 @@ def ornek_filtre_kaydet(durum, tablo, filtre):
 def ornek_filtre_kolonlari(t):
     """[{"ad", "aile"}]: filtrede kullanilabilecek kolonlar ve aileleri (sayi / tarih / metin)."""
     tur = t.get("tur") or {}
-    return [{"ad": k, "aile": on_filtre.aile(tur.get(k))} for k in (_tum_kolonlar(t))]
+    return [{"ad": k, "aile": on_filtre.aile(tur.get(k))} for k in butun_kolonlar(t)]
 
 
 def ornek_ayar_imzasi(veri, tablo):
@@ -1390,6 +1434,8 @@ def ornek_ayar_imzasi(veri, tablo):
     t = (veri.get("tablo") or {}).get(tablo) or {}
     st = ornek_stratejisi(t)
     govde = {"st": st, "filtre": ornek_filtresi(t), "kolonlar": list(t.get("kolonlar") or []) if t.get("kolon_secim") else None}
+    if sade_turetleri(t):               # (yalniz varsa: yeni kolonu olmayan tablolarin onceki imzasi degismesin)
+        govde["turet"] = sade_turetleri(t)
     if st["yontem"] == "kimlik":
         govde.update(kimlik=list(roller(t)["kimlik"]["kolonlar"]), hedef=ornek_hedefi(veri, tablo), taraf=ornek_taraflari(t))
     else:
@@ -1465,11 +1511,108 @@ def sade_turet_kaydet(durum, tablo, turet):
 
     def islev(veri):
         t = _tablo(veri, tablo)
+        kaynak, eski = _tum_kolonlar(t), turet_adlari(t)        # (kaynak kolonlar ESKI tanimlara gore ayrilir: sonra degisir)
         try:
-            t["sade_turet"] = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t))
+            temiz = duzenleme.dogrula(turet, t.get("tur") or {}, kaynak)
         except ValueError as e:
             raise AdimHatasi(str(e))
+        # YENI KOLON TABLONUN KOLONU OLUR: calisilan kolonlara eklenir (kolon ozeti, on filtre, roller, orneklem ve sade tablo
+        # onu gorur); turu ve KODLA yazilan tanimi (kolon aciklamasi olarak) kaydedilir. Silinen yeni kolonun turu, aciklamasi
+        # ve notlari da silinir. Kullanicinin onayladigi / elle degistirdigi aciklamaya dokunulmaz.
+        turler, acik = t.setdefault("tur", {}), t.setdefault("aciklama", {})
+        for ad_ in eski:
+            turler.pop(ad_, None)
+            if (acik.get(ad_) or {}).get("kaynak") == "kural" or ad_ not in [x["ad"] for x in temiz]:
+                acik.pop(ad_, None)
+        t["sade_turet"] = temiz
+        for x in temiz:
+            turler[x["ad"]] = duzenleme.cikti_turu(x, turler)
+            if x["ad"] not in acik:
+                acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
+        _calisilan_kur(t, kaynak)
     _guncelle(klasor, islev)
+
+
+# ===========================================================================
+# KIMLIK ICI PROFIL (fe_agent/kimlik_profil.py, ozet_spark.kimlik_profili): secilen tekil kimlik icin her kolon kimlik
+# icinde sabit mi, degisiyor mu; kimlik basina kac satir var. Kolon ozeti recipe'inin «profil» moduyla hesaplanir (ayri
+# recipe kurulmaz); ozet isleriyle AYNI sirada calisir (_OZET_SIRA: ayni recipe ayni anda tek is calistirir).
+# KAYNAK (onem sirasiyla; kullanici «tablonun tamami»ni ayrica isteyebilir):
+#   ornek: kimlik bazli orneklem veri seti varsa o (secilen kimliklerin BUTUN satirlari: kimlik ici olculer kesin);
+#   hizli: kolon ozetinin hizli taramasinin dosyalari (dakikalar; degerler en az degerlerdir);
+#   tam  : tablonun tamami (kucuk tabloda varsayilan; cok buyuk tabloda saatler surebilir).
+# Kayit: taslakta tablonun "kimlik_profil" alani.
+# ===========================================================================
+def profil_kaynagi(t, tam=False):
+    """(kaynak kodu, girdi veri seti | None (tablonun kendisi), dosyalar)."""
+    ov = t.get("ornek_veri") if isinstance(t.get("ornek_veri"), dict) else {}
+    if not tam and ov.get("yontem") == "kimlik" and ov.get("ad"):
+        return "ornek", str(ov["ad"]), []
+    dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
+    if not tam and dosyalar:
+        return "hizli", None, dosyalar
+    return "tam", None, []
+
+
+def _profil_calistir(klasor, tablo, kaynak, girdi, istek):
+    from fe_agent import ozet_spark, spark_is
+    alindi = False
+    try:
+        _is_yaz(klasor, tablo, "profil", asama="sırada bekliyor")
+        _OZET_SIRA.acquire()
+        alindi = True
+        _is_yaz(klasor, tablo, "profil", asama="")
+        # ayni recipe'in SUREN bir isi varsa (arka uc yeniden basladiktan sonra sahipsiz kalmis kolon ozeti) baslatmak onu durdururdu
+        if spark_is.suren_is_var("ozet"):
+            raise AdimHatasi("Dataiku'da süren bir kolon özeti işi var; kimlik içi profil aynı işi kullanır ve başlatmak onu durdururdu. Özet bitince yeniden deneyin.")
+        kosu = spark_is.calistir("ozet", [girdi or tablo], istek, klasor)
+        sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), ozet_spark.profil_yolu(girdi or tablo))
+        if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
+            raise AdimHatasi("Kimlik içi profil işi bitti ama sonucu okunamadı.")
+        if sonuc.get("hata"):
+            raise AdimHatasi(str(sonuc["hata"]))
+        kayit = dict((a, sonuc.get(a)) for a in ("kimlik_sayisi", "satir", "cok_satirli", "satir_medyan", "satir_p95", "satir_en_cok", "kolon", "olculemeyen"))
+        kayit.update({"kimlik": list(istek["kimlik"]), "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "zaman": time.time(), "sure": sonuc.get("gecen")})
+        _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(kimlik_profil=kayit))
+        _is_yaz(klasor, tablo, "profil", durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "profil", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+    finally:
+        if alindi:
+            _OZET_SIRA.release()
+
+
+def profil_baslat(durum, tablo, tam=False, esli=False):
+    """Kimlik ici profili arka planda hesaplar (tam: kaynak ne olursa olsun tablonun tamami)."""
+    klasor = _klasor(durum)
+    t = _tablo(_oku(klasor), tablo)
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Kimlik içi profil yalnız Dataiku veri setleri için hesaplanır.")
+    kimlik = list(roller(t)["kimlik"]["kolonlar"])
+    if not kimlik:
+        raise AdimHatasi("Önce tekil kimlik kolonunu seçin: profil o kimliğe göre hesaplanır.")
+    kaynak, girdi, dosyalar = profil_kaynagi(t, tam)
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "profil")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "profil")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    istek = {"mod": "profil", "kimlik": kimlik, "kolonlar": list(t.get("kolonlar") or []), "filtre": ornek_filtresi(t), "dosyalar": dosyalar,
+             "turet": sade_turetleri(t)}
+    if esli:
+        _profil_calistir(klasor, tablo, kaynak, girdi, istek)
+    else:
+        threading.Thread(target=_profil_calistir, args=(klasor, tablo, kaynak, girdi, istek), daemon=True).start()
+
+
+def profil_alani(klasor, tablo, t):
+    """Sayfaya giden: {"olur", "kimlik": tablonun simdiki tekil kimligi, "kaynak": simdi hesaplansa kullanilacak kaynak,
+    "is", "son": profil kaydi | None}."""
+    from fe_agent import kimlik_profil
+    kimlik = list(roller(t)["kimlik"]["kolonlar"])
+    kaynak = profil_kaynagi(t)[0]
+    return {"olur": not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"), "kimlik": kimlik, "kaynak": kaynak,
+            "kaynak_adi": kimlik_profil.KAYNAK_ADI[kaynak], "is": _is_durumu(klasor, tablo, "profil"),
+            "son": kimlik_profil.alan(t, t.get("kimlik_profil"), kimlik, ornek_filtresi(t))}
 
 
 def sade_tekrar(t):
@@ -1679,7 +1822,7 @@ def veri_isi_devam_dene(durum, klasor, tablo, t):
             hedef, argl = _sade_calistir, (durum, klasor, tablo, kosu["ad"], dict(arg.get("istek") or {}), arg.get("imza") or "", dict(kosu))
         else:
             hedef, argl = _ornek_calistir, (klasor, tablo, kosu["ad"], [None] * int(arg.get("dosya") or 0), arg.get("kolonlar"), arg.get("kimlik_istek"),
-                                            arg.get("satir_istek"), arg.get("filtre"), arg.get("imza") or "", dict(kosu))
+                                            arg.get("satir_istek"), arg.get("filtre"), arg.get("imza") or "", dict(kosu), arg.get("turet"))
         threading.Thread(target=hedef, args=argl, daemon=True).start()
 
 
@@ -1739,21 +1882,24 @@ def sade_olustur(durum, tablo, esli=False):
         threading.Thread(target=_sade_calistir, args=(durum, klasor, tablo, ad, istek, imza, devam), daemon=True).start()
 
 
-def _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre):
-    """Orneklem isine gidecek (girdiler, istek): yonteme gore (rastgele satir / kimlik bazli / rastgele dosyalar)."""
+def _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, turet=None):
+    """Orneklem isine gidecek (girdiler, istek): yonteme gore (rastgele satir / kimlik bazli / rastgele dosyalar). turet:
+    yeni kolonlar (yalniz varsa istege yazilir: yeni kolonu olmayan tablonun istegi oncekiyle ayni kalir)."""
+    ek = {"turet": list(turet)} if turet else {}
     if satir_istek:
-        return [tablo], dict(satir_istek, cikti=ad, yontem="satir", kolonlar=kolonlar, filtre=filtre)
+        return [tablo], dict(satir_istek, cikti=ad, yontem="satir", kolonlar=kolonlar, filtre=filtre, **ek)
     if kimlik_istek:
         hedef = kimlik_istek.get("hedef") or {}
-        return [tablo] + ([hedef["tablo"]] if hedef.get("tablo") else []), dict(kimlik_istek, cikti=ad, yontem="kimlik", kolonlar=kolonlar, filtre=filtre)
-    return [tablo], {"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar, "filtre": filtre}
+        return [tablo] + ([hedef["tablo"]] if hedef.get("tablo") else []), dict(kimlik_istek, cikti=ad, yontem="kimlik", kolonlar=kolonlar, filtre=filtre, **ek)
+    return [tablo], dict({"cikti": ad, "dosyalar": dosyalar, "kolonlar": kolonlar, "filtre": filtre}, **ek)
 
 
-def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None, satir_istek=None, filtre=None, imza="", devam=None):
+def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=None, satir_istek=None, filtre=None, imza="", devam=None, turet=None):
     filtre = list(filtre or [])
     try:
-        girdiler, istek = _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre)
-        arg = {"dosya": len(dosyalar), "kolonlar": kolonlar, "kimlik_istek": kimlik_istek, "satir_istek": satir_istek, "filtre": filtre, "imza": imza}
+        girdiler, istek = _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, turet)
+        arg = {"dosya": len(dosyalar), "kolonlar": kolonlar, "kimlik_istek": kimlik_istek, "satir_istek": satir_istek, "filtre": filtre, "imza": imza,
+               "turet": list(turet or [])}
         sonuc = _veri_isi_kos(klasor, tablo, "ornek", ad, girdiler, istek, arg, devam)
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "dosya": len(dosyalar), "zaman": time.time(),
                  "yontem": "satir" if satir_istek else "kimlik" if kimlik_istek else "dosya",
@@ -1814,13 +1960,14 @@ def ornek_olustur(durum, tablo, esli=False):
     kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None     # orneklem veri seti de yalniz calisilan kolonlarla
     filtre, imza = ornek_filtresi(t), ornek_ayar_imzasi(veri, tablo)               # on filtre: evren (her yontemde)
     # kaydi olmayan SUREN / yeni bitmis is (ayni ayarlarla baslatilmis): yeni is baslatilmaz (o isi durdururdu), ona baglanilir
-    devam = _sahipsiz_veri_isi(klasor, tablo, ad, _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, list(filtre or []))[1], (t.get("ornek_veri") or {}).get("zaman"))
+    turet = sade_turetleri(t)           # YENI KOLONLAR: orneklem veri seti de onlari tasir (filtreden once eklenir)
+    devam = _sahipsiz_veri_isi(klasor, tablo, ad, _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, list(filtre or []), turet)[1], (t.get("ornek_veri") or {}).get("zaman"))
     if devam:
         _is_yaz(klasor, tablo, "ornek", bas=devam["bas"])
     if esli:
-        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza, devam)
+        _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza, devam, turet)
     else:
-        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza, devam), daemon=True).start()
+        threading.Thread(target=_ornek_calistir, args=(klasor, tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, imza, devam, turet), daemon=True).start()
 
 
 def ozet_durdur(durum, tablo):
@@ -2544,7 +2691,9 @@ def _ozet_alani(oz, t):
             # filtresiyle ayni mi; filtre_uygulanmadi: filtre vardi ama bu tabloda ozete uygulanamadi (veritabani tablosu)
             "filtre_metin": on_filtre.metin(oz.get("filtre") or []),
             "filtre_guncel": on_filtre.imza(oz.get("filtre") or []) == on_filtre.imza(ornek_filtresi(t)),
-            "filtre_uygulanmadi": bool(oz.get("filtre_istenen")) and not oz.get("filtre")}
+            "filtre_uygulanmadi": bool(oz.get("filtre_istenen")) and not oz.get("filtre"),
+            # yeni kolonlar ozetten SONRA degistiyse (tanimi degisen / eklenen / silinen) ozet o kolonlar icin eskidir
+            "turet_guncel": list(oz.get("turet") or []) == sade_turetleri(t)}
 
 
 # ===========================================================================
@@ -2755,6 +2904,8 @@ def alan(durum):
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")),
+                          # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)
+                          "profil": profil_alani(klasor, ad, t),
                           # DIL MODELININ DUZENLEME ONERISI (yalniz sade tablo olusturulabilen tabloda): notlar ve oneriler;
                           # her onerinin «uygulandi» durumu tablonun SIMDIKI ayarlarindan okunur
                           "duzen_oneri": duzen_oneri.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
@@ -2773,7 +2924,7 @@ def alan(durum):
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
-                        or any(((t.get("sade") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
+                        or any(((t.get(i) or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("sade", "profil")))}
 
 
 def islem(durum, ad, govde):
@@ -2800,6 +2951,8 @@ def islem(durum, ad, govde):
         ornek_strateji_kaydet(durum, tablo, govde.get("strateji"))
     elif ad == "sade_turet_kaydet":
         sade_turet_kaydet(durum, tablo, govde.get("turet"))
+    elif ad == "profil":
+        profil_baslat(durum, tablo, tam=bool(govde.get("tam")))
     elif ad == "sade_tekrar_kaydet":
         sade_tekrar_kaydet(durum, tablo, bool(govde.get("tekrar")))
     elif ad == "sade_olustur":

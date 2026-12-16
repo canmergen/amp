@@ -645,7 +645,7 @@ def spark_ozet(df, *konumlu, **adli):
 
 def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
                 ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True, _bitti=None,
-                filtre=None, kolonlar=None):
+                filtre=None, kolonlar=None, turet=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -666,12 +666,27 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     # suz: satir filtresi (butun kolonlar durur: filtre kolonu secim disinda olabilir); sec: kolon secimi. Hizli taramanin
     # dosyalari veri setinden AYRI okunur (_ornekle): ikisi ona da uygulanir. Filtre varken «dosya bilgilerinden kesin
     # olculer» adimi ATLANIR (dosya bilgisi dosyanin butun satirlarini anlatir).
+    # YENI (TURETILEN) KOLONLAR (turet; fe_agent/duzenleme.py): kaynak kolonlardan hesaplanir ve tablonun kolonu gibi
+    # ozetlenir; ON FILTREDEN ONCE eklenir (filtre yeni kolona bakabilir). Dosyalarda YOKTURLAR: dosya bilgileri adimi ve
+    # hizli taramanin dosya okumasi yalniz kaynak kolonlarla calisir (fiz), yeni kolonlar okunan veriye sonradan eklenir.
     ham_df = df
     filtre = list(filtre or [])
+    turet = [t_ for t_ in (turet or []) if isinstance(t_, dict) and t_.get("ad")]
+
+    def turet_ekle(veri):
+        if not turet:
+            return veri
+        from fe_agent import duzenleme
+        var = set(c.lower() for c in veri.columns)
+        return duzenleme.spark_uygula(veri, [t_ for t_ in turet if t_["ad"].lower() not in var])
+
+    def fiz(veri):                  # yalniz KAYNAK kolonlar (dosyalarda olanlar)
+        return veri.select(*[_kolon(c) for c in ham_df.columns]) if turet else veri
     istenen = set(str(k).lower() for k in (kolonlar or []))
-    ozet_kolon = [c for c in ham_df.columns if not istenen or c.lower() in istenen]
+    ozet_kolon = [c for c in turet_ekle(ham_df).columns if not istenen or c.lower() in istenen]
 
     def suz(veri):
+        veri = turet_ekle(veri)
         if not filtre:
             return veri
         from fe_agent import on_filtre
@@ -943,7 +958,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         else:
             try:
                 baslat("dosya", 0)          # (iki kisa sorgu: kolon ilerlemesi yazilmaz, yaniltir)
-                olcu = _dosya_olculeri(df, dosyalar, es_zamanli)
+                olcu = _dosya_olculeri(df.select(*[_kolon(c) for c in ozet_kolon if c in ham_df.columns]) if turet else df, dosyalar, es_zamanli)
                 with kilit:
                     durum["dosya"] = olcu
                 bitir("dosya")
@@ -955,7 +970,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             ob = {}
             # (hizli tarama: dosyalar SUZULMUS ama butun kolonlu veriden secilir; secilen dosyalar AYRI okundugu icin filtre ve
             #  kolon secimi sonuca yeniden uygulanir. satir filtreli sayidir: secilecek dosya orani hedef / filtreli satir)
-            ornek_df, yontem, dosya, toplam_dosya = _ornekle(suz(ham_df), satir, ornek_satir, en_az_dosya, dosyalar, katman=katman, bilgi=ob)
+            ornek_df, yontem, dosya, toplam_dosya = _ornekle(fiz(suz(ham_df)), satir, ornek_satir, en_az_dosya, dosyalar, katman=katman, bilgi=ob)
             ornek_df = sec(suz(ornek_df))
             # katman: donem / segment dokumu (katmanli secimde); dosyalar: orneklemin dosyalari (fiziksel orneklem veri seti icin)
             orn = {"satir": None, "hedef": int(ornek_satir), "yontem": yontem, "dosya": dosya, "toplam_dosya": toplam_dosya,
@@ -1056,9 +1071,97 @@ def hata_yolu(veri_seti):
     return "/%s/ozet_hata.json" % veri_seti
 
 
+# ===========================================================================
+# KIMLIK ICI PROFIL: secilen tekil kimlik icin HER KOLON kimlik icinde SABIT mi, DEGISIYOR mu; kimlik basina kac satir var.
+# «Tabloyu kimlik basina tek satira indirmek icin hangi kolonlar ozetlenmeli» sorusunun OLCUMU (dil modeline sorulmaz).
+# Tek gecis: kimlige gore gruplanir, her kolonun en kucuk ve en buyuk degeri alinir; ikisi farkliysa o kimlikte kolonun
+# birden cok farkli degeri vardir (farkli deger SAYMAK gerekmez: ucuzdur). Sonuc SAYILARDIR; paylari webapp kodu hesaplar.
+# ===========================================================================
+PROFIL_DOSYA = "kimlik_profil.json"
+PROFIL_OLCULEMEYEN = ("array", "map", "struct", "binary")      # en kucuk / en buyuk alinamayan tipler (olculmez, adi bildirilir)
+
+
+def profil_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, PROFIL_DOSYA)
+
+
+def kimlik_profili(df, kimlik, kolonlar=None):
+    """{"kimlik": [kolonlar], "kimlik_sayisi", "satir", "cok_satirli": birden cok satiri olan kimlik sayisi, "satir_medyan",
+    "satir_p95", "satir_en_cok", "kolon": {ad: {"degisen": kolonun birden cok farkli (dolu) degeri olan kimlik sayisi,
+    "kismen_bos": kolonu bazi satirlarda bos, bazilarinda dolu olan kimlik sayisi}}, "olculemeyen": [kolon adlari]}.
+    kolonlar: yalniz bunlar olculur (verilmezse kimlik disindaki butun kolonlar). Kimligi bos satirlar tek kimlik sayilir."""
+    from pyspark.sql import functions as F
+    ad = dict((c.lower(), c) for c in df.columns)
+    eksik = [str(k) for k in kimlik or [] if str(k).lower() not in ad]
+    if not kimlik or eksik:
+        raise RuntimeError("Tekil kimlik kolonu tabloda yok: %s" % (", ".join(eksik) or "seçilmemiş"))
+    kim = [ad[str(k).lower()] for k in kimlik]
+    tip = dict((c, t.lower()) for c, t in df.dtypes)
+    secili = set(str(k).lower() for k in kolonlar) if kolonlar else None
+    aday = [c for c in df.columns if c not in kim and (secili is None or c.lower() in secili)]
+    olc = [c for c in aday if not tip[c].startswith(PROFIL_OLCULEMEYEN)]
+    q = lambda c: F.col("`%s`" % c.replace("`", "``"))         # noqa: E731
+    ifade = [F.count(F.lit(1)).alias("n__")]
+    for i, c in enumerate(olc):
+        ifade += [F.min(q(c)).alias("a%d__" % i), F.max(q(c)).alias("b%d__" % i), F.count(q(c)).alias("d%d__" % i)]
+    g = df.groupBy(*[q(c) for c in kim]).agg(*ifade)
+    ust = [F.count(F.lit(1)).alias("kimlik"), F.sum("n__").alias("satir"), F.sum(F.when(F.col("n__") > 1, 1).otherwise(0)).alias("cok"),
+           F.max("n__").alias("enb"), F.expr("percentile_approx(n__, array(0.5, 0.95), 10000)").alias("yuz")]
+    for i in range(len(olc)):
+        a, b, dolu = F.col("a%d__" % i), F.col("b%d__" % i), F.col("d%d__" % i)
+        ust += [F.sum(F.when(a != b, 1).otherwise(0)).alias("v%d" % i),
+                F.sum(F.when((dolu > 0) & (dolu < F.col("n__")), 1).otherwise(0)).alias("k%d" % i)]
+    r = g.agg(*ust).collect()[0]
+    yuz = list(r["yuz"] or [])
+    return {"kimlik": kim, "kimlik_sayisi": int(r["kimlik"] or 0), "satir": int(r["satir"] or 0), "cok_satirli": int(r["cok"] or 0),
+            "satir_medyan": int(yuz[0]) if len(yuz) > 0 else None, "satir_p95": int(yuz[1]) if len(yuz) > 1 else None,
+            "satir_en_cok": int(r["enb"] or 0),
+            "kolon": dict((c, {"degisen": int(r["v%d" % i] or 0), "kismen_bos": int(r["k%d" % i] or 0)}) for i, c in enumerate(olc)),
+            "olculemeyen": [c for c in aday if c not in olc]}
+
+
+def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0):
+    """Recipe'in «profil» modu: ozet hesaplanmaz; kimlik ici profil hesaplanip profil_yolu'na yazilir. Kaynak:
+    istek["dosyalar"] verildiyse yalniz o dosyalar (hizli taramanin dosyalari); degilse veri setinin tamami. Kimlik bazli
+    orneklem veri setinde yalniz CEKIRDEK kimliklerin satirlari (baglam satirlari baska kimliklerin eksik verisidir)."""
+    from fe_agent import on_filtre
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
+    try:
+        dosyalar = [str(x) for x in (istek.get("dosyalar") or []) if x]
+        if dosyalar:
+            parca = sql.read.parquet(*dosyalar)
+            dosya_kolon = dict((c.lower(), c) for c in parca.columns)
+            eksik = [c for c in df.columns if c.lower() not in dosya_kolon]
+            if eksik:
+                raise RuntimeError("Veri setinin şu kolonları dosyalarda yok: %s" % ", ".join(eksik[:10]))
+            df = parca.select(*[parca[dosya_kolon[c.lower()]].alias(c) for c in df.columns])
+        rol = [c for c in df.columns if c == "AMP_ORNEK_ROL"]
+        if rol:
+            df = df.where(df[rol[0]] == "cekirdek").drop(rol[0])
+        turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
+        if turet:                   # yeni kolonlar: filtreden ONCE; veri setinde zaten varsa (orneklem) yeniden eklenmez
+            from fe_agent import duzenleme
+            var_ = set(c.lower() for c in df.columns)
+            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_])
+        filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
+        kosul = on_filtre.spark_kosul(df, filtre)
+        if kosul is not None:
+            df = df.where(kosul)
+        sonuc.update(kimlik_profili(df, [str(k) for k in istek.get("kimlik") or []], istek.get("kolonlar") or None))
+        sonuc["dosya"] = len(dosyalar)
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = str(e)[:500]
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(profil_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdi: ozeti cikarilacak veri seti. Cikti: AMP_OZET klasoru
-    (sonuc /<veri_seti>/ozet.json'a yazilir)."""
+    (sonuc /<veri_seti>/ozet.json'a yazilir). istek["mod"] == "profil" ise ozet DEGIL kimlik ici profil hesaplanir."""
     import dataiku
     from dataiku import recipe
     from dataiku import spark as dkuspark
@@ -1080,6 +1183,10 @@ def recete_calistir():
     kosu = istek.get("kosu_id") if eslesir else None
     t0, son_yazim, sayac = time.time(), [0.0], [0]
     yazim_kilidi = threading.Lock()
+    if eslesir and istek.get("mod") == "profil":        # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        _profil_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0)
+        return
 
     def bildir(durum, zorla=False):
         """O ana kadarki sonucu ilerleme dosyasina yazar (en sik BILDIRIM_ARASI_SN'de bir; adim sinirlarinda hemen)."""
@@ -1115,7 +1222,7 @@ def recete_calistir():
                            kimlik_esik=float(istek.get("kimlik_esik") or KIMLIK_ESIK), on_adimlar=on,
                            ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"),
                            tam_tarama=bool(istek.get("tam_tarama", True)),
-                           filtre=istek.get("filtre") or None, kolonlar=istek.get("kolonlar") or None)
+                           filtre=istek.get("filtre") or None, kolonlar=istek.get("kolonlar") or None, turet=istek.get("turet") or None)
     except Exception:           # pylint: disable=broad-except
         # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
         import traceback

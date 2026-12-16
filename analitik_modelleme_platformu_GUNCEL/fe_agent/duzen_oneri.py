@@ -121,7 +121,7 @@ def _kosul_degerleri(k):
 def _kosullar(t, ham, gorulen, kaynak):
     """Dil modelinin yazdigi kosullar -> temiz kosul listesi (on_filtre kurallariyla; degerler denetlenir)."""
     try:
-        temiz = on_filtre.dogrula(ham, t.get("tur") or {}, ks._tum_kolonlar(t))
+        temiz = on_filtre.dogrula(ham, t.get("tur") or {}, ks.butun_kolonlar(t))      # (filtre yeni kolonlara da bakabilir)
     except ValueError as e:
         raise AdimHatasi(str(e))
     if not temiz:

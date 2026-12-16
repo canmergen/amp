@@ -958,7 +958,7 @@ def _spark_son_ozet(sonuc, pii):
     return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
 
 
-def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True, filtre=None, kolonlar=None):
+def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True, filtre=None, kolonlar=None, turet=None):
     """Kolon ozeti SPARK ile, WEBAPP SURECININ ICINDEN (fe_agent/spark_surec.py): Dataiku isi ACILMAZ (ekibe bildirim
     gitmez). Hesap ayni (ozet_spark.spark_ozet); degerler dogrudan, geldikce bildirilir. «Durdur» calisan Spark
     hesaplarini iptal eder; orneklem tamamsa sonuc o ana kadarki ozettir. Basarisiz olursa spark_surec.SurecHatasi
@@ -1015,7 +1015,7 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=
         sonuc = ozet_spark.spark_ozet(df, KATEGORI_TEKIL, [k for k, v in pii.items() if v[0] or v[1]], bildir=goster,
                                       kimlik_esik=sozluk_mod.KIMLIK_ESIK, on_adimlar=on, ornek_satir=ORNEK_SATIR,
                                       yerel_en_cok=spark_surec.YEREL_EN_COK_SATIR, tam_tarama=tam_tarama,
-                                      filtre=filtre or None, kolonlar=kolonlar or None)
+                                      filtre=filtre or None, kolonlar=kolonlar or None, turet=turet or None)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
         if dur and dur():
@@ -1045,7 +1045,7 @@ class DevamYok(Exception):
 
 
 def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None, kosu_bildir=None, devam=None, tam_tarama=True,
-               filtre=None):
+               filtre=None, turet=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -1147,7 +1147,7 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
         else:
             spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None, "kolonlar": list(kolonlar) if kolonlar else None,
                                              "kisisel": [k for k, v in pii.items() if v[0] or v[1]], "tam_tarama": bool(tam_tarama),
-                                             "filtre": list(filtre) if filtre else None}, sahip, kosu_id=kosu, devral=True)
+                                             "filtre": list(filtre) if filtre else None, "turet": list(turet) if turet else None}, sahip, kosu_id=kosu, devral=True)
     except DevamYok:
         raise
     except Exception as e:      # pylint: disable=broad-except
@@ -1237,8 +1237,9 @@ def depo_bilgisi(ad):
 
 
 def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None, kolonlar=None, kosu_bildir=None,
-            tam_tarama=True, filtre=None):
-    """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
+            tam_tarama=True, filtre=None, turet=None):
+    """Tablonun kolon ozeti, TAMAMINDAN. turet: YENI (turetilen) kolonlar (fe_agent/duzenleme.py): kaynak kolonlardan
+    hesaplanip tablonun kolonu gibi ozetlenir, on filtreden ONCE eklenir (veritabani yolunda eklenmez). ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
     kuralina gore (motor.sec: dosya boyutu sinirin ustundeyse ya da bilinmiyorsa) SPARK; kucukse webapp OKUR.
@@ -1290,14 +1291,14 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         except Exception:       # pylint: disable=broad-except
             surecte = False
     if surecte:
-        sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur, tam_tarama=tam_tarama, filtre=filtre, kolonlar=kolonlar)
+        sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur, tam_tarama=tam_tarama, filtre=filtre, kolonlar=kolonlar, turet=turet)
         if dur and dur() and not sonuc[0].get("ornek"):
             raise Durduruldu()
         return sonuc
     if spark_mi:
         try:
             sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman, kolonlar=kolonlar, kosu_bildir=kosu_bildir, tam_tarama=tam_tarama,
-                               filtre=filtre)
+                               filtre=filtre, turet=turet)
             if dur and dur() and not sonuc[0].get("ornek"):
                 raise Durduruldu()      # (durdurulan iste orneklem ozeti tamamlandiysa sonuc odur: atilmaz)
             return sonuc
@@ -1326,6 +1327,9 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
                 ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (kisa, m))  # noqa: E731
                 ilerleme("başlıyor")
     parcalar = _parcalar(ad)
+    if turet:               # (yeni kolonlar filtreden ONCE: filtre onlara bakabilir)
+        from fe_agent import duzenleme
+        parcalar = (duzenleme.pandas_uygula(p_, turet) for p_ in parcalar)
     if filtre:              # (filtre kolon seciminden ONCE: filtre kolonu secim disinda olabilir)
         from fe_agent import on_filtre
         parcalar = (p_[on_filtre.pandas_maske(p_, filtre)] for p_ in parcalar)

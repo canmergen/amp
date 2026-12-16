@@ -267,14 +267,16 @@ def recete_calistir():
         hedef_girdi = [g for g in girdiler if hedef.get("tablo") and kisa(g) == kisa(hedef["tablo"])]
         ana = [g for g in girdiler if g not in hedef_girdi[:1]] or girdiler
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(ana[0]))
-        from fe_agent import on_filtre
+        from fe_agent import duzenleme, on_filtre
+        # SIRA (her yontemde): YENI KOLONLAR (turet) -> ON FILTRE (yeni kolonlara da bakabilir) -> kolon secimi.
+        # Yeni kolonlar kaynak kolonlardan hesaplanir; filtre yalniz kaynak kolonlara bakiyorsa sonuc eskisiyle aynidir.
+        turet = istek.get("turet") if isinstance(istek.get("turet"), list) else []
+        kaynak_df = df                  # (dosyalardan okuma kaynak kolonlarla yapilir: yeni kolonlar dosyalarda yoktur)
+        df = duzenleme.spark_uygula(df, turet)
         filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
         kosul = on_filtre.spark_kosul(df, filtre)      # ON FILTRE: evren daralir (kolon seciminden ONCE; her yontemde)
 
-        from fe_agent import duzenleme
-        turet = istek.get("turet") if isinstance(istek.get("turet"), list) else []
-
-        def sec(d_):                    # kolon secimi: veri seti yalniz calisilan kolonlarla (ve turetilenlerle) yazilir
+        def sec(d_):                    # kolon secimi: veri seti yalniz calisilan kolonlarla (ve yeni kolonlarla) yazilir
             if not istek.get("kolonlar"):
                 return d_
             kalan = set(str(k).lower() for k in istek["kolonlar"]) | set(a_.lower() for a_ in duzenleme.adlar(turet))
@@ -284,13 +286,12 @@ def recete_calistir():
         if filtre:
             sonuc["filtre"] = {"kosul": len(filtre), "metin": on_filtre.metin(filtre)}
         if sadeli:
-            # SADE TABLO: ornekleme yok; filtreden gecen butun satirlar + turetilen kolonlar + calisilan kolonlar
-            # (sira: filtre -> tekrar eden satirlarin atilmasi (istenirse; BUTUN kolonlar ayni olan satirlarin teki kalir) ->
-            #  turetme -> kolon secimi)
+            # SADE TABLO: ornekleme yok; filtreden gecen butun satirlar (istenirse BUTUN kolonlari ayni olan satirlarin teki)
+            # + yeni kolonlar + calisilan kolonlar
             suzulen = ham_df.where(kosul) if kosul is not None else ham_df
             if istek.get("tekrar"):
                 suzulen = suzulen.dropDuplicates()
-            sade = sec(duzenleme.spark_uygula(suzulen, turet))
+            sade = sec(suzulen)
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})
@@ -317,7 +318,7 @@ def recete_calistir():
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "satir", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "tablo_satir": tablo_satir, "oran": oran})
         else:
-            okunan = oku(sql, ham_df, dosyalar)         # (dosyalar butun kolonlarla okunur: filtre kolonu secim disinda olabilir)
+            okunan = duzenleme.spark_uygula(oku(sql, kaynak_df, dosyalar), turet)       # (dosyalar butun KAYNAK kolonlarla okunur; yeni kolonlar eklenir)
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sec(okunan.where(on_filtre.spark_kosul(okunan, filtre)) if filtre else okunan))
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns), "dosya": len(dosyalar)})

@@ -181,6 +181,17 @@ def adlar(turet):
     return [t["ad"] for t in turet or []]
 
 
+def cikti_turu(t, turler=None):
+    """Yeni kolonun TURU (tablonun kolon turleri diliyle): etiket / aralik / seyrek deger metin; tarih parcasi ve gun farki
+    tam sayi; ozel degeri bos sayma kaynak kolonun turu."""
+    tr = tur(t)
+    if tr in ("tarih_parca", "gun_farki"):
+        return "tam sayı"
+    if tr == "ozel_bos":
+        return (turler or {}).get(t["kolon"]) or "metin"
+    return "metin"
+
+
 def kullanilan(t):
     """Tanimin baktigi kaynak kolonlar."""
     if tur(t) == "kural":
