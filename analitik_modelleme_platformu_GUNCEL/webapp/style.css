@@ -7130,6 +7130,12 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .dg-tablo.kts-oneri-tablo td.kts-oneri-hata { color: var(--kirmizi); }
 .kts-oneri-soru-liste { margin: 4px 0 0; padding-left: 22px; }
 .kts-notlar.kts-oneri-notlar { justify-content: flex-start; margin-top: 0; }
+/* DÜZENLEME ÖNERİSİ (tablo sekmesi, 08): baz tablo önerisiyle aynı tablo; «Ne Yapar» ve «Gerekçe» sütunları satır kırar,
+   öneri türü ve durum tek satırda kalır; düğmeler aynı yükseklikte */
+.dg-tablo.kts-duzen-oneri-tablo td:nth-child(3), .dg-tablo.kts-duzen-oneri-tablo td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+.dg-tablo.kts-duzen-oneri-tablo td.kts-duzen-oneri-tur .kts-cip, .dg-tablo.kts-duzen-oneri-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
+.kts-duzen-oneri .kts-oneri-dugme .secim-onay, .kts-duzen-oneri .kts-oneri-dugme .dg-toplu-btn { height: var(--btn-h); margin: 0; }
+.kts-duzen-oneri .kts-acik-giris.kts-duzen-oneri-not { width: 100%; box-sizing: border-box; text-align: left; min-height: 64px; }
 .kts-isk-gerekce, .kts-isk .kts-bulgu { margin: 0; }
 .kts-isk-sonuc { display: flex; flex-direction: column; gap: var(--b-2); }
 .gl-olcum-uyari.tamam { border-left-color: var(--yesil); background: var(--yesil-acik); }
@@ -7566,4 +7572,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s30b9383938; }
+:root { --amp-stil-surum: s2bfcf7b87f; }

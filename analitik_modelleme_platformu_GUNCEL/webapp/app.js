@@ -24013,8 +24013,8 @@ function kaynakSayfasiAc(alan, kart) {
         return kutu;
     };
     /* ================================================================================================================
-       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ ->
-       10 ÖRNEKLEM STRATEJİSİ -> 11 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
+       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 03 ÖN FİLTRE (yapılandırmada) -> 09 TÜRETİLEN KOLONLAR -> 10 SADE VERİ SETİ ->
+       11 ÖRNEKLEM STRATEJİSİ -> 12 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
        hedef, dönem). Seçimlerin hepsi hemen kaydedilir; seçenek listeleri ve sayılar sunucudan gelir. Kaynak veri hiçbir
        adımda değişmez. Sade tablonun kendi sekmesinde düzenleme bloğu yoktur: ön filtre örneklem bloğunun ilk bölümü olur.
        ================================================================================================================ */
@@ -24024,6 +24024,114 @@ function kaynakSayfasiAc(alan, kart) {
     let ktsBasili = false;
     document.addEventListener("pointerdown", () => { ktsBasili = true; }, true);
     ["pointerup", "pointercancel"].forEach(o_ => document.addEventListener(o_, () => { ktsBasili = false; }, true));
+    /* ---------------- 08 DİL MODELİNİN DÜZENLEME ÖNERİSİ (fe_agent/duzen_oneri.py) ----------------
+       Düzenleme elle kurulmak zorunda değil: dil modeli tablonun açıklamasına, kolon açıklamalarına ve kolon özetine bakıp
+       NEYİN YAPILMASINI (satır filtresi, kolon çıkarma, yeni kolon), NEYİN YAPILMAMASINI önerir; hazır işlemlerin dışında
+       yararlı gördüğünü «katalog dışı fikir» olarak ayrıca yazar. Her öneri sunucuda KODLA doğrulanır: geçmeyen «Alınamaz»
+       görünür (nedeniyle). «Uygula» öneriyi ilgili bölüme yazar (çalışılacak kolonlar, ön filtre, türetilen kolonlar); orada
+       elle de değiştirilir. «Ne Yapar» metni sunucudan (kodla). Kullanıcı yazar, öneri yeniden yazılır. */
+    const ONERI_RENK = { filtre: "mavi", kolon_cikar: "mavi", turet: "mavi", yapma: "gri", fikir: "gri" };
+    const duzenOneriCiz = (t, k) => {
+        const el = k.oneriBolum, bo = t.duzen_oneri;
+        if (!el) return;
+        el.hidden = !bo;
+        if (!bo) return;
+        const g_ = gor(t.ad), mesgul = g_.oneriMesgul || "";
+        const iste = (islem, ek) => {
+            if (g_.oneriMesgul) return Promise.resolve(null);
+            g_.oneriMesgul = islem; g_.oneriHata = ""; duzenOneriCiz(t, k);
+            return istek(islem, Object.assign({ tablo: t.ad, sessiz: 1 }, ek || {})).then(j => {
+                g_.oneriMesgul = "";
+                g_.oneriHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
+                ciz();
+                return j;
+            });
+        };
+        if (!k.oneriK) {
+            const K_ = k.oneriK = {};
+            const bas = bolumBas("08", "Dil Modelinin Düzenleme Önerisi", kisaAd(t));
+            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Dil modeli tablonun açıklamasına ve kolon özetine bakıp neyin yapılmasını, neyin yapılmamasını önerir. Uyguladığınız öneri ilgili bölüme yazılır (02, 03, 09); orada değiştirebilirsiniz."));
+            K_.govde = elYap("div", "kts-oneri-govde kts-duzen-oneri-govde");
+            K_.notlar = elYap("div", "kts-notlar kts-oneri-notlar");
+            K_.giris = document.createElement("textarea");
+            K_.giris.className = "kts-acik-giris kts-oneri-not kts-duzen-oneri-not"; K_.giris.rows = 3;
+            K_.giris.placeholder = "İsteğe bağlı: dil modeline yazın. Ör. yalnız son iki yıl gerekiyor; havale ve EFT ayrı ayrı izlenecek. Ya da: şu öneriyi çıkar, şunu ekle";
+            K_.giris.setAttribute("aria-label", "Düzenleme önerisi için dil modeline yazılacak not");
+            K_.yazBtn = elYap("button", "secim-onay kts-oneri-yaz kts-duzen-oneri-yaz", "Öneri Al"); K_.yazBtn.type = "button";
+            K_.hepsiBtn = elYap("button", "dg-toplu-btn kts-duzen-oneri-hepsi", "Uygulanabilenlerin Hepsini Uygula"); K_.hepsiBtn.type = "button";
+            K_.silBtn = elYap("button", "dg-toplu-btn kts-duzen-oneri-sil", "Öneriyi Sil"); K_.silBtn.type = "button";
+            K_.silBtn.title = "Öneriyi ve yazdıklarınızı siler; uyguladığınız ayarlar durur";
+            const dg = elYap("div", "kts-isk-dugme kts-oneri-dugme");
+            dg.append(K_.yazBtn, K_.hepsiBtn, K_.silBtn);
+            el.append(bas, K_.govde, K_.notlar, K_.giris, dg);
+        }
+        const K_ = k.oneriK, o = bo.oneri;
+        const uygulanabilir = o ? o.ogeler.filter(x => x.islem && !x.uygulandi).length : 0;
+        K_.yazBtn.onclick = () => {
+            const not_ = K_.giris.value.trim();
+            iste("duzen_oneri_yaz", { not: not_ }).then(j => {
+                /* yazılan sunucuda saklandıysa kutu boşalır (dil modeli yazamasa da yazılan durur) */
+                const t2 = veri && veri.tablolar.find(x => x.ad === t.ad), notlar = (t2 && t2.duzen_oneri && t2.duzen_oneri.notlar) || [];
+                if (j && (!not_ || j.tamam || notlar.slice(-1)[0] === not_)) K_.giris.value = "";
+            });
+        };
+        K_.hepsiBtn.onclick = () => iste("duzen_oneri_uygula", {});
+        K_.silBtn.onclick = () => iste("duzen_oneri_sil", {});
+        K_.giris.maxLength = bo.not_en_uzun || 4000;
+        K_.yazBtn.textContent = mesgul === "duzen_oneri_yaz" ? "Dil Modeli Yazıyor" : o ? "Yeniden Yazdır" : "Öneri Al";
+        K_.yazBtn.disabled = !!mesgul || !bo.ozet_var;
+        K_.yazBtn.title = bo.ozet_var ? "" : "Önce kolon özetini hesaplayın (05): öneri kolonların değerlerine ve boş oranlarına dayanır";
+        K_.hepsiBtn.hidden = uygulanabilir < 2; K_.hepsiBtn.disabled = !!mesgul;
+        K_.silBtn.hidden = !(o || (bo.notlar || []).length); K_.silBtn.disabled = !!mesgul;
+        const imza_ = JSON.stringify([bo, mesgul, g_.oneriHata || ""]);
+        if (imza_ === k.oneriImza) return;
+        k.oneriImza = imza_;
+        K_.notlar.textContent = "";
+        K_.notlar.hidden = !(bo.notlar || []).length;
+        if ((bo.notlar || []).length) {
+            K_.notlar.appendChild(elYap("span", "", "Dil modeline yazdıklarınız: " + bo.notlar.map((n_, i_) => (i_ + 1) + ") " + n_).join("  ")));
+            const ns_ = elYap("button", "dg-toplu-btn kts-duzen-oneri-not-sil", "Yazdıklarımı Sil"); ns_.type = "button"; ns_.disabled = !!mesgul;
+            ns_.onclick = () => iste("duzen_oneri_not_sil", {});
+            K_.notlar.appendChild(ns_);
+        }
+        const g = K_.govde;
+        g.textContent = "";
+        if (mesgul === "duzen_oneri_yaz") g.appendChild(elYap("div", "gl-not kts-is kts-oneri-calisiyor", "Dil modeli öneriyi yazıyor."));
+        if (g_.oneriHata) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-duzen-oneri-hata"); h_.append(elYap("b", "", "Öneri alınamadı"), elYap("span", "", g_.oneriHata)); g.appendChild(h_); }
+        if (!o) return;
+        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
+        if (o.ogeler.length) {
+            const sar = elYap("div", "kts-isk-sar kts-oneri-sar");
+            const tb = elYap("table", "dg-tablo kts-oneri-tablo kts-duzen-oneri-tablo");
+            const hr = elYap("tr");
+            ["No", "Öneri", "Ne Yapar", "Gerekçe", "Durum"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+            const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+            const gv = elYap("tbody");
+            o.ogeler.forEach(a => {
+                const tr_ = elYap("tr", a.gecerli ? "" : "kts-oneri-alinmaz");
+                const tdT = elYap("td", "kts-duzen-oneri-tur");
+                tdT.appendChild(elYap("span", "kts-cip " + (ONERI_RENK[a.tur] || "gri"), a.tur_adi));
+                tr_.append(elYap("td", "", String(a.no)), tdT, elYap("td", a.gecerli ? "kts-oneri-metin" : "kts-oneri-hata", a.gecerli ? a.metin : (a.hata || "Öneri doğrulanamadı.")),
+                           elYap("td", a.gerekce ? "kts-oneri-gerekce" : "kts-oneri-gerekce kts-ozet-yok", a.gerekce || "Gerekçe yazılmadı"));
+                const tdD = elYap("td", "kts-oneri-durum");
+                if (!a.gecerli) { const c_ = elYap("span", "kts-cip kirmizi", "Alınamaz"); c_.title = "Sistem bu öneriyi bu haliyle alamaz; nedenini yazıp öneriyi yeniden yazdırabilirsiniz"; tdD.appendChild(c_); }
+                else if (a.tur === "fikir") { const c_ = elYap("span", "kts-cip gri", "Katalogda yok"); c_.title = "Bu düzenlemenin kodu henüz yazılmadı; sistem uygulayamaz. Kataloga eklenince uygulanabilir olur"; tdD.appendChild(c_); }
+                else if (!a.islem) { const c_ = elYap("span", "kts-cip gri", "Bilgi"); c_.title = "Uygulanacak bir işlem değil; dil modelinin yapılmamasını önerdiği şey"; tdD.appendChild(c_); }
+                else if (a.uygulandi) tdD.appendChild(elYap("span", "kts-cip yesil", "Uygulandı"));
+                else { const b_ = elYap("button", "dg-toplu-btn kts-duzen-oneri-uygula", "Uygula"); b_.type = "button"; b_.disabled = !!mesgul; b_.title = "Öneriyi ilgili bölüme yazar; orada değiştirebilir ya da kaldırabilirsiniz"; b_.onclick = () => iste("duzen_oneri_uygula", { no: a.no }); tdD.appendChild(b_); }
+                tr_.appendChild(tdD);
+                gv.appendChild(tr_);
+            });
+            tb.appendChild(gv); sar.appendChild(tb); g.appendChild(sar);
+        }
+        if (o.sorular.length) {
+            const s_ = elYap("div", "gl-olcum-uyari bilgi kts-oneri-sorular");
+            s_.appendChild(elYap("b", "", "Dil Modelinin Soruları"));
+            const ol = elYap("ol", "kts-oneri-soru-liste");
+            o.sorular.forEach(x => ol.appendChild(elYap("li", "", x)));
+            s_.appendChild(ol); g.appendChild(s_);
+        }
+    };
     const ornekCiz = (t, k) => {
         const o_ = document.activeElement, ad_ = o_ && o_.dataset && k.kok.contains(o_) ? o_.dataset.odak || "" : "";
         const yazi_ = ad_ && o_.tagName === "INPUT" && o_.type === "text" && o_.value !== o_.dataset.ilk ? o_.value : null;
@@ -24041,7 +24149,7 @@ function kaynakSayfasiAc(alan, kart) {
         k.filtreBolum.hidden = !ov_.olur;                            /* (ön filtre de: sunucu tablosunun özeti veritabanında hesaplanır) */
         if (k.blokDuzen) k.blokDuzen.hidden = !ov_.olur;             /* (düzenleme bloğu sade tablonun kendi sekmesinde kurulmaz) */
         if (!ov_.olur) return;
-        const no_ = k.duzenli ? { s: "10", v: "11" } : { s: "08", v: "09" };     /* (düzenleme bloğu yoksa örneklem 08'den başlar) */
+        const no_ = k.duzenli ? { s: "11", v: "12" } : { s: "08", v: "09" };     /* (düzenleme bloğu yoksa örneklem 08'den başlar) */
         const imza = JSON.stringify([ov_, t.sade || 0, (t.ozet || {}).satir || 0, is_.durum || "", (kol[t.ad] || []).map(r => [r.ad, (r.ozet && r.ozet.tur) || ""])]);
         if (k.ornekImza === imza) return;
         k.ornekImza = imza;
@@ -24070,7 +24178,7 @@ function kaynakSayfasiAc(alan, kart) {
             sc_.onchange = () => degisti(sc_.value);
             return sc_;
         };
-        /* ================= 3 · DÜZENLEME: 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ =================
+        /* ================= 03 ÖN FİLTRE (yapılandırma) · 4 DÜZENLEME: 08 ÖNERİ (duzenOneriCiz) -> 09 TÜRETİLEN KOLONLAR -> 10 SADE VERİ SETİ =================
            Büyük kaynak tablo önce DÜZENLENİR: ön filtre (hangi satırlar), kuralla türetilen kolonlar (ör. işlem türü), kolon
            seçimi (02). Sonuç «<TABLO>_SADE» veri setidir (örnekleme YOK: bütün satırlar); oluşunca sayfaya AYRI TABLO olarak
            eklenir ve sonraki adımlar onunla yürür. Koşul satırı (kolon, koşul türü, değer) filtrede ve kurallarda AYNIDIR. */
@@ -24207,7 +24315,7 @@ function kaynakSayfasiAc(alan, kart) {
             ekR.appendChild(ekB);
             el.appendChild(ekR);
         }
-        /* ---------------- 08 TÜRETİLEN KOLONLAR ----------------
+        /* ---------------- 09 TÜRETİLEN KOLONLAR ----------------
            Sade tabloya eklenen YENİ bir kolon: değeri başka kolonlara bakan koşullarla yazılır. Değerler sırayla denenir; koşulları
            ilk sağlanan yazılır, hiçbiri sağlanmayan satıra «Kalan satırlar» değeri. Ekranda üç ayrı soru üç ayrı satırdır: yeni
            kolonun adı ne, hangi koşulda hangi değer yazılır, geri kalan satırlara ne yazılır. Tanım TAMAMLANINCA hemen kaydedilir;
@@ -24215,7 +24323,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (sd_.olur) {
             const el = k.turetBolum;
             el.textContent = "";
-            const tb = bolumBas("08", "Türetilen Kolonlar", kisaAd(t));
+            const tb = bolumBas("09", "Türetilen Kolonlar", kisaAd(t));
             tb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Sade tabloya yeni bir kolon ekler; tablodaki kolonlar değişmez. Yeni kolona her satırda, koşulları ilk sağlanan değer yazılır."));
             el.appendChild(tb);
             const tSinir = sd_.turet_sinir || {};
@@ -24284,16 +24392,16 @@ function kaynakSayfasiAc(alan, kart) {
             te_.appendChild(tb2);
             el.appendChild(te_);
         }
-        /* ---------------- 09 SADE VERİ SETİ ---------------- */
+        /* ---------------- 10 SADE VERİ SETİ ---------------- */
         if (sd_.olur) {
             const el = k.sadeBolum;
             el.textContent = "";
-            const bas = bolumBas("09", "Sade Veri Seti", kisaAd(t));
-            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Kolon seçimi (02), ön filtre (03) ve türetilen kolonlar (08) uygulanmış tablo «" + sd_.ad + "» adıyla yazılır (örnekleme yok: bütün satırlar). Oluşunca sayfaya ayrı tablo olarak eklenir; sonraki adımlar onunla yürür."));
+            const bas = bolumBas("10", "Sade Veri Seti", kisaAd(t));
+            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Kolon seçimi (02), ön filtre (03) ve türetilen kolonlar (09) uygulanmış tablo «" + sd_.ad + "» adıyla yazılır (örnekleme yok: bütün satırlar). Oluşunca sayfaya ayrı tablo olarak eklenir; sonraki adımlar onunla yürür."));
             const sb_ = elYap("button", "dg-toplu-btn kts-sade-btn", sd_.son ? "Sade Tabloyu Yeniden Oluştur" : "Sade Tabloyu Oluştur");
             sb_.type = "button";
             sb_.disabled = sdMesgul || mesgulOv || is_.durum === "calisiyor" || !sd_.tanim_var;
-            sb_.title = !sd_.tanim_var ? "Önce bir kolon seçimi (02), ön filtre (03) ya da türetilen kolon (08) tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
+            sb_.title = !sd_.tanim_var ? "Önce bir kolon seçimi (02), ön filtre (03) ya da türetilen kolon (09) tanımlayın (08'deki öneriyi de uygulayabilirsiniz): hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
                 : "Kaynak tablo baştan sona okunur ve «" + sd_.ad + "» veri seti yazılır (Dataiku işi; çok büyük tabloda saatler sürebilir)";
             sb_.onclick = () => { sb_.disabled = true; istek("sade_olustur", { tablo: t.ad }); };
             bas.appendChild(sb_);
@@ -24328,7 +24436,7 @@ function kaynakSayfasiAc(alan, kart) {
                 el.append(ab_, sar_);
             }
         }
-        /* ================= 4 · ÖRNEKLEM: 10 STRATEJİ -> 11 VERİ SETİ -> 12 ÖRNEKLEMİN KOLON ÖZETİ ================= */
+        /* ================= 5 · ÖRNEKLEM: 11 STRATEJİ -> 12 VERİ SETİ -> 13 ÖRNEKLEMİN KOLON ÖZETİ ================= */
         {
             const el = k.stratejiBolum;
             el.textContent = "";
@@ -27152,9 +27260,10 @@ function kaynakSayfasiAc(alan, kart) {
                 k.stratejiBolum = elYap("div", "kts-bolum kts-strateji-bolum");
                 k.ornekBolum = elYap("div", "kts-bolum kts-ornek-bolum");
                 k.ornekOzet = elYap("div", "kts-bolum kts-ornek-ozet");
+                k.oneriBolum = elYap("div", "kts-bolum kts-duzen-oneri");
                 k.turetBolum = elYap("div", "kts-bolum kts-turet-bolum");
                 k.sadeBolum = elYap("div", "kts-bolum kts-sade-bolum");
-                k.d = { ozet: k.ornekOzet, ozetNo: k.duzenli ? "12" : "10", ozetBaslik: "Örneklemin Kolon Özeti" };
+                k.d = { ozet: k.ornekOzet, ozetNo: k.duzenli ? "13" : "10", ozetBaslik: "Örneklemin Kolon Özeti" };
                 k.ornekOzet.hidden = true;
                 /* YAPILANDIRMA EN BAŞTA: ilk satırlar görülür, sonra hangi KOLONLAR ve hangi SATIRLARLA çalışılacağı ve roller söylenir.
                    Kolon özeti dahil sonraki her adım yalnız bu kolonları ve bu satırları okur (gereksiz veri hesaplanmaz).
@@ -27162,7 +27271,7 @@ function kaynakSayfasiAc(alan, kart) {
                 k.blokYapi = blokYap("yapi", "1", "Yapılandırma", "Tablonun ilk satırları; çalışılacak kolonlar, ön filtre ve kimlik / hedef / dönem / segment. Sonraki her adım yalnız bunlarla çalışır.", [k.onz, k.konf, k.filtreBolum, k.rolBolum]);
                 k.blokGenel = blokYap("genel", "2", "Genel Bakış", "Kolon özeti ve dil modelinin yorumu.", [k.ozet, k.yorumKutu]);
                 k.blokTanim = blokYap("tanim", "3", "Tanımlar", "Tablonun ve kolonların açıklamaları.", [k.tacik, k.acikBas]);
-                k.blokDuzen = k.duzenli ? blokYap("duzen", "4", "Düzenleme", "Kaynak tablodan sade veri seti: kuralla türetilen kolonlar ve yapılandırmadaki kolon seçimi ile ön filtre uygulanır. Sonraki adımlar sade tabloyla yürür.", [k.turetBolum, k.sadeBolum]) : null;
+                k.blokDuzen = k.duzenli ? blokYap("duzen", "4", "Düzenleme", "Kaynak tablodan sade veri seti. Neyin yapılacağını dil modeli önerir, siz uygular ya da değiştirirsiniz; sonraki adımlar sade tabloyla yürür.", [k.oneriBolum, k.turetBolum, k.sadeBolum]) : null;
                 k.blokOrnek = blokYap("ornek", k.duzenli ? "5" : "4", "Örneklem", "Bu tablonun örneklemi: strateji, veri seti ve özeti.", [k.stratejiBolum, k.ornekBolum, k.ornekOzet]);
                 const bloklar_ = [k.blokYapi, k.blokGenel, k.blokTanim, k.blokDuzen, k.blokOrnek].filter(Boolean);
                 /* SONRAKİ ADIMLAR: sade tablo oluşunca kaynak tablo KENARA alınır (sekmesi durur; birleştirme ve baz tabloya önerilmez) */
@@ -27238,7 +27347,8 @@ function kaynakSayfasiAc(alan, kart) {
                 if (!(t.ozet_is && t.ozet_is.durum === "calisiyor") && !k.ozetIstendi && (t.ozet ? true : !t.ozet_dur)) { k.ozetIstendi = 1; istek("ozet", { tablo: t.ad, hafiza: 1, sessiz: 1 }); }
                 ozetCiz(t, k);
                 ornekCiz(t, k);
-                /* ÖRNEKLEMİN KOLON ÖZETİ (10): örneklem veri setinin (gizli kaydının) özeti; ana tablonun özetiyle AYNI çizim */
+                duzenOneriCiz(t, k);
+                /* ÖRNEKLEMİN KOLON ÖZETİ (13; düzenleme bloğu yoksa 10): örneklem veri setinin (gizli kaydının) özeti; ana tablonun özetiyle AYNI çizim */
                 const od_ = t.ornek_ozet || null;
                 k.ornekOzet.hidden = !od_;
                 if (od_) {
@@ -30183,7 +30293,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s30b9383938", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s2bfcf7b87f", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

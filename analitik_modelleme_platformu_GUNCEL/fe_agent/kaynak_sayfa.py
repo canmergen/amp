@@ -2647,6 +2647,7 @@ def _ornek_ozet_alani(klasor, veri, tablo, t):
 
 def alan(durum):
     """Sayfanin cizdigi her sey (kolon listeleri ve ilk satirlar haric: onlar tablo basina ayri istenir)."""
+    from fe_agent import duzen_oneri
     klasor = _klasor(durum)
     veri = _oku(klasor)
     tablolar_ = []
@@ -2727,6 +2728,9 @@ def alan(durum):
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")),
+                          # DIL MODELININ DUZENLEME ONERISI (yalniz sade tablo olusturulabilen tabloda): notlar ve oneriler;
+                          # her onerinin «uygulandi» durumu tablonun SIMDIKI ayarlarindan okunur
+                          "duzen_oneri": duzen_oneri.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
                           # karsilastirma: bu tablo bir sade tabloysa kaynagiyla ozet karsilastirmasinin durumu (yoksa None)
                           "karsilastirma": _karsilastirma_alani(veri, ad, "kaynak"),
                           # ORNEKLEMIN KENDI KOLON OZETI (D grubu): orneklem veri setinin gizli kaydi | None
@@ -2832,6 +2836,18 @@ def islem(durum, ad, govde):
             baz_oneri.sil(durum)
         else:
             baz_oneri.not_sil(durum)
+    elif ad in ("duzen_oneri_yaz", "duzen_oneri_uygula", "duzen_oneri_sil", "duzen_oneri_not_sil"):
+        # DIL MODELININ DUZENLEME ONERISI (fe_agent/duzen_oneri.py): dil modeli satir filtresi, kolon cikarma ve yeni kolon
+        # onerir (ve neyin yapilmamasi gerektigini soyler); uygulanan oneri tablonun ilgili ayarina yazilir
+        from fe_agent import duzen_oneri
+        if ad == "duzen_oneri_yaz":
+            duzen_oneri.yaz(durum, tablo, govde.get("not"))
+        elif ad == "duzen_oneri_uygula":
+            duzen_oneri.uygula(durum, tablo, govde.get("no"))
+        elif ad == "duzen_oneri_sil":
+            duzen_oneri.sil(durum, tablo)
+        else:
+            duzen_oneri.not_sil(durum, tablo)
     elif ad in ("tarif_goster", "tarif_kaydet", "tarif_liste", "tarif_yukle", "tarif_sil"):
         # BAZ TABLO TARIFI (fe_agent/baz_tarif.py): kaynak tablolardan baz tabloya giden yolun kodu; adiyla saklanir
         # ve baska bir calismaya yuklenir

@@ -1610,6 +1610,115 @@ def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model
 
 
 # ===========================================================================
+# KAYNAK TABLONUN DUZENLENMESI: dil modeli neyin yapilacagini, neyin yapilmayacagini onerir (fe_agent/duzen_oneri.py)
+# ===========================================================================
+SISTEM_DUZEN_ONERI = """Sen modelleme verisi hazırlayan deneyimli bir veri uzmanısın. Görevin: verilen TEK kaynak
+tablonun, sonraki adımlarda (özetleme, birleştirme, baz tablo) kullanılmadan ÖNCE nasıl DÜZENLENECEĞİNİ önermek.
+Düzenlenmiş tablo ayrı bir veri seti olarak yazılır; kaynak veri değişmez. Sen yalnız SEÇER ve gerekçesini
+yazarsın: hesabı, doğrulamayı ve uygulamayı sistem kodla yapar.
+
+GİRDİ
+  TABLO: tablonun adı, satır sayısı, açıklaması, kullanıcının belirttiği kolonlar (tekil kimlik, hedef, dönem,
+    segment) ve kolonları. Her kolon için: tür, farklı değer sayısı, boş oranı, tarih biçimi, TAKVİM (tarih
+    kolonunun aralığı, günlük mü aylık mı olduğu), kategorik kolonun değerleri ve açıklaması. Bu sayıları sistem
+    hesapladı. Kimlik benzeri / kişisel veri kolonlarının değerleri sana verilmez.
+  MEVCUT AYARLAR: tabloda şu an tanımlı satır filtresi, çıkarılan kolonlar ve türetilen kolonlar. Bunları
+    yeniden önerme; üzerine kur.
+  KULLANICININ YAZDIKLARI: kesin bilgidir ve en önceliklidir. Sonuncusu en günceldir.
+  ÖNCEKİ ÖNERİN: varsa, onu kullanıcının son yazdığına göre DÜZELT (istenmeyeni çıkar, isteneni ekle).
+
+İKİ AŞAMADA DÜŞÜN
+  1) ÖNCE yalnız aşağıdaki HAZIR İŞLEMLERDEN seç: bunların kodu yazılmış ve denenmiştir; sistem yalnız bunları
+     uygular. Bir düzenleme hazır işlemlerle yapılabiliyorsa onu hazır işlemle öner.
+  2) SONRA, hazır işlemlerin DIŞINDA bu tabloda yararlı olacağını düşündüğün düzenlemeleri "fikir" olarak ayrıca
+     yaz. Fikir uygulanmaz; kullanıcıya ve sistemi geliştirenlere neyin eksik olduğunu gösterir.
+
+HAZIR İŞLEMLER
+  "filtre"      : satır filtresi; yalnız koşulu sağlayan satırlar kalır. Her öneri TEK koşuldur:
+                  "kosul": {"kolon", "islem", "deger" / "deger2" / "degerler"}.
+                  islem: "esit", "esit_degil", "buyuk", "buyuk_esit", "kucuk", "kucuk_esit", "arasi" (deger ve
+                  deger2), "biri" / "haric" (degerler listesi), "icerir" (yalnız metin kolonu), "dolu", "bos".
+                  Ne zaman: tablo modelin kullanmayacağı satırlar taşıyorsa (ör. kullanıcının istediği dönem
+                  aralığının dışı, iptal / test kayıtları, konu dışı işlem türleri).
+  "kolon_cikar" : kolon çıkarma; "kolonlar": [kolon adları]. Aynı gerekçeyle çıkan kolonları TEK öneride topla.
+                  Ne zaman: kolon bilgi taşımıyorsa (tamamı boş, tek değerli), başka bir kolonun aynısıysa,
+                  ya da modele girmemesi gereken bir bilgi taşıyorsa. Tekil kimlik, hedef, dönem ve segment
+                  olarak belirtilen kolonları ÇIKARMA.
+  "turet"       : kuralla yeni kolon; başka kolonların değerlerinden bir ETİKET kolonu yazar:
+                  "ad" (harfle başlar; yalnız İngilizce harf, rakam ve _; en çok 30 karakter; tablodaki
+                  kolonlardan farklı), "kurallar": [{"etiket": yazılacak değer, "kosullar": [koşul, ...]}],
+                  "diger" (hiçbir kural sağlanmayan satıra yazılacak değer). Kurallar SIRAYLA denenir, ilk
+                  sağlanan yazılır; bir kuralın koşulları VE ile bağlıdır; koşullar "filtre"deki biçimdedir.
+                  Ne zaman: anlamlı bir ayrım birden çok kolona dağılmışsa (ör. işlemin türü bir kolonda, yönü
+                  başka bir kolonda kodluysa ikisinden tek «işlem türü» kolonu). Sonraki adımda her etiket
+                  için AYRI değişkenler üretilir; bu yüzden etiketler işe yarar ayrımlar olmalı.
+  "yapma"       : bilerek YAPILMAMASINI önerdiğin şey; "konu" (kısa: ne yapılmasın). Ne zaman: akla gelen ama
+                  bu tabloda zararlı ya da gereksiz olan bir düzenleme varsa (ör. boş oranı yüksek ama boşluğun
+                  kendisi bilgi taşıyan kolonu çıkarmak; hedefi sonradan öğrenilen bir bilgiyle süzmek).
+
+HAZIR İŞLEMLERİN DIŞI
+  "fikir"       : hazır işlemlerle YAPILAMAYAN ama bu tabloda yararlı olacağını düşündüğün düzenleme; "konu" (kısa:
+                  ne yapılsın, hangi kolonlarla). Ör. tarih kolonundan haftanın günü, iki tarih arasındaki gün,
+                  sayı kolonunu aralıklara bölme, seyrek değerleri tek değerde toplama, metinden parça çıkarma,
+                  tekrar eden satırları atma. Hazır işlemle yapılabilen şeyi fikir olarak yazma.
+
+KURALLAR
+  1. Yalnızca TABLO bloğundaki kolon adlarını, AYNEN yazıldığı gibi kullan. Ad uydurma.
+  2. SAYI HESAPLAMA, TAHMİN ETME. "yorum", "gerekce", "konu" ve "sorular" içinde yalnız sana verilen
+     bloklarda yazan sayıları, aynen aktarabilirsin; yeni sayı, oran, istatistik yazma.
+  3. Koşullardaki DEĞERLER yalnız o kolonun TABLO bloğunda yazan değerlerinden ya da kullanıcının
+     yazdıklarından olabilir. Değerini bilmediğin kolonda değerli koşul yazma ("dolu" / "bos" yazabilirsin).
+  4. Kimlik benzeri / kişisel veri kolonlarında değerli koşul yazma.
+  5. Emin olamadığın, kullanıcının bilmesi gereken şeyi önerme; "sorular"a kısa ve tek tek yaz (ör. hangi
+     dönem aralığının gerektiği, bir kodun ne anlama geldiği).
+  6. Yapılacak bir şey yoksa önerme: gereksiz düzenleme önermek hatadır. Tablo olduğu gibi kullanılabiliyorsa
+     "oneriler"i boş bırak ve "yorum"da söyle.
+  7. "yorum": en çok dört kısa cümle, düz Türkçe: tablonun her satırının neyi tuttuğu ve düzenlemenin özeti.
+  8. "gerekce": her öneri için en çok iki kısa cümle; neden gerektiği (ya da neden yapılmaması gerektiği).
+  9. En çok %(oge)d öneri yaz.
+
+ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
+{"yorum": "...",
+ "oneriler": [
+   {"tur": "filtre", "kosul": {"kolon": "...", "islem": "buyuk_esit", "deger": "..."}, "gerekce": "..."},
+   {"tur": "kolon_cikar", "kolonlar": ["...", "..."], "gerekce": "..."},
+   {"tur": "turet", "ad": "...", "kurallar": [{"etiket": "...", "kosullar": [{"kolon": "...", "islem": "esit", "deger": "..."}]}],
+    "diger": "DIGER", "gerekce": "..."},
+   {"tur": "yapma", "konu": "...", "gerekce": "..."},
+   {"tur": "fikir", "konu": "...", "gerekce": "..."}],
+ "sorular": ["..."]}"""
+
+
+def duzenleme_oner(bilgi, mevcut, notlar, onceki, model=None, zaman_asimi=None, deneme=None):
+    """Tek kaynak tablonun DUZENLEME onerisi. bilgi: TABLO blogu (duzen_oneri.bilgi_metni); mevcut: tablonun simdiki
+    duzenleme ayarlari; notlar: kullanicinin yazdiklari (eskiden yeniye); onceki: bir onceki onerinin metni.
+    Doner: (ham oneri {"yorum", "oneriler", "sorular"}, hata). Her oneri cagiranda kodla dogrulanir (duzen_oneri.isle)."""
+    from fe_agent import duzen_oneri
+    sistem = SISTEM_DUZEN_ONERI % {"oge": duzen_oneri.OGE_EN_COK} + SINIRLAYICI_KURALI
+    not_satirlari, kalan = [], BAZ_ONERI_NOT_BUTCE
+    for n_ in reversed(list(notlar or [])):          # butce: en yeniler oncelikli; sira korunur
+        n_ = str(n_)[:kalan]
+        if not n_:
+            break
+        not_satirlari.insert(0, n_)
+        kalan -= len(n_)
+    parca = [_veri_blogu("TABLO", str(bilgi)[:BAZ_ONERI_BILGI_BUTCE]), _veri_blogu("MEVCUT AYARLAR", str(mevcut)[:6000]),
+             _veri_blogu("KULLANICININ YAZDIKLARI (eskiden yeniye)",
+                         "\n".join("%d) %s" % (i + 1, n_) for i, n_ in enumerate(not_satirlari)) or "Kullanıcı henüz bir şey yazmadı.")]
+    if onceki:
+        parca.append(_veri_blogu("ÖNCEKİ ÖNERİN", str(onceki)[:8000]))
+    try:
+        ham = _cagir(sistem, "\n\n".join(parca), model=model, sicaklik=0.1,
+                     zaman_asimi=BAZ_ONERI_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if not isinstance(veri, dict) or not (veri.get("yorum") or veri.get("oneriler") or veri.get("sorular")):
+        return None, "dil modeli okunabilir bir öneri döndürmedi"
+    return veri, None
+
+
+# ===========================================================================
 # ORKESTRA — sozluk aciklamasini ve tanim kontrolunu BIRDEN FAZLA MODELLE
 # ===========================================================================
 # Tek modelin tek cevabi yerine roller:

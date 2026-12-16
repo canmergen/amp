@@ -5835,11 +5835,12 @@ Kural: sekme yukarıdan aşağı okunur ve doldurulur; ilk adım en üstte, son 
 | | Dil Modelinin Yorumu | 01 ve 05'e | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
 | 3 Tanımlar | 06 Tablo Açıklaması | 01, 05, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
 | | 07 Kolon Açıklamaları | 05, 06'ya | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
-| 4 Düzenleme | 08 Türetilen Kolonlar | 05'e (değerler) | Sade tabloya eklenecek YENİ kolonlar. Koşul, çalışılacak kolonların DIŞINDAKİ bir kolona da bakabilir (iş önce filtreler ve türetir, kolon seçimini en son uygular: `ornek_spark`, sade dalı). |
-| | 09 Sade Veri Seti | 02, 03, 08'e | Üçünün sonucu yazılır. |
-| 5 Örneklem | 10 Strateji | 04'e (kimlik, hedef) | Nasıl seçilecek. |
-| | 11 Veri Seti | 03, 10'a | Örneklem yazılır. |
-| | 12 Örneklemin Kolon Özeti | 11'e | Örneklem oluşunca görünür. |
+| 4 Düzenleme | 08 Dil Modelinin Düzenleme Önerisi | 05, 06, 07'ye | Dil modeli özete ve açıklamalara bakıp neyin yapılacağını önerir; uygulanan öneri 02, 03 ve 09'a yazılır. |
+| | 09 Türetilen Kolonlar | 05'e (değerler) | Sade tabloya eklenecek YENİ kolonlar (öneriden gelir ya da elle yazılır). Koşul, çalışılacak kolonların DIŞINDAKİ bir kolona da bakabilir (iş önce filtreler ve türetir, kolon seçimini en son uygular: `ornek_spark`, sade dalı). |
+| | 10 Sade Veri Seti | 02, 03, 09'a | Üçünün sonucu yazılır. |
+| 5 Örneklem | 11 Strateji | 04'e (kimlik, hedef) | Nasıl seçilecek. |
+| | 12 Veri Seti | 03, 11'e | Örneklem yazılır. |
+| | 13 Örneklemin Kolon Özeti | 12'ye | Örneklem oluşunca görünür. |
 
 - **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi) 01–07 aynıdır; örneklem bloğu «4» olur: 08 Strateji, 09 Veri Seti,
   10 Örneklemin Kolon Özeti. **Ön filtresi olmayan sekmede** (sunucu tablosu) 03 hiç çıkmaz, sonraki numaralar bir azalır
@@ -6010,3 +6011,30 @@ Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44)
   okunuyordu. Tablonun tamamını okuyan son üç adımın adı artık bunu söyler (`ozet_spark.TAM_ADIM_ADLARI`; «kalan kolonlar» =
   hızlı taramada kategorik görünmeyen kolonlar). Kapsam ve adlar sayfaya giderken kurulur (`_adim_nedenleri`,
   `ozet_spark.ADIM_KAPSAM`): eski özet yeniden hesaplanmadan doğru görünür.
+
+## Dil modelinin düzenleme önerisi: düzenleme elle kurulmak zorunda değil (`fe_agent/duzen_oneri.py`)
+
+- **Amaç.** Kullanıcı «tablo bu, özeti ve açıklaması bu; ne yapılsın, ne yapılmasın» sorusunu dil modeline sorar. Dil modeli
+  yalnız SEÇER ve gerekçesini yazar; hesaplamaz, veri görmez, kod çalıştırmaz. Her öneri kodla doğrulanır, kullanıcı onaylar,
+  sade tablo işi kodla uygular (insan onaylı, adım adım akış).
+- **İşlem kataloğu** (`duzen_oneri.KATALOG`): dil modelinin seçebildiği hazır, denenmiş işlemler. Bugün: «Satır filtresi»
+  (`on_filtre`), «Kolon çıkarma» (`kolon_secim`), «Yeni kolon» (kuralla etiket; `duzenleme`). Ayrıca iki bilgi türü: «Yapılmasın»
+  (bilerek yapılmaması önerilen şey) ve «Katalog dışı fikir» (hazır işlemlerle yapılamayan ama yararlı görülen düzenleme;
+  uygulanamaz). Yeni bir işlem: Spark + pandas + SQL karşılığı ve testi yazılır, `KATALOG`'a ve `llm.SISTEM_DUZEN_ONERI`'ye
+  eklenir. «Katalog dışı fikir» listesi hangi işlemin ekleneceğini gösterir.
+- **İki aşama** (istemde): dil modeli ÖNCE yalnız hazır işlemlerden seçer; SONRA bunların dışında neler yapılabileceğini fikir
+  olarak ayrıca yazar.
+- **Doğrulama** (`isle`): kolon tabloda mı; koşul o kolonda kullanılabilir mi; yazılan DEĞER tabloda görülen değerlerden ya da
+  kullanıcının yazdıklarından mı (kimlik benzeri / kişisel veri kolonunun değerleri dil modeline gitmez: orada yalnız
+  kullanıcının yazdığı değer kabul edilir); rol kolonu (tekil kimlik, hedef, dönem, segment) çıkarılamaz; yeni kolonun adı
+  tabloda olamaz; dil modeline verilmeyen bir sayı içeren cümle atılır. Geçmeyen öneri «Alınamaz» görünür, nedeni yazar.
+- **Uygulama** (`uygula`): filtre koşulu ön filtreye EKLENİR (03), kolonlar çalışılacak kolonlardan çıkar (02), yeni kolon
+  türetilen kolonlara eklenir (09). «Uygulandı» durumu saklanmaz: tablonun ŞİMDİKİ ayarlarından okunur; kullanıcı ayarı
+  bölümünde elle kaldırırsa öneri yeniden «Uygula» gösterir. Öneriyi silmek uygulanmış ayarları silmez.
+- **Yeniden yazdırma.** Kullanıcının yazdıkları birikir (en çok 12 not); her yazdırmada bütün notlar, önceki öneri (alınamayanlar
+  nedeniyle) ve tablonun şimdiki ayarları dil modeline gider. Kolon özeti yoksa öneri istenemez.
+- **Kayıt:** taslakta tablonun `duzen_oneri` alanı. İstekler: `duzen_oneri_yaz`, `duzen_oneri_uygula` (`no` yoksa hepsi),
+  `duzen_oneri_sil`, `duzen_oneri_not_sil`. Sayfa alanı: `duzen_oneri` (`alan`).
+- **Sınırlar.** Katalog bugün üç işlemdir; tabloyu kimlik başına özetleyip başka bir tabloya dönüştüren öneri (özetleme,
+  değişken üretimi) hâlâ Birleştirme sekmesindeki baz tablo önerisindedir (`baz_oneri`). Dil modelinin gerçek cevabıyla canlı
+  ortamda denenmedi; testlerde dil modeli taklit edilir.
