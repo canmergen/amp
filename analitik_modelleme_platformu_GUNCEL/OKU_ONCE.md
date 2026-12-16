@@ -5829,22 +5829,26 @@ Kural: sekme yukarıdan aşağı okunur ve doldurulur; ilk adım en üstte, son 
 | --- | --- | --- | --- |
 | 1 Yapılandırma | 01 İlk Satırlar | Hiçbir şeye | Tablo eklenince ilk görülen şey; hesap gerektirmez. |
 | | 02 Çalışılacak Kolonlar | 01'e (kolonlar görülür) | Kolon özeti, sade tablo ve örneklem YALNIZ bu kolonları okur; gereksiz kolon baştan çıkar. |
-| | 03 Ön Filtre | 01'e | Kolon özeti, sade tablo ve örneklem YALNIZ koşulları sağlayan satırlarla çalışır (ör. son iki yıl). |
-| | 04 Tekil Kimlik, Hedef, Dönem ve Segment | 02'ye | Roller çalışılacak kolonlardan seçilir; hızlı tarama dönem ve segmente göre yayılır. |
-| 2 Genel Bakış | 05 Kolon Özeti | 02, 03, 04'e | Pahalı hesap; onu biçimlendiren her ayar üstünde. |
-| | Dil Modelinin Yorumu | 01 ve 05'e | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
-| 3 Tanımlar | 06 Tablo Açıklaması | 01, 05, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
-| | 07 Kolon Açıklamaları | 05, 06'ya | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
-| 4 Düzenleme | 08 Dil Modelinin Düzenleme Önerisi | 05, 06, 07'ye | Dil modeli özete ve açıklamalara bakıp neyin yapılacağını önerir; uygulanan öneri 02, 03 ve 09'a yazılır. |
-| | 09 Türetilen Kolonlar | 05'e (değerler) | Sade tabloya eklenecek YENİ kolonlar (öneriden gelir ya da elle yazılır). Koşul, çalışılacak kolonların DIŞINDAKİ bir kolona da bakabilir (iş önce filtreler ve türetir, kolon seçimini en son uygular: `ornek_spark`, sade dalı). |
-| | 10 Sade Veri Seti | 02, 03, 09'a | Üçünün sonucu yazılır. |
-| 5 Örneklem | 11 Strateji | 04'e (kimlik, hedef) | Nasıl seçilecek. |
-| | 12 Veri Seti | 03, 11'e | Örneklem yazılır. |
-| | 13 Örneklemin Kolon Özeti | 12'ye | Örneklem oluşunca görünür. |
+| | 03 Yeni Kolonlar | 01'e | Var olan kolonlardan üretilen yeni kolonlar. Tablonun KOLONU olurlar: ön filtrede, rollerde, kolon özetinde, profilde, örneklemde ve sade tabloda yer alırlar. |
+| | 04 Ön Filtre | 01, 03'e | Kolon özeti, profil, sade tablo ve örneklem YALNIZ koşulları sağlayan satırlarla çalışır (ör. son iki yıl). Koşul yeni kolonlara da bakabilir. |
+| | 05 Tekil Kimlik, Hedef, Dönem ve Segment | 02, 03'e | Roller çalışılan kolonlardan (yeni kolonlar dahil) seçilir; hızlı tarama dönem ve segmente göre yayılır. |
+| 2 Genel Bakış | 06 Kolon Özeti | 02–05'e | Pahalı hesap; onu biçimlendiren her ayar üstünde. |
+| | Dil Modelinin Yorumu | 01 ve 06'ya | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
+| 3 Tanımlar | 07 Tablo Açıklaması | 01, 06, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
+| | 08 Kolon Açıklamaları | 06, 07'ye | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
+| 4 Düzenleme | 09 Kimlik İçi Profil | 03, 04, 05'e | KOD ölçer: aynı kimlik için hangi kolonlar değişiyor, kimlik başına kaç satır var; her kolon için uygun özetleme ailesi. |
+| | 10 Dil Modelinin Düzenleme Önerisi | 06, 07, 08'e | Satır / kolon düzeyindeki öneriler (filtre, kolon çıkarma, yeni kolon); uygulanan öneri 02, 03 ve 04'e yazılır. |
+| | 11 Kimlik Başına Özetleme | 05, 06, 09'a | Dil modeli tabloyu kimlik başına tek satıra indiren özetlemeyi önerir; kod doğrular ve profile göre kapsamını denetler. |
+| | 12 Sade Veri Seti | 02, 03, 04, 11'e | Hepsinin sonucu yazılır; özetleme yürürlükteyse her satırı bir kimliktir. |
+| 5 Örneklem | 13 Strateji | 05'e (kimlik, hedef) | Nasıl seçilecek. |
+| | 14 Veri Seti | 03, 04, 13'e | Örneklem yazılır. |
+| | 15 Örneklemin Kolon Özeti | 14'e | Örneklem oluşunca görünür. |
 
-- **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi) 01–07 aynıdır; örneklem bloğu «4» olur: 08 Strateji, 09 Veri Seti,
-  10 Örneklemin Kolon Özeti. **Ön filtresi olmayan sekmede** (sunucu tablosu) 03 hiç çıkmaz, sonraki numaralar bir azalır
-  (`bolumNo`).
+- **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi) «03 Yeni Kolonlar» ve düzenleme bloğu yoktur: 01, 02, 03 Ön Filtre,
+  04 Roller, 05 Kolon Özeti, 06, 07; örneklem bloğu «4» olur: 08 Strateji, 09 Veri Seti, 10 Örneklemin Kolon Özeti. **Ön filtresi
+  olmayan sekmede** (sunucu tablosu) ön filtre de çıkmaz, sonraki numaralar bir azalır (`bolumNo`).
+- **İşlerin sırası (her yerde aynı: kolon özeti, profil, sade tablo, örneklem):** yeni kolonlar eklenir → ön filtre uygulanır →
+  (sade tabloda) tekrar eden satırlar atılır → kolonlar seçilir → (sade tabloda) özetleme çalışır.
 - **Önceki denemeler.** Çalışılacak kolonlar önce «Tanımlar»ın sonundaydı (06), sonra düzenleme bloğuna alındı (08), sonra Genel
   Bakış'ın ikinci bölümü oldu; ön filtre düzenleme bloğundaydı (07). Hepsinin ortak hatası: okunacak veriyi belirleyen ayar
   pahalı hesaptan SONRA ya da onunla aynı blokta duruyordu. Yapılandırma artık ayrı ve İLK bloktur.
@@ -6057,3 +6061,70 @@ Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44)
   değer (kimlik değeri gitmez).
 - **Ekranda** (09): kural dışındaki türlerin tanımı sunucudan gelir ve salt okunurdur («Ne yazılır»); adı değişir, kolon silinir.
   Bu türler için elle oluşturma formu yoktur: 08'de dil modeline yazılıp önerilir.
+
+## Yeni kolonlar tablonun kolonudur ve ön filtreden ÖNCE gelir (`fe_agent/duzenleme.py`, `kaynak_sayfa.py`)
+
+İstek: «Ön filtre ile eleme yapabiliyorum ama ondan hemen önce yeni kolon da oluşturabilmeliyim, elimdeki kolonlarla, bütün veri
+bazında.» Önceden «Türetilen Kolonlar» düzenleme bloğundaydı ve yalnız sade tabloya eklenirdi: filtrede kullanılamaz, özeti
+görülemezdi.
+
+- **Yer.** «03 Yeni Kolonlar» Yapılandırma bloğundadır, ön filtrenin hemen üstünde. Türler aynıdır (kural, tarihten parça, gün
+  farkı, aralık, seyrek değer, özel değer); her türün kendi formu vardır.
+- **Model.** Yeni kolon veriye YAZILMAZ; tanımı tabloyla saklanır (`sade_turet`) ve tabloyu okuyan her iş onu aynı kodla ekler.
+  Taslakta tablonun kolon listesine (`kolonlar`), tipine (`tur`) ve açıklamasına (kaynağı «kural») girer; fiziksel kolonlar
+  `tum_kolonlar`da durur. Kolon seçimi (02) yalnız fiziksel kolonlarla yapılır; yeni kolon tanımı silinerek kaldırılır.
+- **Nerelerde görünür.** İlk satırlar, ön filtre, roller, kolon özeti (bütün veride hesaplanır), kimlik içi profil, örneklem,
+  sade tablo, özetleme. Birleştirme sayfası HAM tabloda yalnız fiziksel kolonları görür (yeni kolonlar sade tablonun kolonudur).
+- **Kolon özeti.** Yeni kolon tanımı değişince özet kartında sarı «Yeni kolonlar değişti: yeniden hesaplayın» çıkar; hafızadaki
+  özet ancak aynı yeni kolon tanımlarıyla hesaplandıysa kullanılır. Dosya bilgisinden okunan kesin ölçüler (satır, boş, en küçük /
+  en büyük) yalnız fiziksel kolonlarda vardır; yeni kolonun ölçüleri taramadan gelir.
+- Denetim: `yeni_kolon_test.py`, `turet_tur_test.py` (Spark = pandas = SQL), `katman_test.py`, `spark_ozet_test.py`.
+
+## Kimlik içi profil: tabloyu kimlik başına tek satıra indirmek için ne gerekiyor (`fe_agent/kimlik_profil.py`)
+
+Soru: «Tabloyu tekil kimlik bazında tekilleştirmem gerekiyor ama "en son geleni al" diyemem; tekilliği bozan kolonlar hangileri ve
+her biri için ne yapılmalı?» Cevabın ölçüm kısmını dil modeli değil KOD verir.
+
+- **Ölçüm** (`ozet_spark.kimlik_profili`; Spark, tek geçiş): seçilen tekil kimlik (05; BİR ya da BİRDEN ÇOK kolon, hangi kolon
+  olduğu fark etmez) için kimlik sayısı, kimlik başına satır (ortalama, medyan, yüzde 95, en çok) ve HER kolon için kaç kimlikte
+  birden çok farklı değer aldığı. Yeni kolonlar ve ön filtre uygulanmış veride ölçülür.
+- **Sınıf ve özetleme ailesi** (saf kurallar): kolon kimlik içinde sabitse «olduğu gibi taşınır»; değişiyorsa türüne göre aile:
+  sayı → adet / toplam / ortalama; az değerli kod → değer başına ayrı adet ve toplam; tarih → pencereler; kimlik benzeri → farklı
+  değer sayısı; serbest metin → konular; kişisel veri → değişken olmaz.
+- **Kaynak.** Varsayılan hızlı taramanın dosyalarıdır (dakikalar); bir kimliğin bütün satırları o dosyalarda olmayabileceği için
+  paylar «en az» değerlerdir ve ekranda öyle yazar. «Tablonun Tamamında Hesapla» kesin değeri verir. Kimlik bazlı örneklem varsa o
+  kullanılır (seçilen kimliklerin bütün satırları: kimlik içi ölçüler kesin).
+- **Güncellik.** Profil başka bir tekil kimlik ya da ön filtreyle hesaplandıysa sarı «Ayarlar değişti» çıkar.
+- İş kolon özetiyle aynı Spark tarifini ve sırasını kullanır (özet sürerken başlatılmaz). Denetim: `profil_test.py`.
+
+## Kimlik başına özetleme düzenleme bloğunda: X_SADE her kimlik için tek satır (`fe_agent/sade_ozet.py`)
+
+İstek: «X veri seti girip X_SADE çıktığında X'in bambaşka bir veriye dönüşmüş hali de olabilir.» Sade tablo artık satır düzeyinde
+kalmak zorunda değil: kimlik başına özetlenip değişken tablosu olarak yazılabilir. İnsan onaylı, adım adım:
+
+1. **Kod ölçer** (09 Kimlik İçi Profil).
+2. **Dil modeli önerir** («Özetleme Önerisi Al»): tablo bilgisi (yeni kolonlar dahil), kimlik içi profil, yürürlükteki özetleme
+   ve yazdıklarınız gider. İstek kapsamı sistemce yazılır: yalnız bu tablo, tek bir özetleme adımı. Dil modeli hesap yapmaz.
+3. **Kod doğrular.** Adım, Birleştirme sayfasındaki özetleme adımıyla AYNI motorla doğrulanır (`adim_donusum`,
+   `degisken_uretim`, `baz_oneri.isle`): kolon var mı, değer tabloda görülüyor mu, pencere seçeneklerde mi; dayanaksız sayı
+   içeren cümle atılır. Düzeltme / birleştirme adımı ve başka adımın çıktısından özetleme bu bölüme alınmaz.
+4. **Kod kapsamı denetler** («Kod Denetimi» sütunu; profile göre): anahtarda tekil kimlik var mı; kimlik içinde değişen bir
+   kolon anahtara yazılmış mı; DEĞİŞEN ama özetlemeye hiç girmeyen kolonlar (dil modelinin unuttuğu şey böyle görünür); sabit
+   ama taşınmayan kolonlar. Sarı = karar sizde, mavi = bilgi, yeşil = eksik yok.
+5. **Siz uygularsınız** («Uygula»; «Kaldır» ile geri alınır; yazıp yeniden yazdırabilirsiniz).
+6. **Kod üretir.** Sade tablo işi sırayla: yeni kolonlar → ön filtre → tekrar eden satırlar → kolon seçimi → özetleme sorgusu
+   (Spark SQL; `adim_birlestirme.adim_sql`, girdi görünümü `AMP_SADE_GIRDI`). İş biterken yazılan tabloda anahtarın farklı
+   birleşim sayısı sayılır: satır sayısına eşitse yeşil «... başına tek satır», değilse sarı uyarı.
+7. **Sözlük.** Üretilen her değişkenin tanımı koddan yazılır ve sade tablonun kolon açıklaması olur (kaynağı «kural»); adlar
+   Oracle'da kurulabilir uzunluktadır; her değişkenin SQL ifadesi `sade_ozet.degiskenler` ile alınır.
+
+- Özetleme sade tablonun imzasına girer: uygulanınca ya da kaldırılınca mevcut sade tabloda «Ayarlar değişti» çıkar.
+- Sade tablo yeniden oluşturulduğunda artık var olmayan kolonlar rollerden düşer.
+- Denetim: `sade_ozet_test.py` (öneri, doğrulama, kapsam denetimi, iş isteği), `sade_ozet_spark_test.py` (gerçek Spark'ta
+  işin sırasıyla çalıştırılıp pandas ile ayrı hesaplanan değerlerle karşılaştırma), `rol_ui.js`, `duzen_ui.js`.
+- Sınır: dil modelinin önerisi gerçek bir dil modeli cevabıyla bu ortamda denenmedi (testlerde cevap taklit edilir).
+
+## Tablo başlığındaki «Kolon özeti» çipi
+
+Çip «tablonun tamamı» yazarken alttaki adımlarda «hızlı tarama» yazıyordu. Artık hızlı taramayla ölçülen kolon varsa çip bunu
+söyler: «Kolon özeti: N satır; K kolonda hızlı tarama».

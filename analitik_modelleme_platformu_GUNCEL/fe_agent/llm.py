@@ -1576,7 +1576,7 @@ BAZ_ONERI_NOT_BUTCE = 16000
 BAZ_ONERI_BILGI_BUTCE = 60000
 
 
-def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model=None, zaman_asimi=None, deneme=None):
+def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model=None, zaman_asimi=None, deneme=None, kapsam=""):
     """Baz tabloya giden adimlarin onerisi. bilgi: TABLOLAR blogu (baz_oneri.bilgi_metni); mevcut: sayfadaki iskelet
     ve adimlar; notlar: kullanicinin yazdiklari (eskiden yeniye); onceki: bir onceki onerinin metni ("" olabilir).
     Doner: (ham oneri {"yorum", "adimlar", "sorular"}, hata). Onerinin HER alani cagiranda kodla dogrulanir
@@ -1598,6 +1598,8 @@ def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model
     if onceki:
         parca.append(_veri_blogu("ÖNCEKİ ÖNERİN", str(onceki)[:8000]))
     parca.append("PENCERE SEÇENEKLERİ: gün: %s; ay: %s" % (", ".join(str(x) for x in gun_secenek), ", ".join(str(x) for x in ay_secenek)))
+    if kapsam:      # istegin kapsami (sistem yazar; or. tek tablonun kimlik basina ozetlenmesi: fe_agent/sade_ozet.py)
+        parca.append("BU İSTEĞİN KAPSAMI: %s" % str(kapsam)[:2000])
     try:
         ham = _cagir(sistem, "\n\n".join(parca), model=model, sicaklik=0.1,
                      zaman_asimi=BAZ_ONERI_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)

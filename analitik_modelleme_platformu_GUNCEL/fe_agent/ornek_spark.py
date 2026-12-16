@@ -292,9 +292,21 @@ def recete_calistir():
             if istek.get("tekrar"):
                 suzulen = suzulen.dropDuplicates()
             sade = sec(suzulen)
+            ozet = istek.get("ozet") if isinstance(istek.get("ozet"), dict) else None
+            if ozet and ozet.get("sorgu"):
+                # KIMLIK BASINA OZETLEME (fe_agent/sade_ozet.py): sorgu, yeni kolonlari eklenmis / suzulmus / kolonlari secilmis
+                # veriyi gorunum adiyla okur; sonuc kimlik basina tek satirdir (anahtar + uretilen degiskenler)
+                sade.createOrReplaceTempView(str(ozet.get("gorunum") or "AMP_SADE_GIRDI"))
+                sade = sql.sql(ozet["sorgu"])
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})
+            if ozet and ozet.get("kimlik"):
+                # SON DENETIM: yazilan tabloda anahtarin farkli birlesim sayisi (satir sayisina esitse kimlik basina tek satir)
+                var_ = dict((c.lower(), c) for c in yazilan.columns)
+                kim_ = [var_[str(k).lower()] for k in ozet["kimlik"] if str(k).lower() in var_]
+                if len(kim_) == len(ozet["kimlik"]):
+                    sonuc["tekil"] = int(yazilan.select(*kim_).distinct().count())
         elif kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],
