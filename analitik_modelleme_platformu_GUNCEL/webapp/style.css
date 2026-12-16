@@ -6760,10 +6760,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-kapat { flex: 0 0 auto; }
 .kts-govde { flex: 1; min-height: 0; overflow: auto; padding: var(--b-5) var(--b-6); display: flex; flex-direction: column; gap: var(--b-4); }
 .kts-hata[hidden] { display: none; }
-.kts-ekle { display: flex; align-items: flex-end; gap: var(--b-3); max-width: 860px; }
-.kts-ekle .combo { flex: 1; min-width: 0; }
-.kts-ekle .kts-sunucu-btn, .kts-ekle .kts-yenile { height: var(--btn-h); white-space: nowrap; }
-.kts-ekle .kts-ekle-btn { white-space: nowrap; }
+/* «TABLO EKLE» KARTI: başlık, arama kutusu ve «Tabloyu Ekle» solda; yardımcı düğmeler sağda. Tek satır, hepsi aynı yükseklikte
+   ve aynı taban çizgisinde (kutunun üstünde ayrı etiket satırı yok). */
+.kts-ekle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: var(--b-3) var(--b-4);
+  border: 1px solid var(--kenar); border-radius: var(--r); background: var(--yuzey); }
+.kts-ekle-bas { flex: 0 0 auto; font-size: var(--fs-govde); }
+.kts-ekle .combo { flex: 1 1 320px; max-width: 520px; min-width: 0; margin: 0; }
+.kts-ekle .combo > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.kts-ekle .combo-giris { height: var(--btn-h); box-sizing: border-box; }
+.kts-ekle-ara { flex: 1 1 0; min-width: 0; }
+.kts-ekle .kts-sunucu-btn, .kts-ekle .kts-yenile, .kts-ekle .kts-tarif-btn, .kts-ekle .kts-ekle-btn { flex: 0 0 auto; height: var(--btn-h); box-sizing: border-box; white-space: nowrap; margin: 0; }
+.kts-ekle .kts-ekle-btn { padding: 0 var(--b-4); border: 1px solid var(--kirmizi); border-radius: var(--r-kucuk); background: var(--kirmizi); color: #fff; font-weight: var(--fw-kalin); }
+.kts-ekle .kts-ekle-btn:disabled { border-color: var(--kenar-guclu); background: var(--yuzey-alt); color: var(--metin-soluk); cursor: default; }
 /* SUNUCUDA ARA: veritabanı sunucusundaki tabloların sonuç listesi (kendi kutusunda dikey kayar). */
 .kts-sunucu[hidden] { display: none; }
 .kts-sunucu { border: 1px solid var(--kenar); border-radius: var(--r-kucuk); padding: var(--b-3); }
@@ -6777,10 +6785,16 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-bos { padding: var(--b-5); text-align: center; border: 1px dashed var(--kenar-guclu); border-radius: var(--r-kucuk); }
 .kts-bos[hidden] { display: none; }
 /* SEKMELER: her tablo ayrı sekmede; «Birleştirme» en sonda (sağda). Çubuk sayfa kayarken üstte kalır. */
-.dg-sekmeler.kts-sekmeler { position: sticky; top: calc(-1 * var(--b-5)); z-index: 4; flex-wrap: wrap; margin: 0;
-  padding-top: var(--b-2); background: var(--zemin); }
+.dg-sekmeler.kts-sekmeler { position: sticky; top: calc(-1 * var(--b-5)); z-index: 4; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2); margin: 0;
+  padding-top: var(--b-3); background: var(--zemin); border-bottom: 2px solid var(--kenar-guclu); }
 .kts-sekmeler[hidden] { display: none; }
-.kts-sekme { max-width: 360px; }
+/* her tablo bir SEKME KUTUSU: seçili olan beyaz zeminli, üstü kurumun kırmızısıyla çizgili ve alttaki içerikle birleşik;
+   öbürleri soluk zeminli. «Birleştirme» en sağda, aynı biçimde. */
+.kts-sekme { max-width: 360px; height: calc(var(--btn-h) + 8px); box-sizing: border-box; margin-bottom: -2px; padding: 0 var(--b-3);
+  border: 1px solid var(--kenar); border-top: 3px solid transparent; border-bottom: 2px solid var(--kenar-guclu); border-radius: var(--r) var(--r) 0 0;
+  background: var(--yuzey-alt); color: var(--metin-soluk); }
+.kts-sekme:hover { background: var(--yuzey); color: var(--metin); }
+.kts-sekme.secili { background: var(--yuzey); color: var(--metin); border-color: var(--kenar-guclu); border-top-color: var(--kirmizi); border-bottom-color: var(--yuzey); }
 .kts-sekme-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kts-sekme .dg-sekme-sayi { flex: none; white-space: nowrap; }
 .kts-sekme .dg-sekme-sayi[hidden] { display: none; }
@@ -7454,11 +7468,13 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
    --blok: bloğun rengi (dolgu ve çizgi); --blok-yazi: o rengin üstündeki yazı.
    ================================================================================================================ */
 .kts-blok, .kts-blok-gecis-btn { --blok: #46586E; --blok-yazi: #FFFFFF; }
-.kts-blok-genel { --blok: #3F5773; }
+.kts-blok-yapi { --blok: #3F5773; }
+.kts-blok-genel { --blok: #1F6F9F; }
 .kts-blok-tanim { --blok: #6A4C93; }
 .kts-blok-duzen { --blok: #7B5536; }
 .kts-blok-ornek { --blok: #0F766E; }
-#kabuk.koyu .kts-blok-genel { --blok: #8FA9C9; --blok-yazi: #10141A; }
+#kabuk.koyu .kts-blok-yapi { --blok: #8FA9C9; --blok-yazi: #10141A; }
+#kabuk.koyu .kts-blok-genel { --blok: #7FC3EC; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-tanim { --blok: #B79CE0; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-duzen { --blok: #D2A679; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-ornek { --blok: #4DB6AC; --blok-yazi: #10141A; }
@@ -7502,14 +7518,14 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 /* türetilen kolon: her kolon kendi çerçevesinde (ad satırı, kurallar ve koşulları); kutular filtre satırlarıyla aynı */
 .kts-turet-kolon { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-radius: var(--r);
   background: color-mix(in srgb, var(--blok) 4%, var(--yuzey)); }
-.kts-turet-bas .kts-filtre-deger, .kts-turet-kural .kts-filtre-deger { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0;
+.kts-turet-bas .kts-filtre-deger, .kts-turet-kural .kts-filtre-deger, .kts-turet-kalan .kts-filtre-deger { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0;
   border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 240px; width: 240px; }
 .kts-turet-bas .dg-toplu-btn, .kts-turet-kural .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
 .kts-turet-bas .kts-filtre-sil, .kts-turet-kural .kts-filtre-sil { margin-left: auto; }
 /* kuralın koşulları kuralın ALTINDA: başlıkları ince ve soluk (kural başlığı kalın kalır) */
 .kts-turet-kolon > .kts-filtre-kosul > b { font-weight: 500; color: var(--metin-soluk); }
 .kts-turet-ara { color: var(--metin-soluk); white-space: nowrap; }
-.kts-turet-kural { margin-top: var(--b-2); padding-top: var(--b-2); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
+.kts-turet-kural, .kts-turet-kalan { margin-top: var(--b-2); padding-top: var(--b-2); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
 .dg-tablo.kts-sade-sayim-tablo th { width: 25%; }
 /* ÖZET KARŞILAŞTIRMASI (kolon özeti kartının sonunda): başlık + durum satırları + tam genişlik tablo; ayrıntı satırı içe gömülü */
 .kts-ozet-haber { flex: 0 0 auto; }
@@ -7550,4 +7566,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sce1d1e0b5f; }
+:root { --amp-stil-surum: s30b9383938; }

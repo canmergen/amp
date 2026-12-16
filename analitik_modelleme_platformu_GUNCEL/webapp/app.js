@@ -23333,7 +23333,9 @@ function kaynakSayfasiAc(alan, kart) {
     const sunucuBtn = elYap("button", "dg-toplu-btn kts-sunucu-btn", "Sunucuda Ara");
     sunucuBtn.type = "button";
     sunucuBtn.title = "Yazdığınız adı veritabanı sunucusundaki tablolarda ara (en az 3 harf; ŞEMA.TABLO da yazılabilir)";
-    ekle.append(combo.kok, ekleBtn, sunucuBtn);
+    /* «TABLO EKLE» KARTI: başlık + arama kutusu + «Tabloyu Ekle» (asıl eylem) solda; yardımcı düğmeler sağda, hepsi aynı
+       yükseklikte tek satırda. (Kutunun üstünde ayrı etiket satırı yok: başlık kartın kendisinde.) */
+    ekle.append(elYap("b", "kts-ekle-bas", "Tablo Ekle"), combo.kok, ekleBtn, elYap("span", "kts-ekle-ara", ""), sunucuBtn);
     const sunucuKutu = elYap("div", "kts-bolum kts-sunucu");
     sunucuKutu.hidden = true;
     let sunucu = null;              /* { durum: "ariyor" | "hazir", metin, veri: {sonuc, fazla, baglanti_sayisi, hatalar, en_cok} } */
@@ -23895,14 +23897,26 @@ function kaynakSayfasiAc(alan, kart) {
         : { duz: ftBinlik(o.gun) + " gün · " + ozetOndalik(o.gun / 30.4375) + " ay · " + ozetOndalik(o.gun / 365.25) + " yıl",
             ipucu: "En erken ile en geç tarih arasındaki süre; aynı süre gün, ay ve yıl olarak (1 ay 30,44 gün, 1 yıl 365,25 gün sayılır)" });
     const ozetEnSik = o => ((o.en_sik || []).length ? o.en_sik.map(e => e[0] + " (" + ftOran(e[1]) + ")").join(" · ") : "");
-    const OZET_ORTAK = [["Boş Oranı", o => ozetOran(o.bos)], ["Tekil Değer", ozetTekil]];
+    /* TOPLAM DEĞER: farklı değerlerin İÇİNDEN sayıldığı boş olmayan değer sayısı. «Yaklaşık» kolonda hızlı taramada bakılan
+       değerlerdir (tablonun tamamı değil): «≈ 815.781 tekil» ancak kaç değerin içinden olduğu bilinince anlamlıdır. */
+    let ozetTaban = { satir: 0, ornek: 0 };          /* çizilen özetin satır sayıları (eski özette toplam değer bundan türetilir) */
+    const ozetToplam = o => {
+        const ipucu = o.ornekten ? "Hızlı taramada bakılan boş olmayan değer sayısı; tekil değer bunların içinden sayıldı (tablonun tamamı değil)"
+                                 : "Boş olmayan değer sayısı; tekil değer bunların içinden sayıldı";
+        if (o.dolu !== null && o.dolu !== undefined) return { duz: ftBinlik(o.dolu), ipucu: ipucu };
+        /* bu sürümden ÖNCE hesaplanmış özet: sayı saklanmamış; bakılan satır × (1 − boş oranı) ile yaklaşık yazılır */
+        const taban = o.ornekten ? ozetTaban.ornek : ozetTaban.satir;
+        if (!taban || o.bos === null || o.bos === undefined) return { gri: "…", ipucu: "Özet yeniden hesaplanınca gelir" };
+        return { duz: "≈ " + ftBinlik(Math.round(taban * (1 - o.bos))), ipucu: ipucu + ". Yaklaşık: bakılan satır sayısı ile boş oranından (özet yeniden hesaplanınca kesin yazar)" };
+    };
+    const OZET_ORTAK = [["Boş Oranı", o => ozetOran(o.bos)], ["Toplam Değer", ozetToplam], ["Tekil Değer", ozetTekil]];
     /* HESAP SÜRERKEN yüzdelikleri henüz gelmemiş sayı kolonu: hücrede «…» (hesaplanıyor). */
     const ozetYuzde = a => o => ((o.bekleyen || []).indexOf("yuzdelik") >= 0 ? { gri: "…", ipucu: "Hesaplanıyor: yüzdelikler son adımda gelir" } : ozetSayi(o[a]));
     const OZET_GRUP = [
         { tur: "sayısal", sinif: "sayisal", baslik: "Sayısal Kolonlar", sec: o => o.tur === "sayısal" && !o.kimlik, kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["%1", ozetYuzde("p1")], ["%5", ozetYuzde("p5")],
             ["Medyan", ozetYuzde("medyan")], ["Ortalama", o => ozetSayi(o.ort)], ["%95", ozetYuzde("p95")], ["%99", ozetYuzde("p99")], ["En Büyük", o => ozetSayi(o.max)],
             ["Standart Sapma", o => ozetSayi(o.std)], ["Sıfır Oranı", o => ozetOran(o.sifir)], ["Negatif Oranı", o => ozetOran(o.negatif)]]) },
-        { tur: "kategorik", sinif: "kategorik", baslik: "Kategorik Kolonlar", kolonlar: [["Tip", o => (o.kaynak_tur === "sayısal" ? "Sayı" : "Metin")], ["Boş Oranı", o => ozetOran(o.bos)], ["Farklı Değer", o => ftBinlik(o.tekil)],
+        { tur: "kategorik", sinif: "kategorik", baslik: "Kategorik Kolonlar", kolonlar: [["Tip", o => (o.kaynak_tur === "sayısal" ? "Sayı" : "Metin")], ["Boş Oranı", o => ozetOran(o.bos)], ["Toplam Değer", ozetToplam], ["Farklı Değer", o => ftBinlik(o.tekil)],
             ["En Sık Değerler", ozetEnSik], ["Bütün Değerler", () => ({ dugme: true })],
             ["Takvim", o => (o.takvim ? { takvim: true } : { gri: "-", ipucu: "Dönem kolonu değil" }), rs => rs.some(r => r.ozet && r.ozet.takvim)]] },
         /* KİMLİK BENZERİ sayı kolonu (müşteri numarası gibi): ortalama, sapma, yüzdelik bir şey söylemez; hesaplanmaz. */
@@ -23999,8 +24013,8 @@ function kaynakSayfasiAc(alan, kart) {
         return kutu;
     };
     /* ================================================================================================================
-       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 06 ÖN FİLTRE -> 07 TÜRETİLEN KOLONLAR -> (08 ÇALIŞILACAK KOLONLAR:
-       secimCiz) -> 09 SADE VERİ SETİ -> 10 ÖRNEKLEM STRATEJİSİ -> 11 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
+       DÜZENLEME ve ÖRNEKLEM blokları (yukarıdan aşağı): 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ ->
+       10 ÖRNEKLEM STRATEJİSİ -> 11 ÖRNEKLEM VERİ SETİ. Buraya gelindiğinde veri görülmüş ve tablo tanımlanmıştır (kimlik,
        hedef, dönem). Seçimlerin hepsi hemen kaydedilir; seçenek listeleri ve sayılar sunucudan gelir. Kaynak veri hiçbir
        adımda değişmez. Sade tablonun kendi sekmesinde düzenleme bloğu yoktur: ön filtre örneklem bloğunun ilk bölümü olur.
        ================================================================================================================ */
@@ -24023,10 +24037,11 @@ function kaynakSayfasiAc(alan, kart) {
     };
     const ornekCizIc = (t, k) => {
         const is_ = t.ozet_is || {}, ov_ = t.ornek_veri || {}, ovIs = ov_.is || {}, g_ = gor(t.ad);
-        k.blokOrnek.hidden = !ov_.olur; k.blokOrnek.gecisBtn.hidden = !ov_.olur;     /* (sunucu tablosunda örneklem veri seti kurulmaz) */
-        if (k.blokDuzen) { k.blokDuzen.hidden = !ov_.olur; k.blokDuzen.gecisBtn.hidden = !ov_.olur; }     /* (düzenleme bloğu sade tablonun kendi sekmesinde kurulmaz) */
+        k.blokOrnek.hidden = !ov_.olur;                              /* (sunucu tablosunda örneklem veri seti kurulmaz) */
+        k.filtreBolum.hidden = !ov_.olur;                            /* (ön filtre de: sunucu tablosunun özeti veritabanında hesaplanır) */
+        if (k.blokDuzen) k.blokDuzen.hidden = !ov_.olur;             /* (düzenleme bloğu sade tablonun kendi sekmesinde kurulmaz) */
         if (!ov_.olur) return;
-        const no_ = k.duzenli ? { s: "10", v: "11" } : { s: "08", v: "09" };     /* düzenleme bloğu yoksa ön filtre örneklem bloğunun ilk bölümüdür */
+        const no_ = k.duzenli ? { s: "10", v: "11" } : { s: "08", v: "09" };     /* (düzenleme bloğu yoksa örneklem 08'den başlar) */
         const imza = JSON.stringify([ov_, t.sade || 0, (t.ozet || {}).satir || 0, is_.durum || "", (kol[t.ad] || []).map(r => [r.ad, (r.ozet && r.ozet.tur) || ""])]);
         if (k.ornekImza === imza) return;
         k.ornekImza = imza;
@@ -24055,9 +24070,9 @@ function kaynakSayfasiAc(alan, kart) {
             sc_.onchange = () => degisti(sc_.value);
             return sc_;
         };
-        /* ================= 3 · DÜZENLEME: 06 ÖN FİLTRE -> 07 TÜRETİLEN KOLONLAR -> 08 ÇALIŞILACAK KOLONLAR -> 09 SADE VERİ SETİ =================
+        /* ================= 3 · DÜZENLEME: 07 ÖN FİLTRE -> 08 TÜRETİLEN KOLONLAR -> 09 SADE VERİ SETİ =================
            Büyük kaynak tablo önce DÜZENLENİR: ön filtre (hangi satırlar), kuralla türetilen kolonlar (ör. işlem türü), kolon
-           seçimi (08). Sonuç «<TABLO>_SADE» veri setidir (örnekleme YOK: bütün satırlar); oluşunca sayfaya AYRI TABLO olarak
+           seçimi (02). Sonuç «<TABLO>_SADE» veri setidir (örnekleme YOK: bütün satırlar); oluşunca sayfaya AYRI TABLO olarak
            eklenir ve sonraki adımlar onunla yürür. Koşul satırı (kolon, koşul türü, değer) filtrede ve kurallarda AYNIDIR. */
         const sd_ = t.sade || {}, sdIs = sd_.is || {}, sdMesgul = sdIs.durum === "calisiyor";
         const fKolon = ov_.filtre_kolonlar || [], fAile = {}, fIslem = ov_.filtre_islemler || {}, sinir = ov_.filtre_sinir || {};
@@ -24160,12 +24175,12 @@ function kaynakSayfasiAc(alan, kart) {
                 el.appendChild(pn_);
             }
         };
-        /* ---------------- 06 ÖN FİLTRE (düzenleme bloğu yoksa 07) ---------------- */
+        /* ---------------- 03 ÖN FİLTRE (yapılandırma bloğunda) ---------------- */
         {
             const el = k.filtreBolum;
             el.textContent = "";
-            const fb = bolumBas(k.duzenli ? "06" : "07", "Ön Filtre", kisaAd(t));
-            fb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. " + (k.duzenli ? "Sade tablo ve örneklem" : "Örneklem") + " yalnız aşağıdaki koşulların hepsini sağlayan satırlardan kurulur; kaynak veri değişmez."));
+            const fb = bolumBas("03", "Ön Filtre", kisaAd(t));
+            fb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Kolon özeti, sade tablo ve örneklem yalnız aşağıdaki koşulların hepsini sağlayan satırlarla çalışır; kaynak veri değişmez."));
             el.appendChild(fb);
             /* taslak: sunucudaki filtre + ekranda henüz tamamlanmamış koşullar (sunucudaki filtre değişince yeniden kurulur) */
             const sunucuF = JSON.stringify(ov_.filtre || []);
@@ -24192,14 +24207,16 @@ function kaynakSayfasiAc(alan, kart) {
             ekR.appendChild(ekB);
             el.appendChild(ekR);
         }
-        /* ---------------- 07 TÜRETİLEN KOLONLAR ----------------
-           Başka kolonların değerlerine bakan kurallarla yeni bir ETİKET kolonu. Kurallar sırayla denenir; ilk sağlananın etiketi
-           yazılır, hiçbiri sağlanmazsa «hiçbiri değilse» etiketi. Tanım TAMAMLANINCA hemen kaydedilir; eksik tanım ekranda durur. */
+        /* ---------------- 08 TÜRETİLEN KOLONLAR ----------------
+           Sade tabloya eklenen YENİ bir kolon: değeri başka kolonlara bakan koşullarla yazılır. Değerler sırayla denenir; koşulları
+           ilk sağlanan yazılır, hiçbiri sağlanmayan satıra «Kalan satırlar» değeri. Ekranda üç ayrı soru üç ayrı satırdır: yeni
+           kolonun adı ne, hangi koşulda hangi değer yazılır, geri kalan satırlara ne yazılır. Tanım TAMAMLANINCA hemen kaydedilir;
+           eksik tanım ekranda durur. */
         if (sd_.olur) {
             const el = k.turetBolum;
             el.textContent = "";
-            const tb = bolumBas("07", "Türetilen Kolonlar", kisaAd(t));
-            tb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Başka kolonların değerlerinden kuralla yeni bir etiket kolonu (ör. işlem türü). Kurallar sırayla denenir; ilk sağlanan geçerlidir."));
+            const tb = bolumBas("08", "Türetilen Kolonlar", kisaAd(t));
+            tb.appendChild(elYap("span", "kts-ozet-bilgi", "İsteğe bağlı. Sade tabloya yeni bir kolon ekler; tablodaki kolonlar değişmez. Yeni kolona her satırda, koşulları ilk sağlanan değer yazılır."));
             el.appendChild(tb);
             const tSinir = sd_.turet_sinir || {};
             const kuralTaslak = r_ => ({ etiket: r_.etiket || "", kosullar: (r_.kosullar || []).map(taslakYap) });
@@ -24231,32 +24248,38 @@ function kaynakSayfasiAc(alan, kart) {
                 const kutu_ = elYap("div", "kts-turet-kolon");
                 kutu_.setAttribute("role", "group"); kutu_.setAttribute("aria-label", (xi + 1) + ". türetilen kolon");
                 const br_ = elYap("div", "kts-ozet-kaynak kts-turet-bas");
-                br_.append(elYap("b", "", "Kolon adı"), yazi(x.ad, "ör. ISLEM_TURU", (xi + 1) + ". türetilen kolonun adı", "kts-turet-ad", "t" + xi + ":ad", v => { x.ad = v.trim(); tDegisti(true); }),
-                           elYap("span", "kts-turet-ara", "hiçbiri değilse"), yazi(x.diger, "DIGER", (xi + 1) + ". kolonda hiçbir kural sağlanmazsa yazılacak etiket", "kts-turet-diger", "t" + xi + ":diger", v => { x.diger = v; tDegisti(true); }));
+                const adK_ = yazi(x.ad, "ör. ISLEM_TURU", (xi + 1) + ". yeni kolonun adı", "kts-turet-ad", "t" + xi + ":ad", v => { x.ad = v.trim(); tDegisti(true); });
+                adK_.title = "Sade tabloda oluşacak yeni kolonun adı; tablodaki bir kolonun adı olamaz";
+                br_.append(elYap("b", "", "Yeni kolonun adı"), adK_);
                 const adS_ = String(x.ad).trim();
                 if (adS_ && !adGecerli(adS_)) { const u_ = elYap("span", "kts-cip sari kts-turet-ad-uyari", fKolon.some(c => c.ad.toLowerCase() === adS_.toLowerCase()) ? "Bu ad tabloda var" : "Ad geçersiz"); u_.title = "Harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter; tablodaki bir kolonun adı olamaz"; br_.appendChild(u_); }
-                else if (!turetTam(x)) { const u_ = elYap("span", "kts-cip sari kts-turet-eksik", "Eksik"); u_.title = "Kolon adı, her kuralın etiketi ve koşulları tamamlanınca kaydedilir"; br_.appendChild(u_); }
+                else if (!turetTam(x)) { const u_ = elYap("span", "kts-cip sari kts-turet-eksik", "Eksik"); u_.title = "Yeni kolonun adı, her değer ve koşulları tamamlanınca kaydedilir"; br_.appendChild(u_); }
                 const ks2 = dugme("Kolonu Sil", "kts-filtre-sil kts-turet-sil", "t" + xi + ":sil", () => { g_.turet.splice(xi, 1); g_.filtreAcik = {}; tDegisti(); });
                 br_.appendChild(ks2);
                 kutu_.appendChild(br_);
                 x.kurallar.forEach((r_, ri) => {
                     const kr2 = elYap("div", "kts-ozet-kaynak kts-turet-kural");
-                    kr2.append(elYap("b", "", (ri + 1) + ". kural"), yazi(r_.etiket, "etiket (ör. GIDEN_HAVALE)", (xi + 1) + ". kolon " + (ri + 1) + ". kuralın etiketi", "kts-turet-etiket", "t" + xi + "_" + ri + ":etiket", v => { r_.etiket = v.trim(); tDegisti(true); }),
+                    kr2.append(elYap("b", "", (ri + 1) + ". değer"), yazi(r_.etiket, "ör. GIDEN_HAVALE", (xi + 1) + ". yeni kolona yazılacak " + (ri + 1) + ". değer", "kts-turet-etiket", "t" + xi + "_" + ri + ":etiket", v => { r_.etiket = v.trim(); tDegisti(true); }),
+                               elYap("span", "kts-turet-ara", "aşağıdaki koşulların hepsini sağlayan satırlara yazılır"),
                                dugme("Koşul Ekle", "kts-turet-kosul-ekle", "t" + xi + "_" + ri + ":kosulekle", () => { r_.kosullar.push(bosKosul()); yenidenCiz(); }));
-                    const rs_ = dugme("Kuralı Sil", "kts-filtre-sil kts-turet-kural-sil", "t" + xi + "_" + ri + ":sil", () => { x.kurallar.splice(ri, 1); g_.filtreAcik = {}; tDegisti(); });
+                    const rs_ = dugme("Değeri Sil", "kts-filtre-sil kts-turet-kural-sil", "t" + xi + "_" + ri + ":sil", () => { x.kurallar.splice(ri, 1); g_.filtreAcik = {}; tDegisti(); });
                     kr2.appendChild(rs_);
                     kutu_.appendChild(kr2);
                     r_.kosullar.forEach((c, ci) => kosulSatiri(kutu_, c, "koşul " + (ci + 1), "t" + xi + "_" + ri + "_" + ci, tDegisti, () => { r_.kosullar.splice(ci, 1); g_.filtreAcik = {}; tDegisti(); }));
                 });
+                const kl_ = elYap("div", "kts-ozet-kaynak kts-turet-kalan");
+                kl_.append(elYap("b", "", "Kalan satırlar"), yazi(x.diger, "DIGER", (xi + 1) + ". yeni kolonda hiçbir değerin koşulunu sağlamayan satırlara yazılacak değer", "kts-turet-diger", "t" + xi + ":diger", v => { x.diger = v; tDegisti(true); }),
+                           elYap("span", "kts-turet-ara", "hiçbir değerin koşulunu sağlamayan satırlara yazılır"));
+                kutu_.appendChild(kl_);
                 const ke_ = elYap("div", "kts-ozet-kaynak kts-filtre-ekle-satir");
-                const kb2 = dugme("Kural Ekle", "kts-turet-kural-ekle", "t" + xi + ":kuralekle", () => { x.kurallar.push({ etiket: "", kosullar: [bosKosul()] }); yenidenCiz(); });
+                const kb2 = dugme("Değer Ekle", "kts-turet-kural-ekle", "t" + xi + ":kuralekle", () => { x.kurallar.push({ etiket: "", kosullar: [bosKosul()] }); yenidenCiz(); });
                 kb2.disabled = duzMesgul || x.kurallar.length >= (tSinir.kural || 30);
                 ke_.appendChild(kb2);
                 kutu_.appendChild(ke_);
                 el.appendChild(kutu_);
             });
             const te_ = elYap("div", "kts-ozet-kaynak kts-filtre-ekle-satir");
-            const tb2 = dugme("Kolon Türet", "kts-turet-ekle", "t:ekle", () => { g_.turet.push({ ad: "", diger: sd_.diger || "DIGER", kurallar: [{ etiket: "", kosullar: [bosKosul()] }] }); yenidenCiz(); });
+            const tb2 = dugme("Yeni Kolon Ekle", "kts-turet-ekle", "t:ekle", () => { g_.turet.push({ ad: "", diger: sd_.diger || "DIGER", kurallar: [{ etiket: "", kosullar: [bosKosul()] }] }); yenidenCiz(); });
             tb2.disabled = duzMesgul || g_.turet.length >= (tSinir.kolon || 10);
             te_.appendChild(tb2);
             el.appendChild(te_);
@@ -24266,11 +24289,11 @@ function kaynakSayfasiAc(alan, kart) {
             const el = k.sadeBolum;
             el.textContent = "";
             const bas = bolumBas("09", "Sade Veri Seti", kisaAd(t));
-            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Ön filtre, türetilen kolonlar ve kolon seçimi uygulanmış tablo «" + sd_.ad + "» adıyla yazılır (örnekleme yok: bütün satırlar). Oluşunca sayfaya ayrı tablo olarak eklenir; sonraki adımlar onunla yürür."));
+            bas.appendChild(elYap("span", "kts-ozet-bilgi", "Kolon seçimi (02), ön filtre (03) ve türetilen kolonlar (08) uygulanmış tablo «" + sd_.ad + "» adıyla yazılır (örnekleme yok: bütün satırlar). Oluşunca sayfaya ayrı tablo olarak eklenir; sonraki adımlar onunla yürür."));
             const sb_ = elYap("button", "dg-toplu-btn kts-sade-btn", sd_.son ? "Sade Tabloyu Yeniden Oluştur" : "Sade Tabloyu Oluştur");
             sb_.type = "button";
             sb_.disabled = sdMesgul || mesgulOv || is_.durum === "calisiyor" || !sd_.tanim_var;
-            sb_.title = !sd_.tanim_var ? "Önce bir ön filtre (06), türetilen kolon (07) ya da kolon seçimi (08) tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
+            sb_.title = !sd_.tanim_var ? "Önce bir kolon seçimi (02), ön filtre (03) ya da türetilen kolon (08) tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur"
                 : "Kaynak tablo baştan sona okunur ve «" + sd_.ad + "» veri seti yazılır (Dataiku işi; çok büyük tabloda saatler sürebilir)";
             sb_.onclick = () => { sb_.disabled = true; istek("sade_olustur", { tablo: t.ad }); };
             bas.appendChild(sb_);
@@ -24282,7 +24305,7 @@ function kaynakSayfasiAc(alan, kart) {
             if (!ss_) sr_.appendChild(elYap("span", "kts-cip gri", "Henüz oluşturulmadı"));
             else {
                 sr_.append(elYap("span", "kts-cip yesil", ss_.ad), elYap("span", "kts-cip gri", ftBinlik(ss_.satir) + " satır"));
-                if (t.ozet && t.ozet.tam && t.ozet.satir) sr_.appendChild(elYap("span", "kts-cip gri", "Tablonun " + ftOran(ss_.satir / t.ozet.satir) + " kadarı"));
+                if (t.ozet && t.ozet.tam && t.ozet.satir && !t.ozet.filtre_metin) sr_.appendChild(elYap("span", "kts-cip gri", "Tablonun " + ftOran(ss_.satir / t.ozet.satir) + " kadarı"));
                 sr_.append(elYap("span", "kts-cip gri", ftBinlik(ss_.kolon) + " kolon"), elYap("span", "kts-cip gri", tarihSaat(ss_.zaman)));
                 if ((ss_.filtre || []).length) { const fc_ = elYap("span", "kts-cip mavi kts-sade-filtre-cip", "Ön filtre: " + ss_.filtre_metin); fc_.title = ss_.filtre_metin; sr_.appendChild(fc_); }
                 if (sd_.guncel === false) { const gc_ = elYap("span", "kts-cip sari kts-sade-eski", "Ayarlar değişti: yeniden oluşturun"); gc_.title = "Bu veri seti önceki filtre / türetme / kolon seçimiyle kuruldu; şimdiki ayarlar farklı"; sr_.appendChild(gc_); }
@@ -24293,9 +24316,9 @@ function kaynakSayfasiAc(alan, kart) {
             const sayim_ = ss_ && ss_.turet_sayim ? Object.keys(ss_.turet_sayim).filter(a_ => (ss_.turet_sayim[a_] || []).length) : [];
             if (sayim_.length) {
                 const ab_ = elYap("div", "kts-alt-bas kts-sade-sayim-bas");
-                ab_.append(elYap("b", "", "Türetilen Kolonların Değerleri"), elYap("span", "kts-ozet-bilgi", "Yazılan veri setinde her etiketin satır sayısı ve payı."));
+                ab_.append(elYap("b", "", "Türetilen Kolonların Değerleri"), elYap("span", "kts-ozet-bilgi", "Yazılan veri setinde her değerin satır sayısı ve payı."));
                 const sar_ = elYap("div", "kts-isk-sar"), tb_ = elYap("table", "dg-tablo kts-sade-sayim-tablo"), hr_ = elYap("tr"), gv_ = elYap("tbody"), thd_ = elYap("thead");
-                ["Kolon", "Etiket", "Satır", "Pay"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
+                ["Yeni Kolon", "Değer", "Satır", "Pay"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
                 sayim_.forEach(a_ => ss_.turet_sayim[a_].forEach(x_ => {
                     const tr2 = elYap("tr");
                     tr2.append(elYap("td", "gl-dg-kolon", a_), elYap("td", "", String(x_[0])), elYap("td", "", ftBinlik(x_[1])), elYap("td", "", ss_.satir ? ftOran(x_[1] / ss_.satir) : "Yok"));
@@ -24310,7 +24333,7 @@ function kaynakSayfasiAc(alan, kart) {
             const el = k.stratejiBolum;
             el.textContent = "";
             const sb = bolumBas(no_.s, "Strateji", kisaAd(t));
-            sb.appendChild(elYap("span", "kts-ozet-bilgi", "Örneklemin nasıl seçileceği. Doğru yöntem tablodan tabloya değişir; kimlik ve hedef yukarıda (02) seçilir."));
+            sb.appendChild(elYap("span", "kts-ozet-bilgi", "Örneklemin nasıl seçileceği. Doğru yöntem tablodan tabloya değişir; kimlik ve hedef yukarıda (04) seçilir."));
             el.appendChild(sb);
             /* KİMLİK BAZLI ÖRNEKLEMİN KARŞI TARAF KOLONLARI (İSTEĞE BAĞLI): tabloda ikinci bir tarafın kimliği (alıcı / gönderen)
                varsa seçilir; seçilen kimliklerin işlemlerinde geçen her karşı tarafın tablodaki bütün satırları da örnekleme girer.
@@ -24587,6 +24610,9 @@ function kaynakSayfasiAc(alan, kart) {
         if (enGenis) bl_.forEach(x => { x.style.minWidth = enGenis + "px"; });
     };
     const ozetCiz = (t, k) => { ozetCizIc(t, k); karsiCiz(t, k); };
+    /* BÖLÜM NUMARASI: 03 Ön Filtre yalnız örneklem alanı olan tabloda (Dataiku veri seti) vardır; olmayan tabloda (sunucu
+       tablosu) ondan sonraki bölümler bir geri kayar: numaralar boşluksuz, ekrandaki sırayla artar. */
+    const bolumNo = (t, n) => { const m = n > 3 && !(t.ornek_veri || {}).olur ? n - 1 : n; return (m < 10 ? "0" : "") + m; };
     const ozetCizIc = (t, k) => {
         const el = k.ozet, g_ = gor(t.ad), is_ = t.ozet_is || {}, satirlar = kol[t.ad] || [];
         const var_ = !!t.ozet && satirlar.some(r => r.ozet);
@@ -24599,14 +24625,16 @@ function kaynakSayfasiAc(alan, kart) {
         const sparkNeden = (is_.durum === "calisiyor" ? is_.neden : "") || (t.ozet || {}).uyari_neden || "";
         const imza = [is_.durum || "", is_.asama || "", is_.durum === "calisiyor" ? is_.sure || 0 : 0, (t.ozet || {}).zaman || 0, ((t.ozet || {}).iz || {}).durum || "", ((t.ozet || {}).iz || {}).zaman || 0, var_ ? 1 : 0, g_.ozetKapali ? 1 : 0, is_.hata || "",
                       JSON.stringify(satirlar.map(r => [r.ad, r.ozet || 0])), sparkAyrinti ? 1 : 0, g_.sparkAcik ? 1 : 0, sparkNeden, JSON.stringify(((t.ozet || {}).adimlar || []).map(a => [a.kod, a.durum, a.biten, a.sure, a.not || ""])),
-                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(","), ""].join("|");
+                      JSON.stringify([(t.ozet || {}).ornek || 0, (t.ozet || {}).kaynak || 0]), is_.surec ? 1 : 0, (t.ozet_eksik || []).join(","),
+                      [(t.ozet || {}).filtre_metin || "", (t.ozet || {}).filtre_guncel === false ? 0 : 1, (t.ozet || {}).filtre_uygulanmadi ? 1 : 0].join("~")].join("|");
         /* ÇALIŞAN ADIMIN GÖREV İLERLEMESİ (biten / toplam Spark görevi) ve kalan süre tahmini: 20 saniyede bir yenilenir.
            Bölüm bunun için YENİDEN ÇİZİLMEZ (açık listeler ve kaydırma yerinde kalır): yalnız o adımın hücreleri yazılır.
            Sayılar sunucudan; kalan süre sunucuda kodla hesaplanır. */
-        const adimIlerleme = a => (a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : "")
-            + (a.durum === "calisiyor" && a.gorev ? (a.toplam > 1 ? " · " : "") + "görev " + ftBinlik(a.gorev.biten) + " / " + ftBinlik(a.gorev.toplam) : "");
+        /* BİLEREK ATLANAN ADIM (tam tarama istenmedi, ön filtre var): kısa nedeni İlerleme hücresinde, açıklaması ipucunda */
+        const adimIlerleme = a => a.durum === "atlandi" && a.bilerek && a.not ? a.not : ((a.toplam > 1 ? ftBinlik(a.biten) + " / " + ftBinlik(a.toplam) + " kolon" : "")
+            + (a.durum === "calisiyor" && a.gorev ? (a.toplam > 1 ? " · " : "") + "görev " + ftBinlik(a.gorev.biten) + " / " + ftBinlik(a.gorev.toplam) : ""));
         const adimSuresi = a => (a.durum === "calisiyor" && a.kalan ? "≈ " + sureYaz(a.kalan) + " kaldı" : a.sure === null || a.sure === undefined ? "" : sureYaz(a.sure));
-        const adimHucreYaz = (a, h_) => { h_.il.textContent = adimIlerleme(a); h_.su.textContent = adimSuresi(a); h_.su.title = a.durum === "calisiyor" && a.kalan ? "Tahmin: geçen süre × kalan görev / biten görev" : ""; };
+        const adimHucreYaz = (a, h_) => { h_.il.textContent = adimIlerleme(a); h_.il.title = a.durum === "atlandi" && a.bilerek ? (a.ipucu || "") : ""; h_.su.textContent = adimSuresi(a); h_.su.title = a.durum === "calisiyor" && a.kalan ? "Tahmin: geçen süre × kalan görev / biten görev" : ""; };
         /* İŞTEN HABER YOK: iş «çalışıyor» görünür ama ilerleme yazmıyorsa (sürücüsü ölmüş olabilir) sarı uyarı; süre sunucudan */
         const haberYaz = () => {
             const e_ = k.ozetHaberEl, h_ = is_.durum === "calisiyor" ? Number((t.ozet || {}).haber_sn || 0) : 0;
@@ -24653,7 +24681,7 @@ function kaynakSayfasiAc(alan, kart) {
         el.textContent = "";
         k.ozetIsNot = null;
         /* (aynı çizim ÖRNEKLEMİN özeti için de kullanılır: D grubu; numara ve başlık çağırandan) */
-        const bas = bolumBas(k.ozetNo || "03", k.ozetBaslik || "Kolon Özeti", kisaAd(t));
+        const bas = bolumBas(k.ozetNo || bolumNo(t, 5), k.ozetBaslik || "Kolon Özeti", kisaAd(t));
         /* Önceki sürümlerin özeti tablonun yalnız İLK SATIRLARINDANDI: yenisi hesaplanana kadar ekranda kalır ve öyle
            olduğu AÇIKÇA yazar. */
         const oz_ = t.ozet;
@@ -24727,6 +24755,18 @@ function kaynakSayfasiAc(alan, kart) {
         yeniden.onclick = () => { yeniden.disabled = true; k.ozetIstendi = 1; istek("ozet", t.ozet ? { tablo: t.ad, zorla: 1 } : { tablo: t.ad }); };
         bas.appendChild(yeniden);
         el.appendChild(bas);
+        /* ÖN FİLTRE: özet hangi filtreyle hesaplandı (sunucudan). Filtre özetten SONRA değiştiyse özet eski filtresiyle durur ve
+           bunu söyler (kendiliğinden yeniden hesaplanmaz: hesap pahalı olabilir). */
+        if (oz_ && (oz_.filtre_metin || oz_.filtre_guncel === false || oz_.filtre_uygulanmadi)) {
+            const fr_ = elYap("div", "kts-ozet-kaynak kts-ozet-filtre");
+            fr_.appendChild(elYap("b", "", "Ön filtre"));
+            const fc_ = elYap("span", "kts-cip " + (oz_.filtre_metin ? "mavi" : "gri") + " kts-filtre-metin", oz_.filtre_metin || "Filtresiz hesaplandı");
+            fc_.title = oz_.filtre_metin ? "Bu özet yalnız şu koşulları sağlayan satırlardan hesaplandı: " + oz_.filtre_metin : "Bu özet tablonun bütün satırlarından hesaplandı";
+            fr_.appendChild(fc_);
+            if (oz_.filtre_uygulanmadi) { const c_ = elYap("span", "kts-cip gri kts-ozet-filtre-yok", "Bu tabloda özete uygulanamadı"); c_.title = "Veritabanı tablosunun özeti veritabanında hesaplanır; ön filtre o hesaba uygulanmaz. Sade tablo ve örneklem filtreyi uygular"; fr_.appendChild(c_); }
+            else if (oz_.filtre_guncel === false) { const c_ = elYap("span", "kts-cip sari kts-ozet-filtre-eski", "Ön filtre değişti: yeniden hesaplayın"); c_.title = "Özet önceki ön filtreyle hesaplandı; şimdiki filtre farklı"; fr_.appendChild(c_); }
+            el.appendChild(fr_);
+        }
         /* TABLO DEĞİŞTİ Mİ: özet hesaplanırkenki parmak iziyle (kolonlar, dosyaların toplam boyutu, dosya sayısı) tablonun
            şimdiki hali karşılaştırılır; tablo OKUNMAZ. Sonuç sunucudan (ozet.iz). Değiştiyse özet geçersizdir. */
         const iz_ = oz_ && oz_.iz;
@@ -24803,7 +24843,7 @@ function kaynakSayfasiAc(alan, kart) {
                 td2.appendChild(elYap("span", "kts-cip " + ad_[0], ad_[1]));
                 const td3 = elYap("td", "kts-ozet-adim-ilerleme", ""), td4 = elYap("td", "kts-ozet-adim-sure", "");
                 const td1 = elYap("td", "gl-dg-kolon", a.ad);
-                if (a.not) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
+                if (a.not && !a.bilerek) td1.appendChild(elYap("div", "kts-ozet-adim-not", "Neden: " + a.not + ". Hesap kalan adımlarla sürer."));
                 tr_.append(td1, td2, td3, td4);
                 gv.appendChild(tr_);
                 adimHucreYaz(a, { il: td3, su: td4 });
@@ -24895,6 +24935,7 @@ function kaynakSayfasiAc(alan, kart) {
             govde_.textContent = "";
             const q = (g_.ozetAra || "").trim().toLocaleLowerCase("tr");
             const uyan = satirlar.filter(r => !q || r.ad.toLocaleLowerCase("tr").includes(q));
+            ozetTaban = { satir: Number((t.ozet || {}).satir || 0), ornek: Number(((t.ozet || {}).ornek || {}).satir || 0) };
             OZET_GRUP.forEach(g => {
                 const rs = uyan.filter(r => ozetDolu(r) && (g.sec ? g.sec(r.ozet) : r.ozet.tur === g.tur));
                 if (!rs.length) return;
@@ -25043,7 +25084,7 @@ function kaynakSayfasiAc(alan, kart) {
         /* Sözlük açılır listesi BİR KEZ kurulur (yeniden çizimde yazılan değer kaybolmasın). */
         if (!k.sozlukKuruldu) {
             k.sozlukKuruldu = true;
-            const satir = bolumBas("05", "Kolon Açıklamaları", kisaAd(t));
+            const satir = bolumBas(bolumNo(t, 7), "Kolon Açıklamaları", kisaAd(t));
             k.sayim = elYap("span", "kts-sayim", "");
             satir.appendChild(k.sayim);
             el.appendChild(satir);
@@ -27025,14 +27066,14 @@ function kaynakSayfasiAc(alan, kart) {
                 k.cipler = elYap("div", "kts-tablo-cipler");
                 /* ÇALIŞMA VERİSİ: sonraki adımlar (baz tablo, metin konuları) bu tabloyu NEREDEN okur: tablonun tamamından ya da
                    örneklem veri setinden. Çiple seçilir, hemen kaydedilir; örneklem ilk kez oluşunca kendiliğinden «Örneklem» olur. */
-                k.calisma = elYap("div", "kts-ozet-kaynak kts-calisma");
-                k.calisma.setAttribute("role", "group"); k.calisma.setAttribute("aria-label", "Çalışma verisi");
-                k.bas.append(elYap("span", "kts-tablo-ust", "TABLO"), k.ad, k.bilgi, cikar, k.cipler, k.calisma);
+                /* (Başlık kartında «Çalışma verisi» seçimi ve bloklara geçiş düğmeleri YOK: sonraki adımlar her zaman tablonun
+                   tamamını okur; bloklar zaten yukarıdan aşağı sıralıdır.) */
+                k.bas.append(elYap("span", "kts-tablo-ust", "TABLO"), k.ad, k.bilgi, cikar, k.cipler);
                 /* TABLO AÇIKLAMASI: açıklamayı DİL MODELİ yazar. Kullanıcı kutuya tablonun ne tuttuğunu, burada ne
                    yapıldığını ya da açıklamadan ne istediğini («daha geniş yaz», «şunu çıkar») yazar; yazdıkları açıklama
                    olmaz, dil modeline giden not olarak birikir. Beğenince ONAYLAR: onaylı metin kesin açıklamadır, kalıcı
                    saklanır (aynı tablo başka bir çalışmada eklenince gelir). Güncellemek için onay kaldırılır. */
-                const tb_ = bolumBas("04", "Tablo Açıklaması", kisaAd(t));
+                const tb_ = bolumBas(bolumNo(t, 6), "Tablo Açıklaması", kisaAd(t));
                 tb_.append(elYap("span", "kts-ozet-bilgi", "Açıklamayı dil modeli yazar. Tablonun ne tuttuğunu ya da burada ne yapıldığını aşağıya yazın; beğenmezseniz ne değişsin yazıp yeniden yazdırın (ör. daha geniş yaz). "
                     + "Onayladığınız açıklama kesin açıklama olur ve kalıcı saklanır; sonradan onayı kaldırıp güncelleyebilirsiniz."));
                 k.tacikDurum = elYap("span", "kts-cip kts-tacik-durum", "");
@@ -27072,23 +27113,21 @@ function kaynakSayfasiAc(alan, kart) {
                    çıkarılsın) ve dönem, segment, tekil kimlik, hedef kolonları (her birinde birden çok kolon seçilebilir). */
                 k.konf = elYap("div", "kts-bolum kts-konf");
                 k.duzenli = !!(t.sade || {}).olur;       /* düzenleme bloğu var mı (sade tablonun kendisinde ve sunucu tablosunda yok) */
-                const kb_ = bolumBas(k.duzenli ? "08" : "06", "Çalışılacak Kolonlar", kisaAd(t));
-                kb_.appendChild(elYap("span", "kts-ozet-bilgi", k.duzenli ? "Sade tabloda ve sonraki adımlarda kalacak kolonları seçin." : "Bu tablonun hangi kolonlarıyla çalışılacağını seçin."));
+                const kb_ = bolumBas("02", "Çalışılacak Kolonlar", kisaAd(t));
+                kb_.appendChild(elYap("span", "kts-ozet-bilgi", "Bu tablonun hangi kolonlarıyla çalışılacağını seçin; kolon özeti ve sonraki adımlar yalnız bu kolonları okur."));
                 k.secimKutu = elYap("div", "kts-konf-secim");
                 k.rolKutu = elYap("div", "kts-isk-form kts-rol-form");
                 k.konf.append(kb_, k.secimKutu);
-                /* SIRA HEP YUKARIDAN AŞAĞI; her bölüm yalnız ÜSTÜNDEKİLERE dayanır. Dört RENKLİ BLOK (blokYap):
-                     1 · GENEL BAKIŞ: 01 ilk satırlar; 02 tekil kimlik / hedef / dönem / segment (özetin hızlı taraması dönem ve
-                         segmente göre yayılır: özetten ÖNCE); 03 kolon özeti; dil modelinin yorumu (ilk satırlara ve özete dayanır)
-                     2 · TANIMLAR: 04 tablo açıklaması, 05 kolon açıklamaları (dil modeli özete ve yoruma bakarak yazar)
-                     3 · DÜZENLEME (işin uygulandığı sırayla): 06 ön filtre (hangi satırlar), 07 türetilen kolonlar (yeni kolonlar),
-                         08 çalışılacak kolonlar (hangileri kalsın; türetmeden SONRA: kuralda kullanılan kaynak kolon çıkarılabilsin),
-                         09 sade veri seti (üçünün sonucu; ornekCiz; sade tablo ayrı sekme olur)
-                     4 · ÖRNEKLEM: 10 strateji, 11 veri seti (ornekCiz), 12 örneklemin kolon özeti (ozetCiz; örneklem oluşunca)
-                   Düzenleme bloğu olmayan sekmede (sade tablonun kendisi, sunucu tablosu): çalışılacak kolonlar Tanımlar'ın
-                   sonunda (06), ön filtre örneklemin ilk bölümü (07), örneklem 08-10. */
+                /* SIRA HEP YUKARIDAN AŞAĞI; ilk adım en üstte, son adım en altta; her bölüm yalnız ÜSTÜNDEKİLERE dayanır (blokYap):
+                     1 · YAPILANDIRMA: 01 ilk satırlar; 02 çalışılacak kolonlar; 03 ön filtre; 04 tekil kimlik / hedef / dönem / segment
+                     2 · GENEL BAKIŞ : 05 kolon özeti (YALNIZ 02'deki kolonlar ve 03'ü sağlayan satırlar; hızlı taraması 04'teki dönem ve
+                                       segmente göre yayılır); dil modelinin yorumu
+                     3 · TANIMLAR    : 06 tablo açıklaması, 07 kolon açıklamaları (dil modeli özete ve yoruma bakarak yazar)
+                     4 · DÜZENLEME   : 08 türetilen kolonlar, 09 sade veri seti (02 + 03 + 08'in sonucu; sade tablo ayrı sekme olur)
+                     5 · ÖRNEKLEM    : 10 strateji, 11 veri seti, 12 örneklemin kolon özeti (örneklem oluşunca)
+                   Düzenleme bloğu olmayan sekmede (sade tablonun kendisi, sunucu tablosu) 01-07 aynıdır; örneklem 08-10. */
                 k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
-                const rb_ = bolumBas("02", "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
+                const rb_ = bolumBas(bolumNo(t, 4), "Tekil Kimlik, Hedef, Dönem ve Segment", kisaAd(t));
                 rb_.appendChild(elYap("span", "kts-ozet-bilgi", "Her biri için kolon seçin ya da «Yok (oluşturulacak)» deyin."));
                 k.rolBolum.append(rb_, k.rolKutu);
                 /* BLOK: sekme yukarıdan aşağı üç renkli bloktur; her blok kendi renginde bir çerçevedir ve bölüm kartları İÇİNDEDİR
@@ -27113,27 +27152,18 @@ function kaynakSayfasiAc(alan, kart) {
                 k.sadeBolum = elYap("div", "kts-bolum kts-sade-bolum");
                 k.d = { ozet: k.ornekOzet, ozetNo: k.duzenli ? "12" : "10", ozetBaslik: "Örneklemin Kolon Özeti" };
                 k.ornekOzet.hidden = true;
-                k.blokGenel = blokYap("genel", "1", "Genel Bakış", "Tablonun ilk satırları; kimlik, hedef, dönem ve segment; kolon özeti ve dil modelinin yorumu.", [k.onz, k.rolBolum, k.ozet, k.yorumKutu]);
-                k.blokTanim = blokYap("tanim", "2", "Tanımlar", k.duzenli ? "Tablonun ve kolonların açıklamaları." : "Tablonun ve kolonların açıklamaları; çalışılacak kolonlar.", [k.tacik, k.acikBas].concat(k.duzenli ? [] : [k.konf]));
-                k.blokDuzen = k.duzenli ? blokYap("duzen", "3", "Düzenleme", "Kaynak tabloyu küçültün ve düzenleyin: satırlar, yeni kolonlar, kalacak kolonlar. Sonuç sade veri setidir; sonraki adımlar onunla yürür.", [k.filtreBolum, k.turetBolum, k.konf, k.sadeBolum]) : null;
-                k.blokOrnek = k.duzenli ? blokYap("ornek", "4", "Örneklem", "Hızlı deneme için bu tablonun örneklemi: strateji, veri seti ve özeti.", [k.stratejiBolum, k.ornekBolum, k.ornekOzet])
-                    : blokYap("ornek", "3", "Örneklem", "Üzerinde çalışılacak örneklem: önce filtre, sonra strateji, sonra veri seti ve özeti.", [k.filtreBolum, k.stratejiBolum, k.ornekBolum, k.ornekOzet]);
-                /* BLOKLARA GEÇİŞ (başlık kartında): üç adım sırayla; tıklanınca o bloğa kaydırır */
-                k.gecis = elYap("nav", "kts-blok-gecis");
-                k.gecis.setAttribute("aria-label", "Bölümlere geçiş");
-                const bloklar_ = [k.blokGenel, k.blokTanim, k.blokDuzen, k.blokOrnek].filter(Boolean);
-                bloklar_.forEach(bl_ => {
-                    const g_ = elYap("button", "kts-blok-gecis-btn " + bl_.className.split(" ")[1]);
-                    g_.type = "button";
-                    g_.append(elYap("span", "kts-blok-no", bl_.blokNo), elYap("span", "", bl_.getAttribute("aria-label")));
-                    g_.onclick = () => bl_.scrollIntoView({ behavior: "smooth", block: "start" });
-                    k.gecis.appendChild(g_);
-                    bl_.gecisBtn = g_;
-                });
-                k.bas.appendChild(k.gecis);
+                /* YAPILANDIRMA EN BAŞTA: ilk satırlar görülür, sonra hangi KOLONLAR ve hangi SATIRLARLA çalışılacağı ve roller söylenir.
+                   Kolon özeti dahil sonraki her adım yalnız bu kolonları ve bu satırları okur (gereksiz veri hesaplanmaz).
+                   Ön filtre sunucu tablosunda yoktur (örneklem alanıyla gelir): bölümü boş kalır ve gizlenir. */
+                k.blokYapi = blokYap("yapi", "1", "Yapılandırma", "Tablonun ilk satırları; çalışılacak kolonlar, ön filtre ve kimlik / hedef / dönem / segment. Sonraki her adım yalnız bunlarla çalışır.", [k.onz, k.konf, k.filtreBolum, k.rolBolum]);
+                k.blokGenel = blokYap("genel", "2", "Genel Bakış", "Kolon özeti ve dil modelinin yorumu.", [k.ozet, k.yorumKutu]);
+                k.blokTanim = blokYap("tanim", "3", "Tanımlar", "Tablonun ve kolonların açıklamaları.", [k.tacik, k.acikBas]);
+                k.blokDuzen = k.duzenli ? blokYap("duzen", "4", "Düzenleme", "Kaynak tablodan sade veri seti: kuralla türetilen kolonlar ve yapılandırmadaki kolon seçimi ile ön filtre uygulanır. Sonraki adımlar sade tabloyla yürür.", [k.turetBolum, k.sadeBolum]) : null;
+                k.blokOrnek = blokYap("ornek", k.duzenli ? "5" : "4", "Örneklem", "Bu tablonun örneklemi: strateji, veri seti ve özeti.", [k.stratejiBolum, k.ornekBolum, k.ornekOzet]);
+                const bloklar_ = [k.blokYapi, k.blokGenel, k.blokTanim, k.blokDuzen, k.blokOrnek].filter(Boolean);
                 /* SONRAKİ ADIMLAR: sade tablo oluşunca kaynak tablo KENARA alınır (sekmesi durur; birleştirme ve baz tabloya önerilmez) */
                 k.kenar = elYap("div", "kts-ozet-kaynak kts-kenar");
-                k.bas.insertBefore(k.kenar, k.gecis);
+                k.bas.appendChild(k.kenar);
                 k.kok.append.apply(k.kok, [k.bas].concat(bloklar_));
                 liste.appendChild(k.kok);
                 sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
@@ -27141,28 +27171,9 @@ function kaynakSayfasiAc(alan, kart) {
             /* BOYUT: «N satır × K kolon». Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir; özet henüz
                yoksa (ya da yalnız ilk satırlardan hesaplanmış eski özetse) satır sayısı yazılmaz, durumu yazar. */
             const tamOzet = t.ozet && t.ozet.tam;
-            k.bilgi.textContent = (tamOzet ? ftBinlik(t.ozet.satir) + " satır × " : "") + ftBinlik(t.kolon) + " kolon"
+            k.bilgi.textContent = (tamOzet ? ftBinlik(t.ozet.satir) + " satır" + (t.ozet.filtre_metin ? " (ön filtreyle)" : "") + " × " : "") + ftBinlik(t.kolon) + " kolon"
                 + (tamOzet ? "" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? " · satır sayısı hesaplanıyor" : " · satır sayısı henüz hesaplanmadı") + (t.yer ? " · " + t.yer : "");
-            k.bilgi.title = tamOzet ? "Satır sayısı tablonun tamamından hesaplandı" : "Satır sayısı kolon özeti hesaplanınca yazılır";
-            { /* çalışma verisi çipleri (seçenekler sunucudan) */
-                const cl_ = t.calisma || {}, cImza = JSON.stringify([cl_, !!(t.ornek_veri || {}).olur]);
-                if (k.calismaImza !== cImza) {
-                    k.calismaImza = cImza;
-                    k.calisma.textContent = "";
-                    k.calisma.hidden = !(cl_.secenekler || []).length || !(t.ornek_veri || {}).olur;
-                    k.calisma.appendChild(elYap("b", "", "Çalışma verisi"));
-                    (cl_.secenekler || []).forEach(s_ => {
-                        const sec_ = cl_.secim === s_[0], yok_ = s_[0] === "ornek" && !cl_.ornek_ad;
-                        const b_ = elYap("button", "gl-cip gl-cip-tik" + (sec_ ? " secili" : ""), s_[0] === "ornek" && cl_.ornek_ad ? "Örneklem: " + cl_.ornek_ad + (cl_.ornek_satir ? " (" + ftBinlik(cl_.ornek_satir) + " satır)" : "") : s_[1]);
-                        b_.type = "button"; b_.disabled = yok_; b_.setAttribute("aria-pressed", sec_ ? "true" : "false");
-                        b_.title = yok_ ? "Önce örneklem veri setini oluşturun (Örneklem bloğu)"
-                            : s_[0] === "ornek" ? "Sonraki adımlar (baz tablo, metin konuları) bu tabloyu ÖRNEKLEM veri setinden okur; baz tablo örneklemden kurulur"
-                            : "Sonraki adımlar bu tabloyu tablonun tamamından okur";
-                        b_.onclick = () => { if (sec_) return; k.calisma.querySelectorAll("button").forEach(e => { e.disabled = true; }); istek("calisma_verisi_kaydet", { tablo: t.ad, secim: s_[0] }); };
-                        k.calisma.appendChild(b_);
-                    });
-                }
-            }
+            k.bilgi.title = tamOzet ? (t.ozet.filtre_metin ? "Ön filtreyi sağlayan satır sayısı (" + t.ozet.filtre_metin + ")" : "Satır sayısı tablonun tamamından hesaplandı") : "Satır sayısı kolon özeti hesaplanınca yazılır";
             { /* kenar satırı: bu tablo sade tabloysa kaynağı; kaynak tabloysa kenarda mı (düğmeyle değişir) */
                 const sk_ = t.sade_kaynak, sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : ""]);
                 if (k.kenarImza !== kImza) {
@@ -27193,11 +27204,12 @@ function kaynakSayfasiAc(alan, kart) {
                 const cip = (metin, sinif) => elYap("span", "kts-cip" + (sinif ? " " + sinif : ""), metin);
                 const n_ = Number(t.kolon || 0), a_ = Number(t.aciklamali || 0), o_ = Number(t.onayli || 0);
                 k.cipler.textContent = "";
-                k.cipler.append(cip(!t.tablo_aciklama ? "Tablo açıklaması yok" : t.tablo_onay ? "Tablo açıklaması onaylı" : "Tablo açıklaması onay bekliyor", !t.tablo_aciklama ? "gri" : t.tablo_onay ? "yesil" : "sari"),
+                k.cipler.append.apply(k.cipler, [cip(!t.tablo_aciklama ? "Tablo açıklaması yok" : t.tablo_onay ? "Tablo açıklaması onaylı" : "Tablo açıklaması onay bekliyor", !t.tablo_aciklama ? "gri" : t.tablo_onay ? "yesil" : "sari"),
                     cip("Açıklaması olan kolon: " + ftBinlik(a_) + " / " + ftBinlik(n_), a_ >= n_ ? "yesil" : "sari"),
                     cip("Onaylı açıklama: " + ftBinlik(o_) + " / " + ftBinlik(n_), o_ >= n_ ? "yesil" : o_ ? "sari" : "gri"),
-                    cip(t.sozluk_gorunen ? "Sözlük: " + t.sozluk_gorunen : "Sözlük seçilmedi", t.sozluk_gorunen ? "mavi" : "gri"),
-                    cip(!t.ozet ? "Kolon özeti hesaplanmadı" : t.ozet.kismi ? "Kolon özeti hesaplanıyor" : t.ozet.tam ? "Kolon özeti: tablonun tamamı, " + ftBinlik(t.ozet.satir) + " satır" : "Kolon özeti: yalnız ilk " + ftBinlik(t.ozet.satir) + " satır (yenileniyor)", !t.ozet ? "gri" : t.ozet.tam ? "mavi" : "sari"));
+                    /* (sözlük İSTEĞE BAĞLI: seçilmediyse çip yok; seçimi 06 Kolon Açıklamaları'ndadır) */
+                    t.sozluk_gorunen ? cip("Sözlük: " + t.sozluk_gorunen, "mavi") : null,
+                    cip(!t.ozet ? "Kolon özeti hesaplanmadı" : t.ozet.kismi ? "Kolon özeti hesaplanıyor" : t.ozet.tam ? "Kolon özeti: tablonun tamamı, " + ftBinlik(t.ozet.satir) + " satır" : "Kolon özeti: yalnız ilk " + ftBinlik(t.ozet.satir) + " satır (yenileniyor)", !t.ozet ? "gri" : t.ozet.tam ? "mavi" : "sari")].filter(Boolean));
             }
             if (t.hafizadan && k.hafizaNot.hidden) {
                 k.hafizaNot.hidden = false;
@@ -30167,7 +30179,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sce1d1e0b5f", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s30b9383938", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

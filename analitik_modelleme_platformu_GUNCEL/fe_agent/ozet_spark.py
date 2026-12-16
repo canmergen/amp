@@ -84,6 +84,10 @@ DOSYA_NAN_TIPLERI = ("FloatType", "DoubleType")     # dosya bilgisi NaN'i bos sa
 # (orneklem bir degeri kacirabilir: 12 donemden 2'sini gormek gibi; degerler ve oranlari bu adimla kesinlesir).
 ERKEN_ADIM = ("t_dagilim", "Kategorik kolonların bütün değerleri (tablonun tamamı)")
 KALAN_DAGILIM_ADI = "Kategorik kolonların değerleri: kalan kolonlar"
+# BILEREK ATLANAN ADIMIN NEDENI (ekranda adimin «İlerleme» hucresinde kisa neden, ipucunda aciklamasi): hata degildir.
+TAM_TARAMA_ATLAMA = ("tam tarama istenmedi", "Bu adım tablonun tamamını baştan sona okur; çok büyük tabloda istenmedikçe yapılmaz. Karşılığı olan "
+                     "ölçüler hızlı taramadan «Yaklaşık» yazıldı. «Tamamını Tara» ile hesaplanır")
+FILTRE_ATLAMA = ("ön filtre var", "Dosya bilgileri dosyanın bütün satırlarını anlatır; ön filtre varken kullanılamaz. Ölçüler süzülen satırlardan hesaplanır")
 # TARIH KOLONLARININ TAKVIMI: tarih niteligindeki her kolon icin tablonun TAMAMINDAN gun (ya da donem) basina satir
 # sayisi (kolon basina tek sayim). Gun / ay / yil dokumu, eksik gunler ve aylar bundan KODLA turetilir (tam_ozet).
 # Tarih niteligi: tarih tipi, tarih yazili metin, YYYYAAGG / YYYYAA yazilmis tam sayi (en kucuk ve en buyuk degeri gecerli
@@ -632,7 +636,8 @@ def spark_ozet(df, *konumlu, **adli):
 
 
 def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
-                ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True, _bitti=None):
+                ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True, _bitti=None,
+                filtre=None, kolonlar=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -649,11 +654,31 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     yerel_en_cok: Spark YEREL kipte (kume yok) aciksa en cok bu kadar satirlik tablo hesaplanir (ustunde hata: hesap
     Spark'in acildigi makinenin islemcisini tuketirdi; webapp surecinden calistirmada kullanilir)."""
     from pyspark.sql import functions as F
+    # YAPILANDIRMA: ozet YALNIZ on filtreyi saglayan satirlardan (filtre) ve YALNIZ calisilacak kolonlardan (kolonlar) hesaplanir.
+    # suz: satir filtresi (butun kolonlar durur: filtre kolonu secim disinda olabilir); sec: kolon secimi. Hizli taramanin
+    # dosyalari veri setinden AYRI okunur (_ornekle): ikisi ona da uygulanir. Filtre varken «dosya bilgilerinden kesin
+    # olculer» adimi ATLANIR (dosya bilgisi dosyanin butun satirlarini anlatir).
+    ham_df = df
+    filtre = list(filtre or [])
+    istenen = set(str(k).lower() for k in (kolonlar or []))
+    ozet_kolon = [c for c in ham_df.columns if not istenen or c.lower() in istenen]
+
+    def suz(veri):
+        if not filtre:
+            return veri
+        from fe_agent import on_filtre
+        kosul = on_filtre.spark_kosul(veri, filtre)
+        return veri if kosul is None else veri.where(kosul)
+
+    def sec(veri):
+        return veri if len(ozet_kolon) == len(veri.columns) else veri.select(*[_kolon(c) for c in ozet_kolon])
+    df = sec(suz(ham_df))
     alanlar = [(str(f.name), _tur(f.dataType)) for f in df.schema.fields]
     kilit = threading.Lock()
     durum = {"satir": None, "sira": [ad for ad, _t in alanlar], "hamlar": {ad: {"tur": tur} for ad, tur in alanlar},
              "adimlar": [dict(a) for a in on_adimlar] + [{"kod": k, "ad": a, "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}
-                                                       for k, a in ADIMLAR]}
+                                                       for k, a in ADIMLAR],
+             "filtreli": bool(filtre)}
     adim = {a["kod"]: a for a in durum["adimlar"]}
     # GOREV ILERLEMESI: calisan adimin Spark isleri adima ozel bir IS GRUBUNDA calisir; izleyici is parcacigi grubun
     # biten / toplam gorev sayisini GOREV_ARASI_SN'de bir okuyup adima yazar ("gorev": {"biten", "toplam", "gecen", "tam"}).
@@ -706,12 +731,15 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             durum["kaynak"] = dict(durum.get("kaynak") or {}, **kaynak)
         haber(True)
 
-    def atla(kod, neden):
+    def atla(kod, neden, ipucu=None):
+        """Adim atlanir. ipucu verildiyse BILEREK atlanmistir (hata degil): neden kisa yazilir, ipucu aciklamasidir."""
         with kilit:
             adim[kod].pop("_bas", None)
             birak(kod)
             adim[kod].update(durum="atlandi", sure=None)
             adim[kod]["not"] = str(neden)[:300]
+            if ipucu:
+                adim[kod].update(bilerek=True, ipucu=str(ipucu)[:400])
         haber(True)
 
     def gorev_izle():
@@ -898,23 +926,29 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     if ornek_satir and satir > ornek_satir * ORNEK_KAT:
         with kilit:
             durum["tam_tarama"] = bool(tam_tarama)
-        dosyalar = _dosyalar(df)
+        dosyalar = _dosyalar(ham_df)
         with kilit:
             durum["kaynak"] = dict(durum.get("kaynak") or {}, dosya=len(dosyalar))
         adim_ekle("satir", (DOSYA_ADIM,) + ORNEK_ADIMLAR)
-        try:
-            baslat("dosya", 0)          # (iki kisa sorgu: kolon ilerlemesi yazilmaz, yaniltir)
-            olcu = _dosya_olculeri(df, dosyalar, es_zamanli)
-            with kilit:
-                durum["dosya"] = olcu
-            bitir("dosya")
-        except Exception as e:      # pylint: disable=broad-except
-            atla("dosya", str(e).split("\n")[0])
+        if filtre:
+            atla("dosya", *FILTRE_ATLAMA)
+        else:
+            try:
+                baslat("dosya", 0)          # (iki kisa sorgu: kolon ilerlemesi yazilmaz, yaniltir)
+                olcu = _dosya_olculeri(df, dosyalar, es_zamanli)
+                with kilit:
+                    durum["dosya"] = olcu
+                bitir("dosya")
+            except Exception as e:      # pylint: disable=broad-except
+                atla("dosya", str(e).split("\n")[0])
         orn = None
         try:
             baslat("o_hazirlik", 1)
             ob = {}
-            ornek_df, yontem, dosya, toplam_dosya = _ornekle(df, satir, ornek_satir, en_az_dosya, dosyalar, katman=katman, bilgi=ob)
+            # (hizli tarama: dosyalar SUZULMUS ama butun kolonlu veriden secilir; secilen dosyalar AYRI okundugu icin filtre ve
+            #  kolon secimi sonuca yeniden uygulanir. satir filtreli sayidir: secilecek dosya orani hedef / filtreli satir)
+            ornek_df, yontem, dosya, toplam_dosya = _ornekle(suz(ham_df), satir, ornek_satir, en_az_dosya, dosyalar, katman=katman, bilgi=ob)
+            ornek_df = sec(suz(ornek_df))
             # katman: donem / segment dokumu (katmanli secimde); dosyalar: orneklemin dosyalari (fiziksel orneklem veri seti icin)
             orn = {"satir": None, "hedef": int(ornek_satir), "yontem": yontem, "dosya": dosya, "toplam_dosya": toplam_dosya,
                    "tamam": False, "hamlar": {ad: {"tur": tur} for ad, tur in alanlar}, "katman": ob.get("katman"),
@@ -966,7 +1000,8 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             with kilit:
                 for k_, _a in ADIMLAR:
                     if k_ != "satir" and adim[k_]["durum"] == "bekliyor":
-                        adim[k_].update(durum="atlandi", sure=None)
+                        adim[k_].update(durum="atlandi", sure=None, bilerek=True, ipucu=TAM_TARAMA_ATLAMA[1])
+                        adim[k_]["not"] = TAM_TARAMA_ATLAMA[0]
             haber(True)
     if not orneklem_yeter:
         # (hizli tarama tamamlandiysa olculeri tam taramayi ucuzlatir: bkz. gecis, bilinen)
@@ -1065,15 +1100,14 @@ def recete_calistir():
         asama = "veri seti Spark tablosu olarak okunuyor"
         t1 = time.time()
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(tam_ad))
-        if istek.get("kolonlar"):       # KOLON SECIMI: yalniz calisilan kolonlar okunur ve hesaplanir
-            kalan = set(str(k).lower() for k in istek["kolonlar"])
-            df = df.select(*[_kolon(c) for c in df.columns if c.lower() in kalan])
         on[1].update(durum="bitti", sure=round(time.time() - t1, 1))
         asama = "özet hesaplanıyor"
+        # KOLON SECIMI ve ON FILTRE hesabin icinde uygulanir (spark_ozet: filtre kolonu secim disinda olabilir)
         sonuc = spark_ozet(df, int(istek.get("kategori_tekil") or 250), istek.get("kisisel") or (), bildir=bildir,
                            kimlik_esik=float(istek.get("kimlik_esik") or KIMLIK_ESIK), on_adimlar=on,
                            ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"),
-                           tam_tarama=bool(istek.get("tam_tarama", True)))
+                           tam_tarama=bool(istek.get("tam_tarama", True)),
+                           filtre=istek.get("filtre") or None, kolonlar=istek.get("kolonlar") or None)
     except Exception:           # pylint: disable=broad-except
         # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
         import traceback

@@ -659,19 +659,23 @@ def istek_kaydi(is_adi, proje=None):
     return istek if isinstance(istek, dict) else {}
 
 
-def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None):
+def devam_bekle(is_adi, kosu_id, sahip, ad_eki=None, cikti_adi=None, istek_denetle=True):
     """ARKA UC YENIDEN BASLADIKTAN SONRA: bu calismanin `kosu_id` kosusu Dataiku'da hala suruyorsa BITMESINI bekler
     (yeni is BASLATMAZ, suren isi durdurmaz). Suren isin bu kosuya ait oldugu istek degiskeninden anlasilir (her
     calistirma kosu kimligini oraya yazar). Doner: True (is suruyordu, DONE ile bitti) | False (bu kosunun suren isi
     yok: bitmis ya da hic baslamamis; sonuc dosyasina cagiran bakar). Is basarisiz / durdurulmus bittiyse AdimHatasi.
-    Isin kilidi (onceki surecten kalmis) her durumda birakilir."""
+    Isin kilidi (onceki surecten kalmis) her durumda birakilir.
+    istek_denetle=False: CIKTISI TABLOYA OZEL isler icin (cikti_adi; orneklem / sade tablo). Istek degiskeni butun
+    tablolarin ortak degiskenidir: bu is surerken baska bir tablonun isi baslatildiysa oradaki kosu kimligi artik
+    baskasinindir. Bu yuzden degiskene bakilmaz, bu CIKTIYI kuran suren is beklenir; isin bu kosuya ait oldugunu
+    cagiran, tabloya ozel sonuc dosyasindaki kosu kimliginden dogrular (sonuc_oku)."""
     tanim = tanim_al(is_adi, ad_eki, cikti_adi)
     etiket = tanim["etiket"]
     try:
         proje = dataiku.api_client().get_default_project()
         ad, tur = tanim["ciktilar"][0]
         ref = _klasor_kimligi(proje, ad) if tur == "KLASOR" else ad
-        kimlikler = _suren_isler(proje, ref) if ref and istek_kaydi(is_adi, proje).get("kosu_id") == kosu_id else []
+        kimlikler = _suren_isler(proje, ref) if ref and (not istek_denetle or istek_kaydi(is_adi, proje).get("kosu_id") == kosu_id) else []
         if not kimlikler:
             return False
         is_ = proje.get_job(kimlikler[0])

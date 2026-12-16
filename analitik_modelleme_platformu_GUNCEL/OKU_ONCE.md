@@ -5820,36 +5820,35 @@ oranı, en küçük / en büyük, kategorik değerler ve tarih takvimi tam taram
 
 Testler: `spark_ozet_test.py` (41), `surec_test.py` (26), `katman_test.py` (48), `ozet_test.py` (98), `ozet_ui.js` (71).
 
-## Kaynak tablo sekmesi: bölümlerin yeni sırası (her bölüm yalnız üstündekilere dayanır)
+## Kaynak tablo sekmesi: bölümlerin sırası (her bölüm yalnız üstündekilere dayanır)
 
-Kural: sekme yukarıdan aşağı okunur ve doldurulur; bir bölümün ihtiyaç duyduğu her şey ÜSTÜNDEDİR. Önceki sırada iki yer
-bu kurala uymuyordu: (1) dönem ve segment kolon özetinin ALTINDAYDI ama özetin hızlı taraması onlara göre yayılır;
-(2) çalışılacak kolonlar «Tanımlar»daydı ama bir tanım değil, bir düzenleme kararıdır (sade tablonun üç girdisinden biri).
+Kural: sekme yukarıdan aşağı okunur ve doldurulur; ilk adım en üstte, son adım en altta; bir bölümün ihtiyaç duyduğu her şey
+ÜSTÜNDEDİR. Numaralar ekrandaki dikey sırayla artar (`rol_ui.js` bunu bölümlerin ekrandaki konumundan ölçer).
 
 | Blok | Bölüm | Neye dayanır | Neden burada |
 | --- | --- | --- | --- |
-| 1 Genel Bakış | 01 İlk Satırlar | Hiçbir şeye | Tablo eklenince ilk görülen şey. |
-| | 02 Tekil Kimlik, Hedef, Dönem ve Segment | İlk satırlara (kolon adları) | Kolon özetinin hızlı taraması dönem ve segmente göre yayılır (`tam_ozet.spark_ozet`, `katman`); sonradan seçilirse özet kendiliğinden yeniden hesaplanmaz. Örneklem de kimlik ve hedefi buradan alır. |
-| | 03 Kolon Özeti | 02'ye (isteğe bağlı) | Pahalı hesap; onu biçimlendiren her şey üstünde. |
-| | Dil Modelinin Yorumu | 01 ve 03'e | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
-| 2 Tanımlar | 04 Tablo Açıklaması | 01, 03, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
-| | 05 Kolon Açıklamaları | 03, 04'e | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
-| 3 Düzenleme | 06 Ön Filtre | 03'e (değerler) | Hangi SATIRLAR kalacak. |
-| | 07 Türetilen Kolonlar | 03'e (değerler) | Yeni KOLONLAR; kural başka kolonların değerine bakar. |
-| | 08 Çalışılacak Kolonlar | 03, 05, 07'ye | Hangi KOLONLAR kalacak. Türetmeden SONRA: kuralda kullanılan kaynak kolon artık gerekmiyorsa çıkarılabilir. |
-| | 09 Sade Veri Seti | 06, 07, 08'e | Üçünün sonucu yazılır. İş de aynı sırayla uygular: filtre, türetme, kolon seçimi (`ornek_spark`, sade dalı). |
-| 4 Örneklem | 10 Strateji | 02'ye (kimlik, hedef) | Nasıl seçilecek. |
-| | 11 Veri Seti | 06, 10'a | Örneklem yazılır. |
+| 1 Yapılandırma | 01 İlk Satırlar | Hiçbir şeye | Tablo eklenince ilk görülen şey; hesap gerektirmez. |
+| | 02 Çalışılacak Kolonlar | 01'e (kolonlar görülür) | Kolon özeti, sade tablo ve örneklem YALNIZ bu kolonları okur; gereksiz kolon baştan çıkar. |
+| | 03 Ön Filtre | 01'e | Kolon özeti, sade tablo ve örneklem YALNIZ koşulları sağlayan satırlarla çalışır (ör. son iki yıl). |
+| | 04 Tekil Kimlik, Hedef, Dönem ve Segment | 02'ye | Roller çalışılacak kolonlardan seçilir; hızlı tarama dönem ve segmente göre yayılır. |
+| 2 Genel Bakış | 05 Kolon Özeti | 02, 03, 04'e | Pahalı hesap; onu biçimlendiren her ayar üstünde. |
+| | Dil Modelinin Yorumu | 01 ve 05'e | Yorum ilk satırlara VE kaydedilmiş özete dayanır (`yorum_hazir`). |
+| 3 Tanımlar | 06 Tablo Açıklaması | 01, 05, yoruma | Dil modeli yazar; özet ve yorum hazırken daha doğru yazar. |
+| | 07 Kolon Açıklamaları | 05, 06'ya | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
+| 4 Düzenleme | 08 Türetilen Kolonlar | 05'e (değerler) | Sade tabloya eklenecek YENİ kolonlar. Koşul, çalışılacak kolonların DIŞINDAKİ bir kolona da bakabilir (iş önce filtreler ve türetir, kolon seçimini en son uygular: `ornek_spark`, sade dalı). |
+| | 09 Sade Veri Seti | 02, 03, 08'e | Üçünün sonucu yazılır. |
+| 5 Örneklem | 10 Strateji | 04'e (kimlik, hedef) | Nasıl seçilecek. |
+| | 11 Veri Seti | 03, 10'a | Örneklem yazılır. |
 | | 12 Örneklemin Kolon Özeti | 11'e | Örneklem oluşunca görünür. |
 
-- **Çalışılacak kolonlar özetten ÖNCE de seçilebilir** (bölümler kilitli değildir): kolon özeti yalnız çalışılacak kolonları
-  hesaplar, çok büyük tabloda gereksiz kolonu baştan çıkarmak süreyi kısaltır. Asıl yeri yine düzenlemedir: karar çoğunlukla
-  özet görüldükten sonra verilir ve sade tablonun girdisidir.
-- **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi, sunucu tablosu): 01–05 aynı; 06 Çalışılacak Kolonlar
-  «Tanımlar»ın sonunda; örneklem 07 Ön Filtre, 08 Strateji, 09 Veri Seti, 10 Örneklemin Kolon Özeti.
+- **Düzenleme bloğu olmayan sekmede** (sade tablonun kendisi) 01–07 aynıdır; örneklem bloğu «4» olur: 08 Strateji, 09 Veri Seti,
+  10 Örneklemin Kolon Özeti. **Ön filtresi olmayan sekmede** (sunucu tablosu) 03 hiç çıkmaz, sonraki numaralar bir azalır
+  (`bolumNo`).
+- **Önceki denemeler.** Çalışılacak kolonlar önce «Tanımlar»ın sonundaydı (06), sonra düzenleme bloğuna alındı (08), sonra Genel
+  Bakış'ın ikinci bölümü oldu; ön filtre düzenleme bloğundaydı (07). Hepsinin ortak hatası: okunacak veriyi belirleyen ayar
+  pahalı hesaptan SONRA ya da onunla aynı blokta duruyordu. Yapılandırma artık ayrı ve İLK bloktur.
 - Dil modeline giden istekte tablo açıklamasının bölüm numarası yazmaz (`tablo_yorum`): numara ekran düzenine bağlıydı.
-- Bu notun üstündeki bölümlerde geçen eski numaralar (02 Kolon Özeti, 05 roller, 06 Çalışılacak Kolonlar, 07 Ön Filtre,
-  08 Türetilen Kolonlar) o tarihteki sıradır.
+- Bu notun üstündeki bölümlerde geçen eski numaralar o tarihteki sıradır.
 
 ## Özet karşılaştırması: ham ↔ sade ↔ örneklem (`fe_agent/ozet_fark.py`)
 
@@ -5928,3 +5927,79 @@ webapp işi unutur; iş Dataiku'da biter ama sade tablo sayfaya kendiliğinden e
 başlatır. Bu işler sürerken dosya güncellenmemeli. (Kolon özetinde bu sorun yok: yeniden bağlanılır.)
 
 Testler: `sparkis_test.py` (31), `ozet_test.py` (106), `spark_ozet_test.py` (44), `ozet_ui.js` (73), `calisma_ui.js` (7).
+
+## Kaynak Tablolar: sade üst alan, «Toplam Değer» sütunu, çalışma verisi seçimi kaldırıldı
+
+- **«Tablo Ekle» kartı.** Arama kutusu, «Tabloyu Ekle» (asıl eylem; etkinken kurumun kırmızısı) ve yardımcı düğmeler («Sunucuda
+  Ara», «Listeyi Yenile», «Kayıtlı Tariften Kur») tek satırda, aynı yükseklikte. Kutunun üstündeki ayrı etiket satırı kalktı.
+- **Sekmeler kutu biçiminde.** Seçili sekme beyaz zeminli, üstü kırmızı çizgili ve içerikle birleşik; öbürleri soluk.
+- **Başlık kartından kaldırılanlar:** «Çalışma verisi» satırı, bloklara geçiş düğmeleri (Genel Bakış / Tanımlar / Düzenleme /
+  Örneklem) ve «Sözlük seçilmedi» çipi. Sözlük isteğe bağlıdır; seçildiyse «Sözlük: …» çipi çıkar, seçimi 06 Kolon
+  Açıklamaları'ndadır.
+- **Çalışma verisi her zaman tablonun tamamı** (`kaynak_sayfa.calisma_verisi` hep `"tam"` döner). Eskiden örneklem ilk kez
+  oluşunca sonraki adımlar kendiliğinden örneklemi okuyordu; artık okumaz. Büyük tabloyu küçültmenin yolu sade tablodur;
+  örneklem veri seti ayrı bir veri seti olarak kalır (özeti ve tabloyla karşılaştırması görülür). `baz_tarif.calisma_eslemesi`
+  ve çekirdek kısıtı kodu duruyor ama bu yoldan çağrılmıyor.
+- **«Toplam Değer» sütunu** (kolon özetinin bütün tablolarında, «Tekil Değer» / «Farklı Değer»in solunda): farklı değerlerin
+  içinden sayıldığı boş olmayan değer sayısı (`kayit_kur`, `dolu`). «Yaklaşık» kolonda hızlı taramada bakılan değerlerdir:
+  «≈ 815.781 tekil» ancak kaç değerin içinden olduğu yazınca anlamlıdır. Bu sürümden önce hesaplanmış özette sayı saklı değildir:
+  hücre bakılan satır × (1 − boş oranı) ile «≈» işaretli yazar, satır sayısı da bilinmiyorsa «…»; «Yeniden Hesapla» ile kesin gelir.
+- **Sözlük nerede oluşur.** Her kaynak tablonun kolon açıklamaları o tablonun sekmesinde, tablo başına ayrı tutulur
+  (06 Kolon Açıklamaları). Baz tablo oluşturulunca baz tablo için TEK sözlük veri seti yazılır (`<çalışma eki>_BAZ_SOZLUK`;
+  `baz_tarif.sozluk`): her değişkenin açıklaması, dayandığı kaynak kolonlar ve hesabı (SQL). Kaynak tablo başına ayrı bir sözlük
+  veri seti yazılmaz.
+
+## Kolon özeti ön filtreyi ve kolon seçimini uygular; türetilen kolon düzenleyicisinin dili
+
+- **Neden.** Yüz yıllık tablodan iki yıl gerekiyorsa özet de yalnız o iki yılı anlatmalıdır; kullanılmayacak kolonun ve satırın
+  özetini hesaplayıp sonra elemek boşa iştir.
+- **Nasıl.** `kaynak_sayfa._ozet_calistir` tablonun ön filtresini (`ornek_filtresi`) ve çalışılacak kolonlarını hesaba geçirir.
+  Spark işi (`ozet_spark._spark_ozet`, `filtre=`, `kolonlar=`) satırları `on_filtre.spark_kosul` ile süzer, sonra kolonları
+  seçer; filtre, çalışılacak kolonların dışındaki bir kolona da bakabilir. Tabloyu belleğe okuyan yol `on_filtre.pandas_maske`
+  kullanır.
+- **Ekranda.** Kolon özeti kartında «Ön filtre» satırı özetin hangi koşulla hesaplandığını yazar. Filtre özetten SONRA
+  değiştiyse sarı «Ön filtre değişti: yeniden hesaplayın» çipi çıkar; özet kendiliğinden yeniden hesaplanmaz (pahalı iş
+  kullanıcının düğmesiyle başlar). Hafızadaki özet, filtresi farklıysa kullanılmaz (`_ozet_hafiza_oku`).
+- **Sınırlar.** (1) Ön filtre HESABI azaltır; OKUMAYI ancak dosyalar o kolona göre bölünmüşse azaltır. Parquet'te kolon seçimi
+  okumayı her zaman azaltır (yalnız seçilen kolonlar okunur); satır filtresinde satır gruplarının en küçük / en büyük
+  değerlerine bakılıp atlanabilenler atlanır, gerisi okunup elenir. (2) «Dosya bilgileri» adımı ön filtre varken atlanır:
+  dosyanın altbilgisi bütün satırları anlatır. (3) Özeti veritabanında SQL ile hesaplanan tabloda filtre özete uygulanmaz;
+  kartta gri «Bu tabloda özete uygulanamadı» çipi bunu söyler (`filtre_uygulanmadi`).
+- **Türetilen Kolonlar (08) düzenleyicisi.** Eski ilk satır («Kolon adı … hiçbiri değilse DIGER») iki ayrı soruyu tek satıra
+  sıkıştırıyordu ve adın YENİ bir kolona ait olduğu anlaşılmıyordu. Şimdi her tanım yukarıdan aşağı üç soru: «Yeni kolonun
+  adı»; «1. değer», «2. değer» … (her biri: yazılacak değer + «aşağıdaki koşulların hepsini sağlayan satırlara yazılır» +
+  koşulları); «Kalan satırlar» (hiçbir değerin koşulunu sağlamayan satırlara yazılacak değer). Düğmeler: «Yeni Kolon Ekle»,
+  «Değer Ekle», «Değeri Sil», «Koşul Ekle», «Kolonu Sil». Kayıt biçimi değişmedi (`ad`, `kurallar[].etiket`, `diger`).
+
+## Sade tablo ve örneklem işleri: arka uç yeniden başlarsa süren işe yeniden bağlanılır
+
+- **Sorun.** Sade tablo ya da örneklem işi Dataiku'da sürerken sayfanın arka ucu yeniden başlarsa (HTML / kod kaydedilince olur)
+  bellekteki iş durumu silinir: ekran «Henüz oluşturulmadı» yazar, Dataiku'daki iş sahipsiz sürer; kullanıcı «Oluştur» derse
+  yeni iş süren işi DURDURUR (aynı çıktıyı kuran iki iş olamaz). Kolon özetinde bu çözülmüştü; bu iki işte çözülmemişti.
+- **Kayıt.** İş başlamadan ÖNCE tablonun taslak kaydına `sade_kosu` / `ornek_kosu` yazılır (`kaynak_sayfa._veri_isi_kos`):
+  koşu kimliği (işe giden kimlikle aynı), başlangıç anı, veri setinin adı ve işin o andaki ayarları (`arg`). İş bitince (her
+  sonuçta) silinir.
+- **Yeniden bağlanma** (`veri_isi_devam_dene`; sayfa verisi kurulurken her tablo için): kayıt var ama bu süreç işi tanımıyorsa iş
+  «çalışıyor» görünür (süre KAYITTAKİ başlangıçtan sayılır, sıfırdan başlamaz) ve arka planda `spark_is.devam_bekle`
+  (`istek_denetle=False`) ile o ÇIKTIYI kuran süren iş beklenir. Yeni iş başlatılmaz. İş bitince, ya da arka uç kapalıyken
+  bitmişse, tabloya özel sonuç dosyasındaki koşu kimliği kayıttakiyle aynıysa sonuç alınır ve kayıttaki ayarlarla yazılır.
+  İş sürmüyor ve sonucu da yoksa (durdurulmuş / başarısız) nedeni kırmızı yazar; önceki veri seti kaydı durur.
+- **Neden istek değişkenine bakılmıyor.** Örneklem işinin istek değişkeni bütün tabloların ortak değişkenidir; çıktı ve sonuç
+  klasörü ise tabloya özeldir. Bu yüzden «bu iş bu koşuya mı ait» sorusu sonuç dosyasındaki koşu kimliğinden yanıtlanır.
+- **Kaydı olmayan iş** (`_sahipsiz_veri_isi`; yalnız kullanıcı «Oluştur» deyince sorulur): son yazılan istek bu veri seti için
+  ve BUGÜNKÜ AYARLARLA aynıysa: iş hâlâ sürüyorsa ona bağlanılır; bitmiş ve sonucu eldeki veri setinden yeniyse (en çok
+  3 gün) sonuç alınır. Ayarlar değiştiyse ya da kilit başka bir çalışmadaysa yeni iş başlar. Bu sürümden ÖNCE başlatılmış
+  süren iş de böyle kurtarılır (kaydı yoktur).
+- **Sınırlar.** Kayıt 7 günden (bekleme sınırı) eskiyse silinir. Sahipsiz işin başlangıcı iş kilidinden okunur; kilit yoksa
+  süre bağlanılan andan sayılır.
+
+## Kolon özeti: «Atlandı» yazan adımın nedeni ekranda
+
+- **Sorun.** Çok büyük tabloda varsayılan hızlı tarama + kesin adımlardır; tablonun tamamını okuyan son üç adım («Temel ölçüler
+  ve farklı değer sayısı», «Kategorik kolonların değerleri: kalan kolonlar», «Yüzdelikler») bilerek yapılmaz. Ekranda yalnız
+  «Atlandı» yazıyordu; iş yarıda kalmış gibi okunuyordu. İş başarıyla bitmiştir; atlama hata değildir.
+- **Şimdi.** Bilerek atlanan adımın «İlerleme» hücresinde kısa nedeni yazar («tam tarama istenmedi», «ön filtre var»),
+  açıklaması hücrenin ipucundadır (`ozet_spark.TAM_TARAMA_ATLAMA`, `FILTRE_ATLAMA`; adım kaydında `not`, `ipucu`, `bilerek`).
+  HATAYLA atlanan adımda eskisi gibi adımın altında «Neden: … Hesap kalan adımlarla sürer.» yazar (`bilerek` yok).
+- **Eski özet.** Bu sürümden önce hesaplanmış özetin kaydında neden yoktur; sayfaya giderken eklenir
+  (`kaynak_sayfa._adim_nedenleri`), yeniden hesaplamak gerekmez.

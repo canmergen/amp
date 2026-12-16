@@ -183,7 +183,8 @@ def kayit_kur(ham, satir):
     if "n" not in ham:
         return {"tur": ham.get("tur") or "metin", "bekliyor": True}, None
     n = int(ham.get("n") or 0)
-    k = {"bos": round(1.0 - float(n) / satir, 6) if satir else None, "tekil": int(ham.get("tekil") or 0) if n else 0}
+    # dolu: farkli degerlerin ICINDEN sayildigi bos olmayan deger sayisi (hizli taramadan gelen kolonda hizli taramada bakilanlar)
+    k = {"bos": round(1.0 - float(n) / satir, 6) if satir else None, "tekil": int(ham.get("tekil") or 0) if n else 0, "dolu": n}
     if ham.get("tekil_alt"):
         k["tekil_alt"] = True
     if ham.get("tekil_yaklasik") and n:
@@ -833,8 +834,10 @@ def _adimlar(sonuc, baslama_sn=None):
     adimlar = [{"kod": a.get("kod"), "ad": a.get("ad"), "durum": a.get("durum"), "sure": a.get("sure"),
                 "biten": int(a.get("biten") or 0), "toplam": int(a.get("toplam") or 0)} for a in sonuc.get("adimlar") or []]
     for a, ham in zip(adimlar, sonuc.get("adimlar") or []):
-        if ham.get("not"):              # atlanan adimin nedeni
+        if ham.get("not"):              # atlanan adimin nedeni (bilerek: hata degil, kisa neden + ipucunda aciklamasi)
             a["not"] = str(ham["not"])[:300]
+            if ham.get("bilerek"):
+                a.update(bilerek=True, ipucu=str(ham.get("ipucu") or "")[:400])
         # CALISAN ADIMIN GOREV ILERLEMESI (ozet_spark.gorev_izle): biten / toplam Spark gorevi ve, adimin butun isleri
         # basladiysa ("tam") ve yeterince gorev bittiyse, KALAN SURE TAHMINI (gecen sure x kalan gorev / biten gorev).
         g = ham.get("gorev") if isinstance(ham.get("gorev"), dict) else None
@@ -955,7 +958,7 @@ def _spark_son_ozet(sonuc, pii):
     return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
 
 
-def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True):
+def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True, filtre=None, kolonlar=None):
     """Kolon ozeti SPARK ile, WEBAPP SURECININ ICINDEN (fe_agent/spark_surec.py): Dataiku isi ACILMAZ (ekibe bildirim
     gitmez). Hesap ayni (ozet_spark.spark_ozet); degerler dogrudan, geldikce bildirilir. «Durdur» calisan Spark
     hesaplarini iptal eder; orneklem tamamsa sonuc o ana kadarki ozettir. Basarisiz olursa spark_surec.SurecHatasi
@@ -1011,7 +1014,8 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=
         asama = "özet hesaplanıyor"
         sonuc = ozet_spark.spark_ozet(df, KATEGORI_TEKIL, [k for k, v in pii.items() if v[0] or v[1]], bildir=goster,
                                       kimlik_esik=sozluk_mod.KIMLIK_ESIK, on_adimlar=on, ornek_satir=ORNEK_SATIR,
-                                      yerel_en_cok=spark_surec.YEREL_EN_COK_SATIR, tam_tarama=tam_tarama)
+                                      yerel_en_cok=spark_surec.YEREL_EN_COK_SATIR, tam_tarama=tam_tarama,
+                                      filtre=filtre or None, kolonlar=kolonlar or None)
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
         if dur and dur():
@@ -1040,7 +1044,8 @@ class DevamYok(Exception):
     """Yeniden baglanilmak istenen kosunun ne suren isi ne de sonucu var (is bitmeden durmus)."""
 
 
-def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None, kosu_bildir=None, devam=None, tam_tarama=True):
+def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=None, kolonlar=None, kosu_bildir=None, devam=None, tam_tarama=True,
+               filtre=None):
     """Kolon ozeti SPARK ile, kumede (fe_agent/ozet_spark.py; Dataiku PySpark recipe'i). Webapp tabloyu okumaz; isin
     yazdigi ham olculeri okur ve kayitlari ayni kuralla (kayit_kur) kurar. Kisisel veri denetimi tablonun ilk
     satirlarindan (ornek) yapilir; kisisel veri kolonlarinin degerleri kumede de SAYILMAZ. Is ADIM ADIM calisir ve
@@ -1141,7 +1146,8 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                     raise DevamYok()
         else:
             spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None, "kolonlar": list(kolonlar) if kolonlar else None,
-                                             "kisisel": [k for k, v in pii.items() if v[0] or v[1]], "tam_tarama": bool(tam_tarama)}, sahip, kosu_id=kosu, devral=True)
+                                             "kisisel": [k for k, v in pii.items() if v[0] or v[1]], "tam_tarama": bool(tam_tarama),
+                                             "filtre": list(filtre) if filtre else None}, sahip, kosu_id=kosu, devral=True)
     except DevamYok:
         raise
     except Exception as e:      # pylint: disable=broad-except
@@ -1231,7 +1237,7 @@ def depo_bilgisi(ad):
 
 
 def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=None, kismi=None, spark_yolu="", katman=None, kolonlar=None, kosu_bildir=None,
-            tam_tarama=True):
+            tam_tarama=True, filtre=None):
     """Tablonun kolon ozeti, TAMAMINDAN. ad: sunucu tablosu ya da Dataiku veri seti. ornek: ilk satirlar.
     tipler: {kolon: tip adi} (veri setinin semasindan). sahip: Spark isinin kilidinde gorunen calisma adi.
     YOL: sunucu tablosu ve SQL tablosuna dayanan veri seti -> VERITABANI. Diger veri setleri platformun motor
@@ -1245,19 +1251,27 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
     ayrinti(metin, neden): ayni bilgiler is SURERKEN de bildirilir. kolonlar: verilirse YALNIZ bu kolonlar hesaplanir
     (tablonun konfigurasyonundaki kolon secimi; her yolda). tam_tarama: COK BUYUK TABLODA (Spark yolu; orneklem alinan
     tablo) orneklemden sonra tablonun tamami da taransin mi (varsayilan HAYIR: bkz. _spark_son_ozet; kucuk tabloda etkisi
-    yok, tablo zaten tamamindan hesaplanir). Doner: (ozet, dagilim)."""
+    yok, tablo zaten tamamindan hesaplanir). filtre: ON FILTRE (fe_agent/on_filtre.py): ozet YALNIZ bu kosullari saglayan
+    satirlardan hesaplanir (Spark ve okuma yollarinda). VERITABANI yolunda filtre UYGULANMAZ (kosul motoru o lehcede yazmaz):
+    ozet tablonun tamamindan hesaplanir ve "filtre_uygulanmadi": True ile isaretlenir. Doner: (ozet, dagilim)."""
+    filtre = list(filtre or [])
+
+    def isaretli(sonuc_):       # veritabani yolu: filtre istendi ama uygulanamadi
+        if filtre:
+            sonuc_[0]["filtre_uygulanmadi"] = True
+        return sonuc_
     kalan_ = set(str(k) for k in kolonlar) if kolonlar else None
     if kalan_:
         ornek = ornek[[c for c in ornek.columns if str(c) in kalan_]]
     if sunucu_tablo.sunucu_mu(ad):
         baglanti, sema, tablo = sunucu_tablo.ad_coz(ad)
-        return sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
-                        ornek, ilerleme, dur)
+        return isaretli(sql_ozet(lambda q: _satirlar(baglanti, q), sunucu_tablo._tip(baglanti), "%s.%s" % (sema, tablo),
+                                 ornek, ilerleme, dur))
     ipuclari = {k: ipucu(v) for k, v in (tipler or {}).items() if ipucu(v)}
     konum = sql_konumu(ad)
     if konum:
         try:    # veri seti bir SQL tablosu: toplamlar veritabaninda. Sorgu calistirilamiyorsa okuma yoluna gecilir.
-            return sql_ozet(lambda q: _satirlar(konum[0], q), konum[1], konum[2], ornek, ilerleme, dur, ipuclari)
+            return isaretli(sql_ozet(lambda q: _satirlar(konum[0], q), konum[1], konum[2], ornek, ilerleme, dur, ipuclari))
         except Durduruldu:
             raise
         except Exception:       # pylint: disable=broad-except
@@ -1276,13 +1290,14 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         except Exception:       # pylint: disable=broad-except
             surecte = False
     if surecte:
-        sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur, tam_tarama=tam_tarama)
+        sonuc = spark_surec_ozet(ad, ornek, ilerleme, kismi, dur, tam_tarama=tam_tarama, filtre=filtre, kolonlar=kolonlar)
         if dur and dur() and not sonuc[0].get("ornek"):
             raise Durduruldu()
         return sonuc
     if spark_mi:
         try:
-            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman, kolonlar=kolonlar, kosu_bildir=kosu_bildir, tam_tarama=tam_tarama)
+            sonuc = spark_ozet(ad, ornek, sahip, ilerleme, kismi, dur, katman=katman, kolonlar=kolonlar, kosu_bildir=kosu_bildir, tam_tarama=tam_tarama,
+                               filtre=filtre)
             if dur and dur() and not sonuc[0].get("ornek"):
                 raise Durduruldu()      # (durdurulan iste orneklem ozeti tamamlandiysa sonuc odur: atilmaz)
             return sonuc
@@ -1311,6 +1326,9 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
                 ilerleme = lambda m: asil("Spark işi çalıştırılamadı (%s); tablo webapp tarafından okunuyor (yavaş yol): %s" % (kisa, m))  # noqa: E731
                 ilerleme("başlıyor")
     parcalar = _parcalar(ad)
+    if filtre:              # (filtre kolon seciminden ONCE: filtre kolonu secim disinda olabilir)
+        from fe_agent import on_filtre
+        parcalar = (p_[on_filtre.pandas_maske(p_, filtre)] for p_ in parcalar)
     if kolonlar:
         parcalar = (p_[[c for c in p_.columns if str(c) in kalan_]] for p_ in parcalar)
     ozet, dagilim = okuma_ozet(parcalar, ipuclari, ilerleme, dur)
