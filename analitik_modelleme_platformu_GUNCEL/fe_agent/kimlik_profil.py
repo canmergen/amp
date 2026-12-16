@@ -48,7 +48,10 @@ def aile(o, tur, sinif):
         return "farkli"
     t = o.get("tur")
     if t == "kategorik":
-        return "kirilim"
+        # YYYYAA / YYYYAAGG gibi az farkli degerli tam sayi kolonu ozette «kategorik» gorunur ama bir TARIHTIR (donem):
+        # deger basina degisken degil, pencere gerekir
+        from fe_agent import iskelet
+        return "zaman" if iskelet.bicim_bul(o) else "kirilim"
     if t == "sayısal":
         return "olcu"
     if t == "tarih":

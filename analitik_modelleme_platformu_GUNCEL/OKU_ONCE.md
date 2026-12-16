@@ -5838,7 +5838,7 @@ Kural: sekme yukarıdan aşağı okunur ve doldurulur; ilk adım en üstte, son 
 | | 08 Kolon Açıklamaları | 06, 07'ye | Sözlükten ya da dil modelinden; kolonun özeti görülerek. |
 | 4 Düzenleme | 09 Kimlik İçi Profil | 03, 04, 05'e | KOD ölçer: aynı kimlik için hangi kolonlar değişiyor, kimlik başına kaç satır var; her kolon için uygun özetleme ailesi. |
 | | 10 Dil Modelinin Düzenleme Önerisi | 06, 07, 08'e | Satır / kolon düzeyindeki öneriler (filtre, kolon çıkarma, yeni kolon); uygulanan öneri 02, 03 ve 04'e yazılır. |
-| | 11 Kimlik Başına Özetleme | 05, 06, 09'a | Dil modeli tabloyu kimlik başına tek satıra indiren özetlemeyi önerir; kod doğrular ve profile göre kapsamını denetler. |
+| | 11 Kimlik Başına Özetleme | 05, 06, 09'a | Kod profilden hazır bir aday kurar (dil modeli yok); dil modeli adayı görüp kendi önerisini yazar; kod ikisini de doğrular ve profile göre kapsamını denetler. |
 | | 12 Sade Veri Seti | 02, 03, 04, 11'e | Hepsinin sonucu yazılır; özetleme yürürlükteyse her satırı bir kimliktir. |
 | 5 Örneklem | 13 Strateji | 05'e (kimlik, hedef) | Nasıl seçilecek. |
 | | 14 Veri Seti | 03, 04, 13'e | Örneklem yazılır. |
@@ -6128,3 +6128,74 @@ kalmak zorunda değil: kimlik başına özetlenip değişken tablosu olarak yaz�
 
 Çip «tablonun tamamı» yazarken alttaki adımlarda «hızlı tarama» yazıyordu. Artık hızlı taramayla ölçülen kolon varsa çip bunu
 söyler: «Kolon özeti: N satır; K kolonda hızlı tarama».
+
+## Özetlemenin kod adayı: profilden kurallarla kurulan hazır özetleme adımı (`fe_agent/ozet_aday.py`)
+
+Kimlik içi profil (09) hangi kolonun değiştiğini söylüyordu ama özetleme adımını yalnız dil modeli yazıyordu. Artık bölüm 11'in
+başında «Kodun Adayı» var: profilin her satırı sabit kurallarla adıma çevrilir, dil modeli KULLANILMAZ.
+
+| Profildeki kolon | Adayda ne olur |
+| --- | --- |
+| Anahtar (tekil kimlik) | Anahtar |
+| Sabit | Anahtara eklenir (sade tabloda taşınır). Profil hızlı taramadan geldiyse «sabit» kesin değildir: kendiliğinden ALINMAZ. Kişisel veri de kendiliğinden alınmaz. Anahtar en çok 6 kolondur. |
+| Değişen sayı | Toplam, ortalama, en küçük, en büyük |
+| Değişen kod (az değerli) | En sık 10 değerin her biri için ayrı değişkenler |
+| Değişen tarih (YYYYAA dönem dahil) | OLAY TARİHİ (tek kolon; kod gün içeren ve en çok farklı günü olanı seçer): son 7 / 30 / 90 gün ve son 3 / 6 / 12 ay pencereleri; işlem yapılan gün ve ay sayısı; son ve ilk işlemden bu yana gün |
+| Değişen kimlik benzeri | Farklı değer sayısı; örneklemde karşı taraf olarak seçilmiş TEK kolonsa karşı taraf ölçüleri de |
+| Değişen serbest metin | Konuları hesaplanmışsa konu başına ayrı değişkenler |
+| Kişisel veri, ölçülemeyen | Değişken üretilmez (nedeni ipucunda) |
+
+- **Pencereler.** Verinin kapsadığı süreden KISA olanlar ve süreyi KAPSAYAN ilk ay penceresi alınır. Neden: motor, pencere varken
+  penceresiz değişken üretmez; «bütün veri» o kapsayan pencereyle gelir. Daha uzun pencereler aynı değişkeni yeniden üretirdi.
+  Referans tarihi kodla: verideki en son günün ertesi.
+- **Değişken sayısı** = ölçü sayısı × (1 + bütün dilimler) × pencere sayısı. Boyutlar birbiriyle çarpılmaz (birlikte süzülen
+  boyut sayısı 1). Sayı ekranda yazar.
+- **Seçim.** Her kolon «Alınsın / Alınmasın» çipiyle alınır ya da çıkarılır; seçim hemen kaydedilir ve aday sunucuda yeniden
+  kurulur. Bir tarih kolonu alınınca olay tarihi o olur. «Varsayılana Dön» seçimleri siler.
+- **Güncellik.** Adayı belirleyen her şeyin (profil, tekil kimlik, kolonlar, yeni kolonlar, seçim, özet, karşı taraf, konular)
+  imzası tutulur; değişince sayfa adayı kendisi yeniden kurdurur (her imza için bir kez). Güncel olmayan aday uygulanamaz.
+- **Doğrulama.** Aday dil modelinin yazdığı biçimde kurulur ve `baz_oneri.isle` ile doğrulanır: «ne yapar» metni, değişken
+  sayısı, adlar (en çok 30 karakter) ve SQL dil modelinin önerisiyle AYNI koddan gelir.
+- **Dil modeli adayı görür.** `sade_ozet.bilgi_metni` profilin ardına «KODUN ADAYI» satırını ekler; dil modeli onun üstünden
+  daraltır, gruplar, ekler. Yürürlükteki özetlemenin kaynağı («Kodun adayı» / «Dil modelinin önerisi») ekranda yazar.
+- **Sınırlar.** İki karşı taraf kolonu (gönderen ve alıcı) varken karşı taraf ölçüleri adaya girmez: hangi kolonun kimliğe
+  karşılık geldiğini kod bilemez (dil modelinin önerisi ya da Birleştirme sayfasındaki özetleme adımı bunu yapar). Tek olay
+  tarihi vardır. Saat dilimi, hafta sonu, gün aralığı bantları ve boyutların birlikte süzülmesi adayda yoktur.
+- Profil ailesi düzeltmesi: YYYYAA / YYYYAAGG biçimli tam sayı kolonu özette «kategorik» görünse de artık «zaman» ailesindedir.
+- Denetim: `ozet_aday_test.py` (kurallar, seçim, anahtar sınırı, imza); `ozet_aday_spark_test.py` (profil Spark'ta ölçülür →
+  aday kurulur → sorgu Spark'ta çalışır → pandas ile ayrı hesaplanan değerlerle karşılaştırılır); `duzen_ui.js`.
+
+## Çalışılacak kolonlarda arama
+
+«02 Çalışılacak Kolonlar»da tür seçiminin yanında «Kolon ara» kutusu var. Yazarken kolon çipleri ve «Kullanılan ve Çıkarılan
+Kolonlar» tablosu süzülür (sunucuya gitmez; büyük / küçük harf ayırmaz); kaç kolonun eşleştiği yanında yazar. Tek kolon
+eşleşiyorsa Enter o kolonu alır ya da çıkarır; arama ve odak yeniden çizimde korunur.
+
+## Hedefi başka tablodan alma: yerinde, ortak kolonlarla left join (`kaynak_sayfa.hedef_ek*`, `ornek_spark.hedef_ekle`)
+
+Önceden «05 … Hedef → Başka Tablodan Al» kullanıcıyı Birleştirme sekmesine götürüp bir birleştirme adımı formu açıyordu. Artık
+Dataiku veri setinde YERİNDE tanımlanır (sunucu tablosunda eski yol sürer).
+
+- **Form** (rol alanlarının altında): hedefin alınacağı tablo (sayfadaki öteki Dataiku veri setleri), oradaki hedef kolonu (o
+  tablonun hedef rolü hazır gelir) ve ORTAK KOLONLAR: iki tabloda adı aynı olan kolonlar (büyük / küçük harf ayırmadan). Hepsi
+  seçili gelir; çiple çıkarılır. «Al» tanımı kaydeder.
+- **Karar: ayrı kopya yazılmaz.** Tanım bir ayardır (`t["hedef_ek"]`). Kolon SADE VERİ SETİ yazılırken left join ile eklenir ve
+  sade tablonun hedef rolü olur. Gerekçe: ana tablo terabaytlar boyutundayken yalnız bir kolon eklemek için «_GUNCEL» adında
+  ikinci bir tam kopya yazmak saatler sürer ve aynı yeri bir kez daha tutar; ardından «_SADE» üçüncü kopya olurdu.
+- **İşin sırası.** yeni kolonlar → ön filtre → tekrar eden satırlar → kolon seçimi → özetleme → HEDEF (en son). Bu yüzden eşleşme
+  kolonları yazılan tabloda olmalıdır: özetleme yürürlükteyse anahtarında, değilse çalışılan kolonlarda. Değilse tanım «geçersiz»
+  görünür (nedeni sarı çipte) ve sade tablo işi başlamaz.
+- **Satır sayısı değişmez.** Öteki tabloda aynı eşleşme kolonları için birden çok satır varsa iş DURUR ve nedeni yazar (left join
+  satırları çoğaltırdı). Eşleşmeyen ya da eşleşme kolonu boş olan satırda hedef boş kalır. Tipleri farklı eşleşme kolonları metin
+  olarak karşılaştırılır.
+- **Sonuç.** Sade veri seti satırında «Hedef: … (… tablosundan)» çipi ve «Eklenen hedef» satırı: her değerin satır sayısı ve payı;
+  eşleşmeyen satırlar sarı. Kolonun açıklaması koddan yazılır (hangi tablodan, hangi eşleşmeyle).
+- **Örneklem.** Kimlik bazlı, hedef dengeli örneklem hedefi bu tanımdan okur (öteki tabloda rol seçmek gerekmez): tekil kimlik
+  kolonlarının hepsi eşleşme kolonlarının içindeyse. Eşleşmede kimlik dışında kolon da varsa (ör. dönem) kimliğin hedefi o
+  satırların en büyüğüdür (herhangi bir döneminde 1 ise 1). Tekil kimlik dönemi de içeriyorsa (ör. kimlik + dönem) örnekleme
+  birimi kimlik-dönem çiftidir ve hedef çift başına okunur. Dönem bazında AYRICA dengeleme yoktur (hedef sınıfı içinde seçim
+  rastgeledir; dönemler o sınıftaki paylarıyla gelir).
+- **Sınır.** Ana tablonun kendi kolon özetinde ve profilinde hedef görünmez; sade tablonun özetinde görünür. Eşleşme yalnız adı
+  aynı olan kolonlarla kurulur (adı farklı kolonlar için «03 Yeni Kolonlar» ya da Birleştirme sekmesi).
+- Denetim: `hedef_ek_test.py` (tanım, denetim, iş isteği, sade tablonun rolü ve açıklaması; gerçek Spark'ta left join pandas ile
+  karşılaştırılır, çoğalan anahtar ve tip farkı dahil), `rol_ui.js`.

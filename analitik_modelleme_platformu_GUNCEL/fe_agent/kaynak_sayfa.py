@@ -1445,13 +1445,20 @@ def ornek_ayar_imzasi(veri, tablo):
 
 def ornek_hedefi(veri, tablo):
     """Kimlik bazli orneklemde HEDEFIN nereden okunacagi: {"kolon"} (bu tablonun hedef rolu) | {"tablo", "kimlik",
-    "kolon"} (sayfadaki baska bir Dataiku veri seti: hedef rolu ve AYNI SAYIDA kimlik kolonu secili; kimlikler sirayla
-    eslestirilir) | None (hedef yok: denge kurulamaz)."""
+    "kolon"} (sayfadaki baska bir Dataiku veri seti: «hedef baska tablodan» tanimi (hedef_ek) ya da, o yoksa, hedef rolu
+    ve AYNI SAYIDA kimlik kolonu secili tablo; kimlikler sirayla eslestirilir) | None (hedef yok: denge kurulamaz)."""
     t = (veri.get("tablo") or {}).get(tablo) or {}
     rl = roller(t)
     if rl["hedef"]["kolonlar"]:
         return {"kolon": rl["hedef"]["kolonlar"][0]}
     kimlik = rl["kimlik"]["kolonlar"]
+    # HEDEF BASKA TABLODAN ALINIYORSA (hedef_ek) ve tekil kimlik kolonlarinin HEPSI eslesme kolonlarindaysa: orneklem hedefi o
+    # tanimdan okur. Eslesmede kimlik disinda kolon da varsa (or. donem) kimligin hedefi o satirlarin EN BUYUGUDUR (herhangi
+    # birinde 1 ise 1; ornek_spark.kimlik_ornegi kimlik basina boyle toplar).
+    h = hedef_ek(t)
+    if h and kimlik and not hedef_ek_denetle(veri, tablo, h) and all(k in [sol for sol, _sag in h["anahtar"]] for k in kimlik):
+        esle = dict((sol, sag) for sol, sag in h["anahtar"])
+        return {"tablo": h["tablo"], "kimlik": [esle[k] for k in kimlik], "kolon": h["kolon"]}
     for ad in veri.get("tablolar") or []:
         if ad == tablo or sunucu_tablo.sunucu_mu(ad):
             continue
@@ -1459,6 +1466,132 @@ def ornek_hedefi(veri, tablo):
         if r2["hedef"]["kolonlar"] and kimlik and len(r2["kimlik"]["kolonlar"]) == len(kimlik):
             return {"tablo": ad, "kimlik": list(r2["kimlik"]["kolonlar"]), "kolon": r2["hedef"]["kolonlar"][0]}
     return None
+
+
+# ===========================================================================
+# HEDEFI BASKA TABLODAN ALMA (t["hedef_ek"]): hedef kolonu bu tabloda yoksa, sayfadaki BASKA bir Dataiku veri setinden ORTAK
+# KOLONLARLA (left join) alinir. Tanim bir AYARDIR: {"tablo": oteki tablo, "kolon": oradaki hedef kolonu, "anahtar": [[bu
+# tablonun kolonu, oteki tablonun kolonu], ...], "ad": sade tabloda kolonun adi}. Ayri bir kopya YAZILMAZ: kolon SADE TABLO
+# yazilirken (en son adim; ozetleme varsa ondan SONRA) eklenir ve sade tablonun hedef rolu olur. Kimlik bazli orneklem de
+# hedefi bu tanimdan okur (eslesen kolonlar tekil kimlikle ayniysa). Is, oteki tabloda ayni anahtar icin birden cok satir
+# varsa DURUR (left join satirlari cogaltirdi).
+# ===========================================================================
+HEDEF_EK_ANAHTAR_EN_COK = 6
+_HEDEF_AD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
+
+
+def _hedef_ek_adaylari(veri, tablo):
+    """Hedefin alinabilecegi tablolar: sayfadaki OTEKI Dataiku veri setleri (bu tablonun sade tablosu ve gizli kayitlar haric)."""
+    cikti = []
+    for ad in veri.get("tablolar") or []:
+        t2 = (veri.get("tablo") or {}).get(ad) or {}
+        if ad == tablo or sunucu_tablo.sunucu_mu(ad) or (t2.get("sade_kaynak") or {}).get("tablo") == tablo or t2.get("ornek_kaynak"):
+            continue
+        cikti.append(ad)
+    return cikti
+
+
+def hedef_ek_secenekleri(veri, tablo):
+    """Sayfadaki formun secenekleri: [{"ad", "gorunen", "kolonlar": oteki tablonun (fiziksel) kolonlari, "hedef": oradaki hedef
+    rolu kolonu ("" olabilir), "ortak": [[bu tablonun kolonu, oteki tablonun kolonu]] ADI AYNI olan kolonlar (buyuk / kucuk
+    harf ayirmadan)}]."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    bu = list(t.get("kolonlar") or [])
+    cikti = []
+    for ad in _hedef_ek_adaylari(veri, tablo):
+        t2 = veri["tablo"][ad]
+        oteki = _tum_kolonlar(t2)
+        kucuk = dict((str(c).lower(), c) for c in oteki)
+        hedef = [k for k in roller(t2)["hedef"]["kolonlar"] if k in oteki][:1]
+        cikti.append({"ad": ad, "gorunen": gorunen_ad(ad), "kolonlar": oteki, "hedef": hedef[0] if hedef else "",
+                      "ortak": [[c, kucuk[str(c).lower()]] for c in bu if str(c).lower() in kucuk]})
+    return cikti
+
+
+def hedef_ek_denetle(veri, tablo, tanim):
+    """Tanimin SIMDIKI sayfayla gecerli olup olmadigi: "" (gecerli) ya da nedeni."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    if tanim.get("tablo") not in _hedef_ek_adaylari(veri, tablo):
+        return "Hedefin alındığı tablo (%s) artık sayfada yok." % gorunen_ad(tanim.get("tablo") or "")
+    oteki, bu = _tum_kolonlar(veri["tablo"][tanim["tablo"]]), list(t.get("kolonlar") or [])
+    if tanim.get("kolon") not in oteki:
+        return "«%s» kolonu %s tablosunda artık yok." % (tanim.get("kolon"), gorunen_ad(tanim["tablo"]))
+    for sol, sag in tanim.get("anahtar") or []:
+        if sol not in bu:
+            return "Eşleşme kolonu «%s» bu tablonun çalışılan kolonlarında yok." % sol
+        if sag not in oteki:
+            return "Eşleşme kolonu «%s» %s tablosunda artık yok." % (sag, gorunen_ad(tanim["tablo"]))
+    if str(tanim.get("ad") or "").lower() in set(str(c).lower() for c in butun_kolonlar(t)):
+        return "«%s» adında bir kolon bu tabloda zaten var." % tanim.get("ad")
+    oz = t.get("sade_ozet") if isinstance(t.get("sade_ozet"), dict) and isinstance(t["sade_ozet"].get("adim"), dict) else None
+    if oz:      # ozetlenmis sade tabloda yalniz anahtar ve uretilen degiskenler kalir: eslesme kolonlari anahtarda olmali
+        eksik = [sol for sol, _sag in tanim.get("anahtar") or [] if sol not in (oz["adim"].get("anahtar") or [])]
+        if eksik:
+            return "Özetleme yürürlükte: hedefin eşleştiği kolonlar (%s) özetlemenin anahtarında olmalı." % ", ".join(eksik)
+    return ""
+
+
+def hedef_ek(t):
+    """Tablonun kayitli tanimi (sade bicimde) | None."""
+    h = t.get("hedef_ek")
+    if not isinstance(h, dict) or not h.get("tablo") or not h.get("kolon") or not h.get("anahtar"):
+        return None
+    return {"tablo": h["tablo"], "kolon": h["kolon"], "anahtar": [[str(a), str(b)] for a, b in h["anahtar"]], "ad": h.get("ad") or h["kolon"]}
+
+
+def hedef_ek_kaydet(durum, tablo, govde):
+    """Hedefin baska tablodan alinma tanimini kaydeder. govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}."""
+    klasor = _klasor(durum)
+    govde = govde if isinstance(govde, dict) else {}
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if sunucu_tablo.sunucu_mu(tablo) or t.get("sade_kaynak"):
+            raise AdimHatasi("Hedef başka tablodan yalnız kaynak Dataiku veri setlerinde alınır.")
+        if roller(t)["hedef"]["kolonlar"]:
+            raise AdimHatasi("Bu tabloda hedef kolonu zaten seçili; başka tablodan almak için önce onu kaldırın.")
+        oteki_ad = str(govde.get("tablo") or "")
+        if oteki_ad not in _hedef_ek_adaylari(veri, tablo):
+            raise AdimHatasi("Hedefin alınacağı tabloyu seçin (sayfaya eklenmiş başka bir Dataiku veri seti olmalı).")
+        kolon = str(govde.get("kolon") or "")
+        if not kolon:
+            raise AdimHatasi("Öteki tablodaki hedef kolonunu seçin.")
+        anahtar = []
+        for cift in govde.get("anahtar") if isinstance(govde.get("anahtar"), (list, tuple)) else []:
+            if isinstance(cift, (list, tuple)) and len(cift) == 2 and [str(cift[0]), str(cift[1])] not in anahtar:
+                anahtar.append([str(cift[0]), str(cift[1])])
+        if not anahtar:
+            raise AdimHatasi("En az bir eşleşme kolonu seçin: iki tablonun satırları bu kolonlarla eşleştirilir.")
+        if len(anahtar) > HEDEF_EK_ANAHTAR_EN_COK:
+            raise AdimHatasi("En çok %d eşleşme kolonu seçilebilir." % HEDEF_EK_ANAHTAR_EN_COK)
+        if kolon in [sag for _sol, sag in anahtar]:
+            raise AdimHatasi("Hedef kolonu eşleşme kolonlarından biri olamaz.")
+        ad = str(govde.get("ad") or kolon).strip()
+        if not _HEDEF_AD.match(ad):
+            raise AdimHatasi("Hedef kolonunun adı harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter.")
+        tanim = {"tablo": oteki_ad, "kolon": kolon, "anahtar": anahtar, "ad": ad}
+        neden = hedef_ek_denetle(veri, tablo, tanim)
+        if neden:
+            raise AdimHatasi(neden)
+        t["hedef_ek"] = dict(tanim, zaman=time.time())
+        rl = roller(t)
+        rl["hedef"] = {"kolonlar": [], "yok": True}          # (hedef bu tabloda yok: sade tabloda olusacak)
+        t["roller"] = rl
+    _guncelle(klasor, islev)
+
+
+def hedef_ek_sil(durum, tablo):
+    _guncelle(_klasor(durum), lambda v: _tablo(v, tablo).pop("hedef_ek", None))
+
+
+def hedef_ek_alani(veri, tablo):
+    """Sayfaya giden: {"olur", "tanim": {"tablo", "gorunen", "kolon", "ad", "anahtar"} | None, "neden": tanim gecersizse nedeni,
+    "secenekler": hedef_ek_secenekleri}."""
+    t = (veri.get("tablo") or {}).get(tablo) or {}
+    olur = not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak")
+    h = hedef_ek(t) if olur else None
+    return {"olur": olur, "tanim": dict(h, gorunen=gorunen_ad(h["tablo"])) if h else None, "neden": hedef_ek_denetle(veri, tablo, h) if h else "",
+            "secenekler": hedef_ek_secenekleri(veri, tablo) if olur else []}
 
 
 def ornek_taraf_kaydet(durum, tablo, kolonlar):
@@ -1637,6 +1770,8 @@ def sade_ek_ayarlar(t):
     ek = {"tekrar": True} if sade_tekrar(t) else {}
     if isinstance(t.get("sade_ozet"), dict) and isinstance(t["sade_ozet"].get("adim"), dict):
         ek["ozet"] = t["sade_ozet"]["adim"]
+    if hedef_ek(t):                 # hedef baska tablodan (left join; sade tablo yazilirken en son eklenir)
+        ek["hedef_ek"] = hedef_ek(t)
     return ek
 
 
@@ -1704,6 +1839,10 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
         for x in kayit.get("turet") or []:                            # turetilen kolon: kuralindan, her olusturmada yenilenir
             if x["ad"] in var:
                 acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
+        he_ = kayit.get("hedef_ek") if isinstance(kayit.get("hedef_ek"), dict) else None
+        if he_ and he_.get("ad") in var:                             # baska tablodan alinan hedef: tanimi koddan; sade tablonun HEDEF rolu
+            acik[he_["ad"]] = {"metin": ("«%s» tablosunun «%s» kolonu; %s eşleşmesiyle (left join) eklendi. Eşleşmeyen satırda boştur."
+                                         % (gorunen_ad(he_["tablo"]), he_["kolon"], ", ".join("%s = %s" % (a_, b_) for a_, b_ in he_["anahtar"])))[:1500], "kaynak": "kural", "onay": False}
         for ad_, metin_ in ozet_degisken.items():                    # ozetlemenin urettigi degisken: tanimi koddan
             if ad_ in var:
                 acik[ad_] = {"metin": str(metin_)[:1500], "kaynak": "kural", "onay": False}
@@ -1728,6 +1867,11 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
                     ("; her satırı bir %s (kimlik başına özetlendi)" % " + ".join(kayit.get("ozet_kimlik") or [])) if kayit.get("ozet") else "")
                 ts["tablo_aciklama"], ts["tablo_onay"] = (str(kaynak["tablo_aciklama"]).rstrip() + ek)[:TABLO_ACIKLAMA_EN_UZUN], False
             kaynak["kenarda"] = True       # kaynak tablo kenara: sonraki adimlar sade tabloyla yurur (geri alinabilir)
+        if he_ and he_.get("ad") in var:    # baska tablodan alinan kolon sade tablonun HEDEF roludur (kullanici baska kolon secmediyse)
+            rl_ = roller(ts)
+            if not rl_["hedef"]["kolonlar"]:
+                rl_["hedef"] = {"kolonlar": [he_["ad"]], "yok": False}
+                ts["roller"] = rl_
     _guncelle(klasor, islev)
 
 
@@ -1851,7 +1995,8 @@ def _sade_istegi(ad, istek):
 
 def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
     try:
-        sonuc = _veri_isi_kos(klasor, tablo, "sade", ad, [tablo], _sade_istegi(ad, istek), {"istek": istek, "imza": imza}, devam)
+        he = istek.get("hedef_ek") if isinstance(istek.get("hedef_ek"), dict) else None
+        sonuc = _veri_isi_kos(klasor, tablo, "sade", ad, [tablo] + ([he["tablo"]] if he else []), _sade_istegi(ad, istek), {"istek": istek, "imza": imza}, devam)
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "zaman": time.time(),
                  "filtre": list(istek.get("filtre") or []), "filtre_metin": on_filtre.metin(istek.get("filtre") or []),
                  "turet": list(istek.get("turet") or []), "turet_sayim": sonuc.get("turet_sayim") or {}, "imza": imza,
@@ -1860,7 +2005,9 @@ def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
                  # sayisina esitse kimlik basina tek satir); ozet_adim: calisan ozetleme adiminin govdesi (uretilen
                  # degiskenlerin aciklamasi bundan yazilir)
                  "ozet": bool(istek.get("ozet")), "ozet_kimlik": list((istek.get("ozet") or {}).get("kimlik") or []),
-                 "tekil": sonuc.get("tekil"), "ozet_adim": (istek.get("ozet") or {}).get("adim")}
+                 "tekil": sonuc.get("tekil"), "ozet_adim": (istek.get("ozet") or {}).get("adim"),
+                 # hedef_ek: hedef baska tablodan alindiysa tanimi; hedef_sayim: yazilan tabloda hedefin degerleri ([[deger | None, satir]])
+                 "hedef_ek": he, "hedef_sayim": sonuc.get("hedef_sayim")}
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(sade_veri=kayit))
         try:
             _sade_tabloyu_ekle(durum, klasor, tablo, kayit)
@@ -1897,6 +2044,10 @@ def sade_olustur(durum, tablo, esli=False):
         # calisir). Tablo degismis ve adim artik dogrulanmiyorsa burada (is «calisiyor» diye isaretlenmeden ONCE) reddedilir.
         from fe_agent import sade_ozet
         istek["ozet"] = sade_ozet.is_ayari(veri, tablo)
+    if ek.get("hedef_ek"):
+        neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"])
+        if neden:
+            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s Tanımı düzeltin ya da kaldırın (05)." % neden)
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
             return
@@ -2939,6 +3090,8 @@ def alan(durum):
                           "kenarda": bool(t.get("kenarda")),
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)
                           "profil": profil_alani(klasor, ad, t),
+                          # HEDEF BASKA TABLODAN (left join; sade tablo yazilirken eklenir): tanim, gecerliligi ve formun secenekleri
+                          "hedef_ek": hedef_ek_alani(veri, ad),
                           # DIL MODELININ DUZENLEME ONERISI (yalniz sade tablo olusturulabilen tabloda): notlar ve oneriler;
                           # her onerinin «uygulandi» durumu tablonun SIMDIKI ayarlarindan okunur
                           "duzen_oneri": duzen_oneri.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
@@ -3063,6 +3216,22 @@ def islem(durum, ad, govde):
             duzen_oneri.sil(durum, tablo)
         else:
             duzen_oneri.not_sil(durum, tablo)
+    elif ad == "hedef_ek_kaydet":
+        hedef_ek_kaydet(durum, tablo, govde.get("hedef_ek"))      # (govde["tablo"] bu tablodur; tanim ayri alanda gelir)
+    elif ad == "hedef_ek_sil":
+        hedef_ek_sil(durum, tablo)
+    elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
+        # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
+        # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular
+        from fe_agent import ozet_aday
+        if ad == "ozetleme_aday":
+            ozet_aday.hesapla(durum, tablo)
+        elif ad == "ozetleme_aday_sec":
+            ozet_aday.sec(durum, tablo, govde.get("kolon"), bool(govde.get("al")))
+        elif ad == "ozetleme_aday_sifirla":
+            ozet_aday.sifirla(durum, tablo)
+        else:
+            ozet_aday.uygula(durum, tablo)
     elif ad in ("ozetleme_oner", "ozetleme_uygula", "ozetleme_kaldir", "ozetleme_sil", "ozetleme_not_sil"):
         # KIMLIK BASINA OZETLEME (fe_agent/sade_ozet.py): dil modeli tablonun ozetleme adimini onerir, kod dogrular ve kapsamini
         # denetler; uygulanan ozetleme sade tabloyu kimlik basina tek satira indirir

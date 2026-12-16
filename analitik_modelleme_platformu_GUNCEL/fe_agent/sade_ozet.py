@@ -116,7 +116,10 @@ def bilgi_metni(klasor, veri, tablo):
     t = ks._tablo(veri, tablo)
     metin = baz_oneri.bilgi_metni(klasor, tek_veri(veri, tablo))
     profil = kimlik_profil.bilgi_metni(t, t.get("kimlik_profil")) if isinstance(t.get("kimlik_profil"), dict) else ""
-    return metin + ("\n" + profil if profil else "\nKİMLİK İÇİ PROFİL: henüz hesaplanmadı (hangi kolonların kimlik içinde değiştiği ölçülmedi).")
+    from fe_agent import ozet_aday
+    aday = ozet_aday.bilgi_metni(t)         # kodun profilden kurdugu hazir adim: dil modeli onun ustunden secer / ekler
+    return (metin + ("\n" + profil if profil else "\nKİMLİK İÇİ PROFİL: henüz hesaplanmadı (hangi kolonların kimlik içinde değiştiği ölçülmedi).")
+            + ("\n" + aday if aday else ""))
 
 
 def mevcut_metni(veri, tablo):
@@ -211,13 +214,15 @@ def alan(t):
     """Sayfaya giden: {"kimlik_var", "ozet_var", "profil_var", "yururlukte": {"metin", "degisken", "anahtar", "gerekce",
     "zaman"} | None, "notlar", "not_en_uzun", "oneri": {"yorum", "sorular", "zaman", "adimlar": [{"no", "tip_adi", "ad",
     "metin", "degisken", "gerekce", "gecerli", "hata", "uyari", "uygulandi", "denetim"}]} | None}."""
+    from fe_agent import ozet_aday
     k = kayitli(t)
     kayit = t.get("ozet_oneri") if isinstance(t.get("ozet_oneri"), dict) else {}
     oneri = kayit.get("oneri")
-    cikti = {"kimlik_var": bool(ks.roller(t)["kimlik"]["kolonlar"]), "ozet_var": bool((t.get("ozet") or {}).get("satir")),
+    cikti = {"aday": ozet_aday.alan(t),         # KODUN ADAYI (fe_agent/ozet_aday.py): profilden kurallarla kurulan hazir adim
+             "kimlik_var": bool(ks.roller(t)["kimlik"]["kolonlar"]), "ozet_var": bool((t.get("ozet") or {}).get("satir")),
              "profil_var": isinstance(t.get("kimlik_profil"), dict) and bool(t["kimlik_profil"].get("kimlik_sayisi")),
              "yururlukte": {"metin": k.get("metin") or "", "degisken": int(k.get("degisken") or 0), "anahtar": list((k["adim"].get("anahtar")) or []),
-                            "gerekce": k.get("gerekce") or "", "zaman": k.get("zaman") or 0} if k else None,
+                            "gerekce": k.get("gerekce") or "", "zaman": k.get("zaman") or 0, "kaynak": k.get("kaynak") or "dil_modeli"} if k else None,
              "notlar": list(kayit.get("notlar") or []), "not_en_uzun": NOT_EN_UZUN, "oneri": None}
     if oneri:
         cikti["oneri"] = {"yorum": oneri.get("yorum") or "", "sorular": list(oneri.get("sorular") or []), "zaman": oneri.get("zaman") or 0,

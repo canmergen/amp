@@ -7109,6 +7109,18 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-konf-secim { display: flex; flex-direction: column; gap: var(--b-2); }
 .kts-konf-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
 .kts-konf-ust select { width: auto; min-width: 260px; }
+/* HEDEF BAŞKA TABLODAN (05): rol alanlarının altında tam genişlik satırlar; etiket sütunu öteki bölümlerle aynı; seçim kutuları
+   filtre satırlarıyla aynı ölçüde */
+.kts-hedef-ek-kutu { display: flex; flex-direction: column; gap: var(--b-2); margin-top: var(--b-3); padding-top: var(--b-3); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
+.kts-hedef-ek-kutu[hidden] { display: none; }
+.kts-hedef-ek-kutu > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+.kts-hedef-ek-kutu select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0; flex: 0 1 260px; width: 260px;
+  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-hedef-ek-kutu .kts-cip { flex: 0 1 auto; max-width: none; overflow: visible; white-space: normal; }
+.kts-hedef-ek-kutu .gl-olcum-uyari { margin: 0; }
+/* kolon arama: tür seçimiyle aynı yükseklikte kutu; aramaya uymayan çip ve tablo satırı gizlenir */
+.kts-konf-ust .kts-konf-ara { flex: 0 1 260px; width: 260px; height: var(--btn-h); box-sizing: border-box; text-align: left; }
+.kts-konf-kolon[hidden], .kts-konf-durum tbody tr[hidden], .kts-konf-ara-sayi[hidden] { display: none; }
 .kts-konf-kolonlar { margin-top: 0; max-height: 200px; overflow: auto; }
 .dg-tablo.kts-konf-durum tr.kts-konf-cikti td:not(.kts-konf-durum-hucre) { color: var(--metin-soluk); text-decoration: line-through; }
 .kts-konf-durum-hucre .kts-cip + .kts-cip { margin-left: 4px; }
@@ -7550,7 +7562,16 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .dg-tablo.kts-ozetleme-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
 .kts-ozetleme-bolum .kts-oneri-dugme .secim-onay, .kts-ozetleme-bolum .kts-oneri-dugme .dg-toplu-btn { height: var(--btn-h); margin: 0; }
 .kts-ozetleme-bolum .kts-acik-giris.kts-ozetleme-not { width: 100%; box-sizing: border-box; text-align: left; min-height: 64px; }
-.kts-ozetleme-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+.kts-ozetleme-bolum > .kts-ozet-kaynak > b, .kts-aday > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+/* KODUN ADAYI (11): başlık, aday özeti (değişken sayısı, ne yapar, uygula) ve kolon tablosu; tablo öneri tablosuyla aynı
+   ölçüde, «Adayda Ne Olur» satır kırar, seçim çipleri tek satırda; alınmayan kolonun satırı soluk */
+.kts-aday { display: flex; flex-direction: column; gap: var(--b-2); }
+.kts-aday-ozet .kts-cip { flex: 0 0 auto; max-width: none; overflow: visible; }
+.kts-aday-hata { flex: 1 1 320px; min-width: 0; color: var(--kirmizi); }
+.dg-tablo.kts-aday-tablo td.kts-aday-secim { white-space: nowrap; }
+.dg-tablo.kts-aday-tablo td.kts-aday-secim .gl-cipler { display: inline-flex; flex-wrap: nowrap; gap: var(--b-1); justify-content: center; }
+.dg-tablo.kts-aday-tablo td .kts-cip { max-width: none; overflow: visible; }
+.dg-tablo.kts-aday-tablo tr.kts-aday-disi td.kts-aday-ne { color: var(--metin-soluk); }
 .kts-ozetleme-yururluk .kts-cip { flex: 0 0 auto; max-width: none; overflow: visible; }
 .kts-ozetleme-metin { flex: 1 1 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--metin-2, var(--metin)); }
 .kts-turet-bas .kts-turet-tur { flex: 0 0 auto; max-width: none; overflow: visible; }
@@ -7595,4 +7616,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s5a6ef55239; }
+:root { --amp-stil-surum: s71f86af70a; }

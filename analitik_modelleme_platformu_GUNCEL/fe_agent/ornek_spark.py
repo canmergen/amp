@@ -234,6 +234,42 @@ def oku(sql, df, dosyalar):
     return parca.select(*[parca[dosya_kolon[c.lower()]].alias(c) for c in df.columns])
 
 
+def hedef_ekle(df, diger, tanim, diger_adi=""):
+    """HEDEFI BASKA TABLODAN ALMA (kaynak_sayfa.hedef_ek): df'e, diger tablonun tanim["kolon"] kolonunu tanim["anahtar"]
+    ([[df kolonu, diger kolonu], ...]) esleşmesiyle LEFT JOIN ile ekler (adi tanim["ad"]). df'in satir sayisi DEGISMEZ:
+    diger tabloda ayni anahtar icin birden cok satir varsa (satirlar cogalirdi) nedeniyle durur. Anahtari bos olan ya da
+    eslesmeyen satirda yeni kolon bostur. Kolon adlari buyuk / kucuk harf ayirmadan bulunur; tipleri farkli eslesme
+    kolonlari metin olarak karsilastirilir."""
+    from pyspark.sql import functions as F
+    sol_ad, sag_ad = dict((c.lower(), c) for c in df.columns), dict((c.lower(), c) for c in diger.columns)
+    ciftler = []
+    for sol, sag in tanim.get("anahtar") or []:
+        if str(sol).lower() not in sol_ad:
+            raise RuntimeError("Hedefin eşleştiği «%s» kolonu yazılan tabloda yok (kolon seçiminde çıkarılmış ya da özetlemenin anahtarında değil)." % sol)
+        if str(sag).lower() not in sag_ad:
+            raise RuntimeError("Hedefin eşleştiği «%s» kolonu %s tablosunda yok." % (sag, diger_adi or "öteki"))
+        ciftler.append((sol_ad[str(sol).lower()], sag_ad[str(sag).lower()]))
+    if not ciftler:
+        raise RuntimeError("Hedef için eşleşme kolonu tanımlı değil.")
+    if str(tanim.get("kolon") or "").lower() not in sag_ad:
+        raise RuntimeError("«%s» kolonu %s tablosunda yok." % (tanim.get("kolon"), diger_adi or "öteki"))
+    ad = str(tanim.get("ad") or tanim["kolon"])
+    if ad.lower() in sol_ad:
+        raise RuntimeError("«%s» adında bir kolon tabloda zaten var; hedef başka tablodan eklenemez." % ad)
+    gecici = ["AMP_HK_%d" % i for i in range(len(ciftler))]
+    sag = diger.select(*([F.col(g).alias(a) for (_s, g), a in zip(ciftler, gecici)] + [F.col(sag_ad[str(tanim["kolon"]).lower()]).alias(ad)]))
+    if sag.groupBy(*gecici).count().where(F.col("count") > 1).limit(1).count():
+        raise RuntimeError("%s tablosunda aynı %s için birden çok satır var: left join satırları çoğaltırdı. Hedef tablosunu önce bu "
+                           "kolonlar başına tek satıra indirin ya da eşleşme kolonlarına ayırt edici kolonu (ör. dönem) ekleyin."
+                           % (diger_adi or "Öteki", " + ".join(g for _s, g in ciftler)))
+    sol_tip, sag_tip = dict(df.dtypes), dict(sag.dtypes)
+    kosul = None
+    for (s, _g), a in zip(ciftler, gecici):
+        esit = (df[s] == sag[a]) if sol_tip[s] == sag_tip[a] else (df[s].cast("string") == sag[a].cast("string"))
+        kosul = esit if kosul is None else (kosul & esit)
+    return df.join(sag, kosul, "left").drop(*gecici)
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdi: kaynak veri seti. Ciktilar: orneklem veri seti ve sonuc klasoru."""
     import dataiku
@@ -264,7 +300,9 @@ def recete_calistir():
             raise RuntimeError("Bu recipe için bekleyen bir örneklem isteği yok; örneklem veri setini Kaynak Tablolar sayfasından oluşturun.")
         sql = SQLContext(SparkContext.getOrCreate())
         hedef = istek.get("hedef") if isinstance(istek.get("hedef"), dict) else {}
-        hedef_girdi = [g for g in girdiler if hedef.get("tablo") and kisa(g) == kisa(hedef["tablo"])]
+        hedef_ek = istek.get("hedef_ek") if sadeli and isinstance(istek.get("hedef_ek"), dict) else None     # sade tabloda hedef baska tablodan
+        ikinci = hedef.get("tablo") or (hedef_ek or {}).get("tablo")
+        hedef_girdi = [g for g in girdiler if ikinci and kisa(g) == kisa(ikinci)]
         ana = [g for g in girdiler if g not in hedef_girdi[:1]] or girdiler
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(ana[0]))
         from fe_agent import duzenleme, on_filtre
@@ -298,9 +336,20 @@ def recete_calistir():
                 # veriyi gorunum adiyla okur; sonuc kimlik basina tek satirdir (anahtar + uretilen degiskenler)
                 sade.createOrReplaceTempView(str(ozet.get("gorunum") or "AMP_SADE_GIRDI"))
                 sade = sql.sql(ozet["sorgu"])
+            if hedef_ek:
+                # HEDEF BASKA TABLODAN: en son adim (ozetleme varsa ondan sonra); satir sayisi degismez
+                if not hedef_girdi:
+                    raise RuntimeError("Hedefin alınacağı tablo (%s) recipe girdileri arasında yok." % kisa(hedef_ek.get("tablo") or ""))
+                sade = hedef_ekle(sade, dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])), hedef_ek, kisa(hedef_girdi[0]))
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})
+            if hedef_ek:
+                # eklenen hedefin yazilan tablodaki degerleri (bos = eslesmeyen satir): [[deger | None, satir]], coktan aza
+                hk_ = [c for c in yazilan.columns if c.lower() == str(hedef_ek.get("ad") or hedef_ek.get("kolon")).lower()]
+                if hk_:
+                    sonuc["hedef_sayim"] = [[None if r[hk_[0]] is None else str(r[hk_[0]]), int(r["count"])]
+                                            for r in yazilan.groupBy(hk_[0]).count().orderBy("count", ascending=False).limit(12).collect()]
             if ozet and ozet.get("kimlik"):
                 # SON DENETIM: yazilan tabloda anahtarin farkli birlesim sayisi (satir sayisina esitse kimlik basina tek satir)
                 var_ = dict((c.lower(), c) for c in yazilan.columns)
