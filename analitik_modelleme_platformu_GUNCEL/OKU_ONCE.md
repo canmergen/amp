@@ -6627,3 +6627,20 @@ açıkken rolün kolonu listeden seçilince form ekranda kalıyordu.
 - **04'te alınan kolon yeni veri seti yazmaz.** Adım bir TANIMDIR: kolon bu tablonun kolonu sayılır ve onu okuyan her iş (kolon
   özeti, profil, örneklem, sade veri seti) eşleşmeyi kendi çalışırken yapar. Kolonu taşıyan fiziksel veri setleri «Sade Veri
   Seti» (12) ve örneklem veri setidir (14); kaynak tablolar değişmez.
+
+## Başka tablodan kolon alma ekranı sadeleşti (05'teki adım, 04'teki form, eşleşme ölçümü)
+
+Kullanıcının şikâyeti: yazının yeri belli değil, «İptal» ayrı satırda sola yapışık, açıklamalar kötü ve anlaşılmıyor.
+
+- **Her satır «etiket | içerik».** Satır sonlarındaki gri açıklama yazıları kaldırıldı («tablosundan kolon alınır», «işaretli
+  olanlarla eşleştirilir …», «aynı bilgiyi taşıyan ama adı farklı …», «… bu adla yazılır; boş bırakılırsa …»): ne işe yaradıkları
+  satır başlığının ya da kutunun ipucundadır. Satırda yalnız iki seçim kutusu arasındaki «=» kalır.
+- **04 formu.** Başlıkta yalnız ad ve sağda «Kapat» (açıklama cümlesi yok). «… tablosunun [kolon] kolonu» cümlesi yerine ayrı
+  satırlar: «Hedefin tablosu», «Hedef kolonu», «Bu tablodaki adı» (öteki rollerde rolün adıyla). «Ne yapılacak» cümlesinin sonu
+  kısaldı: «Kolon sonraki hazırlık adımlarına (05) adım olarak yazılır ve hedef olarak seçilir; kaynak tablolar değişmez.»
+- **Eşleşme ölçümü satırı.** Künye iki çip: mavi «Tablonun tamamı» / «Hızlı tarama» ve gri zaman (süre zamanın ipucunda). Süren
+  iş ve iptal AYNI satırda: mavi «Denetleniyor: süre» çipi ve yanında «İptal»; iptal edilince gri «İptal edildi» çipi (önceden
+  ayrı, sola yapışık bir satırdı). Tabloların satır sayıları sonuç tablosunun grup başlıklarının altında.
+- **Kodun önerisi.** Renkli kutu ve numaralı liste yerine öteki satırlarla aynı düzende bir satır («Kodun önerisi» | notlar alt
+  alta).
+- Hesap, istekler ve kayıt değişmedi; yalnız görünüm ve metinler.
