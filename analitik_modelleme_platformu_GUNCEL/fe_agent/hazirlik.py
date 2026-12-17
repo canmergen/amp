@@ -24,6 +24,11 @@ ve «adim ustundekilere bakar» kuralini belirler. Spark filtreyi okuma asamasin
 
 Rol secimi (tekil kimlik, hedef, donem, segment) adim DEGILDIR: veriyi degistirmez, adimlarin urettigi SON kolon listesinden
 secilir.
+
+IKI BOLUM (ekranda): adimlar rol seciminden ONCE (03) ve SONRA (05) olmak uzere iki bolumde gorunur. Liste yine TEKTIR ve
+siralidir; rollerden sonraki bolumun adimlari "sonra": True tasir ve listenin SONUNDADIR (dogrula: once «sonra» olmayanlar, sonra
+olanlar; sira korunur). Hesap ayni kalir (tek sirali liste); «sonra» yalniz adimin ekranda hangi bolumde durdugunu soyler. Rol
+bolumunde baska tablodan alinan hedef, rollerden sonraki bolume adim olarak yazilir.
 """
 from fe_agent import duzenleme, on_filtre
 
@@ -56,6 +61,25 @@ def _uretilen(adim):
     except Exception:           # pylint: disable=broad-except
         pass
     return []
+
+
+def _sonra(adim):
+    return bool(isinstance(adim, dict) and adim.get("sonra"))
+
+
+def _isaretli(adim, sonra):
+    """Adimin, bolum isaretiyle hali ("sonra" yalniz True iken yazilir: eski kayitlar ve imzalar degismez)."""
+    cikti = dict((k, v) for k, v in adim.items() if k != "sonra")
+    if sonra:
+        cikti["sonra"] = True
+    return cikti
+
+
+def bolumle(adimlar):
+    """Adimlar, bolum sirasiyla: once rollerden ONCEKI bolumun adimlari, sonra rollerden SONRAKI bolumunkiler (her bolumde
+    yazildiklari sira korunur)."""
+    adimlar = list(adimlar or [])
+    return [a for a in adimlar if not _sonra(a)] + [a for a in adimlar if _sonra(a)]
 
 
 def _ekle_dogrula(a, turler, var, tablolar):
@@ -94,6 +118,7 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True, tablolar=None):
         raise ValueError("Hazırlık adımları liste olmalı.")
     if len(adimlar) > EN_COK_ADIM:
         raise ValueError("En çok %d hazırlık adımı tanımlanabilir." % EN_COK_ADIM)
+    adimlar = bolumle(adimlar)              # (rollerden sonraki bolumun adimlari sonda)
     var = [str(k) for k in kolonlar or []]
     turler = dict((k, v) for k, v in (turler or {}).items() if k in var)
     sonraki = [_uretilen(a) if isinstance(a, dict) else [] for a in adimlar]
@@ -109,7 +134,7 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True, tablolar=None):
                 if kolon_say > duzenleme.EN_COK_TURET:
                     raise ValueError("En çok %d yeni kolon tanımlanabilir." % duzenleme.EN_COK_TURET)
                 t = duzenleme.dogrula([a.get("tanim")], turler, var)[0]
-                temiz.append({"tur": "kolon", "tanim": t})
+                temiz.append(_isaretli({"tur": "kolon", "tanim": t}, _sonra(a)))
                 var = var + [t["ad"]]
                 turler[t["ad"]] = duzenleme.cikti_turu(t, turler)
             elif a["tur"] == "ekle":
@@ -119,7 +144,7 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True, tablolar=None):
                 ekle_say += len(e["kolonlar"])
                 if ekle_say > duzenleme.EN_COK_EKLE:
                     raise ValueError("Başka tablolardan en çok %d kolon alınabilir." % duzenleme.EN_COK_EKLE)
-                temiz.append(e)
+                temiz.append(_isaretli(e, _sonra(a)))
                 for k in e["kolonlar"]:
                     var = var + [k["ad"]]
                     turler[k["ad"]] = k["tip"]
@@ -130,7 +155,7 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True, tablolar=None):
                 kosul_say += len(k)
                 if kosul_say > on_filtre.EN_COK_KOSUL:
                     raise ValueError("Filtre adımlarında toplam en çok %d koşul yazılabilir." % on_filtre.EN_COK_KOSUL)
-                temiz.append({"tur": "filtre", "kosullar": k})
+                temiz.append(_isaretli({"tur": "filtre", "kosullar": k}, _sonra(a)))
         except ValueError as e:
             # adim, kendinden SONRA tanimlanan bir yeni kolona bakiyorsa neden budur: ne yapilacagi soylenir
             ileride = [b for b in _bakilan(a) if b and b not in var and any(b in u for u in sonraki[i + 1:])]
@@ -167,12 +192,19 @@ def eskiden(turet, filtre_):
     return adimlar
 
 
+def _sonraya_bakar(adim, adimlar):
+    """Adim, rollerden SONRAKI bolumde uretilen bir kolona bakiyor mu (oyleyse o bolume yazilmalidir)."""
+    sonra_uretilen = set(n for a in adimlar or [] if _sonra(a) for n in _uretilen(a) if n)
+    return any(b in sonra_uretilen for b in _bakilan(adim) if b)
+
+
 def turet_degistir(adimlar, turet):
     """ESKI YAZIM (yeni kolonlarin TAM sirali listesi verilir; or. dil modelinin onerisi uygulanirken): adimlara islenir. Yeni
     kolon adimlarinin YERLERI korunur ve verilen liste o yerlere SIRAYLA yazilir (adi degisen kolon yerinde kalir); fazla gelen
     tanim SONA eklenir, fazla kalan yer silinir. Listede artik olmayan yeni kolona bakan filtre kosullari da duser (eski
     davranis: var olmayan kolonun kosulu sayilmazdi). Baska tablodan kolon adimlari OLDUGU GIBI kalir (verilen listedeki «ekle»
-    tanimlari o adimlarindir: sayilmaz)."""
+    tanimlari o adimlarindir: sayilmaz). Adimin BOLUMU ("sonra") korunur; sona eklenen yeni tanim rollerden ONCEKI bolume
+    yazilir, rollerden sonraki bolumde uretilen bir kolona bakiyorsa o bolume."""
     turet = [t for t in turet or [] if isinstance(t, dict) and duzenleme.tur(t) != "ekle"]
     yeni_adlar = set(str(t.get("ad") or "").strip() for t in turet)
     cikan = set(a["tanim"]["ad"] for a in adimlar or [] if a.get("tur") == "kolon" and a["tanim"]["ad"] not in yeni_adlar)
@@ -180,22 +212,26 @@ def turet_degistir(adimlar, turet):
     for a in adimlar or []:
         if a.get("tur") == "kolon":
             if sira:
-                cikti.append({"tur": "kolon", "tanim": sira.pop(0)})
+                cikti.append(_isaretli({"tur": "kolon", "tanim": sira.pop(0)}, _sonra(a)))
         elif a.get("tur") == "ekle":
             cikti.append(a)
         else:
             kalan = [k for k in a.get("kosullar") or [] if k.get("kolon") not in cikan]
             if kalan:
-                cikti.append({"tur": "filtre", "kosullar": kalan})
-    return cikti + [{"tur": "kolon", "tanim": t} for t in sira]
+                cikti.append(_isaretli({"tur": "filtre", "kosullar": kalan}, _sonra(a)))
+    for t in sira:
+        yeni = {"tur": "kolon", "tanim": t}
+        cikti.append(_isaretli(yeni, _sonraya_bakar(yeni, cikti)))
+    return bolumle(cikti)
 
 
 def filtre_degistir(adimlar, filtre_):
     """ESKI YAZIM (kosullarin TAM duz listesi verilir; TEMIZ bicimde): adimlara islenir. Var olan kosul kendi adiminda kalir,
-    listede olmayan cikarilir, yeni gelenler SON adim filtreyse ona, degilse sona eklenen yeni bir filtre adimina yazilir."""
+    listede olmayan cikarilir, yeni gelenler BOLUMUNUN son adimi filtreyse ona, degilse o bolumun sonuna eklenen yeni bir filtre
+    adimina yazilir. Yeni kosulun bolumu: rollerden ONCEKI bolum; rollerden sonraki bolumde uretilen bir kolona bakiyorsa o bolum."""
     kalan = [dict(k) for k in filtre_ or []]
     cikti = []
-    for a in adimlar or []:
+    for a in bolumle(adimlar):
         if a.get("tur") != "filtre":
             cikti.append(a)
             continue
@@ -205,12 +241,16 @@ def filtre_degistir(adimlar, filtre_):
                 kalan.remove(k)
                 tutulan.append(k)
         if tutulan:
-            cikti.append({"tur": "filtre", "kosullar": tutulan})
-    if kalan:
-        if cikti and cikti[-1].get("tur") == "filtre":
-            cikti[-1] = {"tur": "filtre", "kosullar": list(cikti[-1]["kosullar"]) + kalan}
+            cikti.append(_isaretli({"tur": "filtre", "kosullar": tutulan}, _sonra(a)))
+    for sonra in (False, True):
+        yeni = [k for k in kalan if _sonraya_bakar({"tur": "filtre", "kosullar": [k]}, cikti) == sonra]
+        if not yeni:
+            continue
+        bolum = [i for i, a in enumerate(cikti) if _sonra(a) == sonra]
+        if bolum and cikti[bolum[-1]].get("tur") == "filtre":
+            cikti[bolum[-1]] = _isaretli({"tur": "filtre", "kosullar": list(cikti[bolum[-1]]["kosullar"]) + yeni}, sonra)
         else:
-            cikti.append({"tur": "filtre", "kosullar": kalan})
+            cikti.insert(bolum[-1] + 1 if bolum else (len(cikti) if sonra else 0), _isaretli({"tur": "filtre", "kosullar": yeni}, sonra))
     return cikti
 
 

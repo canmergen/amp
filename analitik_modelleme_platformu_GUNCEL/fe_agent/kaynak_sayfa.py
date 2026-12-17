@@ -1678,10 +1678,10 @@ def hedef_ek(t):
 
 
 def hedef_ek_kaydet(durum, tablo, govde):
-    """Hedefi baska tablodan ALIR: govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}. Alma, hazirlik adimlarinin
-    SONUNA «Başka tablodan kolon» adimi olarak yazilir ve alinan kolon HEDEF ROLU olarak secilir: hedef tablonun kolonudur
-    (sonraki hazirlik adimlari ona bakabilir; kolon ozeti, orneklem ve sade tablo onu tasir). Ayri bir «hedef_ek» tanimi
-    YAZILMAZ (eski tanim varsa silinir)."""
+    """Hedefi baska tablodan ALIR: govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}. Alma, ROLLERDEN SONRAKI
+    hazirlik adimlarinin (ekranda 05) SONUNA «Başka tablodan kolon» adimi olarak yazilir ve alinan kolon HEDEF ROLU olarak
+    secilir: hedef tablonun kolonudur (o bolume eklenen sonraki adimlar ona bakabilir; kolon ozeti, orneklem ve sade tablo onu
+    tasir). Ayri bir «hedef_ek» tanimi YAZILMAZ (eski tanim varsa silinir)."""
     klasor = _klasor(durum)
     govde = govde if isinstance(govde, dict) else {}
 
@@ -1712,8 +1712,8 @@ def hedef_ek_kaydet(durum, tablo, govde):
             raise AdimHatasi("Hedef kolonunun adı harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter.")
         if ad.lower() in set(str(c).lower() for c in butun_kolonlar(t)):
             raise AdimHatasi("«%s» adında bir kolon bu tabloda zaten var." % ad)
-        # ADIM OLARAK: var olan adimlarin SONUNA (dogrulama ve tablonun kolonu olma: _hazirlik_yaz)
-        _hazirlik_yaz(tablo, t, hazirlik_adimlari(t) + [{"tur": "ekle", "tablo": oteki_ad, "anahtar": anahtar, "kolonlar": [{"kolon": kolon, "ad": ad}]}], veri)
+        # ADIM OLARAK: rollerden SONRAKI bolumun sonuna (butun adimlarin sonu; dogrulama ve tablonun kolonu olma: _hazirlik_yaz)
+        _hazirlik_yaz(tablo, t, hazirlik_adimlari(t) + [{"tur": "ekle", "tablo": oteki_ad, "anahtar": anahtar, "kolonlar": [{"kolon": kolon, "ad": ad}], "sonra": True}], veri)
         t.pop("hedef_ek", None)
         rl = roller(t)
         rl["hedef"] = {"kolonlar": [ad], "yok": False}        # (alinan kolon hedeftir)
@@ -1929,19 +1929,24 @@ def hazirlik_adimlari(t):
     if not isinstance(ham, list):
         return hazirlik.eskiden(sade_turetleri(t), ornek_filtresi(t))
     var, cikti = set(butun_kolonlar(t)), []
+
+    def ekle(adim, a):
+        if a.get("sonra"):              # (rollerden SONRAKI bolumun adimi: hazirlik.py «IKI BOLUM»)
+            adim["sonra"] = True
+        cikti.append(adim)
     for a in ham:
         if not isinstance(a, dict):
             continue
         if a.get("tur") == "kolon" and isinstance(a.get("tanim"), dict) and a["tanim"].get("ad"):
-            cikti.append({"tur": "kolon", "tanim": dict(a["tanim"])})
+            ekle({"tur": "kolon", "tanim": dict(a["tanim"])}, a)
         elif a.get("tur") == "filtre":
             kalan = [dict(k) for k in a.get("kosullar") or [] if isinstance(k, dict) and k.get("kolon") in var]
             if kalan:
-                cikti.append({"tur": "filtre", "kosullar": kalan})
+                ekle({"tur": "filtre", "kosullar": kalan}, a)
         elif a.get("tur") == "ekle" and a.get("tablo") and isinstance(a.get("kolonlar"), list) and a["kolonlar"]:
-            cikti.append({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
-                          "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]})
-    return cikti
+            ekle({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
+                  "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, a)
+    return hazirlik.bolumle(cikti)
 
 
 def ekle_tablolari(veri, tablo):
@@ -2493,7 +2498,7 @@ def sade_olustur(durum, tablo, esli=False):
     if ek.get("hedef_ek"):
         neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"], adimdan=not hedef_ek(t))
         if neden:
-            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (04)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (03) ya da özetlemenin anahtarını (10) düzeltin."))
+            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (04)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (03, 05) ya da özetlemenin anahtarını (11) düzeltin."))
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
             return

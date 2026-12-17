@@ -6535,3 +6535,30 @@ Eski hali her kolonu çip olarak ve ayrıca bütün kolonları bir tabloda çizi
 
 Öneri tablonun açıklamasına ve kolon özetine dayanır. Kolon özeti yokken «Önce kolon özetini hesaplayın (05)», özet var ama
 tablo açıklaması yokken «Önce tablo açıklamasını yazdırın (06)» ipucuyla kapalıdır. 09'daki «Öneri Al» değişmedi.
+
+## Hazırlık adımları rol seçiminden hem ÖNCE (03) hem SONRA (05); bölüm numaraları 01–15
+
+Kullanıcının isteği: hazırlık adımları «04 Tekil Kimlik, Hedef, Dönem ve Segment»in hem öncesinde hem sonrasında eklenebilsin
+(ör. hedef 04'te başka tablodan alınır, ardından hedefe bakan filtre ya da yeni kolon yazılır).
+
+- **Ekran.** Yapılandırma bloğu: 01 İlk Satırlar, 02 Çalışılacak Kolonlar, 03 Hazırlık Adımları, 04 Roller, **05 Sonraki Hazırlık
+  Adımları**. 05, 03 ile AYNI düzenleyicidir (yeni kolon, başka tablodan kolon, filtre; aynı düğmeler, aynı kutular). «Dil
+  Modeline Önerdir» yalnız 03'tedir (önerilen adım 03'e yazılır; 05'te üretilen bir kolona bakıyorsa 05'e).
+- **Tek liste.** Adımlar yine TEK sıralı listedir (`t["hazirlik"]`); 05'in adımları `"sonra": True` taşır ve listenin sonundadır
+  (`hazirlik.bolumle`; `hazirlik.dogrula` bu sırayı kendi kurar). Adım numarası iki bölümde kesintisiz sürer (03: 1., 2.; 05: 3.).
+  Hesap değişmedi: işler aynı iki düz listeyi okur (`sade_turet`, `ornek_filtre`); `sonra` yalnız adımın ekrandaki bölümüdür.
+- **Kural aynı:** bir adım yalnız üstündekilerin ürettiği kolonlara bakar. Bu yüzden 03'ün adımı 05'te üretilen (ya da 04'te
+  alınan hedef) kolonu göremez; 05'in adımı 03'ün ürettiklerini görür.
+- **Bölüm değiştirme.** 03'ün SON adımında «Aşağı» adımı 05'in başına, 05'in İLK adımında «Yukarı» adımı 03'ün sonuna taşır
+  (sıra değişmez, yalnız bölüm; ipucu hedef bölümü adıyla söyler).
+- **04'te başka tablodan alınan hedef** artık 05'e adım olarak yazılır (`hedef_ek_kaydet`: `sonra: True`); önceden 03'ün sonuna
+  yazılıyordu. Daha önce 03'e yazılmış hedef adımı yerinde durur; «Aşağı» ile 05'e alınabilir.
+- **Hata çipi** adımı olan bölümde görünür: «Kaydedilemedi» en son dokunulan bölümde, «Adımlar uygulanamıyor» sunucunun
+  söylediği adımın bölümünde. Ekran kayıtlı adımlara geri döndürülünce eski «Kaydedilemedi» çipi kalkar (önceden kalıyordu).
+- **Numaralar.** Ana tablo: 01–05 Yapılandırma, 06 Kolon Özeti, 07 Tablo Açıklaması, 08 Kolon Açıklamaları, 09 Kimlik İçi Profil,
+  10 Dil Modelinin Düzenleme Önerisi, 11 Kimlik Başına Özetleme, 12 Sade Veri Seti, 13 Strateji, 14 Veri Seti, 15 Örneklemin Kolon
+  Özeti. Sade tablonun kendi sekmesi: 01–08, örneklem 09–11 (orada 03 ve 05 yalnız filtre adımı alır). Sunucu tablosunda 03 ve 05
+  yoktur (01–06). Metinlerdeki bölüm numaraları buna göre güncellendi; örneklem stratejisindeki «kimlik ve hedef yukarıda (…)»
+  yazısı yanlış numarayı gösteriyordu (05), düzeltildi (04).
+- **Testler.** `hazirlik_test` (+9: bölümleme, çift dikiş, eski yazımlar), `hedef_ek_test` (hedef 05'e), `sonra_ui.js` (16: yer,
+  boş hal, kayıt, kesintisiz numara, bölüm değiştirme, hata çipinin bölümü, simetri), `ekle_ui.js`, `hazir_ui.js`, `rol_ui.js`.
