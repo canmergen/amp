@@ -6244,6 +6244,7 @@ Dil modelinin düzenleme önerisi bölüm 10'da duruyordu; yeni kolon ve filtre 
 başlığında «Dil Modeline Önerdir» var: bölüm 10'daki isteğin AYNISINI gönderir (aynı kayıt) ve yalnız o bölüme ait önerileri
 bölümün içinde gösterir; «Uygula» öneriyi o bölüme yazar, orada değiştirilebilir. Numaralar bölüm 10'dakiyle aynıdır. Kolon özeti
 yokken düğme kapalıdır (öneri kolonların değerlerine dayanır; nedeni ipucunda). Not yazmak ve önerinin tamamı için bölüm 10.
+Öneri başka yerden istendiyse ve bu bölüme bir şey önerilmediyse bölümde «Yok» satırı çıkmaz (bölüm kapalı kalır).
 
 ## Adı farklı kolonlarla eşleşme (hedef başka tablodan)
 
@@ -6270,3 +6271,35 @@ yarıda kalıyordu, (2) Dataiku'da süren bir kolon özeti işi varsa reddediliy
 - **Süren özet işi** (bu süreçte izlenmeyen, Dataiku'da süren): iş reddedilmez; özetin bitmesi beklenir (ekranda «süren kolon
   özeti işinin bitmesi bekleniyor» yazar), sonra başlar. Bekleme sınırında da bitmezse nedeniyle vazgeçilir; özet durdurulmaz.
 - Denetim: `profil_test.py`, `hedef_ek_test.py`.
+
+## Kaynak tablo sekmesi: seçili tablonun rengi, «Birleştirme» kutusu, adım adım açılan yapılandırma, rollerin onayı
+
+Sekme «her şey bir anda açık» duruyordu ve hangi tabloda çalışıldığı yalnız sekmenin üst çizgisinden anlaşılıyordu.
+
+- **Sekmede yalnız tablonun adı.** «N eksik» rozeti (açıklaması eksik kolon sayısı) kaldırıldı; ipucunda ad, yer ve kolon sayısı
+  yazar. Açıklama ilerlemesi tablonun başlık kartındaki çiplerde durur.
+- **Seçili tablo kırmızı.** Seçili sekme kurumun kırmızısıyla DOLU, yazısı beyaz. Çubuğun alt çizgisi aynı kırmızı ve altındaki
+  sayfanın TAMAMI (başlık kartı ve bütün bloklar, en alta kadar) açık kırmızı zeminli tek bir çerçevenin içinde
+  (`.kts-tablo`, `--kts-sayfa`). Bölüm kartları kendi zemininde kalır: yazılar koyu, okunur.
+- **«Birleştirme» sekme değil kutu.** «Gösterge Paneli Oluştur» düğmesinin biçiminde, ters renkte: koyu dolgu, beyaz yazı,
+  kırmızı sert gölge; solunda sayfadaki tablo sayısı. Seçiliyken basılı durur. Sayfası koyu (nötr) çerçevededir: kırmızı zemin
+  yalnız tablo sayfalarına aittir.
+- **«Dil Modeline Yorumlat» 01'de yok.** Yorum yalnız ilk satırlara bakılarak istenmez: düğme Genel Bakış'ta, kolon özetinin
+  altındaki «Dil Modelinin Yorumu» kutusunun başlığında durur ve kolon özeti varken görünür (yorum yokken kutuda gri «Yok»).
+  08 Kolon Açıklamaları'ndaki düğme aynı kalır.
+- **03 Yeni Kolonlar ve 04 Ön Filtre kapalı başlar.** İsteğe bağlı bölümler içerik yokken yalnız başlıktır (kesikli çerçeve,
+  gri «Yok», «Yeni Kolon Ekle» / «Koşul Ekle» ve «Dil Modeline Önerdir» başlıkta). Kullanıcı düğmeye basınca ilk tanım açılır;
+  tanım varken ekleme düğmesi tanımların altındadır. Son tanım silinince bölüm yeniden kapanır. Dil modelinin bu bölüme önerisi
+  varsa bölüm açılır; öneri başka yerden istendiyse ve bu bölüme bir şey yoksa kapalı kalır.
+- **05 Roller: varsayılan «Yok».** Kolonu seçilmeyen rolün seçim kutusunda «Yok» seçili durur («Seçin» ve sarı «Yok
+  (oluşturulacak)» çipi kalktı): seçim vardır, tabloda öyle bir kolon yoktur. Hedef başka tablodan alınıyorsa kutuda «Başka
+  tablodan alınacak» yazar. «Oluştur» / «Kuralla Oluştur» / «Başka Tablodan Al» kolonu olmayan rolün altında, isteğe bağlıdır.
+- **Rollerin onayı** (`kaynak_sayfa.rol_onayli`, `rol_onayla`; işlem `rol_onayla`). Bölümün son satırı: sarı «Onay bekliyor» ve
+  «Onayla ve Devam Et»; onaydan sonra yeşil «Onaylandı». Onaylanmadan Yapılandırma'dan sonraki bloklar (Genel Bakış, Tanımlar,
+  Düzenleme, Örneklem) AÇILMAZ (`.kts-onaysiz`). Onay, kolonu olmayan rolleri «yok» işaretler (hafızaya ve dil modeline «bu
+  tabloda yok» diye gider). Kayıt: `rol_onay` = onaylanan seçimin imzası (rollerin kolonları + hedefin başka tablodan alınma
+  tanımı): seçim değişince onay kendiliğinden düşer, eski seçime dönülünce geri gelir. Yeni eklenen tablo onaysız başlar; onay
+  kaydı olmayan (bu adımdan önce eklenmiş) tablo ve sade tablo onaylı sayılır, rolü değişince onay ister.
+- **Bölüm başlığında tablonun adı yazmaz.** Her bölümün başlığındaki tablo adı etiketi («01 İlk 20 Satır [TABLO]») kaldırıldı:
+  hangi tabloda çalışıldığını seçili sekme ve sayfanın çerçevesi söyler; ad ayrıca başlık kartında durur.
+- Denetim: `kaynak_test.py` (onay), `rol_ui.js`, `kaynak_ui.js`, `filtre_ui.js`, `sade_ui.js`, `duzen_ui.js`.

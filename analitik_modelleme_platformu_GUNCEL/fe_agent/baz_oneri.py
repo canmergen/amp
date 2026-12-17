@@ -105,7 +105,7 @@ def bilgi_metni(klasor, veri):
         if t.get("tablo_aciklama"):
             satirlar.append("  tablo açıklaması: %s" % str(t["tablo_aciklama"])[:1500])
         rl = ks.roller(t)
-        rol_metni = ["%s: %s" % (ad_, ", ".join(rl[kod]["kolonlar"]) if rl[kod]["kolonlar"] else "yok (oluşturulacak)")
+        rol_metni = ["%s: %s" % (ad_, ", ".join(rl[kod]["kolonlar"]) if rl[kod]["kolonlar"] else "bu tabloda yok")
                      for kod, ad_ in ks.ROLLER if rl[kod]["kolonlar"] or rl[kod]["yok"]]
         if rol_metni:
             satirlar.append("  kullanıcının belirttiği kolonlar: %s" % "; ".join(rol_metni))

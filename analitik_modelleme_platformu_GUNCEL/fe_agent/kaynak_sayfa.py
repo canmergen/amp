@@ -285,7 +285,7 @@ def tablo_ekle(durum, ad):
         veri.setdefault("tablolar", []).append(ad)
         t = veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {},
                                                 "tablo_aciklama": "", "tablo_onay": False, "tablo_notlar": [],
-                                                "tablo_surum": TABLO_SURUM}
+                                                "tablo_surum": TABLO_SURUM, "rol_onay": ""}      # (roller henuz onaylanmadi: rol_onayli)
         if hafiza:
             t["sozluk"] = str(hafiza.get("sozluk") or "")
             if hafiza.get("tablo_surum") == TABLO_SURUM:
@@ -454,8 +454,43 @@ def roller_kaydet(durum, tablo, govde):
             if len(secili) > ROL_KOLON_EN_COK[kod]:
                 raise AdimHatasi("%s için en çok %d kolon seçilebilir." % (ad, ROL_KOLON_EN_COK[kod]))
             yeni[kod] = {"kolonlar": secili, "yok": bool(govde[kod].get("yok")) and not secili}
+        if any(yeni[kod]["kolonlar"] != roller(t)[kod]["kolonlar"] for kod, _ad in ROLLER):
+            t.setdefault("rol_onay", "")        # (eski kayit: degisen rol yeniden onay ister)
         t["roller"] = yeni
     _guncelle(klasor, islev)
+
+
+# ---------------------------------------------------------------------------
+# ROLLERIN ONAYI: kullanici tekil kimlik / hedef / donem / segment secimini «boyle ilerlenecek» diye ONAYLAR; sayfa sonraki
+# bloklari (kolon ozeti, tanimlar, duzenleme, orneklem) onaydan sonra acar. Kolonu secilmeyen rol «Yok»tur: onayda "yok"
+# isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"] = onaylanan secimin IMZASI
+# (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim degisince imza tutmaz: onay kendiliginden duser,
+# eski secime donulurse geri gelir. Anahtari OLMAYAN kayit bu adimdan onceki kayittir (ya da sade tablodur): onayli sayilir.
+# ---------------------------------------------------------------------------
+def _rol_imza(t):
+    h = hedef_ek(t)
+    rl = roller(t)
+    return json.dumps([[kod, rl[kod]["kolonlar"]] for kod, _ad in ROLLER] + [[h["tablo"], h["kolon"], h["anahtar"]] if h else None],
+                      ensure_ascii=False)
+
+
+def rol_onayli(t):
+    """Roller onayli mi (bkz. yukaridaki aciklama)."""
+    if "rol_onay" not in t:
+        return True
+    return bool(t.get("rol_onay")) and t["rol_onay"] == _rol_imza(t)
+
+
+def rol_onayla(durum, tablo):
+    """Simdiki rol secimini onaylar: kolonu olmayan roller «yok» isaretlenir."""
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        rl = roller(t)
+        for kod, _ad in ROLLER:
+            rl[kod]["yok"] = not rl[kod]["kolonlar"]
+        t["roller"] = rl
+        t["rol_onay"] = _rol_imza(t)
+    _guncelle(_klasor(durum), islev)
 
 
 def _tablo_gocur(t):
@@ -1607,6 +1642,7 @@ def hedef_ek_kaydet(durum, tablo, govde):
         if neden:
             raise AdimHatasi(neden)
         t["hedef_ek"] = dict(tanim, zaman=time.time())
+        t.setdefault("rol_onay", "")            # (hedefin kaynagi degisti: yeniden onay)
         rl = roller(t)
         rl["hedef"] = {"kolonlar": [], "yok": True}          # (hedef bu tabloda yok: sade tabloda olusacak)
         t["roller"] = rl
@@ -1614,7 +1650,11 @@ def hedef_ek_kaydet(durum, tablo, govde):
 
 
 def hedef_ek_sil(durum, tablo):
-    _guncelle(_klasor(durum), lambda v: _tablo(v, tablo).pop("hedef_ek", None))
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if t.pop("hedef_ek", None) is not None:
+            t.setdefault("rol_onay", "")        # (hedefin kaynagi degisti: yeniden onay)
+    _guncelle(_klasor(durum), islev)
 
 
 def hedef_ek_alani(veri, tablo):
@@ -3256,7 +3296,8 @@ def alan(durum):
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
-                          "roller": roller(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
+                          # rol_onay: rol secimi onayli mi (sayfa sonraki bloklari onaydan sonra acar: rol_onayli)
+                          "roller": roller(t), "rol_onay": rol_onayli(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;
                           # hedef: hedefin nereden okunacagi | None)
@@ -3390,6 +3431,8 @@ def islem(durum, ad, govde):
         kolon_secim_kaydet(durum, tablo, govde.get("mod"), govde.get("kolonlar"))
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
+    elif ad == "rol_onayla":
+        rol_onayla(durum, tablo)
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":
