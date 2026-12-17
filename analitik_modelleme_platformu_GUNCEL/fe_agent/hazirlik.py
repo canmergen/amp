@@ -6,12 +6,19 @@ Onceden iki ayri bolum vardi ve sirasi sabitti: once «yeni kolonlar», sonra «
 her adim turu hic, bir kez ya da istendigi kadar kullanilir ve adimlar yukaridan asagi, eklendigi sirayla okunur:
     adim = {"tur": "kolon",  "tanim": <duzenleme tanimi>}           yeni kolon (fe_agent/duzenleme.py)
          | {"tur": "filtre", "kosullar": [<on_filtre kosullari>]}   satir filtresi (kosullar VE ile bagli; fe_agent/on_filtre.py)
+         | {"tur": "ekle", "tablo": oteki tablo, "anahtar": [[bu tablonun kolonu, oteki tablonun kolonu], ...],
+            "kolonlar": [{"kolon": oteki tablodaki kolon, "ad": bu tablodaki adi, "tip"}]}
+                                                                    BASKA TABLODAN KOLON: eslesme kolonlari ayni olan satirin
+                                                                    degerleri (left join; satir sayisi degismez; duzenleme «ekle»)
 KURAL: bir adim yalniz KAYNAK kolonlara ve KENDINDEN ONCEKI adimlarin urettigi yeni kolonlara bakabilir. Yeni kolon artik
-onceki bir yeni kolondan da uretilebilir (zincir).
+onceki bir yeni kolondan da uretilebilir (zincir). Baska tablodan alinan kolon da yeni kolondur: sonraki adimlar ona bakabilir,
+rol (tekil kimlik, hedef, donem, segment) olarak secilebilir; eslesme kolonu onceki bir adimin urettigi kolon olabilir.
 
 HESAP SIRASI: adimlarin hepsi satir satir calisir (yeni kolon o satirin degerlerinden hesaplanir, filtre o satira bakar; hicbiri
 baska satirlara bakmaz). Bu yuzden «yeni kolonlar tanim sirasiyla, sonra butun filtreler» hesabi, adimlarin yazildigi sirayla
 hesaplanmasiyla AYNI sonucu verir (filtre, baktigi kolon var oldugu surece nerede uygulanirsa uygulansin ayni satirlari birakir).
+Baska tablodan kolon alma da satir satirdir: oteki tabloda anahtar basina TEK satir oldugu icin (degilse hesap durur) her satir
+kendi anahtarinin degerini alir, satir eklenmez / cikmaz; bu yuzden filtreden once ya da sonra yapilmasi sonucu degistirmez.
 Isler bu yuzden iki duz liste alir: turetler(adimlar) (sirali) ve filtre(adimlar) (duz); adim sirasi ekrandaki okuma sirasidir
 ve «adim ustundekilere bakar» kuralini belirler. Spark filtreyi okuma asamasina kendisi iter: hiz farki da olmaz.
 
@@ -21,7 +28,7 @@ secilir.
 from fe_agent import duzenleme, on_filtre
 
 EN_COK_ADIM = 30
-TUR_ADI = {"kolon": "Yeni kolon", "filtre": "Filtre"}
+TUR_ADI = {"kolon": "Yeni kolon", "filtre": "Filtre", "ekle": "Başka tablodan kolon"}
 
 
 def _bakilan(adim):
@@ -29,6 +36,8 @@ def _bakilan(adim):
     try:
         if adim.get("tur") == "filtre":
             return [str(k.get("kolon") or "") for k in adim.get("kosullar") or [] if isinstance(k, dict)]
+        if adim.get("tur") == "ekle":
+            return [str(c[0]) for c in adim.get("anahtar") or [] if isinstance(c, (list, tuple)) and len(c) == 2]
         t = adim.get("tanim") or {}
         if duzenleme.tur(t) == "kural":
             return [str(k.get("kolon") or "") for kural in t.get("kurallar") or [] for k in (kural or {}).get("kosullar") or [] if isinstance(k, dict)]
@@ -37,10 +46,48 @@ def _bakilan(adim):
         return []
 
 
-def dogrula(adimlar, turler, kolonlar, kolon_olur=True):
+def _uretilen(adim):
+    """Ham adimin urettigi kolon adlari (bozuk girdide bos)."""
+    try:
+        if adim.get("tur") == "kolon":
+            return [str((adim.get("tanim") or {}).get("ad") or "").strip()]
+        if adim.get("tur") == "ekle":
+            return [str((k or {}).get("ad") or (k or {}).get("kolon") or "").strip() for k in adim.get("kolonlar") or [] if isinstance(k, dict)]
+    except Exception:           # pylint: disable=broad-except
+        pass
+    return []
+
+
+def _ekle_dogrula(a, turler, var, tablolar):
+    """«Başka tablodan kolon» adiminin TEMIZ hali (her kolon duzenleme «ekle» tanimi olarak dogrulanir)."""
+    kolonlar = a.get("kolonlar")
+    if not isinstance(kolonlar, (list, tuple)) or not kolonlar:
+        raise ValueError("Alınacak en az bir kolon seçin.")
+    temiz, adlar_ = [], set()
+    for k in kolonlar:
+        if not isinstance(k, dict):
+            raise ValueError("Alınacak kolon geçersiz.")
+        ad = str(k.get("ad") or k.get("kolon") or "").strip()
+        if ad.lower() in adlar_:
+            raise ValueError("«%s» adı iki kez kullanılmış." % ad)
+        adlar_.add(ad.lower())
+        temiz.append(duzenleme.dogrula([{"ad": ad, "tur": "ekle", "tablo": a.get("tablo"), "kolon": k.get("kolon"), "anahtar": a.get("anahtar")}],
+                                       turler, var, tablolar if isinstance(tablolar, dict) else {})[0])
+    return {"tur": "ekle", "tablo": temiz[0]["tablo"], "anahtar": temiz[0]["anahtar"],
+            "kolonlar": [{"kolon": t["kolon"], "ad": t["ad"], "tip": t["tip"]} for t in temiz]}
+
+
+def ekle_tanimlari(adim):
+    """«ekle» adiminin duzenleme tanimlari (kolon basina bir tanim; islerin «turet» listesine boyle girer)."""
+    return [{"ad": k["ad"], "tur": "ekle", "tablo": adim["tablo"], "kolon": k["kolon"], "anahtar": [list(c) for c in adim["anahtar"]], "tip": k.get("tip") or "metin"}
+            for k in adim.get("kolonlar") or []]
+
+
+def dogrula(adimlar, turler, kolonlar, kolon_olur=True, tablolar=None):
     """Adimlari SIRAYLA dogrular; TEMIZ halini doner (bos filtre adimi atilir). Hata -> ValueError (mesaj kullaniciya gider;
     hangi adimda oldugu yazar). kolonlar: tablonun KAYNAK kolonlari; turler: onlarin turleri. kolon_olur False ise yeni kolon
-    adimi kabul edilmez (sade tablonun kendi sekmesi, sunucu tablosu)."""
+    ve baska tablodan kolon adimi kabul edilmez (sade tablonun kendi sekmesi, sunucu tablosu). tablolar: kolon alinabilecek
+    oteki tablolar ({ad: {"kolonlar", "tur"}})."""
     if adimlar in (None, ""):
         return []
     if not isinstance(adimlar, (list, tuple)):
@@ -49,8 +96,8 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True):
         raise ValueError("En çok %d hazırlık adımı tanımlanabilir." % EN_COK_ADIM)
     var = [str(k) for k in kolonlar or []]
     turler = dict((k, v) for k, v in (turler or {}).items() if k in var)
-    sonraki = [str(((a or {}).get("tanim") or {}).get("ad") or "").strip() if isinstance(a, dict) and a.get("tur") == "kolon" else "" for a in adimlar]
-    temiz, kolon_say, kosul_say = [], 0, 0
+    sonraki = [_uretilen(a) if isinstance(a, dict) else [] for a in adimlar]
+    temiz, kolon_say, kosul_say, ekle_say = [], 0, 0, 0
     for i, a in enumerate(adimlar):
         if not isinstance(a, dict) or a.get("tur") not in TUR_ADI:
             raise ValueError("%d. adım geçersiz." % (i + 1))
@@ -65,6 +112,17 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True):
                 temiz.append({"tur": "kolon", "tanim": t})
                 var = var + [t["ad"]]
                 turler[t["ad"]] = duzenleme.cikti_turu(t, turler)
+            elif a["tur"] == "ekle":
+                if not kolon_olur:
+                    raise ValueError("Başka tablodan kolon yalnız kaynak Dataiku veri setinde alınır.")
+                e = _ekle_dogrula(a, turler, var, tablolar)
+                ekle_say += len(e["kolonlar"])
+                if ekle_say > duzenleme.EN_COK_EKLE:
+                    raise ValueError("Başka tablolardan en çok %d kolon alınabilir." % duzenleme.EN_COK_EKLE)
+                temiz.append(e)
+                for k in e["kolonlar"]:
+                    var = var + [k["ad"]]
+                    turler[k["ad"]] = k["tip"]
             else:
                 k = on_filtre.dogrula(a.get("kosullar"), turler, var)
                 if not k:
@@ -75,7 +133,7 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True):
                 temiz.append({"tur": "filtre", "kosullar": k})
         except ValueError as e:
             # adim, kendinden SONRA tanimlanan bir yeni kolona bakiyorsa neden budur: ne yapilacagi soylenir
-            ileride = [b for b in _bakilan(a) if b and b not in var and b in sonraki[i + 1:]]
+            ileride = [b for b in _bakilan(a) if b and b not in var and any(b in u for u in sonraki[i + 1:])]
             if ileride:
                 raise ValueError("%d. adım «%s» kolonuna bakıyor ama o kolon daha sonraki bir adımda üretiliyor. Bir adım yalnız üstündeki adımların "
                                  "ürettiği kolonlara bakabilir: adımı aşağı taşıyın ya da yeni kolonun adımını yukarı alın." % (i + 1, ileride[0]))
@@ -84,8 +142,15 @@ def dogrula(adimlar, turler, kolonlar, kolon_olur=True):
 
 
 def turetler(adimlar):
-    """Yeni kolon tanimlari, adim sirasiyla (islerin «turet» listesi)."""
-    return [dict(a["tanim"]) for a in adimlar or [] if a.get("tur") == "kolon"]
+    """Yeni kolon tanimlari, adim sirasiyla (islerin «turet» listesi): yeni kolon adimlarinin tanimlari ve baska tablodan
+    alinan her kolonun «ekle» tanimi."""
+    cikti = []
+    for a in adimlar or []:
+        if a.get("tur") == "kolon":
+            cikti.append(dict(a["tanim"]))
+        elif a.get("tur") == "ekle":
+            cikti.extend(ekle_tanimlari(a))
+    return cikti
 
 
 def filtre(adimlar):
@@ -106,8 +171,9 @@ def turet_degistir(adimlar, turet):
     """ESKI YAZIM (yeni kolonlarin TAM sirali listesi verilir; or. dil modelinin onerisi uygulanirken): adimlara islenir. Yeni
     kolon adimlarinin YERLERI korunur ve verilen liste o yerlere SIRAYLA yazilir (adi degisen kolon yerinde kalir); fazla gelen
     tanim SONA eklenir, fazla kalan yer silinir. Listede artik olmayan yeni kolona bakan filtre kosullari da duser (eski
-    davranis: var olmayan kolonun kosulu sayilmazdi)."""
-    turet = [t for t in turet or [] if isinstance(t, dict)]
+    davranis: var olmayan kolonun kosulu sayilmazdi). Baska tablodan kolon adimlari OLDUGU GIBI kalir (verilen listedeki «ekle»
+    tanimlari o adimlarindir: sayilmaz)."""
+    turet = [t for t in turet or [] if isinstance(t, dict) and duzenleme.tur(t) != "ekle"]
     yeni_adlar = set(str(t.get("ad") or "").strip() for t in turet)
     cikan = set(a["tanim"]["ad"] for a in adimlar or [] if a.get("tur") == "kolon" and a["tanim"]["ad"] not in yeni_adlar)
     sira, cikti = list(turet), []
@@ -115,6 +181,8 @@ def turet_degistir(adimlar, turet):
         if a.get("tur") == "kolon":
             if sira:
                 cikti.append({"tur": "kolon", "tanim": sira.pop(0)})
+        elif a.get("tur") == "ekle":
+            cikti.append(a)
         else:
             kalan = [k for k in a.get("kosullar") or [] if k.get("kolon") not in cikan]
             if kalan:
@@ -150,6 +218,10 @@ def metin(adim):
     """Adimin okunur tek satiri."""
     if adim.get("tur") == "kolon":
         return "%s: %s" % (adim["tanim"]["ad"], duzenleme.aciklama(adim["tanim"]))
+    if adim.get("tur") == "ekle":
+        return "%s tablosundan %s; eşleşme: %s" % (
+            str(adim["tablo"]).split(".")[-1], ", ".join(k["ad"] if k["ad"] == k["kolon"] else "%s (%s adıyla)" % (k["kolon"], k["ad"]) for k in adim["kolonlar"]),
+            ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in adim["anahtar"]))
     return on_filtre.metin(adim.get("kosullar") or [])
 
 
@@ -161,4 +233,6 @@ def kolonlar_adimda(adimlar, kaynak):
         cikti.append(list(var))
         if a.get("tur") == "kolon":
             var = var + [a["tanim"]["ad"]]
+        elif a.get("tur") == "ekle":
+            var = var + [k["ad"] for k in a.get("kolonlar") or []]
     return cikti + [list(var)]

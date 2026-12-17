@@ -6440,3 +6440,48 @@ numaralar bir azalır (`bolumNo`).
 
 Testler: `hazir_ui.js` (zincir, serbest sıra, taşıma / silme kısıtı, sunucu reddi, tasarım ölçümleri), `filtre_ui.js`,
 `sade_ui.js`, `duzen_ui.js`, `rol_ui.js` yeni yapıya göre.
+
+## Hazırlık adımı «Başka tablodan kolon» (`fe_agent/duzenleme.py` «ekle», `fe_agent/hazirlik.py`)
+
+Tabloda olmayan bir bilgi (hedef, dönem, segment, tekil kimlik ya da herhangi bir kolon) sayfadaki başka bir tablodan alınır ve
+bu tablonun kolonu olur. Hazırlık adımlarının üçüncü türüdür: yeni kolon ve filtre adımlarıyla aynı listede, istenen sırada.
+
+- **Adım** (`t["hazirlik"]`): `{"tur": "ekle", "tablo", "anahtar": [[bu tablonun kolonu, o tablonun kolonu], …], "kolonlar":
+  [{"kolon", "ad", "tip"}]}`. Bir adım aynı tablodan, aynı eşleşmeyle bir ya da çok kolon alır; her kolona bu tablodaki adı
+  verilebilir. İşlerin okuduğu düz listede (`t["sade_turet"]`) alınan HER kolon bir tanımdır: `{"ad", "tur": "ekle", "tablo",
+  "kolon", "anahtar", "tip"}`; bu yüzden yeni kolonu taşıyan her yer (kolon özeti, profil, eşleşme denetimi, örneklem, sade
+  tablo, özet hafızası, imzalar) alınan kolonu da taşır.
+- **Hesap:** LEFT JOIN (`duzenleme.spark_ekle` / `pandas_ekle`). Bu tablonun satır sayısı ve sırası DEĞİŞMEZ; karşılığı olmayan
+  ya da eşleşme kolonu boş olan satırda alınan kolon boştur. O tabloda aynı anahtar için birden çok satır varsa hesap DURUR
+  (satırlar çoğalırdı; ne yapılacağı mesajda yazar); o tablonun anahtarı boş satırları hiçbir satırla eşleşmez. Eşleşme
+  kolonlarının ikisi de sayıysa sayı olarak (5 = 5.0), biri metinse metin olarak karşılaştırılır. Aynı tablodan aynı eşleşmeyle
+  art arda alınan kolonlar TEK join ile eklenir.
+- **Sıra ve zincir.** Alınan kolon yeni kolondur: sonraki adımlar ona bakabilir (filtre, yeni kolon, başka bir alma adımının
+  eşleşme kolonu), rol olarak seçilebilir. Eşleşme kolonu önceki bir adımın ürettiği kolon olabilir. Alma satır satır çalıştığı
+  için (anahtar başına tek satır) filtreden önce ya da sonra yapılması sonucu değiştirmez: işler «önce bütün yeni / alınan
+  kolonlar (adım sırasıyla), sonra bütün filtreler» hesaplar. ÇİFT DİKİŞ: `ekle_test.py` (pandas) ve `ekle_spark_test.py`
+  (gerçek Spark) adımları yazıldığı sırayla tek tek uygulayan bağımsız hesapla karşılaştırır; üç sıralamada da aynıdır.
+- **İşlerin girdileri.** Kolon alınan tablolar işin EK GİRDİLERİDİR (`kaynak_sayfa._ek_girdili`, `duzenleme.ekle_tablolari`);
+  tarifler asıl tabloyu istekteki `veri_seti`nden, öteki tabloları adlarıyla bulur (girdi sırasına güvenilmez). Kolon özeti
+  tarifi artık birden çok girdi kabul eder; eşleşme denetiminde ölçülecek tablo istekte `oteki` alanındadır. `ekle_is_test.py`
+  dört tarifi (sade tablo, kolon özeti, profil, eşleşme) taklit Dataiku ve gerçek Spark ile çalıştırır.
+- **Ekran.** «Başka Tablodan Kolon Adımı Ekle»: kolonun tablosu → eşleşme kolonları (adı iki tabloda aynı olanlar işaretli
+  gelir; çiple alınır / çıkarılır) → adı farklı kolon («Çift Ekle») → alınacak kolonlar (çip) → bu tablodaki adı → «Ne
+  yapılacak» (seçimin düz cümlesi; eksikse neyin eksik olduğu) → eşleşme ölçümü. Ölçüm, hedef formundakiyle AYNI araçtır
+  (`eslemeArac`): varsayılan tablonun tamamı; sonuç tablosu iki tabloya göre gruplu; «Bunu Seç» eşleşmeyi değiştirir. Adım
+  tamamlanınca hemen kaydedilir.
+- **Kısıtlar.** Alınan kolona başka bir adım bakıyorsa alma adımı onun altına inemez ve silinemez. Başka tablolardan en çok 30
+  kolon alınır; bir eşleşmede en çok 6 kolon çifti. Yalnız kaynak Dataiku veri setinde tanımlanır (sade tablonun kendi
+  sekmesinde ve sunucu tablosunda yok). Dil modelinin önerisi bu türü üretemez (doğrulama kabul etmez).
+- **İlk satırlar.** Alınan kolonlar ve onlara bakan yeni kolonlar ilk satırlarda HESAPLANMAZ (öteki tablo orada okunmaz);
+  başlıkta gri «İlk satırlarda yok: …» çipi adlarını yazar. Kolon özetinde ve oluşturulan veri setlerinde yer alırlar.
+- **Geçersiz adım.** Kolon alınan tablo sayfadan çıkarılırsa bölümde kırmızı «Adımlar uygulanamıyor: N. adım: …» yazar.
+- **Açıklama.** Alınan kolonun açıklaması kodla yazılır (hangi tablonun hangi kolonu, hangi eşleşmeyle); o tabloda kolonun
+  açıklaması varsa sonuna eklenir.
+- **Hedef için iki yol.** (1) Bu adım: hedef satır düzeyinde, kolon özetinden ÖNCE gelir; filtrelenebilir, örneklem dengesi
+  onu kullanır. (2) Rollerdeki «Başka Tablodan Al»: hedef sade tablo yazılırken, kimlik başına özetlemeden SONRA eklenir
+  (özetlenmiş tabloda yalnız anahtar ve üretilen değişkenler kaldığı için). Özetleme kullanılıyorsa (2), kullanılmıyorsa (1).
+- **Bilinen sınırlar.** Öteki tablo değişirse bu tablonun kayıtlı kolon özeti kendiliğinden yenilenmez (parmak izi yalnız bu
+  tabloya bakar): özet yeniden hesaplatılmalıdır. Spark işi çalışamayıp tablo webapp tarafından okunursa öteki tablo en çok
+  2 milyon satır olabilir (üstünde neden yazar). Dönem / segment rolü alınan kolonsa hızlı tarama o kolona göre katmanlanmaz
+  (dosyalarda yoktur); tam tarama etkilenmez.

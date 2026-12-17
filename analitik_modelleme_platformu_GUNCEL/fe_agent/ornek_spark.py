@@ -335,8 +335,8 @@ def recete_calistir():
     kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
     veri_cikti = [c for c in ciktilar if not kisa(c).upper().endswith("_SONUC")]
     klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
-    if len(girdiler) not in (1, 2) or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
-        raise RuntimeError("Örneklem recipe'inin bir ya da iki girdisi (tablo; varsa hedef tablosu), bir çıktı veri seti ve bir sonuç klasörü olmalı.")
+    if not girdiler or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
+        raise RuntimeError("Örneklem recipe'inin girdisi (tablo; varsa hedef tablosu ve kolon alınan öteki tablolar), bir çıktı veri seti ve bir sonuç klasörü olmalı.")
     klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     try:
         istek = json.loads(dataiku.get_custom_variables().get(ISTEK_DEGISKENI) or "{}")
@@ -355,14 +355,26 @@ def recete_calistir():
         hedef_ek = istek.get("hedef_ek") if sadeli and isinstance(istek.get("hedef_ek"), dict) else None     # sade tabloda hedef baska tablodan
         ikinci = hedef.get("tablo") or (hedef_ek or {}).get("tablo")
         hedef_girdi = [g for g in girdiler if ikinci and kisa(g) == kisa(ikinci)]
-        ana = [g for g in girdiler if g not in hedef_girdi[:1]] or girdiler
+        # ASIL tablo istekteki veri setidir (girdi sirasina guvenilmez; eski istekte yok: hedef tablosu olmayan ilk girdi)
+        ana = ([g for g in girdiler if istek.get("veri_seti") and kisa(g) == kisa(istek["veri_seti"])]
+               or [g for g in girdiler if g not in hedef_girdi[:1]] or girdiler)
         df = dkuspark.get_dataframe(sql, dataiku.Dataset(ana[0]))
         from fe_agent import duzenleme, on_filtre
+        okunan_ = {}
+
+        def digerler(ad_):
+            """«Başka tablodan kolon» (yeni kolonlarin "ekle" turu): oteki tablo, recipe girdileri arasindan ADIYLA bulunur."""
+            es = [g for g in girdiler if g != ana[0] and kisa(g) == kisa(ad_)]
+            if not es:
+                return None
+            if es[0] not in okunan_:
+                okunan_[es[0]] = dkuspark.get_dataframe(sql, dataiku.Dataset(es[0]))
+            return okunan_[es[0]]
         # SIRA (her yontemde): YENI KOLONLAR (turet) -> ON FILTRE (yeni kolonlara da bakabilir) -> kolon secimi.
         # Yeni kolonlar kaynak kolonlardan hesaplanir; filtre yalniz kaynak kolonlara bakiyorsa sonuc eskisiyle aynidir.
         turet = istek.get("turet") if isinstance(istek.get("turet"), list) else []
         kaynak_df = df                  # (dosyalardan okuma kaynak kolonlarla yapilir: yeni kolonlar dosyalarda yoktur)
-        df = duzenleme.spark_uygula(df, turet)
+        df = duzenleme.spark_uygula(df, turet, digerler)
         filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
         kosul = on_filtre.spark_kosul(df, filtre)      # ON FILTRE: evren daralir (kolon seciminden ONCE; her yontemde)
 
@@ -431,7 +443,7 @@ def recete_calistir():
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "satir", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "tablo_satir": tablo_satir, "oran": oran})
         else:
-            okunan = duzenleme.spark_uygula(oku(sql, kaynak_df, dosyalar), turet)       # (dosyalar butun KAYNAK kolonlarla okunur; yeni kolonlar eklenir)
+            okunan = duzenleme.spark_uygula(oku(sql, kaynak_df, dosyalar), turet, digerler)       # (dosyalar butun KAYNAK kolonlarla okunur; yeni kolonlar eklenir)
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sec(okunan.where(on_filtre.spark_kosul(okunan, filtre)) if filtre else okunan))
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"satir": int(yazilan.count()), "kolon": len(yazilan.columns), "dosya": len(dosyalar)})

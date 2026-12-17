@@ -78,6 +78,8 @@ class Durduruldu(Exception):
 # ===========================================================================
 # ORTAK: tip, kisisel veri, kayit
 # ===========================================================================
+DIGER_SATIR_EN_COK = 2000000        # «Başka tablodan kolon»: webapp okuma yolunda oteki tablo en cok bu kadar satir
+
 def tur_bul(s):
     """Kolonun turu dolu degerlerinden: "sayısal" / "tarih" / "metin"; dolu deger yoksa None."""
     import pandas as pd
@@ -1015,7 +1017,8 @@ def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=
         sonuc = ozet_spark.spark_ozet(df, KATEGORI_TEKIL, [k for k, v in pii.items() if v[0] or v[1]], bildir=goster,
                                       kimlik_esik=sozluk_mod.KIMLIK_ESIK, on_adimlar=on, ornek_satir=ORNEK_SATIR,
                                       yerel_en_cok=spark_surec.YEREL_EN_COK_SATIR, tam_tarama=tam_tarama,
-                                      filtre=filtre or None, kolonlar=kolonlar or None, turet=turet or None)
+                                      filtre=filtre or None, kolonlar=kolonlar or None, turet=turet or None,
+                                      digerler=lambda oteki_: spark_surec.tablo(sql, oteki_)[0])
     except Exception as e:      # pylint: disable=broad-except
         bitti.set()
         if dur and dur():
@@ -1145,7 +1148,8 @@ def spark_ozet(ad, ornek, sahip, ilerleme=None, kismi=None, dur=None, katman=Non
                     bitti.set()
                     raise DevamYok()
         else:
-            spark_is.calistir("ozet", [ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None, "kolonlar": list(kolonlar) if kolonlar else None,
+            from fe_agent import duzenleme as duzenleme_
+            spark_is.calistir("ozet", [ad] + [x_ for x_ in duzenleme_.ekle_tablolari(turet) if x_ != ad], {"kategori_tekil": KATEGORI_TEKIL, "kimlik_esik": sozluk_mod.KIMLIK_ESIK, "ornek_satir": ORNEK_SATIR, "katman": katman or None, "kolonlar": list(kolonlar) if kolonlar else None,
                                              "kisisel": [k for k, v in pii.items() if v[0] or v[1]], "tam_tarama": bool(tam_tarama),
                                              "filtre": list(filtre) if filtre else None, "turet": list(turet) if turet else None}, sahip, kosu_id=kosu, devral=True)
     except DevamYok:
@@ -1329,7 +1333,22 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
     parcalar = _parcalar(ad)
     if turet:               # (yeni kolonlar filtreden ONCE: filtre onlara bakabilir)
         from fe_agent import duzenleme
-        parcalar = (duzenleme.pandas_uygula(p_, turet) for p_ in parcalar)
+        okunan_ = {}
+
+        def digerler(oteki):
+            """«Başka tablodan kolon»: oteki tablo webapp tarafindan BIR KEZ okunur (kucuk tablolar icin; buyukse Spark gerekir)."""
+            if oteki not in okunan_:
+                import pandas as pd
+                parca_, satir_ = [], 0
+                for p_ in _parcalar(oteki):
+                    parca_.append(p_)
+                    satir_ += len(p_)
+                    if satir_ > DIGER_SATIR_EN_COK:
+                        raise RuntimeError("%s tablosu webapp tarafından okunamayacak kadar büyük (%s satırdan çok): başka tablodan kolon alma bu "
+                                           "tabloda yalnız Spark işiyle hesaplanır." % (str(oteki).split(".")[-1], "{:,}".format(DIGER_SATIR_EN_COK).replace(",", ".")))
+                okunan_[oteki] = pd.concat(parca_, ignore_index=True) if parca_ else None
+            return okunan_[oteki]
+        parcalar = (duzenleme.pandas_uygula(p_, turet, digerler) for p_ in parcalar)
     if filtre:              # (filtre kolon seciminden ONCE: filtre kolonu secim disinda olabilir)
         from fe_agent import on_filtre
         parcalar = (p_[on_filtre.pandas_maske(p_, filtre)] for p_ in parcalar)

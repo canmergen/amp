@@ -716,7 +716,8 @@ def onizleme(durum, tablo, satir=None):
     try:
         bas = _yeni_kolonlu(_satir_oku(tablo, satir, onbellek=satir == ONIZLEME_SATIR), sade_turetleri(t))      # (yeni kolonlar sonda)
         kalan = set(t.get("kolonlar") or [])
-        return _onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas, satir)
+        # atlanan: ilk satirlarda GOSTERILMEYEN yeni kolonlar (baska tablodan alinanlar ve onlara bakanlar)
+        return dict(_onizleme_kur(bas[[c for c in bas.columns if str(c) in kalan]] if t.get("kolon_secim") else bas, satir), atlanan=ilk_satir_atlanan(t))
     except Exception as e:      # pylint: disable=broad-except
         raise AdimHatasi("«%s» tablosunun ilk satırları okunamadı: %s" % (gorunen_ad(tablo), str(e)[:160]))
 
@@ -1200,13 +1201,30 @@ def _kismi_imza(ozet, dagilim):
 
 
 def _yeni_kolonlu(ornek, turet):
-    """Ilk satirlara YENI kolonlari ekler (kolon tipleri ve kisisel veri denetimi onlari da gorsun); eklenemezse oldugu gibi."""
-    if not turet:
-        return ornek
-    try:
-        return duzenleme.pandas_uygula(ornek, turet)
-    except Exception:           # pylint: disable=broad-except
-        return ornek
+    """Ilk satirlara YENI kolonlari ekler (kolon tipleri ve kisisel veri denetimi onlari da gorsun). Tanimlar SIRAYLA, tek
+    tek eklenir; eklenemeyen atlanir. BASKA TABLODAN alinan kolon ilk satirlarda HESAPLANMAZ (oteki tablo burada okunmaz):
+    o kolon ve ona bakan yeni kolonlar atlanir (ilk_satir_atlanan)."""
+    for x in turet or []:
+        if duzenleme.tur(x) == "ekle":
+            continue
+        try:
+            ornek = duzenleme.pandas_uygula(ornek, [x])
+        except Exception:           # pylint: disable=broad-except
+            pass
+    return ornek
+
+
+def ilk_satir_atlanan(t):
+    """Ilk satirlarda GOSTERILMEYEN yeni kolonlar: baska tablodan alinanlar ve (zincirle) onlara bakanlar."""
+    yok = []
+    for x in sade_turetleri(t):
+        try:
+            bakilan = duzenleme.kullanilan(x)
+        except Exception:       # pylint: disable=broad-except
+            bakilan = []
+        if duzenleme.tur(x) == "ekle" or any(k in yok for k in bakilan):
+            yok.append(x["ad"])
+    return yok
 
 
 def _ozet_calistir(klasor, tablo, devam=None):
@@ -1520,7 +1538,7 @@ def ornek_filtre_kaydet(durum, tablo, filtre):
         except ValueError as e:
             raise AdimHatasi(str(e))
         # (kosullarin TAM listesi: hazirlik adimlarina islenir; var olan kosul adiminda kalir, yenisi sona eklenir)
-        _hazirlik_yaz(tablo, t, hazirlik.filtre_degistir(hazirlik_adimlari(t), temiz))
+        _hazirlik_yaz(tablo, t, hazirlik.filtre_degistir(hazirlik_adimlari(t), temiz), veri)
     _guncelle(klasor, islev)
 
 
@@ -1750,7 +1768,7 @@ def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek, devam=None):
         _sira_al(klasor, tablo, "esleme")
         alindi = True
         _is_yaz(klasor, tablo, "esleme", asama="")
-        sonuc = _mod_isi_kos(klasor, tablo, "esleme", [tablo, oteki], istek, ozet_spark.esleme_yolu(tablo), {"oteki": oteki, "kaynak": kaynak, "istek": istek}, devam, "Eşleşme denetimi")
+        sonuc = _mod_isi_kos(klasor, tablo, "esleme", _ek_girdili([tablo, oteki], istek.get("turet")), dict(istek, oteki=oteki), ozet_spark.esleme_yolu(tablo), {"oteki": oteki, "kaynak": kaynak, "istek": istek}, devam, "Eşleşme denetimi")
         kayit = {"tablo": oteki, "ciftler": [list(c) for c in istek["ciftler"]], "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "turet": list(istek.get("turet") or []),
                  "ana_satir": int(sonuc.get("ana_satir") or 0), "oteki_satir": int(sonuc.get("oteki_satir") or 0), "satirlar": list(sonuc.get("satirlar") or []),
                  "zaman": time.time(), "sure": sonuc.get("gecen")}
@@ -1875,7 +1893,7 @@ def sade_turet_kaydet(durum, tablo, turet):
 
     def islev(veri):
         t = _tablo(veri, tablo)
-        _hazirlik_yaz(tablo, t, hazirlik.turet_degistir(hazirlik_adimlari(t), turet if isinstance(turet, (list, tuple)) else []))
+        _hazirlik_yaz(tablo, t, hazirlik.turet_degistir(hazirlik_adimlari(t), turet if isinstance(turet, (list, tuple)) else []), veri)
     _guncelle(klasor, islev)
 
 
@@ -1900,16 +1918,36 @@ def hazirlik_adimlari(t):
             kalan = [dict(k) for k in a.get("kosullar") or [] if isinstance(k, dict) and k.get("kolon") in var]
             if kalan:
                 cikti.append({"tur": "filtre", "kosullar": kalan})
+        elif a.get("tur") == "ekle" and a.get("tablo") and isinstance(a.get("kolonlar"), list) and a["kolonlar"]:
+            cikti.append({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
+                          "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]})
     return cikti
 
 
-def _hazirlik_yaz(tablo, t, adimlar):
-    """Adimlari dogrulayip tabloya yazar (taslak kilidi altinda cagrilir). Hata -> AdimHatasi."""
+def ekle_tablolari(veri, tablo):
+    """«Başka tablodan kolon al» adiminda kolon alinabilecek tablolar: {tablo adi: {"kolonlar": veri setindeki (fiziksel)
+    kolonlari, "tur": kolon turleri}} (sayfadaki oteki Dataiku veri setleri; isler oteki veri setini OLDUGU GIBI okur)."""
+    cikti = {}
+    for ad in _hedef_ek_adaylari(veri, tablo):
+        t2 = (veri.get("tablo") or {}).get(ad) or {}
+        cikti[ad] = {"kolonlar": _tum_kolonlar(t2), "tur": dict(t2.get("tur") or {})}
+    return cikti
+
+
+def _ek_girdili(girdiler, turet):
+    """Isin girdileri + «ekle» tanimlarinin okudugu oteki tablolar (yinelemeden)."""
+    return list(girdiler) + [x for x in duzenleme.ekle_tablolari(turet) if x not in girdiler]
+
+
+def _hazirlik_yaz(tablo, t, adimlar, veri=None):
+    """Adimlari dogrulayip tabloya yazar (taslak kilidi altinda cagrilir). Hata -> AdimHatasi. veri: taslagin tamami («Başka
+    tablodan kolon al» adimi oteki tablolari oradan gorur)."""
     kaynak, eski = _tum_kolonlar(t), turet_adlari(t)        # (kaynak kolonlar ESKI tanimlara gore ayrilir: sonra degisir)
     turler, acik = t.setdefault("tur", {}), t.setdefault("aciklama", {})
     try:
         temiz = hazirlik.dogrula(adimlar, dict((k, v) for k, v in turler.items() if k in kaynak), kaynak,
-                                 kolon_olur=not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"))
+                                 kolon_olur=not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"),
+                                 tablolar=ekle_tablolari(veri, tablo) if isinstance(veri, dict) else None)
     except ValueError as e:
         raise AdimHatasi(str(e))
     turet = hazirlik.turetler(temiz)
@@ -1926,24 +1964,41 @@ def _hazirlik_yaz(tablo, t, adimlar):
     for x in turet:
         turler[x["ad"]] = duzenleme.cikti_turu(x, turler)
         if x["ad"] not in acik:
-            acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
+            metin_ = duzenleme.aciklama(x)
+            if duzenleme.tur(x) == "ekle" and isinstance(veri, dict):
+                # baska tablodan alinan kolon: o tablodaki aciklamasi (varsa) tanima eklenir
+                oteki_ = ((((veri.get("tablo") or {}).get(x["tablo"]) or {}).get("aciklama") or {}).get(x["kolon"]) or {}).get("metin")
+                if oteki_:
+                    metin_ = "%s Oradaki açıklaması: %s" % (metin_, str(oteki_).strip())
+            acik[x["ad"]] = {"metin": metin_[:1500], "kaynak": "kural", "onay": False}
     _calisilan_kur(t, kaynak)
 
 
 def hazirlik_kaydet(durum, tablo, adimlar):
     """Hazirlik adimlarinin TAM sirali listesini kaydeder (bos liste: adim yok)."""
     klasor = _klasor(durum)
-    _guncelle(klasor, lambda veri: _hazirlik_yaz(tablo, _tablo(veri, tablo), adimlar))
+    _guncelle(klasor, lambda veri: _hazirlik_yaz(tablo, _tablo(veri, tablo), adimlar, veri))
 
 
-def hazirlik_alani(tablo, t):
+def hazirlik_alani(tablo, t, veri=None):
     """Sayfaya giden: {"adimlar": [adim + "metin" (okunur) + "bakabilir": o adimin bakabildigi kolonlar], "sonra": butun
-    adimlardan sonraki kolonlar, "kolon_olur": yeni kolon adimi tanimlanabilir mi, "sinir"}."""
+    adimlardan sonraki kolonlar, "kolon_olur": yeni kolon / baska tablodan kolon adimi tanimlanabilir mi, "sinir", "hata":
+    kayitli adimlar SIMDIKI sayfayla gecerli degilse nedeni (or. kolon alinan tablo sayfadan cikarildi)}. Kolon alinabilecek
+    tablolar ve kolonlari tablonun `hedef_ek.secenekler` alanindadir (ayni liste)."""
     adimlar = hazirlik_adimlari(t)
-    bak = hazirlik.kolonlar_adimda(adimlar, _tum_kolonlar(t))
+    kaynak = _tum_kolonlar(t)
+    bak = hazirlik.kolonlar_adimda(adimlar, kaynak)
+    olur = not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak")
+    hata = ""
+    if isinstance(veri, dict) and any(a.get("tur") == "ekle" for a in adimlar):
+        try:
+            hazirlik.dogrula(adimlar, dict((k, v) for k, v in (t.get("tur") or {}).items() if k in kaynak), kaynak, kolon_olur=olur, tablolar=ekle_tablolari(veri, tablo))
+        except ValueError as e:
+            hata = str(e)
     return {"adimlar": [dict(a, metin=hazirlik.metin(a), bakabilir=bak[i]) for i, a in enumerate(adimlar)], "sonra": bak[-1],
-            "kolon_olur": not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"),
-            "sinir": {"adim": hazirlik.EN_COK_ADIM, "kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL, "kosul": on_filtre.EN_COK_KOSUL}}
+            "kolon_olur": olur, "hata": hata,
+            "sinir": {"adim": hazirlik.EN_COK_ADIM, "kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL, "kosul": on_filtre.EN_COK_KOSUL,
+                      "ekle": duzenleme.EN_COK_EKLE, "anahtar": duzenleme.EN_COK_ANAHTAR}}
 
 
 # ===========================================================================
@@ -2066,7 +2121,7 @@ def _profil_calistir(klasor, tablo, kaynak, girdi, istek, devam=None):
         _sira_al(klasor, tablo, "profil")
         alindi = True
         _is_yaz(klasor, tablo, "profil", asama="")
-        sonuc = _mod_isi_kos(klasor, tablo, "profil", [girdi or tablo], istek, ozet_spark.profil_yolu(girdi or tablo), {"kaynak": kaynak, "girdi": girdi, "istek": istek}, devam, "Kimlik içi profil")
+        sonuc = _mod_isi_kos(klasor, tablo, "profil", _ek_girdili([girdi or tablo], istek.get("turet")), istek, ozet_spark.profil_yolu(girdi or tablo), {"kaynak": kaynak, "girdi": girdi, "istek": istek}, devam, "Kimlik içi profil")
         kayit = dict((a, sonuc.get(a)) for a in ("kimlik_sayisi", "satir", "cok_satirli", "satir_medyan", "satir_p95", "satir_en_cok", "kolon", "olculemeyen"))
         kayit.update({"kimlik": list(istek["kimlik"]), "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "zaman": time.time(), "sure": sonuc.get("gecen")})
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(kimlik_profil=kayit))
@@ -2362,7 +2417,7 @@ def _sade_istegi(ad, istek):
 def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
     try:
         he = istek.get("hedef_ek") if isinstance(istek.get("hedef_ek"), dict) else None
-        sonuc = _veri_isi_kos(klasor, tablo, "sade", ad, [tablo] + ([he["tablo"]] if he else []), _sade_istegi(ad, istek), {"istek": istek, "imza": imza}, devam)
+        sonuc = _veri_isi_kos(klasor, tablo, "sade", ad, _ek_girdili([tablo] + ([he["tablo"]] if he else []), istek.get("turet")), _sade_istegi(ad, istek), {"istek": istek, "imza": imza}, devam)
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "zaman": time.time(),
                  "filtre": list(istek.get("filtre") or []), "filtre_metin": on_filtre.metin(istek.get("filtre") or []),
                  "turet": list(istek.get("turet") or []), "turet_sayim": sonuc.get("turet_sayim") or {}, "imza": imza,
@@ -2400,7 +2455,7 @@ def sade_olustur(durum, tablo, esli=False):
     if not filtre and not turet and not kolonlar and not ek:
         raise AdimHatasi("Önce bir kolon seçimi, yeni kolon, ön filtre ya da özetleme tanımlayın: hiçbiri yokken sade tablo kaynak tablonun kopyası olur.")
     try:
-        turet = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t))      # (tablo degismis olabilir)
+        turet = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t), ekle_tablolari(veri, tablo))      # (tablo degismis olabilir)
     except ValueError as e:
         raise AdimHatasi(str(e))
     ad, imza = sade_adi(tablo), sade_ayar_imzasi(t)
@@ -2446,7 +2501,7 @@ def _ornek_calistir(klasor, tablo, ad, dosyalar, kolonlar=None, kimlik_istek=Non
         girdiler, istek = _ornek_istegi(tablo, ad, dosyalar, kolonlar, kimlik_istek, satir_istek, filtre, turet)
         arg = {"dosya": len(dosyalar), "kolonlar": kolonlar, "kimlik_istek": kimlik_istek, "satir_istek": satir_istek, "filtre": filtre, "imza": imza,
                "turet": list(turet or [])}
-        sonuc = _veri_isi_kos(klasor, tablo, "ornek", ad, girdiler, istek, arg, devam)
+        sonuc = _veri_isi_kos(klasor, tablo, "ornek", ad, _ek_girdili(girdiler, turet), istek, arg, devam)
         kayit = {"ad": ad, "satir": int(sonuc.get("satir") or 0), "kolon": int(sonuc.get("kolon") or 0), "dosya": len(dosyalar), "zaman": time.time(),
                  "yontem": "satir" if satir_istek else "kimlik" if kimlik_istek else "dosya",
                  # filtre: orneklemin kuruldugu on filtre (okunur metniyle); imza: kuruldugu ayarlarin ozeti
@@ -3475,7 +3530,7 @@ def alan(durum):
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
                           # blok_onay: bloklarin kararlari (sayfa bir blok onaylanmadan sonrakini acmaz: blok_onaylari)
                           # hazirlik: sirali hazirlik adimlari (yeni kolonlar ve filtreler; hazirlik_alani)
-                          "hazirlik": hazirlik_alani(ad, t),
+                          "hazirlik": hazirlik_alani(ad, t, veri),
                           "roller": roller(t), "blok_onay": blok_onaylari(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;

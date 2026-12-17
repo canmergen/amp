@@ -7597,6 +7597,16 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-hazir-adim-dugme > .dg-toplu-btn, .kts-hazir-adim .kts-filtre-ekle-satir > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
 .kts-hazir-adim-dugme > .kts-filtre-sil { margin-left: 0; }
 .kts-hazir-adim > .kts-filtre-kosul > b { font-weight: 500; color: var(--metin-soluk); }
+/* BAŞKA TABLODAN KOLON ADIMI: seçim kutuları içeriği kadar geniş (tablo ve kolon adı kesilmez); çipler tam yazılır; eşleşme ölçümü hedef formundakiyle aynı */
+.kts-ekle-kutu select, .kts-ekle-kutu input.kts-ekle-ad { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0; flex: 0 0 auto; width: auto; max-width: 100%;
+  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-ekle-kutu input.kts-ekle-ad { width: 24ch; }
+.kts-ekle-kutu .kts-cip { flex: 0 1 auto; max-width: none; overflow: visible; white-space: normal; }
+.kts-ekle-kutu > .kts-ozet-kaynak > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.kts-ekle-kutu .gl-olcum-uyari, .kts-ekle-kutu .kts-is, .kts-ekle-kutu .kts-bulgu { margin: 0; }
+.kts-ekle-kutu .gl-cipler { margin: 0; }
+.kts-ekle-ozet-metin { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
+.kts-ekle-ad-kolon { font-weight: var(--fw-kalin); }
 .kts-hazir-bolum > .kts-hazir-ekle-satir { gap: var(--b-2); padding-left: calc(11rem + var(--b-2) + var(--b-3) + 1px); }   /* (düğmeler adım kutularının içindeki kutularla aynı hizada) */
 /* türetilen kolon: her kolon kendi çerçevesinde (ad satırı, kurallar ve koşulları); kutular filtre satırlarıyla aynı */
 .kts-turet-kolon { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-radius: var(--r);
@@ -7682,4 +7692,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: scca1c79c1b; }
+:root { --amp-stil-surum: s9e25163be6; }

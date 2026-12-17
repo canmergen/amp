@@ -24,6 +24,14 @@ kaynak kolon degismez; her birinin Spark, pandas ve SQL karsiligi buradadir:
   seyrek       secilen degerler kalir, otekiler tek degerde toplanir: {"kolon", "tut": [degerler], "diger"}
   ozel_bos     ozel degerler (or. -999) BOS sayilir: {"kolon", "degerler": [...]} -> kolonun kendisi, o degerler bos
 Bos deger her turde bos kalir (etiket yazilmaz); okunamayan tarih bos sayilir.
+
+BASKA TABLODAN KOLON ("tur": "ekle"; hazirlik adimi «Başka tablodan kolon al»): {"ad", "tur": "ekle", "tablo": oteki tablo,
+"kolon": oradaki kolon, "anahtar": [[bu tablonun kolonu, oteki tablonun kolonu], ...], "tip": oteki kolonun turu}. Yeni kolon,
+oteki tabloda eslesme kolonlari AYNI olan satirin degeridir (LEFT JOIN): bu tablonun satir sayisi DEGISMEZ; karsiligi olmayan
+(ya da eslesme kolonu bos olan) satirda bostur. Oteki tabloda ayni anahtar icin birden cok satir varsa hesap DURUR (satirlar
+cogalirdi). Oteki tablonun verisi `digerler(tablo_adi)` ile istenir (Spark / pandas DataFrame); dogrulama `tablolar` ister
+({tablo_adi: {"kolonlar": [...], "tur": {kolon: tur}}}): ikisi de yoksa bu tur kabul edilmez / hesaplanamaz. Ayni tablodan
+ayni eslesmeyle ART ARDA alinan kolonlar TEK join ile eklenir.
 """
 import re
 
@@ -35,11 +43,13 @@ EN_UZUN_ETIKET = 60
 EN_COK_SINIR = 20
 EN_COK_TUT = 100
 EN_COK_OZEL = 20
+EN_COK_EKLE = 30            # baska tablodan alinan kolon (toplam)
+EN_COK_ANAHTAR = 6          # bir eslesmede en cok kolon cifti
 AD_KALIP = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 DIGER = "DIGER"
 TURLER = (("kural", "Kuralla etiket"), ("tarih_parca", "Tarihten parça"), ("gun_farki", "İki tarih arası gün"), ("aralik", "Aralıklara bölme"),
           ("seyrek", "Seyrek değerleri toplama"), ("ozel_bos", "Özel değeri boş sayma"))
-TUR_ADI = dict(TURLER)
+TUR_ADI = dict(TURLER + (("ekle", "Başka tablodan kolon"),))      # («ekle» yeni kolon adiminda secilmez: kendi adimi vardir)
 TARIH_PARCALARI = (("yil_ay", "yıl ve ay (YYYYAA)"), ("yil", "yıl"), ("ay", "ay (1 - 12)"), ("hafta_gunu", "haftanın günü (1 Pazartesi - 7 Pazar)"),
                    ("hafta_sonu", "hafta sonu mu (1 evet, 0 hayır)"), ("saat", "günün saati (0 - 23)"))
 PARCA_ADI = dict(TARIH_PARCALARI)
@@ -72,11 +82,42 @@ def _aile_iste(kolon, turler, aile, ad):
         raise ValueError("«%s» için «%s» %s kolonu olmalı." % (ad, kolon, on_filtre.AILE_ADI[aile]))
 
 
-def _tek_dogrula(t, turler, var):
+def _ekle_dogrula(t, var, tablolar, ad):
+    """«Başka tablodan kolon» taniminin TEMIZ hali. tablolar: {tablo adi: {"kolonlar", "tur"}} (alinabilecek tablolar)."""
+    if not isinstance(tablolar, dict):
+        raise ValueError("«%s»: başka tablodan kolon yalnız hazırlık adımıyla alınır." % ad)
+    tablo = str(t.get("tablo") or "")
+    if tablo not in tablolar:
+        raise ValueError("«%s» için kolonun alınacağı tablo %s." % (ad, "seçilmemiş" if not tablo else "sayfada yok (%s)" % tablo.split(".")[-1][:60]))
+    oteki = [str(k) for k in (tablolar[tablo] or {}).get("kolonlar") or []]
+    kolon = str(t.get("kolon") or "")
+    if kolon not in oteki:
+        raise ValueError("«%s» için alınacak kolon %s." % (ad, "seçilmemiş" if not kolon else "%s tablosunda yok (%s)" % (tablo.split(".")[-1], kolon[:60])))
+    anahtar = []
+    for cift in t.get("anahtar") if isinstance(t.get("anahtar"), (list, tuple)) else []:
+        if isinstance(cift, (list, tuple)) and len(cift) == 2 and [str(cift[0]), str(cift[1])] not in anahtar:
+            anahtar.append([str(cift[0]), str(cift[1])])
+    if not anahtar:
+        raise ValueError("«%s» için en az bir eşleşme kolonu seçin: iki tablonun satırları bu kolonlarla eşleştirilir." % ad)
+    if len(anahtar) > EN_COK_ANAHTAR:
+        raise ValueError("«%s» için en çok %d eşleşme kolonu seçilebilir." % (ad, EN_COK_ANAHTAR))
+    for sol, sag in anahtar:
+        if sol not in var:
+            raise ValueError("«%s» için eşleşme kolonu «%s» bu tabloda yok." % (ad, sol[:60]))
+        if sag not in oteki:
+            raise ValueError("«%s» için eşleşme kolonu «%s» %s tablosunda yok." % (ad, sag[:60], tablo.split(".")[-1]))
+    if kolon in [sag for _sol, sag in anahtar]:
+        raise ValueError("«%s»: alınacak kolon eşleşme kolonlarından biri olamaz (o değer bu tabloda zaten var)." % ad)
+    return {"ad": ad, "tur": "ekle", "tablo": tablo, "kolon": kolon, "anahtar": anahtar, "tip": str(((tablolar[tablo] or {}).get("tur") or {}).get(kolon) or "metin")}
+
+
+def _tek_dogrula(t, turler, var, tablolar=None):
     """Tek tanimin TEMIZ hali («kural» turunde "tur" alani yazilmaz: eski kayitlarla ayni bicim)."""
     ad, tr = str(t.get("ad") or "").strip(), tur(t)
     if tr not in TUR_ADI:
         raise ValueError("«%s» için türetme türü geçersiz." % ad)
+    if tr == "ekle":
+        return _ekle_dogrula(t, var, tablolar, ad)
     if tr == "kural":
         kurallar = t.get("kurallar")
         if not isinstance(kurallar, (list, tuple)) or not kurallar:
@@ -151,15 +192,18 @@ def _tek_dogrula(t, turler, var):
     return {"ad": ad, "tur": tr, "kolon": kolon, "degerler": degerler, "aile": a}
 
 
-def dogrula(turet, turler, kolonlar=None):
+def dogrula(turet, turler, kolonlar=None, tablolar=None):
     """Turetilen kolonlari dogrular; TEMIZ halini doner. Hata -> ValueError (mesaj kullaniciya gider).
-    SIRALI: bir tanim, kaynak kolonlara ve listede KENDINDEN ONCE gelen yeni kolonlara bakabilir (sonra gelene bakamaz)."""
+    SIRALI: bir tanim, kaynak kolonlara ve listede KENDINDEN ONCE gelen yeni kolonlara bakabilir (sonra gelene bakamaz).
+    tablolar: «ekle» turu icin alinabilecek tablolar ({ad: {"kolonlar", "tur"}}); verilmezse o tur kabul edilmez."""
     if turet in (None, ""):
         return []
     if not isinstance(turet, (list, tuple)):
         raise ValueError("Türetilen kolonlar liste olmalı.")
-    if len(turet) > EN_COK_TURET:
+    if len([t for t in turet if not (isinstance(t, dict) and t.get("tur") == "ekle")]) > EN_COK_TURET:
         raise ValueError("En çok %d kolon türetilebilir." % EN_COK_TURET)
+    if len([t for t in turet if isinstance(t, dict) and t.get("tur") == "ekle"]) > EN_COK_EKLE:
+        raise ValueError("Başka tablolardan en çok %d kolon alınabilir." % EN_COK_EKLE)
     var = [str(k) for k in (kolonlar if kolonlar is not None else (turler or {}).keys())]
     mevcut = set(k.lower() for k in var)
     turler = dict((k, v) for k, v in (turler or {}).items() if k in var)       # (kopya: yeni kolonlarin turu sirayla eklenir)
@@ -175,7 +219,7 @@ def dogrula(turet, turler, kolonlar=None):
         if ad.lower() in adlar_:
             raise ValueError("«%s» adı iki kez kullanılmış." % ad)
         adlar_.add(ad.lower())
-        temiz.append(_tek_dogrula(t, turler, var))
+        temiz.append(_tek_dogrula(t, turler, var, tablolar))
         var = var + [ad]                              # (sonraki tanimlar bu yeni kolona da bakabilir)
         turler[ad] = cikti_turu(temiz[-1], turler)
     return temiz
@@ -189,6 +233,8 @@ def cikti_turu(t, turler=None):
     """Yeni kolonun TURU (tablonun kolon turleri diliyle): etiket / aralik / seyrek deger metin; tarih parcasi ve gun farki
     tam sayi; ozel degeri bos sayma kaynak kolonun turu."""
     tr = tur(t)
+    if tr == "ekle":
+        return t.get("tip") or "metin"
     if tr in ("tarih_parca", "gun_farki"):
         return "tam sayı"
     if tr == "ozel_bos":
@@ -200,12 +246,17 @@ def kullanilan(t):
     """Tanimin baktigi kaynak kolonlar."""
     if tur(t) == "kural":
         return sorted(set(k["kolon"] for kural in t["kurallar"] for k in kural["kosullar"]))
+    if tur(t) == "ekle":
+        return [sol for sol, _sag in t["anahtar"]]
     return [t["kolon"]] + ([t["kolon2"]] if t.get("kolon2") else [])
 
 
 def aciklama(t):
     """Turetilen kolonun OKUNUR tanimi (kolon aciklamasi olarak da yazilir)."""
     tr = tur(t)
+    if tr == "ekle":
+        return "%s tablosunun «%s» kolonu; eşleşme: %s. Karşılığı olmayan satırda boş." % (
+            t["tablo"].split(".")[-1], t["kolon"], ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in t["anahtar"]))
     if tr == "kural":
         kurallar = "; ".join("%s: %s" % (k["etiket"], on_filtre.metin(k["kosullar"]).replace(" · ", " ve ")) for k in t["kurallar"])
         return "Kuralla türetilen etiket (ilk sağlanan kural geçerli). %s; hiçbiri değilse: %s." % (kurallar, t["diger"])
@@ -232,8 +283,11 @@ def _sql_metin(v):
 
 
 def sql(t):
-    """Kolonun SQL ifadesi (Oracle'da olusturulabilir)."""
+    """Kolonun SQL ifadesi (Oracle'da olusturulabilir). «ekle»: skaler alt sorgu; bu tablonun takma adi T olmalidir
+    (FROM <tablo> T), oteki tablo D ile okunur."""
     tr = tur(t)
+    if tr == "ekle":
+        return "(SELECT D.%s FROM %s D WHERE %s)" % (t["kolon"], t["tablo"].split(".")[-1], " AND ".join("D.%s = T.%s" % (sag, sol) for sol, sag in t["anahtar"]))
     if tr == "kural":
         return "CASE %s ELSE %s END" % (" ".join("WHEN %s THEN %s" % (on_filtre.sql(k["kosullar"]), _sql_metin(k["etiket"])) for k in t["kurallar"]),
                                         _sql_metin(t["diger"]))
@@ -290,10 +344,88 @@ def _spark_ifade(df, t):
     return F.when(c.cast("string").isin(list(t["degerler"])), F.lit(None)).otherwise(c)
 
 
-def spark_uygula(df, turet):
-    """Turetilen kolonlari SIRAYLA ekler: bir tanim kaynak kolonlara ve kendinden ONCE eklenen yeni kolonlara bakabilir."""
+def _ekle_gruplari(turet):
+    """Listeyi SIRAYLA parcalar: [("tek", tanim)] ve [("ekle", [ayni tablodan AYNI eslesmeyle art arda alinan tanimlar])]."""
+    cikti = []
     for t in turet or []:
-        df = df.select("*", _spark_ifade(df, t).alias(t["ad"]))
+        if tur(t) != "ekle":
+            cikti.append(("tek", t))
+        elif cikti and cikti[-1][0] == "ekle" and cikti[-1][1][0]["tablo"] == t["tablo"] and cikti[-1][1][0]["anahtar"] == t["anahtar"]:
+            cikti[-1][1].append(t)
+        else:
+            cikti.append(("ekle", [t]))
+    return cikti
+
+
+def _diger_iste(digerler, tablo, ad):
+    diger = digerler(tablo) if callable(digerler) else (digerler or {}).get(tablo)
+    if diger is None:
+        raise RuntimeError("«%s» kolonunun alınacağı %s tablosu okunamadı (işin girdileri arasında yok)." % (ad, str(tablo).split(".")[-1]))
+    return diger
+
+
+def _ekle_ciftleri(sol_kolonlar, sag_kolonlar, grup):
+    """Eslesme ciftlerinin tablolardaki GERCEK adlari ([(sol, sag)]) ve alinacak kolonlarin gercek adlari; yoksa nedeniyle durur."""
+    oteki_adi = grup[0]["tablo"].split(".")[-1]
+    sol_ad, sag_ad = dict((str(c).lower(), c) for c in sol_kolonlar), dict((str(c).lower(), c) for c in sag_kolonlar)
+    ciftler = []
+    for sol, sag in grup[0]["anahtar"]:
+        if str(sol).lower() not in sol_ad:
+            raise RuntimeError("«%s» için eşleşme kolonu «%s» bu tabloda yok." % (grup[0]["ad"], sol))
+        if str(sag).lower() not in sag_ad:
+            raise RuntimeError("«%s» için eşleşme kolonu «%s» %s tablosunda yok." % (grup[0]["ad"], sag, oteki_adi))
+        ciftler.append((sol_ad[str(sol).lower()], sag_ad[str(sag).lower()]))
+    alinan = []
+    for t in grup:
+        if str(t["kolon"]).lower() not in sag_ad:
+            raise RuntimeError("«%s» için alınacak «%s» kolonu %s tablosunda yok." % (t["ad"], t["kolon"], oteki_adi))
+        if t["ad"].lower() in sol_ad:
+            raise RuntimeError("«%s» adında bir kolon tabloda zaten var; başka tablodan eklenemez." % t["ad"])
+        alinan.append(sag_ad[str(t["kolon"]).lower()])
+    return ciftler, alinan, oteki_adi
+
+
+def _ekle_cok_satir(oteki_adi, ciftler):
+    return RuntimeError("%s tablosunda aynı %s için birden çok satır var: eşleşme bu tablonun satırlarını çoğaltırdı. O tabloyu önce bu "
+                        "kolonlar başına tek satıra indirin ya da eşleşme kolonlarına ayırt edici kolonu (ör. dönem) ekleyin."
+                        % (oteki_adi, " + ".join(g for _s, g in ciftler)))
+
+
+def spark_ekle(df, diger, grup):
+    """grup: ayni tablodan ayni eslesmeyle alinan «ekle» tanimlari. df'e o kolonlari TEK left join ile ekler; df'in satir sayisi
+    DEGISMEZ (oteki tabloda ayni anahtar icin birden cok satir varsa nedeniyle durur; anahtari bos olan oteki satirlar
+    eslesmez, sayilmaz). Kolon adlari buyuk / kucuk harf ayirmadan bulunur; tipleri farkli eslesme kolonlari metin olarak
+    karsilastirilir."""
+    from pyspark.sql import functions as F
+    ciftler, alinan, oteki_adi = _ekle_ciftleri(df.columns, diger.columns, grup)
+    gecici = ["AMP_EK_%d" % i for i in range(len(ciftler))]
+    q = lambda ad: F.col("`%s`" % ad.replace("`", "``"))        # noqa: E731
+    sag = diger.select(*([q(g).alias(a) for (_s, g), a in zip(ciftler, gecici)] + [q(k).alias(t["ad"]) for k, t in zip(alinan, grup)]))
+    dolu = None
+    for a in gecici:                                    # (bir eslesme kolonu bos olan oteki satir hicbir satirla eslesmez)
+        dolu = sag[a].isNotNull() if dolu is None else (dolu & sag[a].isNotNull())
+    sag = sag.where(dolu)
+    if sag.groupBy(*gecici).count().where(F.col("count") > 1).limit(1).count():
+        raise _ekle_cok_satir(oteki_adi, ciftler)
+    sol_tip, sag_tip = dict(df.dtypes), dict(sag.dtypes)
+    sayisal = lambda tip: tip in ("tinyint", "smallint", "int", "bigint", "float", "double") or tip.startswith("decimal")    # noqa: E731
+    kosul = None
+    for (s_, _g), a in zip(ciftler, gecici):
+        # ayni tipte ya da ikisi de sayiysa dogrudan (sayi olarak) karsilastirilir; degilse (or. biri metin) metin olarak
+        dogrudan = sol_tip[s_] == sag_tip[a] or (sayisal(sol_tip[s_]) and sayisal(sag_tip[a]))
+        esit = (df[s_] == sag[a]) if dogrudan else (df[s_].cast("string") == sag[a].cast("string"))
+        kosul = esit if kosul is None else (kosul & esit)
+    return df.join(sag, kosul, "left").drop(*gecici)
+
+
+def spark_uygula(df, turet, digerler=None):
+    """Turetilen kolonlari SIRAYLA ekler: bir tanim kaynak kolonlara ve kendinden ONCE eklenen yeni kolonlara bakabilir.
+    digerler: «ekle» turu icin oteki tablonun DataFrame'ini veren islev (tablo adi -> DataFrame | None) ya da sozluk."""
+    for ne, x in _ekle_gruplari(turet):
+        if ne == "tek":
+            df = df.select("*", _spark_ifade(df, x).alias(x["ad"]))
+        else:
+            df = spark_ekle(df, _diger_iste(digerler, x[0]["tablo"], x[0]["ad"]), x)
     return df
 
 
@@ -348,9 +480,54 @@ def _pandas_seri(pdf, t):
     return c.where(~pd.Series([_metin_deger(v) for v in c.tolist()], index=pdf.index, dtype=object).isin(list(t["degerler"])))
 
 
-def pandas_uygula(pdf, turet):
-    """Ayni kural, pandas ile (kaynak tablo degismez: kopya doner)."""
+def _bos_mu(v):
+    import pandas as pd
+    return v is None or (isinstance(v, float) and v != v) or v is pd.NaT or v is getattr(pd, "NA", None)
+
+
+def pandas_ekle(pdf, diger, grup):
+    """spark_ekle ile AYNI kural, pandas ile: left join; satir sayisi ve sirasi degismez; bos anahtar eslesmez; tipleri farkli
+    eslesme kolonlari metin olarak karsilastirilir."""
+    import pandas as pd
+    ciftler, alinan, oteki_adi = _ekle_ciftleri(pdf.columns, diger.columns, grup)
+    sayisal = pd.api.types.is_numeric_dtype
+    # ayni tipte ya da ikisi de sayiysa dogrudan karsilastirilir (5 ile 5.0 esittir); degilse (or. biri metin) metin olarak
+    metin_ = [not (str(pdf[s_].dtype) == str(diger[g].dtype) or (sayisal(pdf[s_]) and sayisal(diger[g]))) for s_, g in ciftler]
+
+    def anahtarlar(cerceve, kolonlar_):
+        """Her satirin eslesme anahtari (demet) | None (bir kolonu bos)."""
+        cikti = []
+        for satir in zip(*[cerceve[k].tolist() for k in kolonlar_]):
+            cikti.append(None if any(_bos_mu(v) for v in satir) else tuple(_metin_deger(v) if m else v for v, m in zip(satir, metin_)))
+        return cikti
+    sag_anahtar = anahtarlar(diger, [g for _s, g in ciftler])
+    dolu = [a for a in sag_anahtar if a is not None]
+    if len(dolu) != len(set(dolu)):
+        raise _ekle_cok_satir(oteki_adi, ciftler)
+    sol_anahtar = anahtarlar(pdf, [s_ for s_, _g in ciftler])
     cikti = pdf.copy()
+    for k, t in zip(alinan, grup):
+        harita = dict((a, v) for a, v in zip(sag_anahtar, diger[k].tolist()) if a is not None)
+        cikti[t["ad"]] = pd.Series([None if a is None or _bos_mu(harita.get(a)) else harita[a] for a in sol_anahtar], index=pdf.index, dtype=object)
+    return cikti
+
+
+def pandas_uygula(pdf, turet, digerler=None):
+    """Ayni kural, pandas ile (kaynak tablo degismez: kopya doner). digerler: «ekle» icin oteki tablonun pandas DataFrame'i
+    (islev ya da sozluk)."""
+    cikti = pdf.copy()
+    for ne, x in _ekle_gruplari(turet):
+        if ne == "tek":
+            cikti[x["ad"]] = _pandas_seri(cikti, x)        # (sirayla: onceki yeni kolonlar da gorulur)
+        else:
+            cikti = pandas_ekle(cikti, _diger_iste(digerler, x[0]["tablo"], x[0]["ad"]), x)
+    return cikti
+
+
+def ekle_tablolari(turet):
+    """Tanimlarin kolon aldigi OTEKI tablolar (sirali, tekil): islerin ek girdileri."""
+    cikti = []
     for t in turet or []:
-        cikti[t["ad"]] = _pandas_seri(cikti, t)        # (sirayla: onceki yeni kolonlar da gorulur)
+        if tur(t) == "ekle" and t.get("tablo") and t["tablo"] not in cikti:
+            cikti.append(t["tablo"])
     return cikti

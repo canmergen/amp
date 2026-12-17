@@ -645,7 +645,7 @@ def spark_ozet(df, *konumlu, **adli):
 
 def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIMLIK_ESIK, on_adimlar=(), es_zamanli=ES_ZAMANLI,
                 ornek_satir=None, en_az_dosya=ORNEK_EN_AZ_DOSYA, yerel_en_cok=None, katman=None, tam_tarama=True, _bitti=None,
-                filtre=None, kolonlar=None, turet=None):
+                filtre=None, kolonlar=None, turet=None, digerler=None):
     """Spark DataFrame -> {"satir", "sira", "hamlar": {ad: ham olculer}, "adimlar": [{"kod", "ad", "durum", "sure",
     "biten", "toplam"}]}. kisisel: degerleri SAYILMAYACAK (kisisel veri) kolon adlari. bildir(durum, zorla): o ana
     kadarki sonuc her adimda / kolon grubunda bildirilir (ayni yapida; "tam": False). on_adimlar: hesaptan ONCEKI
@@ -669,6 +669,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     # YENI (TURETILEN) KOLONLAR (turet; fe_agent/duzenleme.py): kaynak kolonlardan hesaplanir ve tablonun kolonu gibi
     # ozetlenir; ON FILTREDEN ONCE eklenir (filtre yeni kolona bakabilir). Dosyalarda YOKTURLAR: dosya bilgileri adimi ve
     # hizli taramanin dosya okumasi yalniz kaynak kolonlarla calisir (fiz), yeni kolonlar okunan veriye sonradan eklenir.
+    # BASKA TABLODAN ALINAN KOLON da yeni kolondur ("tur": "ekle"): oteki tablo digerler(tablo adi) ile istenir (left join).
     ham_df = df
     filtre = list(filtre or [])
     turet = [t_ for t_ in (turet or []) if isinstance(t_, dict) and t_.get("ad")]
@@ -678,7 +679,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             return veri
         from fe_agent import duzenleme
         var = set(c.lower() for c in veri.columns)
-        return duzenleme.spark_uygula(veri, [t_ for t_ in turet if t_["ad"].lower() not in var])
+        return duzenleme.spark_uygula(veri, [t_ for t_ in turet if t_["ad"].lower() not in var], digerler)
 
     def fiz(veri):                  # yalniz KAYNAK kolonlar (dosyalarda olanlar)
         return veri.select(*[_kolon(c) for c in ham_df.columns]) if turet else veri
@@ -1120,7 +1121,7 @@ def kimlik_profili(df, kimlik, kolonlar=None):
             "olculemeyen": [c for c in aday if c not in olc]}
 
 
-def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0):
+def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
     """Recipe'in «profil» modu: ozet hesaplanmaz; kimlik ici profil hesaplanip profil_yolu'na yazilir. Kaynak:
     istek["dosyalar"] verildiyse yalniz o dosyalar (hizli taramanin dosyalari); degilse veri setinin tamami. Kimlik bazli
     orneklem veri setinde yalniz CEKIRDEK kimliklerin satirlari (baglam satirlari baska kimliklerin eksik verisidir)."""
@@ -1142,7 +1143,7 @@ def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0):
         if turet:                   # yeni kolonlar: filtreden ONCE; veri setinde zaten varsa (orneklem) yeniden eklenmez
             from fe_agent import duzenleme
             var_ = set(c.lower() for c in df.columns)
-            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_])
+            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_], digerler)
         filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
         kosul = on_filtre.spark_kosul(df, filtre)
         if kosul is not None:
@@ -1232,7 +1233,7 @@ def esleme_olc(df, diger, ciftler):
                 pass
 
 
-def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0):
+def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
     """Recipe'in «esleme» modu: ozet hesaplanmaz; eslesme denetimi hesaplanip esleme_yolu'na yazilir. Bu tablo, sade tablo
     isiyle AYNI sirayla hazirlanir (yeni kolonlar -> on filtre); istek["dosyalar"] verildiyse yalniz hizli taramanin dosyalari."""
     from fe_agent import on_filtre
@@ -1249,7 +1250,7 @@ def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0
         turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
         if turet:
             from fe_agent import duzenleme
-            df = duzenleme.spark_uygula(df, turet)
+            df = duzenleme.spark_uygula(df, turet, digerler)
         filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
         kosul = on_filtre.spark_kosul(df, filtre)
         if kosul is not None:
@@ -1279,8 +1280,8 @@ def recete_calistir():
     ciktilar = recipe.get_output_names_for_role("main")
     istek = _istek()
     esleme = istek.get("mod") == "esleme"               # (eslesme denetimi: ikinci girdi hedefin alinacagi tablo)
-    if len(girdiler) != (2 if esleme else 1) or len(ciktilar) != 1:
-        raise RuntimeError("AMP kolon özeti recipe'inin tek girdisi (veri seti; eşleşme denetiminde ikinci girdi öteki tablo) ve tek çıktısı (AMP_OZET klasörü) olmalı.")
+    if len(girdiler) < (2 if esleme else 1) or len(ciktilar) != 1:
+        raise RuntimeError("AMP kolon özeti recipe'inin girdisi (veri seti; eşleşme denetiminde öteki tablo; varsa kolon alınan öteki tablolar) ve tek çıktısı (AMP_OZET klasörü) olmalı.")
     # (iki girdide ASIL tablo istekteki veri setidir; sirasina guvenilmez)
     asil = [g for g in girdiler if istek.get("veri_seti") in (g, g.split(".")[-1])]
     tam_ad = asil[0] if asil else girdiler[0]
@@ -1293,14 +1294,27 @@ def recete_calistir():
     kosu = istek.get("kosu_id") if eslesir else None
     t0, son_yazim, sayac = time.time(), [0.0], [0]
     yazim_kilidi = threading.Lock()
+    okunan_ = {}
+
+    def digerler(ad):
+        """«Başka tablodan kolon» (yeni kolonlarin "ekle" turu): oteki tablo, recipe girdileri arasindan ADIYLA bulunur."""
+        es = [g for g in girdiler if g != tam_ad and g.split(".")[-1] == str(ad).split(".")[-1]]
+        if not es:
+            return None
+        if es[0] not in okunan_:
+            okunan_[es[0]] = dkuspark.get_dataframe(SQLContext(SparkContext.getOrCreate()), dataiku.Dataset(es[0]))
+        return okunan_[es[0]]
     if eslesir and esleme:                              # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
-        oteki = [g for g in girdiler if g != tam_ad][0]
-        _esleme_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), dkuspark.get_dataframe(sql_, dataiku.Dataset(oteki)), istek, klasor, veri_ad, kosu, baslangic, t0)
+        # (oteki tablo istekte adiyla; eski istekte yok: asil olmayan ilk girdi)
+        oteki = ([g for g in girdiler if g != tam_ad and istek.get("oteki") and g.split(".")[-1] == str(istek["oteki"]).split(".")[-1]]
+                 or [g for g in girdiler if g != tam_ad])[0]
+        _esleme_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), dkuspark.get_dataframe(sql_, dataiku.Dataset(oteki)), istek, klasor, veri_ad, kosu, baslangic, t0,
+                         digerler)
         return
     if eslesir and istek.get("mod") == "profil":        # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
-        _profil_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0)
+        _profil_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
         return
 
     def bildir(durum, zorla=False):
@@ -1337,7 +1351,7 @@ def recete_calistir():
                            kimlik_esik=float(istek.get("kimlik_esik") or KIMLIK_ESIK), on_adimlar=on,
                            ornek_satir=int(istek.get("ornek_satir") or 0) or None, katman=istek.get("katman"),
                            tam_tarama=bool(istek.get("tam_tarama", True)),
-                           filtre=istek.get("filtre") or None, kolonlar=istek.get("kolonlar") or None, turet=istek.get("turet") or None)
+                           filtre=istek.get("filtre") or None, kolonlar=istek.get("kolonlar") or None, turet=istek.get("turet") or None, digerler=digerler)
     except Exception:           # pylint: disable=broad-except
         # HATA KAYDI: hangi asamada, hangi hatayla. Webapp bunu okuyup kullaniciya gosterir.
         import traceback
