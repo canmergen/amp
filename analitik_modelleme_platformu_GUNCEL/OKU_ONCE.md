@@ -6294,12 +6294,40 @@ Sekme «her şey bir anda açık» duruyordu ve hangi tabloda çalışıldığı
 - **05 Roller: varsayılan «Yok».** Kolonu seçilmeyen rolün seçim kutusunda «Yok» seçili durur («Seçin» ve sarı «Yok
   (oluşturulacak)» çipi kalktı): seçim vardır, tabloda öyle bir kolon yoktur. Hedef başka tablodan alınıyorsa kutuda «Başka
   tablodan alınacak» yazar. «Oluştur» / «Kuralla Oluştur» / «Başka Tablodan Al» kolonu olmayan rolün altında, isteğe bağlıdır.
-- **Rollerin onayı** (`kaynak_sayfa.rol_onayli`, `rol_onayla`; işlem `rol_onayla`). Bölümün son satırı: sarı «Onay bekliyor» ve
-  «Onayla ve Devam Et»; onaydan sonra yeşil «Onaylandı». Onaylanmadan Yapılandırma'dan sonraki bloklar (Genel Bakış, Tanımlar,
-  Düzenleme, Örneklem) AÇILMAZ (`.kts-onaysiz`). Onay, kolonu olmayan rolleri «yok» işaretler (hafızaya ve dil modeline «bu
-  tabloda yok» diye gider). Kayıt: `rol_onay` = onaylanan seçimin imzası (rollerin kolonları + hedefin başka tablodan alınma
-  tanımı): seçim değişince onay kendiliğinden düşer, eski seçime dönülünce geri gelir. Yeni eklenen tablo onaysız başlar; onay
-  kaydı olmayan (bu adımdan önce eklenmiş) tablo ve sade tablo onaylı sayılır, rolü değişince onay ister.
+- **Blok onayları: adım adım** (`kaynak_sayfa.blok_onaylari`, `blok_onay_kaydet`; işlem `blok_onay {tablo, blok, karar}`; ekranda
+  `blokOnayCiz`). Son blok dışında her bloğun SONUNDA, ORTADA iki çip durur: «Onayla» ve «Reddet». İşaretli olan karardır (onay
+  yeşil, red kırmızı); işaretli çipe yeniden basınca karar geri alınır. Bir blok ONAYLANMADAN sonraki blok AÇILMAZ
+  (`.kts-blok-kapali`): Yapılandırma → Genel Bakış → Tanımlar → Düzenleme → Örneklem. HİÇBİR ONAY KENDİLİĞİNDEN VERİLMEZ:
+  onay kaydı olmayan tablo (yeni eklenen, önceden eklenmiş ya da sade tablo) kararsızdır ve yalnız Yapılandırma'sı görünür.
+  - Yapılandırma'nın kararı rol seçimine bağlıdır. Kayıt: `rol_onay` / `rol_red` = karar verilen seçimin imzası (rollerin
+    kolonları + hedefin başka tablodan alınma tanımı): seçim değişince karar kendiliğinden düşer (yeniden sorulur), eski seçime
+    dönülünce geri gelir. Onay, kolonu olmayan rolleri «yok» işaretler (hafızaya ve dil modeline «bu tabloda yok» diye gider).
+  - Öteki blokların kararı (`blok_onay`: genel, tanim, duzen) «bu adım tamam, sonrakine geç» demektir; rol değişince silinmez
+    (Yapılandırma yeniden onaylanınca bloklar eski kararlarıyla açılır). Tabloda geçerli olmayan blok sırada sayılmaz.
+  - Süren iş (özet, sade, örneklem) blok kapalıyken de arka planda sürer; blok açılınca durumuyla görünür.
 - **Bölüm başlığında tablonun adı yazmaz.** Her bölümün başlığındaki tablo adı etiketi («01 İlk 20 Satır [TABLO]») kaldırıldı:
   hangi tabloda çalışıldığını seçili sekme ve sayfanın çerçevesi söyler; ad ayrıca başlık kartında durur.
 - Denetim: `kaynak_test.py` (onay), `rol_ui.js`, `kaynak_ui.js`, `filtre_ui.js`, `sade_ui.js`, `duzen_ui.js`.
+
+## Hedefi başka tablodan alma: form ve eşleşme ölçümü yeniden düzenlendi
+
+Form «neye göre, nasıl ekleniyor» sorusunu cevaplamıyordu; sonuç tablosundaki «Öteki Tabloda» sütunu ve hangi tabloda ne kadarının
+karşılıksız kaldığı anlaşılmıyordu.
+
+- **İki tablo ADIYLA anılır**: ekranda «öteki tablo» denmez (başlıklar, çipler, ipuçları, kodun önerisi).
+- **Sıra: seç, ölç, karar ver.** Başlık («Hedefi Başka Tablodan Alma») ne işe yaradığını tek cümleyle söyler. Satırlar:
+  «Hedefin tablosu» (tablo ve hedef kolonu), «Eşleşme kolonları» (adı iki tabloda aynı olan kolonlar çip olarak listelenir;
+  İŞARETLİ olanlarla eşleştirilir), «Adı farklı kolon» (aynı bilgiyi taşıyan ama adı farklı iki kolon «Çift Ekle» ile çip olur),
+  «Ne yapılacak», «Eşleşme ölçümü», en sonda «Karar» («Bu Eşleşmeyle Al», «Vazgeç»).
+- **«Ne yapılacak»**: seçimin düz cümlesi, seçim değiştikçe yeniden yazılır: «A tablosunun her satırına, B tablosunda eşleşme
+  kolonları (…) aynı olan satırın H değeri yazılır. Karşılığı olmayan satırda hedef boş kalır. Kolon sade veri seti (12)
+  yazılırken eklenir; kaynak tablolar değişmez.»
+- **Sonuç tablosu iki tabloya göre gruplu** (grup başlığında tablonun adı, grupların zemini farklı):
+  - *Bu Tablo*: «Eşleşen Satır» (hedef yazılır) ve «Eşleşmeyen Satır» (hedef boş kalır; ipucunda eşleşme kolonu boş satır sayısı).
+  - *Hedefin Tablosu*: «Her Anahtar Tek Satır mı» (yeşil «Evet» / kırmızı «Hayır: N anahtar yineleniyor»: eşleşme bu tablonun
+    satırlarını çoğaltırdı, sistem almaz), «Bu Tabloda Bulunan Anahtar» ve «Bu Tabloda Bulunmayan Anahtar» (o tablonun
+    anahtarlarından kaçının hedefi bir satıra yazılabiliyor, kaçınınki hiç yazılamıyor; sayı ve pay).
+  - Son iki sütun ölçümdeki `eslesen_anahtar` ve `oteki_anahtar` sayılarından türetilir (`hedef_esleme_yorumu`: `oteki_bulunan`,
+    `oteki_bulunmayan`, `oteki_pay`; yeni Spark ölçümü gerekmez, eski ölçüm kaydı da gösterilir). Bu tablo HIZLI TARAMAYLA
+    (kısmen) okunduysa bu iki sütun söylenemez: gri «Tam denetimde» yazar («Tablonun Tamamında Denetle» ile dolar).
+- Denetim: `rol_ui.js`, `hedef_ek_test.py`.

@@ -285,7 +285,7 @@ def tablo_ekle(durum, ad):
         veri.setdefault("tablolar", []).append(ad)
         t = veri.setdefault("tablo", {})[ad] = {"kolonlar": kolonlar, "tur": turler, "sozluk": "", "aciklama": {},
                                                 "tablo_aciklama": "", "tablo_onay": False, "tablo_notlar": [],
-                                                "tablo_surum": TABLO_SURUM, "rol_onay": ""}      # (roller henuz onaylanmadi: rol_onayli)
+                                                "tablo_surum": TABLO_SURUM}
         if hafiza:
             t["sozluk"] = str(hafiza.get("sozluk") or "")
             if hafiza.get("tablo_surum") == TABLO_SURUM:
@@ -454,19 +454,23 @@ def roller_kaydet(durum, tablo, govde):
             if len(secili) > ROL_KOLON_EN_COK[kod]:
                 raise AdimHatasi("%s için en çok %d kolon seçilebilir." % (ad, ROL_KOLON_EN_COK[kod]))
             yeni[kod] = {"kolonlar": secili, "yok": bool(govde[kod].get("yok")) and not secili}
-        if any(yeni[kod]["kolonlar"] != roller(t)[kod]["kolonlar"] for kod, _ad in ROLLER):
-            t.setdefault("rol_onay", "")        # (eski kayit: degisen rol yeniden onay ister)
         t["roller"] = yeni
     _guncelle(klasor, islev)
 
 
 # ---------------------------------------------------------------------------
-# ROLLERIN ONAYI: kullanici tekil kimlik / hedef / donem / segment secimini «boyle ilerlenecek» diye ONAYLAR; sayfa sonraki
-# bloklari (kolon ozeti, tanimlar, duzenleme, orneklem) onaydan sonra acar. Kolonu secilmeyen rol «Yok»tur: onayda "yok"
-# isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"] = onaylanan secimin IMZASI
-# (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim degisince imza tutmaz: onay kendiliginden duser,
-# eski secime donulurse geri gelir. Anahtari OLMAYAN kayit bu adimdan onceki kayittir (ya da sade tablodur): onayli sayilir.
+# BLOK ONAYLARI: sekme yukaridan asagi ADIM ADIM ilerler. Her blogun sonunda kullanici «Onayla» ya da «Reddet» der; bir blok
+# ONAYLANMADAN sonraki blok ACILMAZ (sayfa kapatir). Hicbir onay kendiliginden verilmez: kaydi olmayan tablo onaysizdir.
+#   yapi  (1 Yapilandirma): tekil kimlik / hedef / donem / segment secimi «boyle ilerlenecek» diye onaylanir. Kolonu secilmeyen
+#          rol «Yok»tur: onayda "yok" isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"] /
+#          t["rol_red"] = karar verilen secimin IMZASI (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim
+#          degisince imza tutmaz: karar kendiliginden duser (yeniden sorulur), eski secime donulurse geri gelir.
+#   genel, tanim, duzen (2 Genel Bakis, 3 Tanimlar, 4 Duzenleme): «bu adim tamam, sonrakine gec» karari; t["blok_onay"][blok].
+# Karar: "onay" | "red" | "" (henuz karar yok).
 # ---------------------------------------------------------------------------
+BLOK_ONAY = ("yapi", "genel", "tanim", "duzen")
+
+
 def _rol_imza(t):
     h = hedef_ek(t)
     rl = roller(t)
@@ -474,22 +478,46 @@ def _rol_imza(t):
                       ensure_ascii=False)
 
 
+def blok_onaylari(t):
+    """{blok: "onay" | "red" | ""} (bkz. yukaridaki aciklama)."""
+    imza = _rol_imza(t)
+    b = t.get("blok_onay") if isinstance(t.get("blok_onay"), dict) else {}
+    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("red" if t.get("rol_red") == imza else "")}
+    for kod in BLOK_ONAY[1:]:
+        cikti[kod] = b.get(kod) if b.get(kod) in ("onay", "red") else ""
+    return cikti
+
+
 def rol_onayli(t):
-    """Roller onayli mi (bkz. yukaridaki aciklama)."""
-    if "rol_onay" not in t:
-        return True
-    return bool(t.get("rol_onay")) and t["rol_onay"] == _rol_imza(t)
+    """Rol secimi onayli mi."""
+    return blok_onaylari(t)["yapi"] == "onay"
 
 
-def rol_onayla(durum, tablo):
-    """Simdiki rol secimini onaylar: kolonu olmayan roller «yok» isaretlenir."""
+def blok_onay_kaydet(durum, tablo, blok, karar):
+    """Bir blogun kararini kaydeder. karar: "onay" | "red" | "" (karari geri al)."""
+    blok, karar = str(blok or ""), str(karar or "")
+    if blok not in BLOK_ONAY or karar not in ("onay", "red", ""):
+        raise AdimHatasi("Onay isteği geçersiz.")
+
     def islev(veri):
         t = _tablo(veri, tablo)
-        rl = roller(t)
-        for kod, _ad in ROLLER:
-            rl[kod]["yok"] = not rl[kod]["kolonlar"]
-        t["roller"] = rl
-        t["rol_onay"] = _rol_imza(t)
+        if blok != "yapi":
+            b = dict(t.get("blok_onay") or {}) if isinstance(t.get("blok_onay"), dict) else {}
+            b.pop(blok, None)
+            if karar:
+                b[blok] = karar
+            t["blok_onay"] = b
+            return
+        t.pop("rol_onay", None)
+        t.pop("rol_red", None)
+        if karar == "onay":
+            rl = roller(t)
+            for kod, _ad in ROLLER:         # kolonu olmayan rol «yok» isaretlenir
+                rl[kod]["yok"] = not rl[kod]["kolonlar"]
+            t["roller"] = rl
+            t["rol_onay"] = _rol_imza(t)
+        elif karar == "red":
+            t["rol_red"] = _rol_imza(t)
     _guncelle(_klasor(durum), islev)
 
 
@@ -1642,7 +1670,6 @@ def hedef_ek_kaydet(durum, tablo, govde):
         if neden:
             raise AdimHatasi(neden)
         t["hedef_ek"] = dict(tanim, zaman=time.time())
-        t.setdefault("rol_onay", "")            # (hedefin kaynagi degisti: yeniden onay)
         rl = roller(t)
         rl["hedef"] = {"kolonlar": [], "yok": True}          # (hedef bu tabloda yok: sade tabloda olusacak)
         t["roller"] = rl
@@ -1650,11 +1677,7 @@ def hedef_ek_kaydet(durum, tablo, govde):
 
 
 def hedef_ek_sil(durum, tablo):
-    def islev(veri):
-        t = _tablo(veri, tablo)
-        if t.pop("hedef_ek", None) is not None:
-            t.setdefault("rol_onay", "")        # (hedefin kaynagi degisti: yeniden onay)
-    _guncelle(_klasor(durum), islev)
+    _guncelle(_klasor(durum), lambda v: _tablo(v, tablo).pop("hedef_ek", None))
 
 
 def hedef_ek_alani(veri, tablo):
@@ -1672,31 +1695,39 @@ def hedef_ek_alani(veri, tablo):
 # birlesimi icin oteki tabloda tekil mi ve bu tablonun kac satiri eslesiyor; kod en iyi birlesimi ONERIR ve tekil kimlik
 # secimiyle celisen durumu soyler. Kayit: t["hedef_esleme"] (son olcum; oteki tablo, ciftler, kaynak, sayilar).
 # ---------------------------------------------------------------------------
-def hedef_esleme_yorumu(kayit, kimlik):
-    """Olcumun YORUMU (kod; saf): {"satirlar": [olcum + "tekil", "pay", "onerilen"], "oneri": onerilen kolonlar | None,
-    "notlar": [duz metin]}. ONERI: oteki tabloda TEKIL olan birlesimler icinde en cok satir eslesen (esitlikte az kolonlu)."""
+def hedef_esleme_yorumu(kayit, kimlik, oteki_ad="hedefin tablosu"):
+    """Olcumun YORUMU (kod; saf): {"satirlar": [olcum + "tekil", "pay", "onerilen", "oteki_bulunan": oteki tablonun bu tabloda
+    BULUNAN anahtar sayisi, "oteki_bulunmayan", "oteki_pay": bulunanlarin payi | None], "oneri": onerilen kolonlar | None,
+    "notlar": [duz metin]}. ONERI: oteki tabloda her anahtari TEK SATIR olan birlesimler icinde bu tablonun en cok satiri
+    eslesen (esitlikte az kolonlu). Oteki tablonun kapsami (oteki_*) ancak bu tablo BASTAN SONA okunduysa anlamlidir
+    (hizli taramada bu tablo kismen okunur: sayfa o sutunlari gostermez)."""
     ana = int(kayit.get("ana_satir") or 0)
-    satirlar_ = [dict(x, tekil=not x.get("oteki_coklu"), pay=(float(x.get("eslesen_satir") or 0) / ana) if ana else None, onerilen=False) for x in kayit.get("satirlar") or []]
+    satirlar_ = []
+    for x in kayit.get("satirlar") or []:
+        oa, ea = int(x.get("oteki_anahtar") or 0), int(x.get("eslesen_anahtar") or 0)
+        satirlar_.append(dict(x, tekil=not x.get("oteki_coklu"), pay=(float(x.get("eslesen_satir") or 0) / ana) if ana else None, onerilen=False,
+                              oteki_bulunan=ea, oteki_bulunmayan=max(0, oa - ea), oteki_pay=(float(ea) / oa) if oa else None))
     tekiller = [x for x in satirlar_ if x["tekil"] and x["oteki_anahtar"]]
     oneri, notlar = None, []
     if tekiller:
         oneri = sorted(tekiller, key=lambda x: (-int(x["eslesen_satir"]), len(x["kolonlar"])))[0]
         oneri["onerilen"] = True
-        notlar.append("Önerilen eşleşme: %s. Öteki tabloda tekil ve satırların %s kadarı eşleşiyor." % (" + ".join(oneri["kolonlar"]), _yuzde_metni(oneri["pay"])))
+        notlar.append("Önerilen eşleşme: %s. %s tablosunda her anahtar tek satır ve bu tablonun satırlarının %s kadarı eşleşiyor."
+                      % (" + ".join(oneri["kolonlar"]), oteki_ad, _yuzde_metni(oneri["pay"])))
         if oneri["pay"] is not None and oneri["pay"] < 0.5:
-            notlar.append("En iyi tekil eşleşmede bile satırların yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda hedef boş kalır.")
+            notlar.append("En iyi eşleşmede bile bu tablonun satırlarının yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda hedef boş kalır.")
     elif satirlar_:
-        # tekile EN YAKIN birlesim: oteki tablodaki anahtarlarinin en kucuk PAYI birden cok satirli olan
+        # tek satira EN YAKIN birlesim: oteki tablodaki anahtarlarinin en kucuk PAYI birden cok satirli olan
         en_az = sorted(satirlar_, key=lambda x: (float(x["oteki_coklu"]) / max(1, int(x["oteki_anahtar"])), -len(x["kolonlar"])))[0]
-        notlar.append("Öteki tabloda ortak kolonların hiçbir birleşimi tekil değil (en iyisi %s: %d anahtarın birden çok satırı var). Bu haliyle left join satırları çoğaltır ve iş durur. "
-                      "Çözüm: hedef tablosunu önce bu kolonlar başına tek satıra indirin ya da iki tabloda ayırt edici bir kolonu (ör. dönem) aynı adla bulundurun."
-                      % (" + ".join(en_az["kolonlar"]), en_az["oteki_coklu"]))
+        notlar.append("%s tablosunda eşleşme kolonlarının hiçbir birleşiminde her anahtar tek satır değil (en iyisi %s: %d anahtar birden çok satırda). Bu haliyle eşleşme bu tablonun satırlarını çoğaltır ve iş durur. "
+                      "Çözüm: o tabloyu önce bu kolonlar başına tek satıra indirin ya da iki tabloda ayırt edici bir kolonu (ör. dönem) eşleşmeye ekleyin."
+                      % (oteki_ad, " + ".join(en_az["kolonlar"]), en_az["oteki_coklu"]))
     kim = [x for x in satirlar_ if kimlik and sorted(x["kolonlar"]) == sorted(kimlik)]
     if kimlik and kim and not kim[0]["tekil"]:
-        notlar.append("Tekil kimliğiniz (%s) öteki tabloda tek başına tekil değil: %d anahtarın birden çok satırı var. Eşleşmeye ayırt edici kolonu ekleyin%s."
-                      % (" + ".join(kimlik), kim[0]["oteki_coklu"], (" (önerilen: %s)" % " + ".join(oneri["kolonlar"])) if oneri else ""))
+        notlar.append("Tekil kimliğiniz (%s) %s tablosunda tek başına ayırt edici değil: %d anahtar birden çok satırda. Eşleşmeye ayırt edici kolonu ekleyin%s."
+                      % (" + ".join(kimlik), oteki_ad, kim[0]["oteki_coklu"], (" (önerilen: %s)" % " + ".join(oneri["kolonlar"])) if oneri else ""))
     elif kimlik and not kim:
-        notlar.append("Tekil kimliğiniz (%s) ortak kolonların içinde değil: iki tablo kimlikle eşleştirilemiyor." % " + ".join(kimlik))
+        notlar.append("Tekil kimliğiniz (%s) eşleşme kolonlarının içinde değil: iki tablo kimlikle eşleştirilemiyor." % " + ".join(kimlik))
     return {"satirlar": satirlar_, "oneri": list(oneri["kolonlar"]) if oneri else None, "notlar": notlar}
 
 
@@ -1773,7 +1804,7 @@ def hedef_esleme_alani(klasor, veri, tablo):
     k = t.get("hedef_esleme") if isinstance(t.get("hedef_esleme"), dict) else None
     cikti = {"is": _is_durumu(klasor, tablo, "esleme"), "hizli_var": bool((t.get("ozet") or {}).get("ornek_dosyalar")), "son": None}
     if k and k.get("satirlar"):
-        yorum = hedef_esleme_yorumu(k, list(roller(t)["kimlik"]["kolonlar"]))
+        yorum = hedef_esleme_yorumu(k, list(roller(t)["kimlik"]["kolonlar"]), gorunen_ad(k.get("tablo") or ""))
         simdi = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == k.get("tablo")]
         bu_ = list(t.get("kolonlar") or [])
         # guncel: olculen her eslesme kolonu iki tabloda hala var ve bu tablonun on filtresi / yeni kolonlari ayni
@@ -3296,8 +3327,8 @@ def alan(durum):
         oz = _gosterilen_ozet(klasor, ad, t)        # hesap suruyorsa o ana kadar gelen degerler
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
-                          # rol_onay: rol secimi onayli mi (sayfa sonraki bloklari onaydan sonra acar: rol_onayli)
-                          "roller": roller(t), "rol_onay": rol_onayli(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
+                          # blok_onay: bloklarin kararlari (sayfa bir blok onaylanmadan sonrakini acmaz: blok_onaylari)
+                          "roller": roller(t), "blok_onay": blok_onaylari(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;
                           # hedef: hedefin nereden okunacagi | None)
@@ -3431,8 +3462,8 @@ def islem(durum, ad, govde):
         kolon_secim_kaydet(durum, tablo, govde.get("mod"), govde.get("kolonlar"))
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
-    elif ad == "rol_onayla":
-        rol_onayla(durum, tablo)
+    elif ad == "blok_onay":
+        blok_onay_kaydet(durum, tablo, govde.get("blok"), govde.get("karar"))
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "dagilim":
