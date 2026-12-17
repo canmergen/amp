@@ -6562,3 +6562,30 @@ Kullanıcının isteği: hazırlık adımları «04 Tekil Kimlik, Hedef, Dönem 
   yazısı yanlış numarayı gösteriyordu (05), düzeltildi (04).
 - **Testler.** `hazirlik_test` (+9: bölümleme, çift dikiş, eski yazımlar), `hedef_ek_test` (hedef 05'e), `sonra_ui.js` (16: yer,
   boş hal, kayıt, kesintisiz numara, bölüm değiştirme, hata çipinin bölümü, simetri), `ekle_ui.js`, `hazir_ui.js`, `rol_ui.js`.
+
+## 04'te dört rolde de «Kuralla Oluştur» ve «Başka Tablodan Al»
+
+Kullanıcının isteği: yalnız hedef değil, tekil kimlik, dönem ve segment de hem kuralla oluşturulabilsin hem başka tablodan
+alınabilsin (ör. tabloda müşteri numarası var ama baz tablo kimlik numarası bazlı: kimlik numarası başka tablodan alınıp tekil
+kimlik seçilir). Önceden iki düğme yalnız hedefteydi; dönem ve segmentte tek «Oluştur», tekil kimlikte hiçbiri yoktu.
+
+- **Görünüm.** Kolonu seçilmemiş HER rolün altında aynı iki düğme: «Kuralla Oluştur», «Başka Tablodan Al» (kaynak Dataiku veri
+  setinde). Rol seçilince düğmeleri kalkar.
+- **«Başka Tablodan Al».** Hedefteki formun AYNISI, sözleri role göre (`ROL_SOZ`): başlık «Tekil Kimliği / Hedefi / Dönemi /
+  Segmenti Başka Tablodan Alma». Seçilen tabloda o rol seçiliyse kolonu hazır gelir (`secenekler[].roller`). «Bu Eşleşmeyle Al»:
+  `hedef_ek_kaydet {rol, hedef_ek}` → kolon 05'e «Başka tablodan kolon» adımı olarak yazılır ve o rol olur
+  (`kaynak_sayfa.hedef_ek_kaydet(..., rol)`; `rol` verilmezse hedef). Eşleşme ölçümü aynı araçtır.
+- **«Kuralla Oluştur».** 05'e o rol için bir «Yeni kolon» adımı açar (sayfa değişmez; başlığında mavi «… kolonu» çipi; ad
+  rolden önerilir: tabloda yoksa KIMLIK / HEDEF / DONEM / SEGMENT; dönemde «Tarihten parça: Yıl ve ay» hazır gelir). Adım
+  tamamlanıp kaydedilince ürettiği kolon o rol olarak seçilir (`roller_kaydet`). Kolonun adı sonradan değişirse rol yeni adı
+  izler; kullanıcının elle kaldırdığı rol geri konmaz. Rol işareti yalnız ekrandaki taslakta durur (sayfa yenilenince kalkar;
+  rol zaten atanmıştır).
+- **Sunucu tablosu ve sade tablonun kendi sekmesi** (hazırlık adımı tanımlanamayan tablolar): eski yol aynen durur («Adımlar»
+  bölümünde form açılır; hedefte iki düğme, dönem ve segmentte «Oluştur»).
+- **İşler.** Rol kolonu başka tablodan alınmışken kimlik içi profil, kimlik bazlı örneklem ve kolon özeti gerçek Spark'ta
+  sınandı (`rol_ek_is_test`: kimlik sayısı ve seçilen kimliklerin bütün satırları pandas hesabıyla aynı).
+- **Bilinen sınır.** Hızlı tarama, başka tablodan alınan ya da adımla üretilen dönem / segment kolonuna göre YAYILMAZ (yalnız
+  kaynak kolonlara göre yayılır); tam tarama etkilenmez. Tekil kimlik başka tablodan alınınca karşılığı olmayan satırların
+  kimliği boştur: istenirse 05'te «dolu» filtresiyle atılır.
+- **Testler.** `rol_ek_test` (9), `rol_ek_is_test` (4, Spark), `rolek_ui.js` (15: dört rolde aynı düğmeler ve simetri, role
+  göre form, istek, kuralla oluşturma, rolün atanması ve adı izlemesi).

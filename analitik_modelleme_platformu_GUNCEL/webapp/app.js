@@ -24743,10 +24743,25 @@ function kaynakSayfasiAc(alan, kart) {
                     ? eski.map((a, i) => { if (!tamlar[i]) return a; const s_ = adimTaslak(hz_.adimlar[j++]); if (a.tur === "filtre" && s_.tur === "filtre") s_.kosullar = s_.kosullar.concat(a.kosullar.filter(c => !kosulTam(c)));
                         /* (başka tablodan kolon: kullanıcının eklediği ama işaretlemediği çiftler ve yarım seçim ekranda kalır) */
                         if (a.tur === "ekle" && s_.tur === "ekle" && a.tablo === s_.tablo) { a.ek.forEach(e => { if (!s_.ek.some(c => esAnh(c) === esAnh(e))) s_.ek.push(e); }); s_.yeniSol = a.yeniSol; s_.yeniSag = a.yeniSag; }
+                        if (a.rol) { s_.rol = a.rol; s_.rolAtanan = a.rolAtanan; }                 /* (04'ten açılan adımın rol işareti) */
                         return s_; })
                     : hz_.adimlar.map(adimTaslak).concat(eski.filter((a, i) => !tamlar[i]));
                 g_.hazir = g_.hazir.filter(a => !a.sonra).concat(g_.hazir.filter(a => a.sonra));       /* (05'in adımları hep sonda) */
                 g_.hazirSunucu = sunucuH;
+            }
+            /* 04'TEKİ «Kuralla Oluştur»: o rol için 05'e bir «Yeni kolon» adımı açılır (`rol` işareti taslakta durur; adım
+               kaydedilince ürettiği kolon o rol olarak seçilir: hKaydet). Dönem için «Tarihten parça: yıl ve ay» hazır gelir. */
+            if (g_.rolAdimIste) {
+                const kod_ = g_.rolAdimIste, S_ = ROL_SOZ[kod_];
+                g_.rolAdimIste = null;
+                if (S_ && kolonOlur && !g_.hazir.some(a => a.rol === kod_) && g_.hazir.length < (hSinir.adim || 30) && g_.hazir.filter(a => a.tur === "kolon").length < (hSinir.kolon || 10)) {
+                    const a = { tur: "kolon", x: turetTaslak(kod_ === "donem" ? { tur: "tarih_parca", parca: "yil_ay" } : { kurallar: [{ etiket: "", kosullar: [] }] }), sonra: true, rol: kod_ };
+                    if (a.x.tur === "kural") a.x.kurallar[0].kosullar = [bosKosul()];
+                    /* (ad önerisi: tabloda yoksa rolün adı) */
+                    if (!fKolon.some(c => c.ad.toLowerCase() === S_.oneri.toLowerCase()) && !g_.hazir.some(y => (y.tur === "kolon" && String(y.x.ad).trim().toLowerCase() === S_.oneri.toLowerCase()))) a.x.ad = S_.oneri;
+                    g_.hazir.push(a);
+                }
+                g_.rolAdimOdak = kod_;
             }
             const hKaydet = () => {
                 const tam = g_.hazir.map((a, i) => (adimTam(a, i) ? adimGovde(a) : null)).filter(Boolean);
@@ -24755,7 +24770,12 @@ function kaynakSayfasiAc(alan, kart) {
                 g_.hazirHata = "";
                 istek("hazirlik_kaydet", { tablo: t.ad, adimlar: tam, sessiz: 1 }).then(j => {
                     g_.hazirHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
-                    if (g_.hazirHata) yenidenCiz();
+                    if (g_.hazirHata) { yenidenCiz(); return; }
+                    /* 04'ten «Kuralla Oluştur» ile açılan adım KAYDEDİLDİ: ürettiği kolon o rol olarak seçilir (adı sonradan
+                       değişirse rol yeni adı izler; kullanıcının elle kaldırdığı rol geri konmaz) */
+                    const rl_ = {};
+                    g_.hazir.forEach((a, i) => { if (a.rol && a.tur === "kolon" && adimTam(a, i) && a.rolAtanan !== yeniAd(a)) { rl_[a.rol] = { kolonlar: [yeniAd(a)] }; a.rolAtanan = yeniAd(a); } });
+                    if (Object.keys(rl_).length) istek("roller_kaydet", { tablo: t.ad, roller: rl_, sessiz: 1 }).then(() => { k.rolImza = ""; k.ornekImza = null; ciz(); });
                 });
             };
             const yazi = (deger, yer, etiket, sinif, odak, isle) => {
@@ -24805,7 +24825,7 @@ function kaynakSayfasiAc(alan, kart) {
             almaEkle.disabled = duzMesgul || dolu_ || !ekSecenek.length || ekleSay >= (hSinir.ekle || 30);
             const hb = bolumBas(bolumNo(t, sonra ? 5 : 3), sonra ? SONRA_AD : "Hazırlık Adımları");
             hb.appendChild(elYap("span", "kts-ozet-bilgi", sonra
-                ? (kolonOlur ? "İsteğe bağlı. " + bolumNo(t, 3) + "'teki adımların devamıdır: kimlik, hedef, dönem ve segment seçiminden sonra eklenir. " + bolumNo(t, 4) + "'te başka tablodan alınan hedef buraya adım olarak yazılır."
+                ? (kolonOlur ? "İsteğe bağlı. " + bolumNo(t, 3) + "'teki adımların devamıdır: kimlik, hedef, dönem ve segment seçiminden sonra eklenir. " + bolumNo(t, 4) + "'te kuralla oluşturulan ya da başka tablodan alınan kolon buraya adım olarak yazılır."
                              : "İsteğe bağlı. " + bolumNo(t, 3) + "'teki filtre adımlarının devamıdır: kimlik, hedef, dönem ve segment seçiminden sonra eklenir.")
                 : kolonOlur
                 ? "İsteğe bağlı. Tabloya yeni kolon ekleyen, başka tablodan kolon alan ve satırları süzen adımlar; eklediğiniz sırayla, yukarıdan aşağı okunur. Bir adım yalnız üstündeki adımların ürettiği kolonlara bakabilir; kaynak veri değişmez."
@@ -24826,11 +24846,15 @@ function kaynakSayfasiAc(alan, kart) {
                 if (!!a.sonra !== sonra) return;
                 const turAdi_ = a.tur === "kolon" ? "Yeni kolon" : a.tur === "ekle" ? "Başka tablodan kolon" : "Filtre";
                 const kutu_ = elYap("div", "kts-hazir-adim " + (a.tur === "kolon" ? "kts-hazir-kolon kts-turet-kolon" : a.tur === "ekle" ? "kts-hazir-alma kts-ekle-kutu" : "kts-hazir-filtre"));
-                kutu_.setAttribute("role", "group"); kutu_.setAttribute("aria-label", (i + 1) + ". adım: " + turAdi_.toLocaleLowerCase("tr"));
+                kutu_.setAttribute("role", "group"); kutu_.setAttribute("aria-label", (i + 1) + ". adım: " + turAdi_.toLocaleLowerCase("tr")); kutu_.dataset.sira = String(i);
                 const o_ = "h" + i, x = a.x;
                 /* ADIM BAŞLIĞI: sıra, tür; sağda yukarı / aşağı / sil */
                 const ab_ = elYap("div", "kts-ozet-kaynak kts-hazir-adim-bas");
                 ab_.append(elYap("b", "", (i + 1) + ". adım"), elYap("span", "kts-cip mavi kts-hazir-tur", turAdi_));
+                /* (04'teki «Kuralla Oluştur» ile açılan adım: hangi rolün kolonu olacağı) */
+                if (a.rol && ROL_SOZ[a.rol]) { const c_ = elYap("span", "kts-cip mavi kts-hazir-rol", ROL_SOZ[a.rol].Ad + " kolonu");
+                    c_.title = a.rolAtanan ? "Bu adımın ürettiği kolon " + bolumNo(t, 4) + "'te " + ROL_SOZ[a.rol].ad + " olarak seçildi" : "Adım tamamlanıp kaydedilince ürettiği kolon " + bolumNo(t, 4) + "'te " + ROL_SOZ[a.rol].ad + " olarak seçilir";
+                    ab_.appendChild(c_); }
                 const onceki = i > 0 ? g_.hazir[i - 1] : null, sonraki = i < g_.hazir.length - 1 ? g_.hazir[i + 1] : null;
                 /* (engel: bakılan kolonun ADI; yoksa boş) */
                 const yukariEngel = onceki ? (uretilen(onceki).find(n => bakar(a, n)) || "") : "", asagiEngel = sonraki ? (uretilen(a).find(n => bakar(sonraki, n)) || "") : "";
@@ -25000,6 +25024,13 @@ function kaynakSayfasiAc(alan, kart) {
             };
             bolumCiz(k.hazirBolum, false);
             bolumCiz(k.hazirSonraBolum, true);
+            /* 04'ten açılan adım: ekrana getirilir, ad kutusu odaklanır */
+            if (g_.rolAdimOdak) {
+                const i_ = g_.hazir.findIndex(a => a.rol === g_.rolAdimOdak);
+                g_.rolAdimOdak = null;
+                const kutu_ = i_ >= 0 ? Array.from(k.hazirSonraBolum.querySelectorAll(".kts-hazir-adim")).find(e => e.dataset.sira === String(i_)) : null;
+                if (kutu_) setTimeout(() => { kutu_.scrollIntoView({ block: "center", behavior: "smooth" }); const y_ = kutu_.querySelector(".kts-turet-ad"); if (y_) y_.focus({ preventScroll: true }); }, 60);
+            }
         }
         /* ---------------- 09 KİMLİK İÇİ PROFİL (fe_agent/kimlik_profil.py) ----------------
            «Tabloyu tekil kimlik başına tek satıra indirmek için hangi kolonlar özetlenmeli?» sorusunun ÖLÇÜMÜ: seçilen tekil
@@ -27953,10 +27984,20 @@ function kaynakSayfasiAc(alan, kart) {
         if ((odakli || k.secimAraOdak) && !k.secimMesgul) { k.secimAraOdak = false; ara_.focus({ preventScroll: true }); if (imlec !== null) { try { ara_.setSelectionRange(imlec, imlec); } catch (e_) { /* (bazı tarayıcılarda arama kutusu imleç almaz) */ } } }
         else if (odakli) k.secimAraOdak = true;
     };
+    /* ROL SÖZLERİ: «Başka Tablodan Al» formu ve «Kuralla Oluştur» DÖRT ROLDE de aynıdır; cümleler rolün adıyla kurulur */
+    const ROL_SOZ = {
+        kimlik: { Ad: "Tekil kimlik", ad: "tekil kimlik", Bas: "Tekil Kimliği", Belirtme: "Tekil kimliği", TamlayanB: "Tekil Kimliğin", Tamlayan: "Tekil kimliğin", tamlayan: "tekil kimliğin", yonelme: "tekil kimliğe", cogul: "tekil kimlikler", oneri: "KIMLIK", satir: "Kimliğin tablosu" },
+        hedef: { Ad: "Hedef", ad: "hedef", Bas: "Hedefi", Belirtme: "Hedefi", TamlayanB: "Hedefin", Tamlayan: "Hedefin", tamlayan: "hedefin", yonelme: "hedefe", cogul: "hedefler", oneri: "HEDEF" },
+        donem: { Ad: "Dönem", ad: "dönem", Bas: "Dönemi", Belirtme: "Dönemi", TamlayanB: "Dönemin", Tamlayan: "Dönemin", tamlayan: "dönemin", yonelme: "döneme", cogul: "dönemler", oneri: "DONEM" },
+        segment: { Ad: "Segment", ad: "segment", Bas: "Segmenti", Belirtme: "Segmenti", TamlayanB: "Segmentin", Tamlayan: "Segmentin", tamlayan: "segmentin", yonelme: "segmente", cogul: "segmentler", oneri: "SEGMENT" } };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};
-        const he_ = t.hedef_ek || {};
-        const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul, he_, !!k.hedefEkAcik, k.hedefEkForm || 0, k.hedefEkHata || ""]);
+        const he_ = t.hedef_ek || {}, hz_ = t.hazirlik || {};
+        /* (formun açık olduğu rol; R: o rolün sözleri) */
+        const fRol = ROL_SOZ[k.rolEkRol] ? k.rolEkRol : "hedef", R = ROL_SOZ[fRol];
+        /* HAZIRLIK ADIMIYLA üretilebilir mi: kaynak Dataiku veri seti (05 Sonraki Hazırlık Adımları orada vardır) */
+        const adimla = !!he_.olur && !!hz_.kolon_olur;
+        const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul, he_, !!k.hedefEkAcik, k.hedefEkForm || 0, k.hedefEkHata || "", fRol, adimla, (hz_.adimlar || []).length]);
         if (k.rolImza === imza) return;
         k.rolImza = imza;
         k.rolKutu.textContent = "";
@@ -27987,19 +28028,31 @@ function kaynakSayfasiAc(alan, kart) {
                 sec.onchange = () => { if (sec.value) kaydet(kod, { kolonlar: r.kolonlar.concat([sec.value.slice(2)]) }); };
                 ic.appendChild(sec);
             }
-            /* KOLONU OLMAYAN dönem / segment / hedef OLUŞTURULABİLİR (isteğe bağlı): «Adımlar» bölümünde, bu tablo kaynaklı bir
-               adımın formu DOLU açılır (yeni kolon üreten düzeltme adımı; hedef başka tablodaysa birleştirme adımı). */
-            if (bos_ && kod !== "kimlik") {
-                ic.appendChild(kucukDugme(kod === "hedef" ? "Kuralla Oluştur" : "Oluştur", "kts-rol-olustur", () => rolAdimAc(t, kod, false), "«Adımlar» bölümünde bu kolonu üreten adımın formunu açar"));
-                /* HEDEF BAŞKA TABLODAN: Dataiku veri setinde YERİNDE tanımlanır (aşağıdaki form; ortak kolonlarla left join, sade
-                   veri seti yazılırken eklenir). Sunucu tablosunda eski yol: birleştirme adımının formu açılır. */
-                if (kod === "hedef" && he_.olur) { if (!he_.tanim) ic.appendChild(kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => {
-                        const s0 = (he_.secenekler || [])[0];
-                        k.hedefEkAcik = true; k.hedefEkHata = "";
-                        k.hedefEkForm = s0 ? { tablo: s0.ad, kolon: s0.hedef || "", ek: [], secili: s0.ortak.filter(c => c[1] !== (s0.hedef || "")).map(c => c[0] + "\u0001" + c[1]) } : { tablo: "", kolon: "", ek: [], secili: [] };
+            /* KOLONU OLMAYAN ROL OLUŞTURULABİLİR (isteğe bağlı): kuralla (yeni kolon adımı) ya da başka tablodan alarak. */
+            if (bos_ && adimla) {
+                /* DÖRT ROLDE DE AYNI İKİ YOL (kaynak Dataiku veri seti): kolon bu tabloda yoksa
+                     «Kuralla Oluştur»  : 05'e bu rol için bir «Yeni kolon» adımı açılır; adım kaydedilince kolon bu rol olarak seçilir
+                     «Başka Tablodan Al»: aşağıdaki form (eşleşme kolonlarıyla left join); kolon 05'e adım olarak yazılır ve bu rol olur */
+                const S_ = ROL_SOZ[kod] || ROL_SOZ.hedef, hs_ = hz_.sinir || {};
+                const kolonDolu = (hz_.adimlar || []).filter(a => a.tur === "kolon").length >= (hs_.kolon || 10) || (hz_.adimlar || []).length >= (hs_.adim || 30);
+                const kb_ = kucukDugme("Kuralla Oluştur", "kts-rol-olustur", () => { gor(t.ad).rolAdimIste = kod; k.ornekImza = null; ciz(); },
+                    kolonDolu ? "Yeni kolon adımı sınırı doldu: önce bir adımı silin" : "Sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") bu kolonu üreten bir «Yeni kolon» adımı açar; adım kaydedilince kolon " + S_.ad + " olarak seçilir");
+                kb_.disabled = !!k.rolMesgul || kolonDolu;
+                ic.appendChild(kb_);
+                if (!(kod === "hedef" && he_.tanim)) {
+                    const ab_ = kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => {
+                        const s0 = (he_.secenekler || [])[0], k0 = s0 ? (s0.roller || {})[kod] || (kod === "hedef" ? s0.hedef : "") || "" : "";
+                        k.hedefEkAcik = true; k.hedefEkHata = ""; k.rolEkRol = kod;
+                        k.hedefEkForm = s0 ? { tablo: s0.ad, kolon: k0, ek: [], secili: s0.ortak.filter(c => c[1] !== k0).map(c => c[0] + "\u0001" + c[1]) } : { tablo: "", kolon: "", ek: [], secili: [] };
                         rolCiz(t, k);
-                    }, "Hedefi sayfadaki başka bir tablodan, ortak kolonlarla eşleştirerek (left join) alır")); }
-                else if (kod === "hedef") ic.appendChild(kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => rolAdimAc(t, kod, true), "«Adımlar» bölümünde hedefi başka bir tablodan getiren birleştirme adımının formunu açar"));
+                    }, S_.Belirtme + " sayfadaki başka bir tablodan, ortak kolonlarla eşleştirerek (left join) alır");
+                    ab_.disabled = !!k.rolMesgul;
+                    ic.appendChild(ab_);
+                }
+            } else if (bos_ && kod !== "kimlik") {
+                /* SUNUCU TABLOSU / sade tablonun kendi sekmesi (hazırlık adımı yok): eski yol, «Adımlar» bölümünde formu açılır */
+                ic.appendChild(kucukDugme(kod === "hedef" ? "Kuralla Oluştur" : "Oluştur", "kts-rol-olustur", () => rolAdimAc(t, kod, false), "«Adımlar» bölümünde bu kolonu üreten adımın formunu açar"));
+                if (kod === "hedef") ic.appendChild(kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => rolAdimAc(t, kod, true), "«Adımlar» bölümünde hedefi başka bir tablodan getiren birleştirme adımının formunu açar"));
             }
             alan_.appendChild(ic);
             k.rolKutu.appendChild(alan_);
@@ -28011,7 +28064,9 @@ function kaynakSayfasiAc(alan, kart) {
         const hk = k.hedefEkKutu;
         if (!hk) return;
         hk.textContent = "";
-        hk.hidden = !(he_.olur && (he_.tanim || k.hedefEkAcik));
+        /* (eski kayıt: hedefin sade veri seti yazılırken eklenen tanımı; başka bir rolün formu açıkken form görünür) */
+        const eskiTanim = he_.tanim && !(k.hedefEkAcik && fRol !== "hedef") ? he_.tanim : null;
+        hk.hidden = !(he_.olur && (eskiTanim || k.hedefEkAcik));
         if (hk.hidden) return;
         const hIste = (islem, ek) => { k.rolMesgul = true; k.hedefEkHata = ""; rolCiz(t, k); return istek(islem, Object.assign({ tablo: t.ad, sessiz: 1 }, ek || {})).then(j => {
             k.rolMesgul = false; k.rolImza = "";
@@ -28032,20 +28087,21 @@ function kaynakSayfasiAc(alan, kart) {
         const neYapilacak = (otekiAd, kolon, ciftler_, ad_, eski) => {
             const r_ = satir("Ne yapılacak");
             r_.classList.add("kts-hedef-ek-ozet");
-            if (!otekiAd || !kolon || !ciftler_.length) { const c_ = elYap("span", "kts-cip gri", "Seçim tamamlanmadı"); c_.title = "Hedefin tablosu, hedef kolonu ve en az bir eşleşme kolonu seçilince ne yapılacağı burada yazar"; r_.appendChild(c_); return; }
+            if (!otekiAd || !kolon || !ciftler_.length) { const c_ = elYap("span", "kts-cip gri", "Seçim tamamlanmadı"); c_.title = R.Tamlayan + " tablosu, " + R.ad + " kolonu ve en az bir eşleşme kolonu seçilince ne yapılacağı burada yazar"; r_.appendChild(c_); return; }
             r_.appendChild(elYap("span", "kts-hedef-ek-ozet-metin", buAd + " tablosunun her satırına, " + otekiAd + " tablosunda eşleşme kolonları (" + ciftler_.map(ciftAd).join(", ") + ") aynı olan satırın " + kolon
-                + " değeri " + (ad_ && ad_ !== kolon ? ad_ + " adıyla " : "") + "yazılır. Karşılığı olmayan satırda hedef boş kalır. "
+                + " değeri " + (ad_ && ad_ !== kolon ? ad_ + " adıyla " : "") + "yazılır. Karşılığı olmayan satırda " + R.ad + " boş kalır. "
                 + (eski ? "Kolon sade veri seti (12) yazılırken eklenir; kaynak tablolar değişmez."
-                        : "Hedef bu tablonun kolonu olur: sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") adım olarak yazılır, orada ondan sonra eklediğiniz adımlar hedefe bakabilir; kaynak tablolar değişmez.")));
+                        : R.Ad + " bu tablonun kolonu olur: sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") adım olarak yazılır, orada ondan sonra eklediğiniz adımlar " + R.yonelme + " bakabilir; kaynak tablolar değişmez.")));
         };
         /* EŞLEŞME ÖLÇÜMÜ: ortak araç (eslemeArac): düğmeler, son ölçümün künyesi, iki tabloya göre gruplu sonuç tablosu ve kodun önerisi */
-        const esCiz = eslemeArac(t, { kutu: hk, satir: satir, mesgul: () => !!k.rolMesgul, hata: m => { k.hedefEkHata = m; k.rolImza = ""; }, sonra: () => { k.rolImza = ""; ciz(); }, soz: ES_SOZ_HEDEF }).ciz;
+        const esCiz = eslemeArac(t, { kutu: hk, satir: satir, mesgul: () => !!k.rolMesgul, hata: m => { k.hedefEkHata = m; k.rolImza = ""; }, sonra: () => { k.rolImza = ""; ciz(); },
+            soz: fRol === "hedef" ? ES_SOZ_HEDEF : { tablo: R.TamlayanB + " Tablosu", tablosu: R.tamlayan + " tablosu", Tablosu: R.Tamlayan + " tablosu", yazilir: R.ad + " bu satırlara yazılır", bos: R.ad + " boş kalır", hicbir: "o " + R.cogul + " hiçbir satıra yazılmaz" } }).ciz;
         /* BAŞLIK: ne işe yaradığı tek cümleyle */
         { const ab_ = elYap("div", "kts-alt-bas kts-hedef-ek-bas");
-          ab_.append(elYap("b", "", "Hedefi Başka Tablodan Alma"), elYap("span", "kts-ozet-bilgi", "Hedef başka bir tabloda duruyorsa: iki tabloda aynı bilgiyi taşıyan kolonlar seçilir, satırlar bu kolonlarla eşleştirilir ve hedef bu tablonun satırlarına yazılır."));
+          ab_.append(elYap("b", "", R.Bas + " Başka Tablodan Alma"), elYap("span", "kts-ozet-bilgi", R.Ad + " başka bir tabloda duruyorsa: iki tabloda aynı bilgiyi taşıyan kolonlar seçilir, satırlar bu kolonlarla eşleştirilir ve " + R.ad + " bu tablonun satırlarına yazılır."));
           hk.appendChild(ab_); }
-        if (he_.tanim) {
-            const tn = he_.tanim, r_ = satir("Hedefin tablosu");
+        if (eskiTanim) {
+            const tn = eskiTanim, r_ = satir("Hedefin tablosu");
             r_.classList.add("kts-hedef-ek-tanim");
             r_.append(elYap("span", "kts-cip mavi kts-hedef-ek-kaynak", tn.gorunen + " tablosunun " + tn.kolon + " kolonu"),
                       elYap("span", "kts-cip gri kts-hedef-ek-esleme", "Eşleşme: " + tn.anahtar.map(ciftAd).join(", ")));
@@ -28062,12 +28118,14 @@ function kaynakSayfasiAc(alan, kart) {
             const adaylar = secili ? secili.ortak.concat(f.ek.filter(e => !secili.ortak.some(c => anh(c) === anh(e)))).filter(c => c[1] !== f.kolon) : [];
             const seciliCift = adaylar.filter(c => f.secili.indexOf(anh(c)) >= 0);
             const kur = () => { k.hedefEkForm = f; rolCiz(t, k); };
-            const yeniForm = y => (y ? { tablo: y.ad, kolon: y.hedef || "", ad: "", ek: [], secili: y.ortak.filter(c => c[1] !== (y.hedef || "")).map(anh) } : { tablo: "", kolon: "", ad: "", ek: [], secili: [] });
+            /* (seçilen tablodaki AYNI ROLÜN kolonu hazır gelir: orada o rol seçiliyse) */
+            const rolKolonu = y => (y.roller || {})[fRol] || (fRol === "hedef" ? y.hedef : "") || "";
+            const yeniForm = y => (y ? { tablo: y.ad, kolon: rolKolonu(y), ad: "", ek: [], secili: y.ortak.filter(c => c[1] !== rolKolonu(y)).map(anh) } : { tablo: "", kolon: "", ad: "", ek: [], secili: [] });
             /* HEDEFİN BU TABLODAKİ ADI: boş bırakılırsa o tablodaki adıyla gelir; değiştirilebilir (harfle başlar; harf, rakam, alt çizgi;
                en çok 30 karakter; bu tabloda olmayan bir ad) */
             const adSon = String(f.ad || "").trim() || f.kolon;
             const adHata = !f.kolon ? "" : !/^[A-Za-z][A-Za-z0-9_]{0,29}$/.test(adSon) ? "Ad geçersiz" : (kol[t.ad] || []).some(r => String(r.ad).toLowerCase() === adSon.toLowerCase()) ? "Bu ad tabloda var" : "";
-            const r1 = satir("Hedefin tablosu");
+            const r1 = satir(R.satir || R.Tamlayan + " tablosu");                 /* (satır başlığı tek satıra sığar) */
             r1.classList.add("kts-hedef-ek-form");
             const sec = (secenekler, deger, bos, etiket, sinif, degisti) => {
                 const s_ = document.createElement("select"); s_.className = "kts-filtre-kolon " + sinif; s_.setAttribute("aria-label", etiket); s_.disabled = !!k.rolMesgul;
@@ -28075,24 +28133,24 @@ function kaynakSayfasiAc(alan, kart) {
                 secenekler.forEach(x => { const o_ = document.createElement("option"); o_.value = x[0]; o_.textContent = x[1]; s_.appendChild(o_); });
                 s_.value = deger || ""; s_.onchange = () => degisti(s_.value); return s_;
             };
-            if (!sc_.length) { const c_ = elYap("span", "kts-cip sari kts-hedef-ek-yok", "Sayfada başka tablo yok"); c_.title = "Hedefin olduğu tabloyu önce sayfaya ekleyin («Kaynak Tablo Ara»)"; r1.appendChild(c_); }
+            if (!sc_.length) { const c_ = elYap("span", "kts-cip sari kts-hedef-ek-yok", "Sayfada başka tablo yok"); c_.title = R.Tamlayan + " olduğu tabloyu önce sayfaya ekleyin («Kaynak Tablo Ara»)"; r1.appendChild(c_); }
             else {
-                r1.append(sec(sc_.map(x => [x.ad, x.gorunen]), f.tablo, "Tablo seçin", "Hedefin alınacağı tablo", "kts-hedef-ek-tablo", v => { k.hedefEkForm = yeniForm(sc_.find(x => x.ad === v)); rolCiz(t, k); }),
+                r1.append(sec(sc_.map(x => [x.ad, x.gorunen]), f.tablo, "Tablo seçin", R.Tamlayan + " alınacağı tablo", "kts-hedef-ek-tablo", v => { k.hedefEkForm = yeniForm(sc_.find(x => x.ad === v)); rolCiz(t, k); }),
                           elYap("span", "kts-turet-ara", "tablosunun"),
-                          sec(secili ? secili.kolonlar.map(c => [c, c]) : [], f.kolon, "Hedef kolonunu seçin", "Hedefin tablosundaki hedef kolonu", "kts-hedef-ek-kolon", v => { f.kolon = v; f.ad = ""; kur(); }),
+                          sec(secili ? secili.kolonlar.map(c => [c, c]) : [], f.kolon, R.Ad + " kolonunu seçin", R.Tamlayan + " tablosundaki " + R.ad + " kolonu", "kts-hedef-ek-kolon", v => { f.kolon = v; f.ad = ""; kur(); }),
                           elYap("span", "kts-turet-ara", "kolonu"));
                 if (secili) {
                     const ai_ = document.createElement("input");
                     ai_.type = "text"; ai_.className = "kts-hedef-ek-ad"; ai_.value = f.ad || ""; ai_.placeholder = f.kolon || "Kolon adı"; ai_.maxLength = 30; ai_.disabled = !!k.rolMesgul || !f.kolon;
-                    ai_.setAttribute("aria-label", "Hedef kolonunun bu tablodaki adı");
-                    ai_.title = "Hedef kolonu bu tabloya bu adla yazılır. Boş bırakırsanız o tablodaki adıyla (" + (f.kolon || "kolon seçilince") + ") gelir";
+                    ai_.setAttribute("aria-label", R.Ad + " kolonunun bu tablodaki adı");
+                    ai_.title = R.Ad + " kolonu bu tabloya bu adla yazılır. Boş bırakırsanız o tablodaki adıyla (" + (f.kolon || "kolon seçilince") + ") gelir";
                     const adYaz = () => { const v_ = ai_.value.trim(); if (v_ !== (f.ad || "")) { f.ad = v_; kur(); } };
                     ai_.onchange = adYaz; ai_.onblur = adYaz;
                     const r1b = satir("Bu tablodaki adı");
                     r1b.classList.add("kts-hedef-ek-ad-satir");
                     r1b.appendChild(ai_);
                     if (adHata) { const c_ = elYap("span", "kts-cip sari kts-hedef-ek-ad-uyari", adHata); c_.title = "Harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter; bu tablodaki bir kolonun adı olamaz"; r1b.appendChild(c_); }
-                    r1b.appendChild(elYap("span", "kts-turet-ara", "hedef kolonu bu tabloya bu adla yazılır; boş bırakılırsa o tablodaki adıyla gelir"));
+                    r1b.appendChild(elYap("span", "kts-turet-ara", R.ad + " kolonu bu tabloya bu adla yazılır; boş bırakılırsa o tablodaki adıyla gelir"));
                 }
                 if (secili) {
                     /* EŞLEŞME KOLONLARI: satırlar hangi kolonlarla eşleşsin. Adı iki tabloda aynı olan kolonlar kendiliğinden listelenir;
@@ -28121,7 +28179,7 @@ function kaynakSayfasiAc(alan, kart) {
                                          "Seçtiğiniz iki kolonu eşleşme kolonlarına çift olarak ekler (işaretli gelir)");
                     ekle_.disabled = !!k.rolMesgul || !yeni_[0] || !yeni_[1] || adaylar.some(c => anh(c) === anh(yeni_));
                     r2b.append(sec(kolonlar.map(c => [c, c]), yeni_[0], buAd + " tablosunun kolonu", "Eşleşecek kolon (bu tablo)", "kts-hedef-ek-sol", v => { f.yeniSol = v; kur(); }), elYap("span", "kts-turet-ara", "="),
-                               sec(secili.kolonlar.filter(c => c !== f.kolon).map(c => [c, c]), yeni_[1], secili.gorunen + " tablosunun kolonu", "Eşleşecek kolon (hedefin tablosu)", "kts-hedef-ek-sag", v => { f.yeniSag = v; kur(); }), ekle_,
+                               sec(secili.kolonlar.filter(c => c !== f.kolon).map(c => [c, c]), yeni_[1], secili.gorunen + " tablosunun kolonu", "Eşleşecek kolon (" + R.tamlayan + " tablosu)", "kts-hedef-ek-sag", v => { f.yeniSag = v; kur(); }), ekle_,
                                elYap("span", "kts-turet-ara", "aynı bilgiyi taşıyan ama adı farklı olan kolonlar için"));
                 }
             }
@@ -28133,10 +28191,11 @@ function kaynakSayfasiAc(alan, kart) {
             const r3 = satir("Karar");
             r3.classList.add("kts-hedef-ek-dugme");
             const tam = !!secili && !!f.kolon && seciliCift.length > 0 && !adHata;
-            const al_ = hDugme("Bu Eşleşmeyle Al", "kts-hedef-ek-al", () => hIste("hedef_ek_kaydet", { hedef_ek: Object.assign({ tablo: f.tablo, kolon: f.kolon, anahtar: seciliCift }, adSon !== f.kolon ? { ad: adSon } : {}) }),
-                               tam ? "Hedefi alan adımı sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") yazar ve alınan kolonu hedef olarak seçer; oraya eklediğiniz adımlar hedefe bakabilir" : adHata ? "Hedef kolonunun bu tablodaki adını düzeltin" : "Hedefin tablosunu, hedef kolonunu ve en az bir eşleşme kolonunu seçin");
+            const al_ = hDugme("Bu Eşleşmeyle Al", "kts-hedef-ek-al", () => hIste("hedef_ek_kaydet", { rol: fRol, hedef_ek: Object.assign({ tablo: f.tablo, kolon: f.kolon, anahtar: seciliCift }, adSon !== f.kolon ? { ad: adSon } : {}) }),
+                               tam ? R.Belirtme + " alan adımı sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") yazar ve alınan kolonu " + R.ad + " olarak seçer; oraya eklediğiniz adımlar " + R.yonelme + " bakabilir"
+                                   : adHata ? R.Ad + " kolonunun bu tablodaki adını düzeltin" : R.Tamlayan + " tablosunu, " + R.ad + " kolonunu ve en az bir eşleşme kolonunu seçin");
             al_.disabled = !!k.rolMesgul || !tam;
-            r3.append(al_, hDugme("Vazgeç", "kts-hedef-ek-vazgec", () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); }, "Formu kapatır; hedef «Yok» kalır"));
+            r3.append(al_, hDugme("Vazgeç", "kts-hedef-ek-vazgec", () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); }, "Formu kapatır; " + R.ad + " «Yok» kalır"));
         }
         /* SUNUCUNUN REDDİ: ayrı bir kutu değil; son satırda (formda «Karar», tanımda «Hedefin tablosu») kırmızı çip, nedeniyle */
         if (k.hedefEkHata) {

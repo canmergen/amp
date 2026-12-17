@@ -1615,7 +1615,7 @@ def _hedef_ek_adaylari(veri, tablo):
 def hedef_ek_secenekleri(veri, tablo):
     """Sayfadaki formun secenekleri: [{"ad", "gorunen", "kolonlar": oteki tablonun (fiziksel) kolonlari, "hedef": oradaki hedef
     rolu kolonu ("" olabilir), "ortak": [[bu tablonun kolonu, oteki tablonun kolonu]] ADI AYNI olan kolonlar (buyuk / kucuk
-    harf ayirmadan)}]."""
+    harf ayirmadan), "roller": {rol: o tablodaki o rolun kolonu ("" olabilir)}}]."""
     t = (veri.get("tablo") or {}).get(tablo) or {}
     bu = list(t.get("kolonlar") or [])
     cikti = []
@@ -1624,7 +1624,9 @@ def hedef_ek_secenekleri(veri, tablo):
         oteki = _tum_kolonlar(t2)
         kucuk = dict((str(c).lower(), c) for c in oteki)
         hedef = [k for k in roller(t2)["hedef"]["kolonlar"] if k in oteki][:1]
-        cikti.append({"ad": ad, "gorunen": gorunen_ad(ad), "kolonlar": oteki, "hedef": hedef[0] if hedef else "",
+        # o tabloda HER ROLUN (tekil kimlik, hedef, donem, segment) secili ilk kolonu: form o rolu alirken hazir getirir
+        rol_kolon = dict((kod, ([k for k in roller(t2)[kod]["kolonlar"] if k in oteki] or [""])[0]) for kod, _ad in ROLLER)
+        cikti.append({"ad": ad, "gorunen": gorunen_ad(ad), "kolonlar": oteki, "hedef": hedef[0] if hedef else "", "roller": rol_kolon,
                       "ortak": [[c, kucuk[str(c).lower()]] for c in bu if str(c).lower() in kucuk]})
     return cikti
 
@@ -1677,26 +1679,35 @@ def hedef_ek(t):
     return {"tablo": h["tablo"], "kolon": h["kolon"], "anahtar": [[str(a), str(b)] for a, b in h["anahtar"]], "ad": h.get("ad") or h["kolon"]}
 
 
-def hedef_ek_kaydet(durum, tablo, govde):
-    """Hedefi baska tablodan ALIR: govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}. Alma, ROLLERDEN SONRAKI
-    hazirlik adimlarinin (ekranda 05) SONUNA «Başka tablodan kolon» adimi olarak yazilir ve alinan kolon HEDEF ROLU olarak
-    secilir: hedef tablonun kolonudur (o bolume eklenen sonraki adimlar ona bakabilir; kolon ozeti, orneklem ve sade tablo onu
-    tasir). Ayri bir «hedef_ek» tanimi YAZILMAZ (eski tanim varsa silinir)."""
+ROL_SOZ = {"kimlik": ("Tekil kimlik", "tekil kimlik", "Tekil kimliğin"), "hedef": ("Hedef", "hedef", "Hedefin"),
+           "donem": ("Dönem", "dönem", "Dönemin"), "segment": ("Segment", "segment", "Segmentin")}       # (cumle basi, cumle ici, tamlayan)
+
+
+def hedef_ek_kaydet(durum, tablo, govde, rol="hedef"):
+    """Bir ROLUN kolonunu (varsayilan: hedef; tekil kimlik, donem ve segment de AYNI yoldan) baska tablodan ALIR: govde: {"tablo",
+    "kolon", "anahtar": [[bu, oteki], ...], "ad"?}. Alma, ROLLERDEN SONRAKI hazirlik adimlarinin (ekranda 05) SONUNA «Başka
+    tablodan kolon» adimi olarak yazilir ve alinan kolon O ROL olarak secilir: kolon tablonun kolonudur (o bolume eklenen sonraki
+    adimlar ona bakabilir; kolon ozeti, orneklem ve sade tablo onu tasir). Ayri bir «hedef_ek» tanimi YAZILMAZ (hedef alinirken
+    eski tanim varsa silinir)."""
     klasor = _klasor(durum)
     govde = govde if isinstance(govde, dict) else {}
+    rol = str(rol or "hedef")
+    if rol not in ROL_SOZ:
+        raise AdimHatasi("Rol geçersiz.")
+    Ad, ad_ic, tamlayan = ROL_SOZ[rol]
 
     def islev(veri):
         t = _tablo(veri, tablo)
         if sunucu_tablo.sunucu_mu(tablo) or t.get("sade_kaynak"):
-            raise AdimHatasi("Hedef başka tablodan yalnız kaynak Dataiku veri setlerinde alınır.")
-        if roller(t)["hedef"]["kolonlar"]:
-            raise AdimHatasi("Bu tabloda hedef kolonu zaten seçili; başka tablodan almak için önce onu kaldırın.")
+            raise AdimHatasi("%s başka tablodan yalnız kaynak Dataiku veri setlerinde alınır." % Ad)
+        if roller(t)[rol]["kolonlar"]:
+            raise AdimHatasi("Bu tabloda %s kolonu zaten seçili; başka tablodan almak için önce onu kaldırın." % ad_ic)
         oteki_ad = str(govde.get("tablo") or "")
         if oteki_ad not in _hedef_ek_adaylari(veri, tablo):
-            raise AdimHatasi("Hedefin alınacağı tabloyu seçin (sayfaya eklenmiş başka bir Dataiku veri seti olmalı).")
+            raise AdimHatasi("%s alınacağı tabloyu seçin (sayfaya eklenmiş başka bir Dataiku veri seti olmalı)." % tamlayan)
         kolon = str(govde.get("kolon") or "")
         if not kolon:
-            raise AdimHatasi("Öteki tablodaki hedef kolonunu seçin.")
+            raise AdimHatasi("%s tablosundaki %s kolonunu seçin." % (gorunen_ad(oteki_ad), ad_ic))
         anahtar = []
         for cift in govde.get("anahtar") if isinstance(govde.get("anahtar"), (list, tuple)) else []:
             if isinstance(cift, (list, tuple)) and len(cift) == 2 and [str(cift[0]), str(cift[1])] not in anahtar:
@@ -1706,17 +1717,18 @@ def hedef_ek_kaydet(durum, tablo, govde):
         if len(anahtar) > HEDEF_EK_ANAHTAR_EN_COK:
             raise AdimHatasi("En çok %d eşleşme kolonu seçilebilir." % HEDEF_EK_ANAHTAR_EN_COK)
         if kolon in [sag for _sol, sag in anahtar]:
-            raise AdimHatasi("Hedef kolonu eşleşme kolonlarından biri olamaz.")
+            raise AdimHatasi("%s kolonu eşleşme kolonlarından biri olamaz." % Ad)
         ad = str(govde.get("ad") or kolon).strip()
         if not _HEDEF_AD.match(ad):
-            raise AdimHatasi("Hedef kolonunun adı harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter.")
+            raise AdimHatasi("%s kolonunun adı harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter." % Ad)
         if ad.lower() in set(str(c).lower() for c in butun_kolonlar(t)):
             raise AdimHatasi("«%s» adında bir kolon bu tabloda zaten var." % ad)
         # ADIM OLARAK: rollerden SONRAKI bolumun sonuna (butun adimlarin sonu; dogrulama ve tablonun kolonu olma: _hazirlik_yaz)
         _hazirlik_yaz(tablo, t, hazirlik_adimlari(t) + [{"tur": "ekle", "tablo": oteki_ad, "anahtar": anahtar, "kolonlar": [{"kolon": kolon, "ad": ad}], "sonra": True}], veri)
-        t.pop("hedef_ek", None)
+        if rol == "hedef":
+            t.pop("hedef_ek", None)
         rl = roller(t)
-        rl["hedef"] = {"kolonlar": [ad], "yok": False}        # (alinan kolon hedeftir)
+        rl[rol] = {"kolonlar": [ad], "yok": False}            # (alinan kolon o roldur)
         t["roller"] = rl
     _guncelle(klasor, islev)
 
@@ -3763,7 +3775,7 @@ def islem(durum, ad, govde):
         else:
             duzen_oneri.not_sil(durum, tablo)
     elif ad == "hedef_ek_kaydet":
-        hedef_ek_kaydet(durum, tablo, govde.get("hedef_ek"))      # (govde["tablo"] bu tablodur; tanim ayri alanda gelir)
+        hedef_ek_kaydet(durum, tablo, govde.get("hedef_ek"), govde.get("rol") or "hedef")      # (govde["tablo"] bu tablodur; tanim ayri alanda gelir; rol: hangi rolun kolonu)
     elif ad == "hedef_ek_sil":
         hedef_ek_sil(durum, tablo)
     elif ad == "hedef_esleme":
