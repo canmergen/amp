@@ -647,6 +647,7 @@ def _calistir(klasor, durum, tablo, satir):
                 uyari += "\nUYARI: önceki denemende girdide olmayan sayılar yazdın (%s). Girdide geçmeyen HİÇBİR sayı yazma." % ", ".join(sorted(set(fazla))[:8])
             if celiski:
                 uyari += "\nUYARI: önceki denemende KOLON ÖZETİ ile çelişen hüküm yazdın (%s). Hükümleri YALNIZ KOLON ÖZETİ'nden al." % "; ".join(celiski[:8])
+        ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
         if yorum is None or bos_mu(yorum):
             raise AdimHatasi("Dil modeli yorumu yazamadı%s. Yeniden deneyebilirsiniz." % ((": " + str(hata)[:200]) if hata else ""))
         kayit = {"zaman": time.time(), "satir": int(bulgu["satir"]), "aciklama": aciklama, "aciklama_onay": onay, "yorum": yorum,

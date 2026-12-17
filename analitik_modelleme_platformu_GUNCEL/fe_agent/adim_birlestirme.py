@@ -674,6 +674,7 @@ def _denetim_calistir(klasor, id_):
         veri = ks._oku(klasor)
         adim = _adim(veri, id_)
         sonuc = dict(denetle(veri, adim), imza=imza(veri, adim), zaman=time.time())
+        ks.iptal_denetle(klasor, anahtar, "denetim")           # (iptal edildi: denetimin sonucu kaydedilmez)
 
         def islev(v):
             if any(a["id"] == id_ for a in _adimlar(v)):

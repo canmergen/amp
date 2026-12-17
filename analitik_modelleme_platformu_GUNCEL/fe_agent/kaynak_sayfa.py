@@ -1740,7 +1740,7 @@ def _hedef_esleme_calistir(klasor, tablo, oteki, kaynak, istek, devam=None):
     alindi = False
     try:
         _is_yaz(klasor, tablo, "esleme", asama="sırada bekliyor")
-        _OZET_SIRA.acquire()
+        _sira_al(klasor, tablo, "esleme")
         alindi = True
         _is_yaz(klasor, tablo, "esleme", asama="")
         sonuc = _mod_isi_kos(klasor, tablo, "esleme", [tablo, oteki], istek, ozet_spark.esleme_yolu(tablo), {"oteki": oteki, "kaynak": kaynak, "istek": istek}, devam, "Eşleşme denetimi")
@@ -1941,6 +1941,7 @@ def _mod_isi_kos(klasor, tablo, tur, girdiler, istek, sonuc_yolu, arg, devam, et
     try:
         if devam:
             kosu = str(devam["kosu"])
+            _is_yaz(klasor, tablo, tur, kosuyor=True)
             spark_is.devam_bekle("ozet", kosu, klasor)
         else:
             # ayni recipe'in SUREN bir isi varsa (arka uc yeniden basladiktan sonra sahipsiz kalmis kolon ozeti) baslatmak onu
@@ -1950,10 +1951,15 @@ def _mod_isi_kos(klasor, tablo, tur, girdiler, istek, sonuc_yolu, arg, devam, et
                 if time.time() > son_:
                     raise AdimHatasi("Dataiku'da süren kolon özeti işi %d dakikada bitmedi; %s başlatılamadı. Özet bitince yeniden deneyin." % (spark_is.bekleme() // 60, etiket.lower()))
                 _is_yaz(klasor, tablo, tur, asama="süren kolon özeti işinin bitmesi bekleniyor")
-                time.sleep(MOD_BEKLEME_SN)
+                bekle_son = time.time() + MOD_BEKLEME_SN
+                while time.time() < bekle_son:             # (beklerken iptal edilirse hemen birakilir)
+                    iptal_denetle(klasor, tablo, tur)
+                    time.sleep(min(1.0, MOD_BEKLEME_SN))
             _is_yaz(klasor, tablo, tur, asama="")
+            iptal_denetle(klasor, tablo, tur)
             kosu = uuid.uuid4().hex
             _mod_kosu_yaz(klasor, tablo, tur, {"kosu": kosu, "bas": time.time(), "arg": arg})
+            _is_yaz(klasor, tablo, tur, kosuyor=True)
             kosu = spark_is.calistir("ozet", girdiler, istek, klasor, kosu_id=kosu)
         sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), sonuc_yolu)
         if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
@@ -1963,6 +1969,7 @@ def _mod_isi_kos(klasor, tablo, tur, girdiler, istek, sonuc_yolu, arg, devam, et
             raise AdimHatasi(str(sonuc["hata"]))
         return sonuc
     finally:
+        _is_yaz(klasor, tablo, tur, kosuyor=False)
         _mod_kosu_yaz(klasor, tablo, tur, None)
 
 
@@ -1998,7 +2005,7 @@ def _profil_calistir(klasor, tablo, kaynak, girdi, istek, devam=None):
     alindi = False
     try:
         _is_yaz(klasor, tablo, "profil", asama="sırada bekliyor")
-        _OZET_SIRA.acquire()
+        _sira_al(klasor, tablo, "profil")
         alindi = True
         _is_yaz(klasor, tablo, "profil", asama="")
         sonuc = _mod_isi_kos(klasor, tablo, "profil", [girdi or tablo], istek, ozet_spark.profil_yolu(girdi or tablo), {"kaynak": kaynak, "girdi": girdi, "istek": istek}, devam, "Kimlik içi profil")
@@ -2204,6 +2211,8 @@ def _veri_isi_kos(klasor, tablo, tur, ad, girdiler, istek, arg, devam=None):
     import uuid
     from fe_agent import ornek_spark, spark_is
     try:
+        iptal_denetle(klasor, tablo, tur)
+        _is_yaz(klasor, tablo, tur, kosuyor=True, cikti=ad)
         if devam:
             kosu = str(devam["kosu"])
             spark_is.devam_bekle("ornek", kosu, klasor, cikti_adi=ad, istek_denetle=False)
@@ -2220,6 +2229,7 @@ def _veri_isi_kos(klasor, tablo, tur, ad, girdiler, istek, arg, devam=None):
             raise AdimHatasi(str(sonuc["hata"]))
         return sonuc
     finally:
+        _is_yaz(klasor, tablo, tur, kosuyor=False)
         _veri_kosu_yaz(klasor, tablo, tur, None)
 
 
@@ -2888,7 +2898,84 @@ def tablolar(durum):
 # ===========================================================================
 def _is_yaz(klasor, tablo, tur, **alanlar):
     with _KILIT:
-        _ISLER.setdefault((klasor, tablo, tur), {}).update(alanlar)
+        k = _ISLER.setdefault((klasor, tablo, tur), {})
+        if alanlar.get("durum") == "calisiyor":         # yeni is: onceki isin iptal isaretleri kalkar
+            k.pop("iptal", None)
+            k.pop("kosuyor", None)
+        elif k.get("iptal"):
+            if alanlar.get("durum") == "hata":          # kullanici IPTAL ETTI: is «hata» ile degil «iptal» ile biter
+                alanlar = dict(alanlar, durum="iptal", hata="", asama="")
+            elif "durum" not in alanlar:
+                alanlar.pop("asama", None)              # («iptal ediliyor» yazisi isin ara asamalariyla ezilmez)
+        k.update(alanlar)
+
+
+# ---------------------------------------------------------------------------
+# IPTAL: sayfada SUREN her is kullanicinin «İptal» demesiyle birakilir (is_iptal). Is «iptal» durumuyla biter (hata degil);
+# onceki sonuc durur. Dataiku'da calisan Spark isi de durdurulur (kumede bosuna calismasin); dil modeli islerinde cevap
+# beklenir ama SONUCU YAZILMAZ. Kolon ozetinin kendi durdurmasi vardir (ozet_durdur): ayni dugme onu cagirir.
+# ---------------------------------------------------------------------------
+IPTAL_TURLERI = ("ozet", "esleme", "profil", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
+_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
+IPTAL_YOKLAMA_SN = 5.0
+IPTAL_YOKLAMA_EN_COK = 24      # (Dataiku isi henuz baslamadiysa: baslayinca durdurulsun diye bu kadar kez yoklanir)
+
+
+def iptal_mi(klasor, tablo, tur):
+    with _KILIT:
+        return bool((_ISLER.get((klasor, tablo, tur)) or {}).get("iptal"))
+
+
+def iptal_denetle(klasor, tablo, tur):
+    """Is iptal edildiyse AdimHatasi (isin govdesi adimlar arasinda cagirir; sonuc yazilmadan once de)."""
+    if iptal_mi(klasor, tablo, tur):
+        raise AdimHatasi("İptal edildi.")
+
+
+def _sira_al(klasor, tablo, tur):
+    """Ozet tarifinin sirasini alir; beklerken iptal edilirse birakir (AdimHatasi)."""
+    while not _OZET_SIRA.acquire(timeout=1.0):
+        iptal_denetle(klasor, tablo, tur)
+    try:
+        iptal_denetle(klasor, tablo, tur)
+    except AdimHatasi:
+        _OZET_SIRA.release()
+        raise
+
+
+def _iptal_spark_durdur(klasor, tablo, tur):
+    """Iptal edilen isin Dataiku'daki Spark isini durdurur (is o an baslamamis olabilir: bitene kadar araliklarla yoklanir)."""
+    from fe_agent import spark_is
+    for _ in range(IPTAL_YOKLAMA_EN_COK):
+        with _KILIT:
+            k = dict(_ISLER.get((klasor, tablo, tur)) or {})
+        if k.get("durum") != "calisiyor" or not k.get("iptal"):
+            return
+        if k.get("kosuyor"):
+            try:
+                spark_is.is_durdur(_IPTAL_SPARK[tur], cikti_adi=k.get("cikti") or None)
+            except Exception:       # pylint: disable=broad-except
+                pass
+        time.sleep(IPTAL_YOKLAMA_SN)
+
+
+def is_iptal(durum, tablo, tur):
+    """Tablonun suren isini iptal eder (tur: IPTAL_TURLERI). Suren is yoksa hicbir sey yapmaz."""
+    tur = str(tur or "")
+    if tur not in IPTAL_TURLERI:
+        raise AdimHatasi("İptal edilecek iş geçersiz.")
+    if tur == "ozet":
+        return ozet_durdur(durum, tablo)
+    klasor = _klasor(durum)
+    with _KILIT:
+        k = _ISLER.get((klasor, tablo, tur))
+        if not k or k.get("durum") != "calisiyor" or k.get("iptal"):
+            return None
+        k["iptal"] = True
+        k["asama"] = "iptal ediliyor"
+    if tur in _IPTAL_SPARK:
+        threading.Thread(target=_iptal_spark_durdur, args=(klasor, tablo, tur), daemon=True).start()
+    return None
 
 
 def _is_durumu(klasor, tablo, tur):
@@ -3034,6 +3121,7 @@ def _oneri_calistir(klasor, tablo):
         ornek = {k: v["metin"] for k, v in (t.get("aciklama") or {}).items() if k not in set(hedef) and v.get("metin")}
         aciklamalar, hata = llm_mod.sozluk_aciklama_uret(
             _profil_zenginlestir(t, _profiller(t, tablo, hedef)), baglam=_baglam(klasor, tablo, ornek))
+        iptal_denetle(klasor, tablo, "oneri")          # (iptal edildi: dil modelinin yazdiklari tabloya islenmez)
 
         def islev(v2):
             t2 = (v2.get("tablo") or {}).get(tablo)
@@ -3466,6 +3554,8 @@ def islem(durum, ad, govde):
         blok_onay_kaydet(durum, tablo, govde.get("blok"), govde.get("karar"))
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
+    elif ad == "is_iptal":
+        is_iptal(durum, tablo, govde.get("tur"))
     elif ad == "dagilim":
         cikti["dagilim"] = dagilim(durum, tablo, str(govde.get("kolon") or ""))
     elif ad == "ozet_karsilastir":
@@ -3531,7 +3621,7 @@ def islem(durum, ad, govde):
         hedef_ek_sil(durum, tablo)
     elif ad == "hedef_esleme":
         # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
-        hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=bool(govde.get("tam")), ek=govde.get("ek"))
+        hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=("tam" not in govde) or bool(govde.get("tam")), ek=govde.get("ek"))     # (varsayilan: tablonun TAMAMI)
     elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
         # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
         # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular

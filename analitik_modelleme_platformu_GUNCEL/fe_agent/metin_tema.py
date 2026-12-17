@@ -230,7 +230,9 @@ def _calistir(klasor, tablo, kolon):
         ks._is_yaz(klasor, tablo, "tema", asama="Dil modeli konuları ayırıyor")
         metin = govde(ks.gorunen_ad(tablo), kolon, sayim, ((t.get("aciklama") or {}).get(kolon) or {}).get("metin") or "", t.get("tablo_aciklama") or "",
                       onceki if onceki.get("temalar") else None, notlar)
+        ks.iptal_denetle(klasor, tablo, "tema")
         ham, hata = llm_mod.metin_tema_oner(metin)
+        ks.iptal_denetle(klasor, tablo, "tema")        # (iptal edildi: konular kaydedilmez)
         if not isinstance(ham, dict):
             raise AdimHatasi("Dil modeli konuları yazamadı: %s." % str(hata or "cevap okunamadı")[:200])
         sonuc = temizle(ham, sayim)

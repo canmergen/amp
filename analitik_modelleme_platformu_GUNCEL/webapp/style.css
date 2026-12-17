@@ -6793,7 +6793,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .dg-sekmeler.kts-sekmeler.kts-sekmeler-bir { --kts-sayfa: var(--metin); }
 .kts-sekmeler[hidden] { display: none; }
 /* her tablo bir SEKME KUTUSU: seçili olan kırmızı dolu ve alttaki sayfayla birleşik; öbürleri soluk zeminli. */
-.kts-sekme { max-width: 360px; height: calc(var(--btn-h) + 8px); box-sizing: border-box; margin-bottom: 0; padding: 0 var(--b-3);
+.kts-sekme { max-width: 100%; height: calc(var(--btn-h) + 8px); box-sizing: border-box; margin-bottom: 0; padding: 0 var(--b-3);
   border: 1px solid var(--kenar-guclu); border-bottom: 0; border-radius: var(--r) var(--r) 0 0;
   background: var(--yuzey-alt); color: var(--metin-soluk); }
 .kts-sekme:hover { background: var(--yuzey); color: var(--metin); }
@@ -7142,8 +7142,11 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hedef-ek-kutu { display: flex; flex-direction: column; gap: var(--b-2); margin-top: var(--b-3); padding-top: var(--b-3); border-top: 1px dashed color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
 .kts-hedef-ek-kutu[hidden] { display: none; }
 .kts-hedef-ek-kutu > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
-.kts-hedef-ek-kutu select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0; flex: 0 1 260px; width: 260px;
+/* seçim kutuları İÇERİĞİ KADAR geniştir: tablo ve kolon adı KESİLMEZ (satıra sığmazsa alt satıra geçer) */
+.kts-hedef-ek-kutu select, .kts-hedef-ek-kutu input.kts-hedef-ek-ad { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0; flex: 0 0 auto; width: auto; max-width: 100%;
   border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
+.kts-hedef-ek-kutu input.kts-hedef-ek-ad { width: 30ch; }
+.dg-tablo.kts-hedef-esleme-tablo .kts-cip { white-space: nowrap; }
 .kts-hedef-ek-kutu .kts-cip { flex: 0 1 auto; max-width: none; overflow: visible; white-space: normal; }
 .kts-hedef-ek-kutu > .kts-ozet-kaynak > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }      /* (satır içi düğmeler seçim kutularıyla aynı yükseklikte) */
 .kts-hedef-ek-kutu .gl-olcum-uyari { margin: 0; }
@@ -7162,6 +7165,10 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hedef-ek-ozet-metin { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
 .kts-hedef-ek-kutu > .kts-hedef-ek-bas { margin: 0; }
 .kts-hedef-ek-kutu .kts-is, .kts-hedef-ek-kutu .kts-bulgu { margin: 0; }
+/* SÜREN İŞ SATIRI: metin ve yanında «İptal» (model akışındaki .islem-iptal ile aynı biçim: kırmızı, altı çizili yazı) */
+.kts-sayfa .gl-not.kts-is:has(> .kts-is-iptal) { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-3); }
+.kts-is-iptal { flex: none; white-space: nowrap; }
+.kts-is-iptal-not { color: var(--metin-soluk); }
 /* YERİNDE ÖNERİ (03, 04): bölüm 10'daki öneri tablosuyla aynı tablo; «Ne Yapar» ve «Gerekçe» satır kırar */
 .dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-metin { white-space: normal; overflow-wrap: anywhere; }
 .dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
@@ -7663,4 +7670,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sd5a5dd1ce9; }
+:root { --amp-stil-surum: s50cf7c062e; }

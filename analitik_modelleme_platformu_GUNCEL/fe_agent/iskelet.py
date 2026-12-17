@@ -411,6 +411,7 @@ def _denetim_calistir(klasor):
         if not plan:
             raise AdimHatasi("Önce iskeleti kaydedin.")
         sonuc = dict(denetle(plan, sahip=klasor), imza=imza(plan), zaman=time.time())
+        ks.iptal_denetle(klasor, IS_ANAHTARI, "denetim")       # (iptal edildi: denetimin sonucu kaydedilmez)
 
         def islev(veri):
             veri["iskelet_denetim"] = sonuc

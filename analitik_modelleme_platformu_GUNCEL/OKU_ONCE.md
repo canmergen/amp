@@ -6330,4 +6330,36 @@ karşılıksız kaldığı anlaşılmıyordu.
   - Son iki sütun ölçümdeki `eslesen_anahtar` ve `oteki_anahtar` sayılarından türetilir (`hedef_esleme_yorumu`: `oteki_bulunan`,
     `oteki_bulunmayan`, `oteki_pay`; yeni Spark ölçümü gerekmez, eski ölçüm kaydı da gösterilir). Bu tablo HIZLI TARAMAYLA
     (kısmen) okunduysa bu iki sütun söylenemez: gri «Tam denetimde» yazar («Tablonun Tamamında Denetle» ile dolar).
+- **Ölçümün varsayılanı TABLONUN TAMAMI.** «Eşleşmeyi Denetle» / «Yeniden Denetle» iki tabloyu da baştan sona okur (bütün
+  satırlarda ne kadarı eşleşiyor, hangi tabloda ne kadarı karşılıksız). Hızlı taramanın dosyaları varsa ayrıca, isteğe bağlı
+  «Hızlı Taramayla Denetle» (çabuk; paylar yaklaşık, son iki sütun «Tam denetimde»). İstekte `tam` gönderilmezse sunucu da
+  tablonun tamamını okur.
+- **Hedefin bu tablodaki adı değiştirilebilir**: «Bu tablodaki adı» satırı (boş bırakılırsa o tablodaki adıyla gelir). Ad
+  harfle başlar; harf, rakam, alt çizgi; en çok 30 karakter; bu tabloda olmayan bir ad (geçersizse sarı uyarı ve «Al» kapalı).
+  Tanımda `ad` olarak saklanır; sade veri setinde kolon bu adla yazılır, tanım satırında ve «Ne yapılacak» cümlesinde yazar.
+- **Adlar kesilmez**: formdaki seçim kutuları içeriği kadar geniştir (satıra sığmazsa alt satıra geçer); tablo sekmesinde ad
+  tam yazar (sekme sığmazsa alt satıra iner); sonuç tablosundaki çipler tek satırdır.
 - Denetim: `rol_ui.js`, `hedef_ek_test.py`.
+
+## Süren her işte «İptal» (`kaynak_sayfa.is_iptal`)
+
+Kaynak Tablolar'da süren işlerin yalnız kolon özetinde «Durdur» vardı. Artık süren HER işin satırında, geçen sürenin yanında
+«İptal» durur (model akışındaki «İptal» ile aynı biçim: kırmızı, altı çizili yazı).
+
+- **Kapsam** (`IPTAL_TURLERI`): kolon özeti, eşleşme denetimi, kimlik içi profil, sade veri seti, örneklem veri seti, kolon
+  açıklamaları (dil modeli), tablo yorumu (dil modeli), metin konuları, iskelet denetimi, birleştirme adımı denetimi.
+  İstek: `is_iptal {tablo, tur}` (denetimlerde `tablo` yerine işin anahtarı: `#iskelet`, `#adim:<id>`).
+- **Ne olur:** iş «iptal» durumuyla biter (hata kutusu çıkmaz; yerinde «İptal edildi.» yazar), önceki sonuç durur. İş bırakılana
+  kadar düğme «İptal ediliyor» diye kapalıdır.
+  - Spark işleri (eşleşme, profil, sade, örneklem): Dataiku'daki iş de durdurulur (`spark_is.is_durdur`; iş o an başlamamışsa
+    başlayınca durdurulsun diye kısa aralıklarla yoklanır). Profil / eşleşme sırada ya da süren kolon özetini BEKLERKEN iptal
+    edilirse beklemeyi bırakır; süren kolon özeti işine dokunulmaz.
+  - Dil modeli işleri (kolon açıklamaları, yorum, metin konuları) ve denetimler: süren çağrı kesilemez; cevap gelince SONUCU
+    YAZILMAZ (`iptal_denetle`).
+  - Kolon özeti: önceki «Durdur» ile aynıdır (düğmenin adı «İptal» oldu; o ana kadarki özet kalır).
+- **Kapsam dışı:** tek istekte cevap bekleyen dil modeli önerileri (düzenleme önerisi, özetleme önerisi, baz tablo önerisi) ayrı
+  bir iş olarak yürümez; bunlarda iptal yok.
+- Hedef formunda sunucunun reddi artık ayrı «İşlem yapılamadı» kutusunda değil, ilgili satırda («Karar» / «Hedefin tablosu»)
+  kırmızı çip olarak yazar («Yapılamadı: …»).
+- Denetim: `iptal_test.py`, `rol_ui.js`, `kaynak_ui.js`, `ozet_ui.js`.
+
