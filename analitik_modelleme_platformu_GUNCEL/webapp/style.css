@@ -7174,7 +7174,22 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
 .kts-hazir-bolum > .gl-olcum-uyari { margin: 0; }
 /* kolon arama: tür seçimiyle aynı yükseklikte kutu; aramaya uymayan çip ve tablo satırı gizlenir */
-.kts-konf-ust .kts-konf-ara { flex: 0 1 260px; width: 260px; height: var(--btn-h); box-sizing: border-box; text-align: left; }
+.kts-konf-ust .kts-konf-ara { flex: 1 1 320px; max-width: 560px; width: auto; height: var(--btn-h); box-sizing: border-box; text-align: left; }
+/* ÇALIŞILACAK KOLONLAR: satır başlıkları aynı hizada; özet çipi sağda; toplu işlem ve sayfa düğmeleri aynı yükseklikte */
+.kts-konf-secim > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+.kts-konf-ust > .kts-konf-sayi { margin-left: auto; }
+.kts-konf-satir > .dg-toplu-btn, .kts-konf-sayfa > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.kts-konf-satir .gl-cipler { margin: 0; }
+.kts-konf-liste { display: flex; flex-direction: column; gap: var(--b-2); }
+.kts-konf-liste > .kts-alt-bas { margin: 0; }
+.kts-konf-liste > .kts-konf-durum-sar { max-height: 440px; }      /* (sayfalı liste: bir bakışta daha çok kolon) */
+.kts-konf-sayfa { justify-content: center; }
+.kts-konf-sayfa > b { flex: 0 0 auto; }
+/* durum çipi DÜĞMEDİR (tıklanınca kolon çıkar / geri gelir); rol kolonunda kilitli */
+button.kts-konf-durum-cip { font-family: inherit; cursor: pointer; color: var(--metin); }
+button.kts-konf-durum-cip:hover:not(:disabled) { filter: brightness(.95); }
+button.kts-konf-durum-cip:disabled { cursor: default; opacity: 1; }
+button.kts-konf-durum-cip.kts-konf-rol { border-color: var(--mavi); }
 .kts-konf-kolon[hidden], .kts-konf-durum tbody tr[hidden], .kts-konf-ara-sayi[hidden] { display: none; }
 .kts-konf-kolonlar { margin-top: 0; max-height: 200px; overflow: auto; }
 /* rol olarak seçili kolon her zaman kalır: çipi kilitli (mavi çerçeve = bilgi) */
@@ -7692,4 +7707,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sd68d09129e; }
+:root { --amp-stil-surum: s9ffb87dab3; }

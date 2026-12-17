@@ -6506,3 +6506,32 @@ bu tablonun kolonu olur. Hazırlık adımlarının üçüncü türüdür: yeni k
   kolon ya da filtre önerilmedi» (dil modelinin neye baktığı ipucunda), başka bölümlere önerisi varsa «Başka N önerisi var
   (09)» ve altında dil modelinin kendi yorumu. Dil modeli tablonun açıklamasına ve kolon özetine bakar (kolon özeti yokken
   düğme kapalıdır); tablo açıklaması henüz yazılmadıysa dayanağı yalnız kolon özetidir.
+
+## 02 Çalışılacak Kolonlar: çok kolonlu tablolar için yeniden kuruldu (arama, toplu işlem, sayfalama)
+
+Eski hali her kolonu çip olarak ve ayrıca bütün kolonları bir tabloda çiziyordu; «Yalnız seçtiklerim kalsın / Seçtiklerim
+çıkarılsın» türü seçiliyor, kolonlar tek tek tıklanıyordu. Binlerce kolonlu tabloda kullanılamazdı (toplu seçim yoktu).
+
+- **Tek tablo, bir sayfa.** Kolonlar aranabilen, süzülebilen, SAYFALI tek tabloda durur (sayfa 100 kolon: `KONF_SAYFA`); ekrana
+  yalnız o sayfa çizilir. Tür seçim kutusu ve çip yığını kaldırıldı.
+- **Kolon ara.** Adında geçen yazı; virgülle ayrılan parçalardan HERHANGİ biri (ör. `RSK, LIMIT`). Büyük / küçük harf ayırmaz,
+  sunucuya gitmez; yazarken odak kutuda kalır.
+- **Göster.** Tümü / Kullanılanlar / Çıkarılanlar (sayılarıyla; aramaya uyanlar içinde).
+- **Toplu işlem** (aramaya ve «Göster» seçimine uyan BÜTÜN kolonlara; yalnız ekrandaki sayfaya değil): «Listelenenleri Çıkar
+  (N)», «Listelenenleri Geri Al (N)», «Yalnız Listelenenler Kalsın (N)», «Bütün Kolonlar Kalsın». Kaç kolonun etkileneceği
+  düğmede ve ipucunda yazar. Ör. adında RSK geçen her kolonla çalışmak: `RSK` yaz → «Yalnız Listelenenler Kalsın».
+- **Tek tek.** Satırdaki durum çipi (yeşil «Kullanılıyor» / kırmızı «Çıkarıldı») tıklanınca kolon çıkar / geri gelir. Tek kolon
+  listelenirken arama kutusunda Enter aynı işi yapar.
+- **Rol kolonları** (tekil kimlik, hedef, dönem, segment) her zaman kalır: çipleri kilitlidir, toplu işlem onlara dokunmaz.
+  En az bir kolon kalır.
+- **Kayıt.** İstek aynıdır (`kolon_secim_kaydet {mod, kolonlar}`); yazımı ekran seçer: KISA olan liste gider («tut»: kalanlar,
+  «cikar»: çıkarılanlar; hepsi kalıyorsa «hepsi»). Toplu işlem TEK istektir.
+- **Ölçüm** (`konf_ui.js`, 5.000 kolonlu taklit tablo): ekranda 100 satır; aramadan sonra çizim 2 saniyenin altında; 1.200
+  kolonu tutmak / 800 kolonu çıkarmak tek istek.
+- **Bilinen sınır.** Sunucu her istekte tablonun bütün kolonlarının durumunu yeniden gönderir; çok kolonlu tabloda cevap büyür
+  (ekran bundan etkilenmez, ağ süresi uzar). 07 Kolon Açıklamaları tablosu ve rol seçim kutuları hâlâ bütün kolonları çizer.
+
+## 03'teki «Dil Modeline Önerdir» tablo açıklaması yazılana kadar kapalı
+
+Öneri tablonun açıklamasına ve kolon özetine dayanır. Kolon özeti yokken «Önce kolon özetini hesaplayın (05)», özet var ama
+tablo açıklaması yokken «Önce tablo açıklamasını yazdırın (06)» ipucuyla kapalıdır. 09'daki «Öneri Al» değişmedi.
