@@ -24385,7 +24385,7 @@ function kaynakSayfasiAc(alan, kart) {
             if (es_.hizli_var) { const b2 = hDugme("Hızlı Taramayla Denetle", "kts-hedef-esleme-hizli", () => esIste(oteki, false, ek), "Bu tablo yalnız hızlı taramada okunan dosyalarından ölçülür: çabuk biter; eşleşen satır payları yaklaşıktır ve " + S.tablosu + "ndaki anahtarların bu tabloda bulunup bulunmadığı söylenemez"); b2.disabled = b1.disabled; kutu.appendChild(b2); }
         };
         /* EŞLEŞME ÖLÇÜMÜ: düğmeler ve son ölçümün künyesi tek satırda; altında iki tabloya göre gruplu sonuç tablosu ve kodun önerisi */
-        const esCiz = (oteki, otekiAd, secili_, adaylar_, olur, ek, sec) => {
+        const esCiz = (oteki, otekiAd, secili_, adaylar_, olur, ek) => {
             const r_ = o.satir("Eşleşme ölçümü");
             r_.classList.add("kts-hedef-esleme-son");
             esDugmeler(r_, oteki, olur, ek);
@@ -24395,7 +24395,7 @@ function kaynakSayfasiAc(alan, kart) {
                 r_.append(elYap("span", "kts-cip mavi", "Kaynak: " + (sn.kesin ? "Tablonun tamamı" : "Hızlı tarama")), elYap("span", "kts-cip gri", tarihSaat(sn.zaman)));
                 if (sn.sure) r_.appendChild(elYap("span", "kts-cip gri", sureYaz(sn.sure)));
                 r_.append(elYap("span", "kts-cip gri", buAd + ": " + ftBinlik(sn.ana_satir) + " satır"), elYap("span", "kts-cip gri", sn.gorunen + ": " + ftBinlik(sn.oteki_satir) + " satır"));
-                if (!sn.kesin) { const c_ = elYap("span", "kts-cip sari kts-hedef-esleme-yaklasik", "Yaklaşık"); c_.title = buAd + " tablosu hızlı taramada okunan dosyalarından ölçüldü: eşleşen satır payları tablonun tamamı için yaklaşık değerdir. " + sn.gorunen + " tablosu baştan sona okunur: «Her Anahtar Tek Satır mı» kesindir"; r_.appendChild(c_); }
+                if (!sn.kesin) { const c_ = elYap("span", "kts-cip sari kts-hedef-esleme-yaklasik", "Yaklaşık"); c_.title = buAd + " tablosu hızlı taramada okunan dosyalarından ölçüldü: eşleşen satır payları tablonun tamamı için yaklaşık değerdir. " + sn.gorunen + " tablosu baştan sona okunur: «Her Anahtar Tek Satır mı» sütunu kesindir"; r_.appendChild(c_); }
                 if (sn.guncel === false) r_.appendChild(elYap("span", "kts-cip sari kts-hedef-esleme-eski", "Ayarlar değişti: yeniden denetleyin"));
                 else if (sn.ciftler && (adaylar_ || []).some(a => !sn.ciftler.some(m => anh(m) === anh(a)))) { const c_ = elYap("span", "kts-cip sari kts-hedef-esleme-olculmedi", "Ölçülmemiş eşleşme var: yeniden denetleyin"); c_.title = "Sonradan eklediğiniz eşleşme bu ölçümde yok"; r_.appendChild(c_); }
             }
@@ -24403,39 +24403,43 @@ function kaynakSayfasiAc(alan, kart) {
             else if (esIs.durum === "iptal") o.kutu.appendChild(iptalNotu("kts-hedef-esleme-iptal"));
             else if (esIs.durum === "hata") o.kutu.appendChild(iskBulgu("", "Eşleşme denetlenemedi", esIs.hata || ""));
             if (!sn) return;
-            /* SONUÇ TABLOSU: her satır bir eşleşme (kolon birleşimi). Sütunlar İKİ TABLOYA göre gruplu: bu tablonun satırlarından
-               kaçı eşleşiyor / eşleşmiyor (eşleşmeyende hedef boş kalır); hedefin tablosunda her anahtar tek satır mı (değilse
-               eşleşme bu tablonun satırlarını çoğaltır: sistem almaz) ve o tablonun anahtarlarından kaçı bu tabloda bulunuyor /
-               bulunmuyor. Son iki sütun ancak bu tablo BAŞTAN SONA okunduysa söylenebilir (hızlı taramada gri «Tam denetimde»). */
+            /* SONUÇ TABLOSU: her satır bir eşleşme (kolon birleşimi). İKİ GRUP AYNI İKİ SÜTUNLA okunur («Karşılığı Olan» /
+               «Karşılığı Olmayan»): önce BU tablonun SATIRLARI (öteki tabloda karşılığı olan / olmayan; olmayanda alınan değer boş
+               kalır), sonra ÖTEKİ tablonun ANAHTARLARI (bu tabloda karşılığı olan / olmayan; ancak bu tablo BAŞTAN SONA okunduysa
+               söylenebilir: hızlı taramada gri «Tam denetimde»). Ardından KOŞUL: öteki tabloda her anahtar tek satır mı (değilse
+               eşleşme bu tablonun satırlarını çoğaltır: sistem almaz). Grup başlıkları tabloları ADIYLA söyler.
+               SEÇİM tabloda yapılmaz: eşleşme kolonları yukarıdaki çiplerden seçilir; tablo yalnız GÖSTERİR (birleşimin adının
+               yanında mavi «Seçili» = sizin seçiminiz, yeşil «Önerilen» = kodun önerisi). */
             const sar = elYap("div", "kts-isk-sar"), tb = elYap("table", "dg-tablo kts-hedef-esleme-tablo"), h1 = elYap("tr"), h2 = elYap("tr"), thd = elYap("thead"), gv = elYap("tbody");
             const th = (m, sinif, satirSay, kolonSay, ipucu) => { const e_ = elYap("th", sinif || "", m); if (satirSay) e_.rowSpan = satirSay; if (kolonSay) e_.colSpan = kolonSay; if (ipucu) e_.title = ipucu; return e_; };
-            h1.append(th("Eşleşme Kolonları", "", 2), th("Bu Tablo: " + buAd, "kts-es-grup kts-es-grup-bu", 0, 2), th(S.tablo + ": " + sn.gorunen, "kts-es-grup kts-es-grup-oteki", 0, 3), th("Durum", "", 2));
-            h2.append(th("Eşleşen Satır", "kts-es-bu", 0, 0, "Bu tablonun, " + S.tablosu + "nda karşılığı olan satırları: " + S.yazilir),
-                      th("Eşleşmeyen Satır", "kts-es-bu", 0, 0, "Bu tablonun, " + S.tablosu + "nda karşılığı olmayan satırları: bu satırlarda " + S.bos),
-                      th("Her Anahtar Tek Satır mı", "kts-es-oteki", 0, 0, S.Tablosu + "nda eşleşme kolonlarının her değeri tek satırda mı. Değilse eşleşme bu tablonun satırlarını çoğaltır: sistem o eşleşmeyi almaz"),
-                      th("Bu Tabloda Bulunan Anahtar", "kts-es-oteki", 0, 0, S.Tablosu + "ndaki anahtarlardan bu tabloda da bulunanlar"),
-                      th("Bu Tabloda Bulunmayan Anahtar", "kts-es-oteki", 0, 0, S.Tablosu + "ndaki anahtarlardan bu tabloda hiç bulunmayanlar: " + S.hicbir));
+            h1.append(th("Eşleşme Kolonları", "", 2),
+                      th(buAd + " Tablosunun Satırları", "kts-es-grup kts-es-grup-bu", 0, 2, buAd + " tablosunun satırları: " + sn.gorunen + " tablosunda karşılığı olanlar ve olmayanlar"),
+                      th(sn.gorunen + " Tablosunun Anahtarları", "kts-es-grup kts-es-grup-oteki", 0, 2, sn.gorunen + " tablosunun anahtarları (eşleşme kolonlarının farklı değer birleşimleri): " + buAd + " tablosunda karşılığı olanlar ve olmayanlar"),
+                      th(sn.gorunen + " Tablosunda Her Anahtar Tek Satır mı", "kts-es-tek", 2, 0, S.Tablosu + "nda eşleşme kolonlarının her değeri tek satırda mı. Değilse eşleşme " + buAd + " tablosunun satırlarını çoğaltır: sistem o eşleşmeyi almaz"));
+            h2.append(th("Karşılığı Olan", "kts-es-bu", 0, 0, buAd + " tablosunun, " + sn.gorunen + " tablosunda karşılığı olan satırları: " + S.yazilir),
+                      th("Karşılığı Olmayan", "kts-es-bu", 0, 0, buAd + " tablosunun, " + sn.gorunen + " tablosunda karşılığı olmayan satırları: bu satırlarda " + S.bos),
+                      th("Karşılığı Olan", "kts-es-oteki", 0, 0, sn.gorunen + " tablosundaki anahtarlardan " + buAd + " tablosunda da bulunanlar"),
+                      th("Karşılığı Olmayan", "kts-es-oteki", 0, 0, sn.gorunen + " tablosundaki anahtarlardan " + buAd + " tablosunda hiç bulunmayanlar: " + S.hicbir));
             const ayni = (a, b) => a.length === b.length && a.every(x => b.some(y => anh(x) === anh(y)));
             const sayiPay = (n, pay) => ftBinlik(n) + (pay === null || pay === undefined ? "" : " (" + ftOran(pay) + ")");
             const tamda = () => { const c_ = elYap("span", "kts-cip gri kts-es-tamda", "Tam denetimde"); c_.title = buAd + " tablosu hızlı taramada kısmen okundu: " + S.tablosu + "ndaki anahtarların bu tabloda bulunup bulunmadığı ancak tablonun tamamı okununca söylenebilir («Yeniden Denetle» tablonun tamamını okur)"; return c_; };
             sn.satirlar.forEach(x => {
                 const xc = x.ciftler || x.kolonlar.map(c => [c, c]);
-                const tr_ = elYap("tr", x.tekil ? "" : "kts-hedef-esleme-coklu"), tdT = elYap("td", "kts-es-oteki"), tdD = elYap("td", "kts-hedef-esleme-durum");
+                const tr_ = elYap("tr", x.tekil ? "" : "kts-hedef-esleme-coklu"), tdT = elYap("td", "kts-es-tek"), tdA = elYap("td", "gl-dg-kolon kts-es-ad", xc.map(ciftAd).join(" + "));
                 const tc_ = elYap("span", "kts-cip " + (x.tekil ? "yesil" : "kirmizi"), x.tekil ? "Evet" : "Hayır: " + ftBinlik(x.oteki_coklu) + " anahtar yineleniyor");
                 tc_.title = x.tekil ? sn.gorunen + " tablosunda bu kolonlar için her anahtar tek satırda (" + ftBinlik(x.oteki_anahtar) + " anahtar)"
                     : sn.gorunen + " tablosunda " + ftBinlik(x.oteki_coklu) + " anahtar birden çok satırda: eşleşme bu tablonun " + ftBinlik(x.cogalan_satir) + " satırını çoğaltırdı; sistem bu eşleşmeyle işi durdurur";
                 tdT.appendChild(tc_);
-                const secMi = ayni(xc, secili_ || []);
-                if (x.onerilen) { const c_ = elYap("span", "kts-cip yesil kts-hedef-esleme-onerilen", "Önerilen"); c_.title = "Kodun önerisi: " + S.tablosu + "nda her anahtarı tek satır olan eşleşmeler içinde bu tablonun en çok satırı eşleşen"; tdD.appendChild(c_); }
-                if (secMi) tdD.appendChild(elYap("span", "kts-cip mavi kts-hedef-esleme-secili", "Seçili"));
-                else if (sec) { const b_ = hDugme("Bunu Seç", "kts-hedef-esleme-sec", () => sec(xc), "Eşleşme kolonlarını bu birleşim yapar"); tdD.appendChild(b_); }
-                if (!tdD.childNodes.length) tdD.appendChild(elYap("span", "kts-cip gri", "Yok"));
+                if (ayni(xc, secili_ || [])) { const c_ = elYap("span", "kts-cip mavi kts-hedef-esleme-secili", "Seçili"); c_.title = "Yukarıda işaretlediğiniz eşleşme kolonları: satırlar bununla eşleştirilir"; tdA.appendChild(c_); }
+                if (x.onerilen) { const c_ = elYap("span", "kts-cip yesil kts-hedef-esleme-onerilen", "Önerilen");
+                    c_.title = "Kodun önerisi. Tekil kimlik seçiliyse: kimliği içeren ve " + S.tablosu + "nda her anahtarı tek satır olan en az kolonlu eşleşme. Seçili değilse: her anahtarı tek satır olan eşleşmeler içinde bu tablonun en çok satırı eşleşen. Karar sizindir: eşleşme kolonlarını yukarıdaki çiplerden seçersiniz";
+                    tdA.appendChild(c_); }
                 const tdE = elYap("td", "kts-es-bu", sayiPay(x.eslesen_satir, x.pay)), tdY = elYap("td", "kts-es-bu", sayiPay(x.eslesmeyen_satir, x.pay === null || x.pay === undefined ? null : 1 - x.pay));
                 tdY.title = "Bu satırlarda " + S.bos + (x.bos_satir ? "; " + ftBinlik(x.bos_satir) + " satırın eşleşme kolonu boş" : "");
                 const tdB = elYap("td", "kts-es-oteki"), tdN = elYap("td", "kts-es-oteki");
                 if (sn.kesin && x.oteki_bulunan !== undefined) { tdB.textContent = sayiPay(x.oteki_bulunan, x.oteki_pay); tdN.textContent = sayiPay(x.oteki_bulunmayan, x.oteki_pay === null || x.oteki_pay === undefined ? null : 1 - x.oteki_pay); }
                 else { tdB.appendChild(tamda()); tdN.appendChild(tamda()); }
-                tr_.append(elYap("td", "gl-dg-kolon", xc.map(ciftAd).join(" + ")), tdE, tdY, tdT, tdB, tdN, tdD);
+                tr_.append(tdA, tdE, tdY, tdB, tdN, tdT);
                 gv.appendChild(tr_);
             });
             thd.append(h1, h2); tb.append(thd, gv); sar.appendChild(tb); o.kutu.appendChild(sar);
@@ -24961,9 +24965,7 @@ function kaynakSayfasiAc(alan, kart) {
                     /* EŞLEŞME ÖLÇÜMÜ: hedef formundakiyle AYNI araç (hangi eşleşmeyle kaç satır eşleşiyor, hangi tabloda ne kadarı karşılıksız) */
                     if (secenek) {
                         eslemeArac(t, { kutu: kutu_, satir: b_ => satirE(b_, "kts-ekle-olcum"), mesgul: () => duzMesgul, hata: m => { g_.ekleHata = m; }, sonra: () => { k.ornekImza = null; ciz(); }, soz: ES_SOZ_KOLON })
-                            .ciz(a.tablo, secenek.gorunen, seciliC, adaylar, adaylar.length > 0, a.ek.filter(e => !secenek.ortak.some(c => esAnh(c) === esAnh(e))), ciftler_ => {
-                                ciftler_.forEach(c => { if (!secenek.ortak.some(q => esAnh(q) === esAnh(c)) && !a.ek.some(q => esAnh(q) === esAnh(c))) a.ek.push(c); });
-                                a.secili = ciftler_.map(esAnh); const sag_ = ciftler_.map(c => c[1]); a.kolonlar = a.kolonlar.filter(q => sag_.indexOf(q.kolon) < 0); hDegisti(); });
+                            .ciz(a.tablo, secenek.gorunen, seciliC, adaylar, adaylar.length > 0, a.ek.filter(e => !secenek.ortak.some(c => esAnh(c) === esAnh(e))));
                         if (g_.ekleHata) { const c_ = elYap("span", "kts-cip kirmizi kts-ekle-hata", "Denetlenemedi: " + g_.ekleHata); c_.title = g_.ekleHata; (kutu_.querySelector(".kts-hedef-esleme-son") || r5).appendChild(c_); }
                     }
                     el.appendChild(kutu_);
@@ -27791,10 +27793,19 @@ function kaynakSayfasiAc(alan, kart) {
        Onay bilgisi göndermeyen sunucuda (blok_onay yok) çubuklar görünmez ve bloklar kapatılmaz. */
     const blokOnayCiz = (t, k) => {
         const bo = t.blok_onay;
-        let acik = true;
+        let acik = true, onceki = "";
         k.blokSira.forEach((x, i) => {
             const kod = x[0], blok = x[1], bar = k.onayBar[kod];
-            blok.classList.toggle("kts-blok-kapali", !!bo && !acik);
+            /* KAPALI BLOK GÖRÜNÜR (akışta daha hangi aşamaların olduğu görülsün): yalnız başlık şeridi, GRİ; içi ve onay çubuğu yok.
+               Başlığında neyin onaylanınca açılacağı yazar (bir önceki görünen blok). */
+            const kapali = !!bo && !acik, bas_ = blok.querySelector(":scope > .kts-blok-bas");
+            blok.classList.toggle("kts-blok-kapali", kapali);
+            let kl_ = bas_ ? bas_.querySelector(".kts-blok-kilit") : null;
+            if (kapali && bas_) {
+                if (!kl_) { kl_ = elYap("span", "kts-cip gri kts-blok-kilit", ""); bas_.appendChild(kl_); }
+                kl_.textContent = "«" + onceki + "» onaylanınca açılır"; kl_.title = "Bu aşama henüz kapalı: sırası gelince, «" + onceki + "» bloğunun sonundaki «Onayla» ile açılır";
+            } else if (kl_) kl_.remove();
+            if (!blok.hidden) onceki = blok.getAttribute("aria-label") || onceki;
             if (bar) {
                 const karar = bo ? bo[kod] || "" : null, sonraki = k.blokSira.slice(i + 1).map(y => y[1]).find(y => !y.hidden);
                 const imza = JSON.stringify([karar, !!k.onayMesgul, k.onayHata && k.onayHata[kod] || "", sonraki ? sonraki.getAttribute("aria-label") : ""]);
@@ -28130,7 +28141,7 @@ function kaynakSayfasiAc(alan, kart) {
             if (he_.neden) { const c_ = elYap("span", "kts-cip sari kts-hedef-ek-gecersiz", he_.neden); c_.title = "Tanım bu haliyle uygulanamaz; kaldırıp yeniden tanımlayın ya da nedeni giderin"; r_.appendChild(c_); }
             r_.appendChild(hDugme("Kaldır", "kts-hedef-ek-sil", () => hIste("hedef_ek_sil", {}), "Tanımı siler; hedef yeniden «Yok» olur"));
             neYapilacak(tn.gorunen, tn.kolon, tn.anahtar, tn.ad, true);
-            esCiz(tn.tablo, tn.gorunen, tn.anahtar, tn.anahtar, true, tn.anahtar, null);
+            esCiz(tn.tablo, tn.gorunen, tn.anahtar, tn.anahtar, true, tn.anahtar);
         } else {
             const sc_ = he_.secenekler || [], f = k.hedefEkForm || { tablo: "", kolon: "", ek: [], secili: [] };
             f.ek = f.ek || []; f.secili = f.secili || [];
@@ -28205,9 +28216,7 @@ function kaynakSayfasiAc(alan, kart) {
                 }
             }
             neYapilacak(secili ? secili.gorunen : "", f.kolon, seciliCift, adSon);
-            if (secili) esCiz(f.tablo, secili.gorunen, seciliCift, adaylar, adaylar.length > 0, f.ek, ciftler_ => {
-                ciftler_.forEach(c => { if (!secili.ortak.some(a => anh(a) === anh(c)) && !f.ek.some(a => anh(a) === anh(c))) f.ek.push(c); });
-                f.secili = ciftler_.filter(c => c[1] !== f.kolon).map(anh); kur(); });
+            if (secili) esCiz(f.tablo, secili.gorunen, seciliCift, adaylar, adaylar.length > 0, f.ek);
             /* KARAR (en sonda: seç, ölç, karar ver) */
             const r3 = satir("Karar");
             r3.classList.add("kts-hedef-ek-dugme");
@@ -31404,7 +31413,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s312a8c74ff", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "sc955931556", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

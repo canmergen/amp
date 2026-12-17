@@ -1755,24 +1755,41 @@ def hedef_ek_alani(veri, tablo):
 def hedef_esleme_yorumu(kayit, kimlik, oteki_ad="hedefin tablosu"):
     """Olcumun YORUMU (kod; saf): {"satirlar": [olcum + "tekil", "pay", "onerilen", "oteki_bulunan": oteki tablonun bu tabloda
     BULUNAN anahtar sayisi, "oteki_bulunmayan", "oteki_pay": bulunanlarin payi | None], "oneri": onerilen kolonlar | None,
-    "notlar": [duz metin]}. ONERI: oteki tabloda her anahtari TEK SATIR olan birlesimler icinde bu tablonun en cok satiri
-    eslesen (esitlikte az kolonlu). Oteki tablonun kapsami (oteki_*) ancak bu tablo BASTAN SONA okunduysa anlamlidir
-    (hizli taramada bu tablo kismen okunur: sayfa o sutunlari gostermez)."""
+    "notlar": [duz metin]}.
+    ONERI:
+      - TEKIL KIMLIK SECILIYSE oneri kimlige dayanir: kimlik kolonlarinin HEPSINI iceren ve oteki tabloda her anahtari tek satir
+        olan EN AZ kolonlu birlesim (kimlik tek basina yetiyorsa KIMLIGIN KENDISI). Kimligi icermeyen bir birlesim daha cok
+        satir eslestirse de ONERILMEZ: o eslesme satira baska bir kimligin degerini yazar (kimlik basina tek olan bilgi, kimlikle
+        eslestirilir).
+      - Tekil kimlik secili degilse (ya da kimligi iceren, tek satirli bir birlesim yoksa): oteki tabloda her anahtari tek satir
+        olan birlesimler icinde bu tablonun en cok satiri eslesen (esitlikte az kolonlu).
+    Oteki tablonun kapsami (oteki_*) ancak bu tablo BASTAN SONA okunduysa anlamlidir (hizli taramada bu tablo kismen okunur:
+    sayfa o sutunlari gostermez)."""
     ana = int(kayit.get("ana_satir") or 0)
+    kimlik = [str(k) for k in kimlik or []]
     satirlar_ = []
     for x in kayit.get("satirlar") or []:
         oa, ea = int(x.get("oteki_anahtar") or 0), int(x.get("eslesen_anahtar") or 0)
         satirlar_.append(dict(x, tekil=not x.get("oteki_coklu"), pay=(float(x.get("eslesen_satir") or 0) / ana) if ana else None, onerilen=False,
                               oteki_bulunan=ea, oteki_bulunmayan=max(0, oa - ea), oteki_pay=(float(ea) / oa) if oa else None))
     tekiller = [x for x in satirlar_ if x["tekil"] and x["oteki_anahtar"]]
+    kimlikli = [x for x in tekiller if kimlik and set(kimlik) <= set(x["kolonlar"])]         # (kimligi iceren, tek satirli birlesimler)
     oneri, notlar = None, []
-    if tekiller:
+    if kimlikli:
+        oneri = sorted(kimlikli, key=lambda x: (len(x["kolonlar"]), -int(x["eslesen_satir"])))[0]
+        oneri["onerilen"] = True
+        yalniz_kimlik = sorted(oneri["kolonlar"]) == sorted(kimlik)
+        notlar.append("Önerilen eşleşme: %s%s. %s tablosunda her anahtar tek satır ve bu tablonun satırlarının %s kadarı eşleşiyor."
+                      % (" + ".join(oneri["kolonlar"]), " (tekil kimliğiniz)" if yalniz_kimlik else "", oteki_ad, _yuzde_metni(oneri["pay"])))
+        if oneri["pay"] is not None and oneri["pay"] < 0.5:
+            notlar.append("Tekil kimliğinizle bu tablonun satırlarının yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda alınan değer boş kalır.")
+    elif tekiller:
         oneri = sorted(tekiller, key=lambda x: (-int(x["eslesen_satir"]), len(x["kolonlar"])))[0]
         oneri["onerilen"] = True
         notlar.append("Önerilen eşleşme: %s. %s tablosunda her anahtar tek satır ve bu tablonun satırlarının %s kadarı eşleşiyor."
                       % (" + ".join(oneri["kolonlar"]), oteki_ad, _yuzde_metni(oneri["pay"])))
         if oneri["pay"] is not None and oneri["pay"] < 0.5:
-            notlar.append("En iyi eşleşmede bile bu tablonun satırlarının yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda hedef boş kalır.")
+            notlar.append("En iyi eşleşmede bile bu tablonun satırlarının yarısından azı eşleşiyor: iki tablonun kapsamı (dönem aralığı, kimlik kümesi) farklı olabilir; eşleşmeyen satırda alınan değer boş kalır.")
     elif satirlar_:
         # tek satira EN YAKIN birlesim: oteki tablodaki anahtarlarinin en kucuk PAYI birden cok satirli olan
         en_az = sorted(satirlar_, key=lambda x: (float(x["oteki_coklu"]) / max(1, int(x["oteki_anahtar"])), -len(x["kolonlar"])))[0]

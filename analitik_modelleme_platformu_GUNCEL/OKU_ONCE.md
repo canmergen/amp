@@ -6604,3 +6604,26 @@ açıkken rolün kolonu listeden seçilince form ekranda kalıyordu.
   (kayıttan önceki seçime bakılır: `onceRol`, `rolSimdi`).
 - **Testler.** `rolek_ui.js` 21 denetim (aç / kapa, başlıktaki «Kapat» ve yüksekliği, kendiliğinden kapanma, elle seçimin korunması).
 - `style.css` değişti (başlıktaki düğmenin yüksekliği): canlıda CSS ve JS sekmeleri birlikte güncellenir.
+
+## Kapalı bloklar gri görünür (akış görülsün); eşleşme ölçümü tablosu sadeleşti
+
+- **Akış.** Adım adım ilerlemede onaylanmamış bloktan sonraki bloklar artık GİZLENMEZ: yalnız başlık şeridiyle, gri ve kesikli
+  çerçeveli görünür (numara, ad, tek satır açıklama); içi ve onay çubuğu çizilmez. Başlığın sağındaki gri çip neyin onaylanınca
+  açılacağını söyler («Yapılandırma» onaylanınca açılır …). `blokOnayCiz` (`.kts-blok-kapali`, `.kts-blok-kilit`).
+- **«Reddet» ne yapar.** Kararı «reddedildi» diye kaydeder ve çipi kırmızı yapar; başka etkisi yoktur: sonraki bloklar, hiç karar
+  verilmemiş gibi kapalı kalır (`blok_onay_kaydet`). Kullanıcıya soruldu; kaldırılması kararı bekliyor.
+- **Eşleşme ölçümü tablosu.** Aynı sayılar, daha az başlık: iki grup AYNI iki sütunla okunur («Karşılığı Olan» / «Karşılığı
+  Olmayan»): «<bu tablo> Tablosunun Satırları» ve «<öteki tablo> Tablosunun Anahtarları»; ardından koşul sütunu «<öteki tablo>
+  Tablosunda Her Anahtar Tek Satır mı». Başlıklar tabloları adıyla söyler. «Durum» sütunu ve satırlardaki «Bunu Seç» düğmeleri
+  KALDIRILDI: eşleşme kolonları yalnız üstteki çiplerden seçilir, tablo yalnız gösterir; mavi «Seçili» (kullanıcının seçimi) ve
+  yeşil «Önerilen» (kodun önerisi) birleşimin adının yanında durur.
+- **Öneri tekil kimliğe dayanır** (`kaynak_sayfa.hedef_esleme_yorumu`). Tekil kimlik seçiliyse önerilen eşleşme, kimlik
+  kolonlarının hepsini içeren ve öteki tabloda her anahtarı tek satır olan EN AZ kolonlu birleşimdir (kimlik tek başına
+  yetiyorsa kimliğin kendisi; not «(tekil kimliğiniz)» yazar). Kimliği içermeyen bir birleşim daha çok satır eşleştirse de
+  önerilmez: o eşleşme satıra başka bir kimliğin değerini yazar. Önceden kimliğe bakılmadan «en çok satır eşleştiren» öneriliyordu
+  (kullanıcının canlıda gördüğü yanlış öneri). Tekil kimlik seçili değilse ya da kimliği içeren tek satırlı birleşim yoksa eski
+  kural sürer. Notlardaki «hedef boş kalır» sözü «alınan değer boş kalır» oldu (her rol ve kolon adımı için doğru).
+  Testler: `rol_ek_test` (+5).
+- **04'te alınan kolon yeni veri seti yazmaz.** Adım bir TANIMDIR: kolon bu tablonun kolonu sayılır ve onu okuyan her iş (kolon
+  özeti, profil, örneklem, sade veri seti) eşleşmeyi kendi çalışırken yapar. Kolonu taşıyan fiziksel veri setleri «Sade Veri
+  Seti» (12) ve örneklem veri setidir (14); kaynak tablolar değişmez.
