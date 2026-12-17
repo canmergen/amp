@@ -7172,7 +7172,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 /* YERİNDE ÖNERİ (03, 04): bölüm 10'daki öneri tablosuyla aynı tablo; «Ne Yapar» ve «Gerekçe» satır kırar */
 .dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-metin { white-space: normal; overflow-wrap: anywhere; }
 .dg-tablo.kts-yerinde-oneri-tablo td.kts-oneri-durum .kts-cip { max-width: none; overflow: visible; }
-.kts-turet-bolum > .gl-olcum-uyari, .kts-filtre-bolum > .gl-olcum-uyari { margin: 0; }
+.kts-hazir-bolum > .gl-olcum-uyari { margin: 0; }
 /* kolon arama: tür seçimiyle aynı yükseklikte kutu; aramaya uymayan çip ve tablo satırı gizlenir */
 .kts-konf-ust .kts-konf-ara { flex: 0 1 260px; width: 260px; height: var(--btn-h); box-sizing: border-box; text-align: left; }
 .kts-konf-kolon[hidden], .kts-konf-durum tbody tr[hidden], .kts-konf-ara-sayi[hidden] { display: none; }
@@ -7587,8 +7587,17 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-blok-gecis-btn:focus-visible { outline: none; box-shadow: 0 0 0 var(--halka) color-mix(in srgb, var(--blok) 40%, transparent); }
 .kts-blok-gecis-btn .kts-blok-no { width: 22px; height: 22px; font-size: var(--fs-ustbar); }
 /* örneklem bloğunda satır başlıkları aynı genişlikte: çipler ve kutular alt alta aynı hizadan başlar */
-.kts-filtre-bolum > .kts-ozet-kaynak > b, .kts-strateji-bolum > .kts-ozet-kaynak > b, .kts-ornek-bolum > .kts-ozet-kaynak > b,
-.kts-turet-bolum > .kts-ozet-kaynak > b, .kts-turet-kolon > .kts-ozet-kaynak > b, .kts-sade-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+.kts-hazir-bolum > .kts-ozet-kaynak > b, .kts-strateji-bolum > .kts-ozet-kaynak > b, .kts-ornek-bolum > .kts-ozet-kaynak > b,
+.kts-hazir-adim > .kts-ozet-kaynak > b, .kts-sade-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
+/* HAZIRLIK ADIMI: her adım kendi kutusunda (yeni kolon kutusuyla aynı biçim); başlığında sıra ve tür, SAĞDA yukarı / aşağı / sil */
+.kts-hazir-adim { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-radius: var(--r);
+  background: color-mix(in srgb, var(--blok) 3%, var(--yuzey)); }
+.kts-hazir-adim-bas { padding-bottom: var(--b-2); border-bottom: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); }
+.kts-hazir-adim-dugme { margin-left: auto; display: inline-flex; gap: var(--b-2); }
+.kts-hazir-adim-dugme > .dg-toplu-btn, .kts-hazir-adim .kts-filtre-ekle-satir > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
+.kts-hazir-adim-dugme > .kts-filtre-sil { margin-left: 0; }
+.kts-hazir-adim > .kts-filtre-kosul > b { font-weight: 500; color: var(--metin-soluk); }
+.kts-hazir-bolum > .kts-hazir-ekle-satir { gap: var(--b-2); padding-left: calc(11rem + var(--b-2) + var(--b-3) + 1px); }   /* (düğmeler adım kutularının içindeki kutularla aynı hizada) */
 /* türetilen kolon: her kolon kendi çerçevesinde (ad satırı, kurallar ve koşulları); kutular filtre satırlarıyla aynı */
 .kts-turet-kolon { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); border-radius: var(--r);
   background: color-mix(in srgb, var(--blok) 4%, var(--yuzey)); }
@@ -7605,6 +7614,7 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-turet-bas select, .kts-turet-kalan select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); box-sizing: border-box; min-width: 0; flex: 0 1 240px; width: 240px;
   border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); }
 .kts-turet-kalan .kts-filtre-deger.kts-turet-liste { flex: 1 1 280px; width: auto; max-width: 420px; }
+.kts-turet-kalan select.kts-turet-parca, .kts-turet-bas select.kts-turet-tur-sec { flex: 0 0 auto; width: auto; }      /* (seçenek adı uzun: kesilmeden görünür) */
 /* KİMLİK İÇİ PROFİL: tam genişlik tablo, hücreler ortalı; «Özetleme» sütunu satır kırar */
 .kts-profil-bolum > .kts-ozet-kaynak > b { flex: 0 0 11rem; }
 .dg-tablo.kts-profil-tablo { width: 100%; margin: 0; table-layout: auto; }
@@ -7672,4 +7682,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sd761f523ff; }
+:root { --amp-stil-surum: scca1c79c1b; }

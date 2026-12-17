@@ -11,7 +11,7 @@ kolonlarinin degerleri ona hic gitmez). Her oneri burada KODLA dogrulanir (kolon
 mi, yazilan deger tabloda goruluyor mu) ve sade tablo isinde KODLA uygulanir (Spark / pandas / SQL: on_filtre, duzenleme).
 
 ISLEM KATALOGU (dil modelinin secebildigi islemler; yenisi buraya ve llm.SISTEM_DUZEN_ONERI'ye eklenir):
-  "filtre"       satir filtresi: yalniz kosulu saglayan satirlar kalir            -> sekmede «Ön Filtre»
+  "filtre"       satir filtresi: yalniz kosulu saglayan satirlar kalir            -> sekmede «Hazırlık Adımları»
   "kolon_cikar"  kolon cikarma: kolon ozetine ve sonraki adimlara girmez          -> sekmede «Çalışılacak Kolonlar»
   "turet"        yeni kolon (fe_agent/duzenleme.py; "tur" alani): kuralla etiket, tarihten parca, iki tarih arasi gun,
                  araliklara bolme, seyrek degerleri toplama, ozel degeri bos sayma -> sekmede «Türetilen Kolonlar»

@@ -6404,3 +6404,39 @@ cevabı yok sayılır (her isteğin sıra numarası vardır: yalnız son, iptal 
   bakabildiği kolonlar, sınırlar). Sade tablonun kendi sekmesinde ve sunucu tablosunda yeni kolon adımı kabul edilmez.
 - Rol seçimi adım değildir: veriyi değiştirmez; adımların ürettiği son kolon listesinden seçilir.
 
+
+## Hazırlık adımları (ekran): «03 Hazırlık Adımları»; bölüm numaraları 01–14
+
+Eski «03 Yeni Kolonlar» ve «04 Ön Filtre» bölümleri TEK bölümde birleşti; sonraki numaralar bir azaldı. Önceki bölümlerde
+yazan sıra ve numaralar geçersizdir.
+
+- **Adım listesi.** Bölümde «Yeni Kolon Adımı Ekle» ve «Filtre Adımı Ekle» vardır; her biri istenen kadar, istenen sırayla
+  basılır. Her adım kendi kutusundadır: başlıkta «N. adım», türü (mavi çip: «Yeni kolon» / «Filtre»), sağda «Yukarı», «Aşağı»,
+  «Adımı Sil». Filtre adımının içinde koşullar ve «Koşul Ekle» (koşulların hepsi birlikte aranır); son koşulu silinen adım
+  kalkar. Yeni kolon adımının içi önceki düzenleyicinin aynısıdır (altı tür).
+- **Zincir.** Bir adımın kolon listelerinde kaynak kolonlar ve ÜSTÜNDEKİ adımların ürettiği yeni kolonlar vardır (altındakiler
+  yoktur; kendi ürettiği de yoktur). Yani: yeni kolon → ona bakan filtre → yeni kolondan yeni kolon → yine filtre kurulabilir.
+- **Taşıma / silme kısıtı.** Bir adım, baktığı kolonu üreten adımın üstüne çıkamaz; başka adımın baktığı kolonu üreten adım
+  onun altına inemez ve silinemez. Düğme kapanır, nedeni ipucunda yazar (hangi adım, hangi kolon).
+- **Kayıt.** Adım tamamlanınca hemen gider: `hazirlik_kaydet {tablo, adimlar}` (tam adımların sıralı listesi). Eksik adım
+  ekranda durur, sunucuya gitmez. Sunucu kabul etmezse neden bölümde kırmızı çiple yazar («Kaydedilemedi: N. adım: …»).
+  Adımlar başka yerden değişirse (dil modelinin önerisi uygulandı) ekran sunucunun adımlarını alır; eksik adımlar sonda kalır.
+- **Adım yokken** bölüm kapalıdır: yalnız başlık, gri «Yok» ve iki ekleme düğmesi. Sade tablonun kendi sekmesinde yalnız
+  «Filtre Adımı Ekle» vardır; sunucu tablosunda bölüm yoktur.
+- **Yerinde öneri.** «Dil Modeline Önerdir» başlıktadır; yeni kolon ve filtre önerileri aynı tabloda görünür.
+- **Kaldırılan.** «Yürürlükteki filtre» satırı (koşullar adımın içinde zaten görünüyor).
+- **Kesilmeyen seçenek adı.** «nasıl hesaplanır» ve «alınacak parça» kutuları içeriğine göre genişler.
+
+| Blok | Bölümler |
+| --- | --- |
+| 1 Yapılandırma | 01 İlk Satırlar, 02 Çalışılacak Kolonlar, 03 Hazırlık Adımları, 04 Tekil Kimlik, Hedef, Dönem ve Segment |
+| 2 Genel Bakış | 05 Kolon Özeti (ve Dil Modelinin Yorumu) |
+| 3 Tanımlar | 06 Tablo Açıklaması, 07 Kolon Açıklamaları |
+| 4 Düzenleme | 08 Kimlik İçi Profil, 09 Dil Modelinin Düzenleme Önerisi, 10 Kimlik Başına Özetleme, 11 Sade Veri Seti |
+| 5 Örneklem | 12 Strateji, 13 Veri Seti, 14 Örneklemin Kolon Özeti |
+
+Sade tablonun sekmesinde düzenleme bloğu yoktur: 01–07 aynı, örneklem 08, 09, 10. Sunucu tablosunda 03 yoktur; sonraki
+numaralar bir azalır (`bolumNo`).
+
+Testler: `hazir_ui.js` (zincir, serbest sıra, taşıma / silme kısıtı, sunucu reddi, tasarım ölçümleri), `filtre_ui.js`,
+`sade_ui.js`, `duzen_ui.js`, `rol_ui.js` yeni yapıya göre.
