@@ -6589,3 +6589,18 @@ kimlik seçilir). Önceden iki düğme yalnız hedefteydi; dönem ve segmentte t
   kimliği boştur: istenirse 05'te «dolu» filtresiyle atılır.
 - **Testler.** `rol_ek_test` (9), `rol_ek_is_test` (4, Spark), `rolek_ui.js` (15: dört rolde aynı düğmeler ve simetri, role
   göre form, istek, kuralla oluşturma, rolün atanması ve adı izlemesi).
+
+## «Başka Tablodan Al» formu geri kapanır; elle seçilen rolün üstüne yazılmaz
+
+Kullanıcının canlıda gördüğü: form yanlışlıkla açılınca kapatılamıyordu («Vazgeç» uzun ölçüm tablosunun altındaydı) ve form
+açıkken rolün kolonu listeden seçilince form ekranda kalıyordu.
+
+- **Aç / kapa.** Rolün «Başka Tablodan Al» düğmesi form o rol için açıksa formu kapatır (`aria-expanded`; ipucu söyler).
+- **Başlıkta «Kapat».** Formun başlığının sağında, hep görünür; en alttaki «Vazgeç» ile aynı iştir (`formKapat`).
+- **Kendiliğinden kapanma.** Form açıkken o rol kolon alırsa (listeden seçildi, kuralla oluşturuldu) form kapanır; kolon
+  çıkarılınca düğmeler geri gelir, form kendiliğinden açılmaz.
+- **«Kuralla Oluştur» elle seçimin üstüne yazmaz.** Adım açıldıktan sonra rol listeden seçilirse adım kaydedilir ama rol isteği
+  gitmez ve adımdaki rol çipi kalkar. Ad değişince rolün yeni adı izlemesi de yalnız rol hâlâ o adımın kolonuyken olur
+  (kayıttan önceki seçime bakılır: `onceRol`, `rolSimdi`).
+- **Testler.** `rolek_ui.js` 21 denetim (aç / kapa, başlıktaki «Kapat» ve yüksekliği, kendiliğinden kapanma, elle seçimin korunması).
+- `style.css` değişti (başlıktaki düğmenin yüksekliği): canlıda CSS ve JS sekmeleri birlikte güncellenir.

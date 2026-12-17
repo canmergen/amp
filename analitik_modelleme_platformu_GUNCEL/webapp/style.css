@@ -7148,7 +7148,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-hedef-ek-kutu input.kts-hedef-ek-ad { width: 30ch; }
 .dg-tablo.kts-hedef-esleme-tablo .kts-cip { white-space: nowrap; }
 .kts-hedef-ek-kutu .kts-cip { flex: 0 1 auto; max-width: none; overflow: visible; white-space: normal; }
-.kts-hedef-ek-kutu > .kts-ozet-kaynak > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }      /* (satır içi düğmeler seçim kutularıyla aynı yükseklikte) */
+.kts-hedef-ek-kutu > .kts-ozet-kaynak > .dg-toplu-btn, .kts-hedef-ek-kutu > .kts-hedef-ek-bas > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }      /* (satır içi düğmeler seçim kutularıyla aynı yükseklikte) */
 .kts-hedef-ek-kutu .gl-olcum-uyari { margin: 0; }
 /* eşleşme denetimi: tam genişlik tablo, hücreler ortalı; durum çipleri ve «Bunu Seç» tek satırda */
 .dg-tablo.kts-hedef-esleme-tablo { width: 100%; margin: 0; table-layout: auto; }
@@ -7707,4 +7707,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s9ffb87dab3; }
+:root { --amp-stil-surum: s312a8c74ff; }

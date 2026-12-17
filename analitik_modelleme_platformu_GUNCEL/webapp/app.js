@@ -24763,18 +24763,31 @@ function kaynakSayfasiAc(alan, kart) {
                 }
                 g_.rolAdimOdak = kod_;
             }
+            /* rolün ŞİMDİKİ kolonları (sayfanın son verisinden; bu çizimdeki `t` eskimiş olabilir) */
+            const rolSimdi = kod_ => ((((veri && veri.tablolar.find(x => x.ad === t.ad)) || t).roller || {})[kod_] || {}).kolonlar || [];
+            /* (rol bu arada elle seçildiyse, henüz kaydedilmemiş adımın rol işareti kalkar) */
+            g_.hazir.forEach(a => { if (a.rol && a.rolAtanan === undefined && rolSimdi(a.rol).length) delete a.rol; });
             const hKaydet = () => {
                 const tam = g_.hazir.map((a, i) => (adimTam(a, i) ? adimGovde(a) : null)).filter(Boolean);
                 /* (ekran kayıtlı adımlarla aynı: gönderilecek bir şey yok; önceki «kaydedilemedi» de artık geçerli değil) */
                 if (JSON.stringify(tam) === JSON.stringify(hz_.adimlar.map(a => adimGovde(adimTaslak(a))))) { g_.hazirHata = ""; return; }
                 g_.hazirHata = "";
+                /* (04'ten açılan adımların rolleri: kayıttan ÖNCEKİ seçim; elle seçilmiş / kaldırılmış rolün üstüne yazılmaz) */
+                const onceRol = {};
+                g_.hazir.forEach(a => { if (a.rol) onceRol[a.rol] = rolSimdi(a.rol).slice(); });
                 istek("hazirlik_kaydet", { tablo: t.ad, adimlar: tam, sessiz: 1 }).then(j => {
                     g_.hazirHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
                     if (g_.hazirHata) { yenidenCiz(); return; }
-                    /* 04'ten «Kuralla Oluştur» ile açılan adım KAYDEDİLDİ: ürettiği kolon o rol olarak seçilir (adı sonradan
-                       değişirse rol yeni adı izler; kullanıcının elle kaldırdığı rol geri konmaz) */
+                    /* 04'ten «Kuralla Oluştur» ile açılan adım KAYDEDİLDİ: ürettiği kolon o rol olarak seçilir. Rol bu arada ELLE
+                       seçildiyse dokunulmaz (adımın rol işareti kalkar). Kolonun adı sonradan değişirse rol yeni adı izler: yalnız
+                       rol hâlâ bu adımın kolonuyken (kullanıcının elle kaldırdığı / değiştirdiği rol geri konmaz). */
                     const rl_ = {};
-                    g_.hazir.forEach((a, i) => { if (a.rol && a.tur === "kolon" && adimTam(a, i) && a.rolAtanan !== yeniAd(a)) { rl_[a.rol] = { kolonlar: [yeniAd(a)] }; a.rolAtanan = yeniAd(a); } });
+                    g_.hazir.forEach((a, i) => {
+                        if (!(a.rol && a.tur === "kolon" && adimTam(a, i))) return;
+                        const n_ = yeniAd(a), o_ = onceRol[a.rol] || [];
+                        if (a.rolAtanan === undefined) { if (!o_.length) { rl_[a.rol] = { kolonlar: [n_] }; a.rolAtanan = n_; } else delete a.rol; }
+                        else if (a.rolAtanan !== n_) { if (o_.length === 1 && o_[0] === a.rolAtanan) rl_[a.rol] = { kolonlar: [n_] }; a.rolAtanan = n_; }
+                    });
                     if (Object.keys(rl_).length) istek("roller_kaydet", { tablo: t.ad, roller: rl_, sessiz: 1 }).then(() => { k.rolImza = ""; k.ornekImza = null; ciz(); });
                 });
             };
@@ -27995,6 +28008,9 @@ function kaynakSayfasiAc(alan, kart) {
         const he_ = t.hedef_ek || {}, hz_ = t.hazirlik || {};
         /* (formun açık olduğu rol; R: o rolün sözleri) */
         const fRol = ROL_SOZ[k.rolEkRol] ? k.rolEkRol : "hedef", R = ROL_SOZ[fRol];
+        /* FORM AÇIKKEN o rol kolon aldıysa (listeden seçildi ya da kuralla oluşturuldu) form KAPANIR: rol artık «Yok» değil */
+        if (k.hedefEkAcik && ((roller[fRol] || {}).kolonlar || []).length) { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; }
+        const formKapat = () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); };
         /* HAZIRLIK ADIMIYLA üretilebilir mi: kaynak Dataiku veri seti (05 Sonraki Hazırlık Adımları orada vardır) */
         const adimla = !!he_.olur && !!hz_.kolon_olur;
         const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul, he_, !!k.hedefEkAcik, k.hedefEkForm || 0, k.hedefEkHata || "", fRol, adimla, (hz_.adimlar || []).length]);
@@ -28040,13 +28056,16 @@ function kaynakSayfasiAc(alan, kart) {
                 kb_.disabled = !!k.rolMesgul || kolonDolu;
                 ic.appendChild(kb_);
                 if (!(kod === "hedef" && he_.tanim)) {
+                    /* (form bu rol için AÇIKSA aynı düğme kapatır: yanlışlıkla açılan form geri kapanır) */
+                    const acik_ = !!k.hedefEkAcik && fRol === kod;
                     const ab_ = kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => {
+                        if (acik_) { formKapat(); return; }
                         const s0 = (he_.secenekler || [])[0], k0 = s0 ? (s0.roller || {})[kod] || (kod === "hedef" ? s0.hedef : "") || "" : "";
                         k.hedefEkAcik = true; k.hedefEkHata = ""; k.rolEkRol = kod;
                         k.hedefEkForm = s0 ? { tablo: s0.ad, kolon: k0, ek: [], secili: s0.ortak.filter(c => c[1] !== k0).map(c => c[0] + "\u0001" + c[1]) } : { tablo: "", kolon: "", ek: [], secili: [] };
                         rolCiz(t, k);
-                    }, S_.Belirtme + " sayfadaki başka bir tablodan, ortak kolonlarla eşleştirerek (left join) alır");
-                    ab_.disabled = !!k.rolMesgul;
+                    }, acik_ ? "Açık olan formu kapatır; " + S_.ad + " «Yok» kalır" : S_.Belirtme + " sayfadaki başka bir tablodan, ortak kolonlarla eşleştirerek (left join) alır");
+                    ab_.disabled = !!k.rolMesgul; ab_.setAttribute("aria-expanded", acik_ ? "true" : "false");
                     ic.appendChild(ab_);
                 }
             } else if (bos_ && kod !== "kimlik") {
@@ -28099,6 +28118,8 @@ function kaynakSayfasiAc(alan, kart) {
         /* BAŞLIK: ne işe yaradığı tek cümleyle */
         { const ab_ = elYap("div", "kts-alt-bas kts-hedef-ek-bas");
           ab_.append(elYap("b", "", R.Bas + " Başka Tablodan Alma"), elYap("span", "kts-ozet-bilgi", R.Ad + " başka bir tabloda duruyorsa: iki tabloda aynı bilgiyi taşıyan kolonlar seçilir, satırlar bu kolonlarla eşleştirilir ve " + R.ad + " bu tablonun satırlarına yazılır."));
+          /* (form: başlığın SAĞINDA «Kapat»; en alttaki «Vazgeç» ile aynı iş, ama uzun ölçüm tablosunun üstünde, hep görünür) */
+          if (!eskiTanim) ab_.appendChild(hDugme("Kapat", "kts-hedef-ek-kapat", formKapat, "Formu kapatır; " + R.ad + " «Yok» kalır"));
           hk.appendChild(ab_); }
         if (eskiTanim) {
             const tn = eskiTanim, r_ = satir("Hedefin tablosu");
@@ -28195,7 +28216,7 @@ function kaynakSayfasiAc(alan, kart) {
                                tam ? R.Belirtme + " alan adımı sonraki hazırlık adımlarına (" + bolumNo(t, 5) + ") yazar ve alınan kolonu " + R.ad + " olarak seçer; oraya eklediğiniz adımlar " + R.yonelme + " bakabilir"
                                    : adHata ? R.Ad + " kolonunun bu tablodaki adını düzeltin" : R.Tamlayan + " tablosunu, " + R.ad + " kolonunu ve en az bir eşleşme kolonunu seçin");
             al_.disabled = !!k.rolMesgul || !tam;
-            r3.append(al_, hDugme("Vazgeç", "kts-hedef-ek-vazgec", () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); }, "Formu kapatır; " + R.ad + " «Yok» kalır"));
+            r3.append(al_, hDugme("Vazgeç", "kts-hedef-ek-vazgec", formKapat, "Formu kapatır; " + R.ad + " «Yok» kalır"));
         }
         /* SUNUCUNUN REDDİ: ayrı bir kutu değil; son satırda (formda «Karar», tanımda «Hedefin tablosu») kırmızı çip, nedeniyle */
         if (k.hedefEkHata) {
@@ -31383,7 +31404,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s9ffb87dab3", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s312a8c74ff", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
