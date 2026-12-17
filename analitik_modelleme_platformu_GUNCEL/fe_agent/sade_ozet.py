@@ -59,6 +59,17 @@ def adim(veri, tablo, govde):
     govde = dict(govde or {}, id="", kaynak={"tur": "tablo", "ad": tablo}, tip="ozetle")
     a = B.adim_dogrula(tek, govde)
     a["id"] = "s1"
+    # HEDEF kolonundan degisken uretilmez (model hedefi gormus olurdu); hedef yalniz ANAHTARDA tasinabilir
+    hedef = set(ks.roller((veri.get("tablo") or {}).get(tablo) or {})["hedef"]["kolonlar"])
+    bakilan = set(o.get("kolon") for o in a.get("olculer") or [] if isinstance(o, dict) and o.get("kolon"))
+    for alan_ in ("kirilim", "karsi", "zaman"):
+        if isinstance(a.get(alan_), dict) and a[alan_].get("kolon"):
+            bakilan.add(a[alan_]["kolon"])
+    for s_ in a.get("suzgecler") or []:
+        if isinstance(s_, dict) and s_.get("kolon"):
+            bakilan.add(s_["kolon"])
+    if hedef & bakilan:
+        raise AdimHatasi("Hedef kolonundan (%s) değişken üretilemez: model hedefi görmüş olur. Hedef yalnız anahtarda taşınabilir." % ", ".join(sorted(hedef & bakilan)))
     B.cikti_kolonlari(tek, a)
     return a
 

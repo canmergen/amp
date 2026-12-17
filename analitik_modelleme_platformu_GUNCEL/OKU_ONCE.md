@@ -6485,3 +6485,24 @@ bu tablonun kolonu olur. Hazırlık adımlarının üçüncü türüdür: yeni k
   tabloya bakar): özet yeniden hesaplatılmalıdır. Spark işi çalışamayıp tablo webapp tarafından okunursa öteki tablo en çok
   2 milyon satır olabilir (üstünde neden yazar). Dönem / segment rolü alınan kolonsa hızlı tarama o kolona göre katmanlanmaz
   (dosyalarda yoktur); tam tarama etkilenmez.
+
+## Hedefi başka tablodan alma artık hazırlık adımıdır; «Dil Modeline Önerdir» boş dönünce ne yazar
+
+- **Sorun.** 04'teki «Başka Tablodan Al» hedefi yalnız sade veri seti yazılırken ekliyordu: hedef tablonun kolonu olmadığı için
+  hazırlık adımları (filtre, yeni kolon) ona bakamıyordu. «03 Başka tablodan kolon» adımıyla alınan hedef ise bakılabiliyordu:
+  aynı iş için iki ayrı sonuç.
+- **Şimdi.** «Bu Eşleşmeyle Al» (`kaynak_sayfa.hedef_ek_kaydet`) hedefi HAZIRLIK ADIMI olarak alır: 03'ün SONUNA «Başka tablodan
+  kolon» adımı yazılır ve alınan kolon hedef rolü olur. Hedef tablonun kolonudur: ondan sonra eklenen adımlar ona bakabilir,
+  kolon özeti / örneklem / sade tablo onu taşır, kimlik bazlı örneklem hedefi bu kolondan okur. Ayrı `hedef_ek` tanımı
+  yazılmaz. Adım 03'te düzenlenir, taşınır, silinir (silinince hedef rolü boşalır).
+- **Özetleme yürürlükteyse** (`sade_ozet`): özetlenmiş tabloda satır düzeyindeki kolonlar kalmaz; hedef, aynı tanımla
+  özetlemeden SONRA yeniden eklenir (`hedef_adimi`, `sade_ek_ayarlar`; eşleşme kolonları özetlemenin anahtarında olmalıdır,
+  değilse sade iş başlamadan nedenini yazar). Hedef özetlemenin anahtarında taşınıyorsa yeniden eklenmez.
+- **Eski kayıt.** Daha önce kaydedilmiş `hedef_ek` tanımı olduğu gibi çalışır ve 04'te özeti / «Kaldır» ile görünür.
+- **Hedef sızıntısı koruması.** Hedef artık tablonun kolonu olabildiği için: özetlemenin kod adayı hedef rolündeki kolondan
+  değişken ÜRETMEZ («Değişken üretilmez», nedeni yazar; kimlik içinde sabit hedef anahtarla taşınır) ve özetleme adımının
+  doğrulaması (dil modelinin önerisi de buradan geçer) hedef kolonunu ölçü / kırılım olarak içeren adımı REDDEDER.
+- **«Dil Modeline Önerdir» boş dönünce.** 03'te tek başına «Hazırlık önerisi: Yok» yazıyordu. Şimdi «Sonuç» satırı: gri «Yeni
+  kolon ya da filtre önerilmedi» (dil modelinin neye baktığı ipucunda), başka bölümlere önerisi varsa «Başka N önerisi var
+  (09)» ve altında dil modelinin kendi yorumu. Dil modeli tablonun açıklamasına ve kolon özetine bakar (kolon özeti yokken
+  düğme kapalıdır); tablo açıklaması henüz yazılmadıysa dayanağı yalnız kolon özetidir.

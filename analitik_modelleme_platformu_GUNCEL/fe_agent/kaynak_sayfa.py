@@ -1629,8 +1629,9 @@ def hedef_ek_secenekleri(veri, tablo):
     return cikti
 
 
-def hedef_ek_denetle(veri, tablo, tanim):
-    """Tanimin SIMDIKI sayfayla gecerli olup olmadigi: "" (gecerli) ya da nedeni."""
+def hedef_ek_denetle(veri, tablo, tanim, adimdan=False):
+    """Tanimin SIMDIKI sayfayla gecerli olup olmadigi: "" (gecerli) ya da nedeni. adimdan: tanim bir hazirlik adimindan
+    turetildi (hedef_adimi): kolon bu tabloda zaten vardir, ad denetimi yapilmaz."""
     t = (veri.get("tablo") or {}).get(tablo) or {}
     if tanim.get("tablo") not in _hedef_ek_adaylari(veri, tablo):
         return "Hedefin alındığı tablo (%s) artık sayfada yok." % gorunen_ad(tanim.get("tablo") or "")
@@ -1642,7 +1643,7 @@ def hedef_ek_denetle(veri, tablo, tanim):
             return "Eşleşme kolonu «%s» bu tablonun çalışılan kolonlarında yok." % sol
         if sag not in oteki:
             return "Eşleşme kolonu «%s» %s tablosunda artık yok." % (sag, gorunen_ad(tanim["tablo"]))
-    if str(tanim.get("ad") or "").lower() in set(str(c).lower() for c in butun_kolonlar(t)):
+    if not adimdan and str(tanim.get("ad") or "").lower() in set(str(c).lower() for c in butun_kolonlar(t)):
         return "«%s» adında bir kolon bu tabloda zaten var." % tanim.get("ad")
     oz = t.get("sade_ozet") if isinstance(t.get("sade_ozet"), dict) and isinstance(t["sade_ozet"].get("adim"), dict) else None
     if oz:      # ozetlenmis sade tabloda yalniz anahtar ve uretilen degiskenler kalir: eslesme kolonlari anahtarda olmali
@@ -1652,8 +1653,24 @@ def hedef_ek_denetle(veri, tablo, tanim):
     return ""
 
 
+def hedef_adimi(t):
+    """HEDEF ROLUNUN kolonu bir «Başka tablodan kolon» hazirlik adimindan geliyorsa o almanin tanimi (hedef_ek bicimi) | None.
+    Kimlik basina OZETLEME yururlukteyken sade tabloda satir duzeyindeki kolonlar kalmaz: hedef, bu tanimla ozetlemeden SONRA
+    yeniden eklenir (sade_ek_ayarlar)."""
+    hedef = roller(t)["hedef"]["kolonlar"][:1]
+    if not hedef:
+        return None
+    for a in hazirlik_adimlari(t):
+        if a.get("tur") == "ekle":
+            for k in a.get("kolonlar") or []:
+                if k.get("ad") == hedef[0]:
+                    return {"tablo": a["tablo"], "kolon": k["kolon"], "anahtar": [[str(x), str(y)] for x, y in a["anahtar"]], "ad": k["ad"]}
+    return None
+
+
 def hedef_ek(t):
-    """Tablonun kayitli tanimi (sade bicimde) | None."""
+    """Tablonun kayitli tanimi (sade bicimde) | None. ESKI KAYIT: hedef artik hazirlik adimi olarak alinir (hedef_ek_kaydet);
+    daha once kaydedilmis tanimlar oldugu gibi calisir (hedef sade tablo yazilirken eklenir)."""
     h = t.get("hedef_ek")
     if not isinstance(h, dict) or not h.get("tablo") or not h.get("kolon") or not h.get("anahtar"):
         return None
@@ -1661,7 +1678,10 @@ def hedef_ek(t):
 
 
 def hedef_ek_kaydet(durum, tablo, govde):
-    """Hedefin baska tablodan alinma tanimini kaydeder. govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}."""
+    """Hedefi baska tablodan ALIR: govde: {"tablo", "kolon", "anahtar": [[bu, oteki], ...], "ad"?}. Alma, hazirlik adimlarinin
+    SONUNA «Başka tablodan kolon» adimi olarak yazilir ve alinan kolon HEDEF ROLU olarak secilir: hedef tablonun kolonudur
+    (sonraki hazirlik adimlari ona bakabilir; kolon ozeti, orneklem ve sade tablo onu tasir). Ayri bir «hedef_ek» tanimi
+    YAZILMAZ (eski tanim varsa silinir)."""
     klasor = _klasor(durum)
     govde = govde if isinstance(govde, dict) else {}
 
@@ -1690,13 +1710,13 @@ def hedef_ek_kaydet(durum, tablo, govde):
         ad = str(govde.get("ad") or kolon).strip()
         if not _HEDEF_AD.match(ad):
             raise AdimHatasi("Hedef kolonunun adı harfle başlamalı; yalnız harf, rakam ve alt çizgi; en çok 30 karakter.")
-        tanim = {"tablo": oteki_ad, "kolon": kolon, "anahtar": anahtar, "ad": ad}
-        neden = hedef_ek_denetle(veri, tablo, tanim)
-        if neden:
-            raise AdimHatasi(neden)
-        t["hedef_ek"] = dict(tanim, zaman=time.time())
+        if ad.lower() in set(str(c).lower() for c in butun_kolonlar(t)):
+            raise AdimHatasi("«%s» adında bir kolon bu tabloda zaten var." % ad)
+        # ADIM OLARAK: var olan adimlarin SONUNA (dogrulama ve tablonun kolonu olma: _hazirlik_yaz)
+        _hazirlik_yaz(tablo, t, hazirlik_adimlari(t) + [{"tur": "ekle", "tablo": oteki_ad, "anahtar": anahtar, "kolonlar": [{"kolon": kolon, "ad": ad}]}], veri)
+        t.pop("hedef_ek", None)
         rl = roller(t)
-        rl["hedef"] = {"kolonlar": [], "yok": True}          # (hedef bu tabloda yok: sade tabloda olusacak)
+        rl["hedef"] = {"kolonlar": [ad], "yok": False}        # (alinan kolon hedeftir)
         t["roller"] = rl
     _guncelle(klasor, islev)
 
@@ -2190,6 +2210,11 @@ def sade_ek_ayarlar(t):
         ek["ozet"] = t["sade_ozet"]["adim"]
     if hedef_ek(t):                 # hedef baska tablodan (left join; sade tablo yazilirken en son eklenir)
         ek["hedef_ek"] = hedef_ek(t)
+    elif ek.get("ozet") and hedef_adimi(t) and hedef_adimi(t)["ad"] not in (ek["ozet"].get("anahtar") or []):
+        # OZETLEME yururlukte ve hedef bir hazirlik adimiyla alinmis: ozetlenmis tabloda satir duzeyindeki hedef KALMAZ
+        # (ozetlemenin anahtarinda tasinmiyorsa); ayni tanimla ozetlemeden SONRA yeniden eklenir (eslesme kolonlari
+        # ozetlemenin anahtarinda olmali)
+        ek["hedef_ek"] = hedef_adimi(t)
     return ek
 
 
@@ -2466,9 +2491,9 @@ def sade_olustur(durum, tablo, esli=False):
         from fe_agent import sade_ozet
         istek["ozet"] = sade_ozet.is_ayari(veri, tablo)
     if ek.get("hedef_ek"):
-        neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"])
+        neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"], adimdan=not hedef_ek(t))
         if neden:
-            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s Tanımı düzeltin ya da kaldırın (04)." % neden)
+            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (04)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (03) ya da özetlemenin anahtarını (10) düzeltin."))
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
             return

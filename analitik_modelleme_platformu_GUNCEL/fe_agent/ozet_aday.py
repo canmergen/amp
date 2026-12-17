@@ -161,6 +161,7 @@ def kur(klasor, veri, tablo):
     taraflar = [k for k in ks.ornek_taraflari(t) if k not in kimlik]
     anahtar, olculer, suzgecler, satirlar_ = list(kimlik), [{"kolon": "", "islev": "adet"}], [], []
     karsi = None
+    hedefler = set(ks.roller(t)["hedef"]["kolonlar"])      # HEDEF kolonundan degisken URETILMEZ (model hedefi gormus olurdu)
 
     def al(ad, varsayilan):
         return bool(secim[ad]) if ad in secim else varsayilan
@@ -187,6 +188,9 @@ def kur(klasor, veri, tablo):
                 if ad not in secim:
                     s["neden"] = ("Kişisel veri: kendiliğinden taşınmaz" if kisisel else
                                   "Profil hızlı taramadan: «sabit» kesin değil, kolon tablonun tamamında değişiyorsa kimlik başına tek satır bozulur. Profili tablonun tamamında hesaplayın ya da kendiniz alın")
+        elif ad in hedefler:
+            # (kimlik icinde SABIT hedef yukarida anahtarla tasinir; DEGISEN hedef ozetlenmez)
+            s.update(metin="Değişken üretilmez", neden="Hedef kolonu: ondan değişken üretilirse model hedefi görmüş olur")
         elif x["aile"] == "olcu":
             s.update(degisir=True, metin="%s toplamı, ortalaması, en küçüğü, en büyüğü" % ad)
             if al(ad, True):
