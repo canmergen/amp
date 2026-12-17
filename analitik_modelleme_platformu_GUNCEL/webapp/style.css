@@ -7177,6 +7177,8 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-konf-ust .kts-konf-ara { flex: 0 1 260px; width: 260px; height: var(--btn-h); box-sizing: border-box; text-align: left; }
 .kts-konf-kolon[hidden], .kts-konf-durum tbody tr[hidden], .kts-konf-ara-sayi[hidden] { display: none; }
 .kts-konf-kolonlar { margin-top: 0; max-height: 200px; overflow: auto; }
+/* rol olarak seçili kolon her zaman kalır: çipi kilitli (mavi çerçeve = bilgi) */
+.kts-konf-kolon.kts-konf-rol { border-color: var(--mavi); cursor: default; }
 .dg-tablo.kts-konf-durum tr.kts-konf-cikti td:not(.kts-konf-durum-hucre) { color: var(--metin-soluk); text-decoration: line-through; }
 .kts-konf-durum-hucre .kts-cip + .kts-cip { margin-left: 4px; }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): konfigürasyon bölümünde dört alan */
@@ -7670,4 +7672,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s50cf7c062e; }
+:root { --amp-stil-surum: sd761f523ff; }

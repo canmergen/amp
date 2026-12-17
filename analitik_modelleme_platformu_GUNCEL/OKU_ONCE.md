@@ -6363,3 +6363,44 @@ Kaynak Tablolar'da süren işlerin yalnız kolon özetinde «Durdur» vardı. Ar
   kırmızı çip olarak yazar («Yapılamadı: …»).
 - Denetim: `iptal_test.py`, `rol_ui.js`, `kaynak_ui.js`, `ozet_ui.js`.
 
+## Kolon seçimi: «Yalnız seçtiklerim kalsın» rol kolonu varken çalışmıyordu
+
+«Yalnız seçtiklerim kalsın» türünde ilk tıklama yalnız tıklanan kolonu gönderiyordu; tabloda rol olarak seçili kolon varsa
+(tekil kimlik, dönem …) sunucu «rol kolonu çıkarılamaz» diye reddediyor ve seçim hiç yapılamıyordu («Seçtiklerim çıkarılsın»
+tek tek çıkardığı için çalışıyordu).
+
+- **Rol kolonu her zaman kalır.** Sunucu (`kolon_secim_kaydet`): «tut» türünde rol kolonları listede olmasa da kendiliğinden
+  eklenir; «çıkar» türünde rol kolonu çıkarılmak istenirse yine reddedilir.
+- **Ekranda** rol kolonlarının çipi iki türde de kilitlidir (mavi çerçeve; ipucu: hangi rol, nasıl çıkarılır); «Yalnız
+  seçtiklerim kalsın»da baştan «kalıyor» görünür ve ilk tıklama rol kolonlarıyla BİRLİKTE gider.
+- Seçim kaydedilemezse nedeni seçimin yanında kırmızı çiple yazar («Kaydedilemedi: …»); sayfanın başındaki genel hata satırına
+  gitmez.
+- Aramada Enter: görünen TEK kolon varsa ve kilitli değilse alır / çıkarır (kilitli rol kolonu da «eşleşen» sayılır).
+
+## İlk satırlar okunurken «İptal»
+
+«İlk satırlar getiriliyor.» satırında (tablonun 01 bölümü ve birleştirme adımının çıktısı) «İptal» durur. Okuma sunucuda tek
+istektir, kesilemez; ekran beklemeyi bırakır («İptal edildi.» ve «İlk Satırları Getir») ve iptal edilen isteğin GEÇ GELEN
+cevabı yok sayılır (her isteğin sıra numarası vardır: yalnız son, iptal edilmemiş isteğin cevabı işlenir).
+
+## Hazırlık adımları (motor): yeni kolonlar ve filtreler tek sıralı listede (`fe_agent/hazirlik.py`)
+
+Önceden sıra sabitti: önce «yeni kolonlar», sonra «ön filtre»; yeni kolon yalnız kaynak kolonlara bakabiliyordu.
+
+- **Adım listesi** (`t["hazirlik"]`): `{"tur": "kolon", "tanim": …}` ya da `{"tur": "filtre", "kosullar": […]}`; kullanıcının
+  belirlediği sırayla, her tür hiç / bir / çok kez. KURAL: bir adım yalnız kaynak kolonlara ve KENDİNDEN ÖNCEKİ adımların
+  ürettiği yeni kolonlara bakabilir (sonrakine bakarsa hangi adım, hangi kolon ve ne yapılacağı yazar). Yeni kolon artık
+  önceki bir yeni kolondan da üretilebilir (zincir; `duzenleme.dogrula / spark_uygula / pandas_uygula` sıralı çalışır).
+- **Hesap sırası.** Adımların hepsi satır satır çalışır (hiçbiri başka satırlara bakmaz); bu yüzden «yeni kolonlar tanım
+  sırasıyla, sonra bütün filtreler» hesabı, adımların yazıldığı sırayla hesaplanmasıyla AYNI sonucu verir. İşler iki düz liste
+  okumayı sürdürür: `t["sade_turet"]` (yeni kolonlar, adım sırasıyla) ve `t["ornek_filtre"]` (bütün filtre adımlarının
+  koşulları); ikisi adımlarla birlikte yazılır (`_hazirlik_yaz`). ÇİFT DİKİŞ: `hazirlik_test.py` (pandas) ve
+  `hazirlik_spark_test.py` (gerçek Spark) adımları yazıldığı sırayla tek tek uygulayan bağımsız hesapla işlerin hesabını
+  karşılaştırır; üç farklı sıralamada kalan satırlar ve bütün değerler aynıdır.
+- **Eski kayıt** (`hazirlik` alanı yok): adımları kayıtlı yeni kolonlardan ve ön filtreden kurulur (önce yeni kolonlar, sonra
+  tek filtre adımı): sonuç değişmez. Eski yazımlar (`sade_turet_kaydet`, `ornek_filtre_kaydet`; dil modelinin önerisi böyle
+  uygular) adımlara işlenir: var olan yerinde kalır, yeni gelen sona eklenir.
+- İstek: `hazirlik_kaydet {tablo, adimlar}`; sayfa alanı: tablonun `hazirlik` alanı (adımlar, okunur metinleri, her adımın
+  bakabildiği kolonlar, sınırlar). Sade tablonun kendi sekmesinde ve sunucu tablosunda yeni kolon adımı kabul edilmez.
+- Rol seçimi adım değildir: veriyi değiştirmez; adımların ürettiği son kolon listesinden seçilir.
+

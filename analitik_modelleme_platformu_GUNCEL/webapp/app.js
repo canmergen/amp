@@ -23288,6 +23288,7 @@ function kaynakSayfasiAc(alan, kart) {
     const kartlar = {};             /* tablo -> { kok, bas, onz, acikBas, acikGovde } */
     const onz = {};                 /* tablo -> { durum: "yukleniyor" | "hazir" | "hata", veri: {kolonlar, satirlar, adet, istenen}, hata } */
     const onzSatir = {};            /* tablo -> istenen satır sayısı (seçenekler sunucudan: onizleme_secenek) */
+    let onzSira = 0;                /* ilk satır isteklerinin sıra numarası (iptal edilen / eskiyen isteğin cevabı yok sayılır) */
     const onzGor = {};              /* tablo -> { arama, kolonAra, kolonSz: {kolon: süzgeç}, satirKol, yon }: çizimler arasında korunur */
     let yoklama = null, kapandi = false;
 
@@ -23598,7 +23599,10 @@ function kaynakSayfasiAc(alan, kart) {
             if (["adim_kaydet", "adim_sil", "tablo_ekle", "tablo_cikar", "tarif_yukle"].indexOf(islem) >= 0) tarifGoster = null;
             /* eklenen tablo kendi sekmesinde açılır (sunucu tablosunun adı sunucudan gelir) */
             if (islem === "tablo_ekle" && j && j.tamam && j.onizleme_tablo) bekleyenSecim = j.onizleme_tablo;
-            if (j && j.tamam && j.onizleme && j.onizleme_tablo) onz[j.onizleme_tablo] = { durum: "hazir", veri: j.onizleme };
+            /* (iptal edilmiş ya da yerine yenisi istenmiş ilk satır isteğinin cevabı işlenmez) */
+            const onzGecersiz = islem === "onizleme" && g.onz_no && (onz[g.tablo] || {}).no !== g.onz_no;
+            if (onzGecersiz) { /* yok sayılır */ }
+            else if (j && j.tamam && j.onizleme && j.onizleme_tablo) onz[j.onizleme_tablo] = { durum: "hazir", veri: j.onizleme };
             else if (islem === "onizleme") onz[g.tablo] = { durum: "hata", hata: (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi." };
             if (islem === "onizleme" || g.sessiz) { /* hatası kendi yerinde yazar (tablonun kartı, adımın formu, tarif kutusu) */ }
             else if (!j || !j.tamam) hataYaz((j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.");
@@ -23844,12 +23848,16 @@ function kaynakSayfasiAc(alan, kart) {
         }
         YORUM_BOLUM.slice(1).forEach(x => maddeler(x[0], x[1]));
     };
+    /* İLK SATIRLAR OKUNURKEN «İptal»: okuma sunucuda kesilemez (tek istek); ekran beklemeyi bırakır ve GEÇ GELEN CEVAP
+       YOK SAYILIR (her isteğin sıra numarası vardır: yalnız son, iptal edilmemiş isteğin cevabı işlenir). */
     const onizlemeIste = ad => {
         if (onz[ad] && onz[ad].durum === "yukleniyor") return;
-        onz[ad] = { durum: "yukleniyor" };
+        const no_ = ++onzSira;
+        onz[ad] = { durum: "yukleniyor", no: no_ };
         onizlemeCiz(ad);
-        istek("onizleme", onzSatir[ad] ? { tablo: ad, satir: onzSatir[ad] } : { tablo: ad });
+        istek("onizleme", Object.assign({ tablo: ad, onz_no: no_ }, onzSatir[ad] ? { satir: onzSatir[ad] } : {}));
     };
+    const onizlemeIptal = ad => { onz[ad] = { durum: "iptal" }; onizlemeCiz(ad); };
     const onizlemeCiz = ad => {
         const k = kartlar[ad];
         if (!k) return;
@@ -23883,7 +23891,22 @@ function kaynakSayfasiAc(alan, kart) {
             el.appendChild(yeniden);
             return;
         }
-        if (!o.veri) { el.appendChild(elYap("div", "gl-not kts-is", "İlk satırlar getiriliyor.")); return; }
+        if (o.durum === "iptal") {
+            el.appendChild(iptalNotu("kts-onz-iptal"));
+            const yeniden = elYap("button", "dg-toplu-btn kts-onz-yeniden", "İlk Satırları Getir");
+            yeniden.type = "button";
+            yeniden.onclick = () => onizlemeIste(ad);
+            el.appendChild(yeniden);
+            return;
+        }
+        if (!o.veri) {
+            const d_ = elYap("div", "gl-not kts-is kts-onz-is");
+            const ib_ = elYap("button", "islem-iptal kts-is-iptal", "İptal");
+            ib_.type = "button"; ib_.title = "Beklemeyi bırakır; ilk satırları sonra yeniden isteyebilirsiniz"; ib_.onclick = () => onizlemeIptal(ad);
+            d_.append(elYap("span", "kts-is-metin", "İlk satırlar getiriliyor."), ib_);
+            el.appendChild(d_);
+            return;
+        }
         if (!o.veri.adet) { el.appendChild(elYap("div", "gl-not", "Tabloda satır yok.")); return; }
         el.appendChild(onizlemeTablosu(ad, o.veri, bilgiEl));
         /* dil modelinin yorumu ilk satırların değil KOLON ÖZETİNİN altındadır (ikisine birden dayanır); düğmeleri
@@ -26537,8 +26560,10 @@ function kaynakSayfasiAc(alan, kart) {
         };
         const ekIste = (alan_, islem_, cevapAlani) => {
             const ek = adimEk[id] = adimEk[id] || {};
-            ek[alan_] = { durum: "yukleniyor", no: ++adimNo }; adimlarCiz();
+            const no_ = ++adimNo;
+            ek[alan_] = { durum: "yukleniyor", no: no_ }; adimlarCiz();
             istek(islem_, { id: id }).then(j => {
+                if ((ek[alan_] || {}).no !== no_) return;         /* (iptal edildi ya da yerine yenisi istendi: geç gelen cevap yok sayılır) */
                 ek[alan_] = j && j.tamam && j[cevapAlani] ? { durum: "hazir", veri: j[cevapAlani], no: ++adimNo } : { durum: "hata", hata: hataMetni(j), no: ++adimNo };
                 adimlarCiz();
             });
@@ -27305,7 +27330,13 @@ function kaynakSayfasiAc(alan, kart) {
             const v_ = ek.onz.veri, kp = (v_ && v_.kapsam) || {};
             el.appendChild(altBas("Çıktının İlk Satırları", !v_ ? "" : ftBinlik(v_.adet) + " satır, " + ftBinlik(v_.kolonlar.length) + " kolon gösteriliyor."
                 + (kp.tam ? "" : " Tabloların yalnız ilk " + ftBinlik(kp.sinir || 0) + " satırından kuruldu; burada boş görünen bir eşleşmenin karşılığı tablonun devamında olabilir."), "onz"));
-            if (ek.onz.durum === "yukleniyor") el.appendChild(elYap("div", "gl-not kts-is", "İlk satırlar getiriliyor."));
+            if (ek.onz.durum === "yukleniyor") {
+                const d_ = elYap("div", "gl-not kts-is kts-adim-onz-is"), ib_ = elYap("button", "islem-iptal kts-is-iptal", "İptal");
+                ib_.type = "button"; ib_.title = "Beklemeyi bırakır"; ib_.onclick = () => { ek.onz = { durum: "iptal", no: ++adimNo }; adimlarCiz(); };
+                d_.append(elYap("span", "kts-is-metin", "İlk satırlar getiriliyor."), ib_);
+                el.appendChild(d_);
+            }
+            else if (ek.onz.durum === "iptal") el.appendChild(iptalNotu("kts-adim-onz-iptal"));
             else if (ek.onz.durum === "hata") el.appendChild(iskBulgu("", "İlk satırlar getirilemedi", ek.onz.hata || ""));
             else if (!v_.adet) el.appendChild(elYap("div", "gl-not", "Çıktıda satır yok."));
             else el.appendChild(satirTablosu(v_, a.ad + " adımının çıktısının ilk satırları"));
@@ -27500,19 +27531,28 @@ function kaynakSayfasiAc(alan, kart) {
         if (!k.secimMod || (ks_.mod !== "hepsi" && k.secimSunucuMod !== ks_.mod)) k.secimMod = ks_.mod;        /* sunucudaki tür değiştiyse ona uyulur */
         k.secimSunucuMod = ks_.mod;
         const mod = k.secimMod, bekleyen = mod === "tut" && ks_.mod === "hepsi";       /* tür seçildi, henüz kolon seçilmedi */
-        const imza = JSON.stringify([ks_, mod, modlar, !!k.secimMesgul]);
+        const imza = JSON.stringify([ks_, mod, modlar, !!k.secimMesgul, k.secimHata || ""]);
         if (k.secimImza === imza) return;
         k.secimImza = imza;
         const kaydet = (m, kolonlar) => {
             k.secimMesgul = true; k.secimImza = ""; secimCiz(t, k);
-            istek("kolon_secim_kaydet", { tablo: t.ad, mod: m, kolonlar: kolonlar, kolonlar_tablo: t.ad }).then(j => {
+            k.secimHata = "";
+            istek("kolon_secim_kaydet", { tablo: t.ad, mod: m, kolonlar: kolonlar, kolonlar_tablo: t.ad, sessiz: 1 }).then(j => {
                 k.secimMesgul = false; k.secimImza = ""; k.rolImza = "";
+                /* (seçim kaydedilemediyse nedeni BURADA, seçimin yanında yazar: sayfanın başında gözden kaçmasın) */
+                k.secimHata = j && j.tamam ? "" : (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
                 if (j && j.tamam) onizlemeIste(t.ad);
                 ciz();
             });
         };
+        /* ROL KOLONLARI (tekil kimlik, hedef, dönem, segment) HER ZAMAN KALIR: çipleri kilitlidir (çıkarmak için önce rolden
+           kaldırılır). «Yalnız seçtiklerim kalsın»da ilk tıklamada seçilen kolonla BİRLİKTE kalırlar (yoksa sunucu rol kolonu
+           çıkıyor diye seçimi reddederdi ve bu tür hiç çalışmazdı). */
+        const rolAd = {};
+        (ks_.durum || []).forEach(r_ => { if ((r_.roller || []).length) rolAd[r_.ad] = r_.roller.join(", "); });
         /* kalan kolon kümesini seçili türün yazımıyla kaydeder (hepsi kalıyorsa seçim kalkar) */
-        const kalaniKaydet = yeni => { if (yeni.length === tum.length) kaydet("hepsi", []); else kaydet(mod === "tut" ? "tut" : "cikar", mod === "tut" ? yeni : tum.filter(c => yeni.indexOf(c) < 0)); };
+        const kalaniKaydet = yeni => {
+            yeni = tum.filter(c => yeni.indexOf(c) >= 0 || rolAd[c]); if (yeni.length === tum.length) kaydet("hepsi", []); else kaydet(mod === "tut" ? "tut" : "cikar", mod === "tut" ? yeni : tum.filter(c => yeni.indexOf(c) < 0)); };
         const el = k.secimKutu;
         el.textContent = "";
         const alan_ = elYap("div", "kts-isk-alan kts-konf-mod-alan");
@@ -27526,6 +27566,7 @@ function kaynakSayfasiAc(alan, kart) {
         }, !!k.secimMesgul);
         sec.classList.add("kts-konf-mod"); sec.setAttribute("aria-label", "Kolon seçimi türü");
         ust.append(sec, elYap("span", "kts-cip " + (kalan.length < tum.length ? "mavi" : "gri") + " kts-konf-sayi", ftBinlik(kalan.length) + " / " + ftBinlik(tum.length) + " kolon kalıyor"));
+        if (k.secimHata) { const h_ = elYap("span", "kts-cip kirmizi kts-konf-hata", "Kaydedilemedi: " + k.secimHata); h_.title = k.secimHata; ust.appendChild(h_); }
         /* KOLON ARAMA: çok kolonlu tabloda aranan kolon yazılır; çipler ve durum tablosu yazarken süzülür (sunucuya gitmez; büyük /
            küçük harf ayırmaz). Tek kolon eşleşiyorsa Enter o kolonu alır / çıkarır. Arama yeniden çizimde korunur. */
         const araSade = x => String(x || "").toUpperCase().replace(/İ/g, "I").trim();
@@ -27546,8 +27587,8 @@ function kaynakSayfasiAc(alan, kart) {
         ara_.oninput = () => { k.secimAra = ara_.value; araUygula(); };
         ara_.onkeydown = e => {
             if (e.key !== "Enter") return;
-            const gorunen = Array.from(el.querySelectorAll(".kts-konf-kolon")).filter(c_ => !c_.hidden && !c_.disabled);
-            if (gorunen.length === 1) { e.preventDefault(); k.secimAraOdak = true; gorunen[0].click(); }
+            const gorunen = Array.from(el.querySelectorAll(".kts-konf-kolon")).filter(c_ => !c_.hidden);      /* (kilitli rol kolonu da «eşleşen»dir) */
+            if (gorunen.length === 1 && !gorunen[0].disabled) { e.preventDefault(); k.secimAraOdak = true; gorunen[0].click(); }
         };
         ust.append(ara_, araSayi);
         alan_.appendChild(ust);
@@ -27581,12 +27622,12 @@ function kaynakSayfasiAc(alan, kart) {
         const cipler = elYap("div", "gl-cipler kts-konf-kolonlar");
         cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", mod === "tut" ? "Kalacak kolonlar" : "Çıkarılacak kolonlar");
         tum.forEach(c => {
-            const kaliyor = !bekleyen && kalan.indexOf(c) >= 0, sonKolon = kaliyor && kalan.length === 1;
-            const cp = elYap("button", "gl-cip gl-cip-tik kts-konf-kolon" + (bekleyen ? "" : kaliyor ? " secili" : " gl-cip-kaldirildi"), c);
+            const rol_ = rolAd[c] || "", kaliyor = !!rol_ || (!bekleyen && kalan.indexOf(c) >= 0), sonKolon = kaliyor && !bekleyen && kalan.length === 1;
+            const cp = elYap("button", "gl-cip gl-cip-tik kts-konf-kolon" + (rol_ ? " secili kts-konf-rol" : bekleyen ? "" : kaliyor ? " secili" : " gl-cip-kaldirildi"), c);
             cp.type = "button";
-            cp.disabled = !!k.secimMesgul || sonKolon;
+            cp.disabled = !!k.secimMesgul || sonKolon || !!rol_;
             cp.setAttribute("aria-pressed", kaliyor ? "true" : "false");
-            cp.title = bekleyen ? "Tıklayın: yalnız seçtiğiniz kolonlar kalır" : sonKolon ? "En az bir kolon kalmalı" : kaliyor ? "Kalıyor. Tıklayın: çıkar" : "Çıkarıldı. Tıklayın: geri al";
+            cp.title = rol_ ? rol_ + " olarak seçili: her zaman kalır. Çıkarmak için önce rolden kaldırın" : bekleyen ? "Tıklayın: yalnız seçtiğiniz kolonlar kalır" : sonKolon ? "En az bir kolon kalmalı" : kaliyor ? "Kalıyor. Tıklayın: çıkar" : "Çıkarıldı. Tıklayın: geri al";
             cp.onclick = () => kalaniKaydet(bekleyen ? [c] : kaliyor ? kalan.filter(x => x !== c) : tum.filter(x => x === c || kalan.indexOf(x) >= 0));
             cipler.appendChild(cp);
         });
@@ -31033,7 +31074,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s50cf7c062e", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "sd761f523ff", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

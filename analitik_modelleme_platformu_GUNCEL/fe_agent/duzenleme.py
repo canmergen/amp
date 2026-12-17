@@ -2,7 +2,7 @@
 """fe_agent/duzenleme.py - KAYNAK TABLONUN DUZENLENMESI: kuralla TURETILEN KOLONLAR (saf kurallar + Spark / pandas).
 
 Buyuk kaynak tablo once DUZENLENIR, sonraki her sey duzenlenmis tabloyla (<TABLO>_SADE) yurur:
-  ham tablo -> on filtre (fe_agent/on_filtre.py) -> turetilen kolonlar (bu modul) -> kolon secimi -> <TABLO>_SADE
+  ham tablo -> hazirlik adimlari (fe_agent/hazirlik.py: yeni kolonlar (bu modul) ve filtreler) -> kolon secimi -> <TABLO>_SADE
 Kaynak veri degismez; SADE tablo ayri bir veri setidir (butun kimlikler; ornekleme YOK).
 
 TURETILEN KOLON: baska kolonlarin degerlerine bakan kurallarla yazilan yeni bir ETIKET kolonu. Ör. islemin turu bir
@@ -152,7 +152,8 @@ def _tek_dogrula(t, turler, var):
 
 
 def dogrula(turet, turler, kolonlar=None):
-    """Turetilen kolonlari dogrular; TEMIZ halini doner. Hata -> ValueError (mesaj kullaniciya gider)."""
+    """Turetilen kolonlari dogrular; TEMIZ halini doner. Hata -> ValueError (mesaj kullaniciya gider).
+    SIRALI: bir tanim, kaynak kolonlara ve listede KENDINDEN ONCE gelen yeni kolonlara bakabilir (sonra gelene bakamaz)."""
     if turet in (None, ""):
         return []
     if not isinstance(turet, (list, tuple)):
@@ -161,6 +162,7 @@ def dogrula(turet, turler, kolonlar=None):
         raise ValueError("En çok %d kolon türetilebilir." % EN_COK_TURET)
     var = [str(k) for k in (kolonlar if kolonlar is not None else (turler or {}).keys())]
     mevcut = set(k.lower() for k in var)
+    turler = dict((k, v) for k, v in (turler or {}).items() if k in var)       # (kopya: yeni kolonlarin turu sirayla eklenir)
     temiz, adlar_ = [], set()
     for t in turet:
         if not isinstance(t, dict):
@@ -174,6 +176,8 @@ def dogrula(turet, turler, kolonlar=None):
             raise ValueError("«%s» adı iki kez kullanılmış." % ad)
         adlar_.add(ad.lower())
         temiz.append(_tek_dogrula(t, turler, var))
+        var = var + [ad]                              # (sonraki tanimlar bu yeni kolona da bakabilir)
+        turler[ad] = cikti_turu(temiz[-1], turler)
     return temiz
 
 
@@ -287,10 +291,10 @@ def _spark_ifade(df, t):
 
 
 def spark_uygula(df, turet):
-    """Turetilen kolonlari ekler (tanimlar df'in KAYNAK kolonlarina bakar: turetilen kolon baska bir turetilene bakamaz)."""
-    if not turet:
-        return df
-    return df.select("*", *[_spark_ifade(df, t).alias(t["ad"]) for t in turet])
+    """Turetilen kolonlari SIRAYLA ekler: bir tanim kaynak kolonlara ve kendinden ONCE eklenen yeni kolonlara bakabilir."""
+    for t in turet or []:
+        df = df.select("*", _spark_ifade(df, t).alias(t["ad"]))
+    return df
 
 
 def _metin_deger(v):
@@ -348,5 +352,5 @@ def pandas_uygula(pdf, turet):
     """Ayni kural, pandas ile (kaynak tablo degismez: kopya doner)."""
     cikti = pdf.copy()
     for t in turet or []:
-        cikti[t["ad"]] = _pandas_seri(pdf, t)
+        cikti[t["ad"]] = _pandas_seri(cikti, t)        # (sirayla: onceki yeni kolonlar da gorulur)
     return cikti

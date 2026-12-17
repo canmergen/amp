@@ -53,6 +53,7 @@ import time
 
 from fe_agent import duzenleme
 from fe_agent import hafiza_duzeni
+from fe_agent import hazirlik
 from fe_agent import metin_tema
 from fe_agent import on_filtre
 from fe_agent import sunucu_tablo
@@ -384,7 +385,9 @@ def kolon_secim(t):
 
 
 def kolon_secim_kaydet(durum, tablo, mod, kolonlar):
-    """Kolon secimini kaydeder ve calisilan kolonlari gunceller. Rol olarak secili kolon cikarilamaz."""
+    """Kolon secimini kaydeder ve calisilan kolonlari gunceller. ROL OLARAK SECILI KOLON HER ZAMAN KALIR: «yalniz
+    sectiklerim kalsin» (tut) turunde listede olmasa da kendiliginden eklenir (yoksa ilk tiklamada, tek kolon secilmisken, rol
+    kolonlari cikmis sayilir ve secim hic yapilamazdi); «sectiklerim cikarilsin» (cikar) turunde cikarilmak istenirse reddedilir."""
     klasor = _klasor(durum)
     mod = str(mod or "hepsi")
     if mod not in SECIM_MODLARI:
@@ -401,6 +404,8 @@ def kolon_secim_kaydet(durum, tablo, mod, kolonlar):
                 secili.append(str(k))
         if mod != "hepsi" and not secili:
             raise AdimHatasi("En az bir kolon seçin ya da «%s» seçeneğini kullanın." % SECIM_MODLARI["hepsi"])
+        if mod == "tut":
+            secili += [k for kod, _ad in ROLLER for k in roller(t)[kod]["kolonlar"] if k in tum and k not in secili]
         secim = {"mod": mod, "kolonlar": [k for k in tum if k in secili]}
         kalan = _etkin_kolonlar(tum, secim)
         if not kalan:
@@ -1511,9 +1516,11 @@ def ornek_filtre_kaydet(durum, tablo, filtre):
     def islev(veri):
         t = _tablo(veri, tablo)
         try:
-            t["ornek_filtre"] = on_filtre.dogrula(filtre, t.get("tur") or {}, butun_kolonlar(t))
+            temiz = on_filtre.dogrula(filtre, t.get("tur") or {}, butun_kolonlar(t))
         except ValueError as e:
             raise AdimHatasi(str(e))
+        # (kosullarin TAM listesi: hazirlik adimlarina islenir; var olan kosul adiminda kalir, yenisi sona eklenir)
+        _hazirlik_yaz(tablo, t, hazirlik.filtre_degistir(hazirlik_adimlari(t), temiz))
     _guncelle(klasor, islev)
 
 
@@ -1862,30 +1869,81 @@ def sade_turetleri(t):
 
 
 def sade_turet_kaydet(durum, tablo, turet):
+    """ESKI YAZIM: yeni kolonlarin TAM listesi (or. dil modelinin onerisi uygulanirken). Hazirlik adimlarina islenir: var olan
+    yeni kolon yerinde kalir, yenisi sona eklenir."""
     klasor = _klasor(durum)
 
     def islev(veri):
         t = _tablo(veri, tablo)
-        kaynak, eski = _tum_kolonlar(t), turet_adlari(t)        # (kaynak kolonlar ESKI tanimlara gore ayrilir: sonra degisir)
-        try:
-            temiz = duzenleme.dogrula(turet, t.get("tur") or {}, kaynak)
-        except ValueError as e:
-            raise AdimHatasi(str(e))
-        # YENI KOLON TABLONUN KOLONU OLUR: calisilan kolonlara eklenir (kolon ozeti, on filtre, roller, orneklem ve sade tablo
-        # onu gorur); turu ve KODLA yazilan tanimi (kolon aciklamasi olarak) kaydedilir. Silinen yeni kolonun turu, aciklamasi
-        # ve notlari da silinir. Kullanicinin onayladigi / elle degistirdigi aciklamaya dokunulmaz.
-        turler, acik = t.setdefault("tur", {}), t.setdefault("aciklama", {})
-        for ad_ in eski:
-            turler.pop(ad_, None)
-            if (acik.get(ad_) or {}).get("kaynak") == "kural" or ad_ not in [x["ad"] for x in temiz]:
-                acik.pop(ad_, None)
-        t["sade_turet"] = temiz
-        for x in temiz:
-            turler[x["ad"]] = duzenleme.cikti_turu(x, turler)
-            if x["ad"] not in acik:
-                acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
-        _calisilan_kur(t, kaynak)
+        _hazirlik_yaz(tablo, t, hazirlik.turet_degistir(hazirlik_adimlari(t), turet if isinstance(turet, (list, tuple)) else []))
     _guncelle(klasor, islev)
+
+
+# ---------------------------------------------------------------------------
+# HAZIRLIK ADIMLARI (fe_agent/hazirlik.py): yeni kolonlar ve filtreler TEK sirali listede; kullanici sirayi kendi belirler, her
+# turu hic / bir / cok kez kullanir. Kayit: t["hazirlik"] (sirali adimlar). Islerin okudugu iki duz liste AYNI anda yazilir:
+# t["sade_turet"] (yeni kolon tanimlari, adim sirasiyla) ve t["ornek_filtre"] (butun filtre adimlarinin kosullari). t["hazirlik"]
+# OLMAYAN kayit eski kayittir: adimlari o iki listeden kurulur (once yeni kolonlar, sonra tek filtre adimi: ayni sonuc).
+# ---------------------------------------------------------------------------
+def hazirlik_adimlari(t):
+    """Tablonun hazirlik adimlari (temiz; hala var olan kolonlara dayanan kosullarla)."""
+    ham = t.get("hazirlik")
+    if not isinstance(ham, list):
+        return hazirlik.eskiden(sade_turetleri(t), ornek_filtresi(t))
+    var, cikti = set(butun_kolonlar(t)), []
+    for a in ham:
+        if not isinstance(a, dict):
+            continue
+        if a.get("tur") == "kolon" and isinstance(a.get("tanim"), dict) and a["tanim"].get("ad"):
+            cikti.append({"tur": "kolon", "tanim": dict(a["tanim"])})
+        elif a.get("tur") == "filtre":
+            kalan = [dict(k) for k in a.get("kosullar") or [] if isinstance(k, dict) and k.get("kolon") in var]
+            if kalan:
+                cikti.append({"tur": "filtre", "kosullar": kalan})
+    return cikti
+
+
+def _hazirlik_yaz(tablo, t, adimlar):
+    """Adimlari dogrulayip tabloya yazar (taslak kilidi altinda cagrilir). Hata -> AdimHatasi."""
+    kaynak, eski = _tum_kolonlar(t), turet_adlari(t)        # (kaynak kolonlar ESKI tanimlara gore ayrilir: sonra degisir)
+    turler, acik = t.setdefault("tur", {}), t.setdefault("aciklama", {})
+    try:
+        temiz = hazirlik.dogrula(adimlar, dict((k, v) for k, v in turler.items() if k in kaynak), kaynak,
+                                 kolon_olur=not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"))
+    except ValueError as e:
+        raise AdimHatasi(str(e))
+    turet = hazirlik.turetler(temiz)
+    # YENI KOLON TABLONUN KOLONU OLUR: calisilan kolonlara eklenir (kolon ozeti, sonraki adimlar, roller, orneklem ve sade tablo
+    # onu gorur); turu ve KODLA yazilan tanimi (kolon aciklamasi olarak) kaydedilir. Silinen yeni kolonun turu, aciklamasi
+    # ve notlari da silinir. Kullanicinin onayladigi / elle degistirdigi aciklamaya dokunulmaz.
+    for ad_ in eski:
+        turler.pop(ad_, None)
+        if (acik.get(ad_) or {}).get("kaynak") == "kural" or ad_ not in [x["ad"] for x in turet]:
+            acik.pop(ad_, None)
+    t["hazirlik"] = temiz
+    t["sade_turet"] = turet
+    t["ornek_filtre"] = hazirlik.filtre(temiz)
+    for x in turet:
+        turler[x["ad"]] = duzenleme.cikti_turu(x, turler)
+        if x["ad"] not in acik:
+            acik[x["ad"]] = {"metin": duzenleme.aciklama(x)[:1500], "kaynak": "kural", "onay": False}
+    _calisilan_kur(t, kaynak)
+
+
+def hazirlik_kaydet(durum, tablo, adimlar):
+    """Hazirlik adimlarinin TAM sirali listesini kaydeder (bos liste: adim yok)."""
+    klasor = _klasor(durum)
+    _guncelle(klasor, lambda veri: _hazirlik_yaz(tablo, _tablo(veri, tablo), adimlar))
+
+
+def hazirlik_alani(tablo, t):
+    """Sayfaya giden: {"adimlar": [adim + "metin" (okunur) + "bakabilir": o adimin bakabildigi kolonlar], "sonra": butun
+    adimlardan sonraki kolonlar, "kolon_olur": yeni kolon adimi tanimlanabilir mi, "sinir"}."""
+    adimlar = hazirlik_adimlari(t)
+    bak = hazirlik.kolonlar_adimda(adimlar, _tum_kolonlar(t))
+    return {"adimlar": [dict(a, metin=hazirlik.metin(a), bakabilir=bak[i]) for i, a in enumerate(adimlar)], "sonra": bak[-1],
+            "kolon_olur": not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"),
+            "sinir": {"adim": hazirlik.EN_COK_ADIM, "kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL, "kosul": on_filtre.EN_COK_KOSUL}}
 
 
 # ===========================================================================
@@ -3416,6 +3474,8 @@ def alan(durum):
         tablolar_.append({"ad": ad, "gorunen": gorunen_ad(ad), "yer": yer,
                           # roller: donem / segment / tekil kimlik / hedef; ozet_eksik: kolon ozetinden once verilmesi gerekenler
                           # blok_onay: bloklarin kararlari (sayfa bir blok onaylanmadan sonrakini acmaz: blok_onaylari)
+                          # hazirlik: sirali hazirlik adimlari (yeni kolonlar ve filtreler; hazirlik_alani)
+                          "hazirlik": hazirlik_alani(ad, t),
                           "roller": roller(t), "blok_onay": blok_onaylari(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;
@@ -3548,6 +3608,8 @@ def islem(durum, ad, govde):
         ornek_taraf_kaydet(durum, tablo, govde.get("kolonlar"))
     elif ad == "kolon_secim_kaydet":
         kolon_secim_kaydet(durum, tablo, govde.get("mod"), govde.get("kolonlar"))
+    elif ad == "hazirlik_kaydet":
+        hazirlik_kaydet(durum, tablo, govde.get("adimlar"))
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
     elif ad == "blok_onay":
