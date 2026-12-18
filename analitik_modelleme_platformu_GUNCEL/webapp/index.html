@@ -293,6 +293,20 @@
             <p>Modelden bağımsız olarak verinizi gösterge panellerinde analiz
               edin, durumu izleyin ve dilediğiniz konuyu inceleyin.</p>
           </article>
+          <!-- İkinci sıra: iki kart ORTADA (üstteki üç kartla aynı boyda). Çizimi klasörde olmayan kartta sol bardaki
+               çizgi ikon gösterilir (app.js: data-as-yedek). -->
+          <article class="as-kart" data-ayrinti="notlar" role="button" tabindex="0" aria-expanded="false">
+            <img class="as-kart-ikon" data-as-ikon="notlar" data-as-yedek="notlar" alt="">
+            <h3>Notlar</h3>
+            <p>Çalışırken notlarınızı tutun; yazdıkça kendiliğinden kaydedilir.
+              Dil modeli özetler, toparlar ve maddelere ayırır.</p>
+          </article>
+          <article class="as-kart" data-ayrinti="tasarim" role="button" tabindex="0" aria-expanded="false">
+            <img class="as-kart-ikon" data-as-ikon="tasarim_tahtasi" data-as-yedek="tasarim" alt="">
+            <h3>Tasarım Tahtası</h3>
+            <p>Kutu, ok ve yazıyla şema çizin. Akışı yazıyla anlatın;
+              dil modeli şemayı önersin, yerleşimi platform hesaplasın.</p>
+          </article>
         </div>
 
         <div class="as-ayrinti" data-alan="model" hidden>
@@ -613,6 +627,27 @@
             tamamından hesaplanan kolon özetinden gelir. Soldaki «Gösterge Paneli» sayfasından açılır.</p>
           </header>
         </div>
+
+        <div class="as-ayrinti" data-alan="notlar" hidden>
+          <header class="as-ayrinti-bas">
+            <h2 class="as-bolum-baslik">Notlar</h2>
+            <p class="as-ayrinti-giris">Kendi notlarınızı tutun: solda not listesi ve arama, sağda notun adı ve
+            metni. Yazdığınız her şey kendiliğinden kaydedilir; notlarınız yalnız size görünür. Dil modeli notu
+            (ya da seçtiğiniz bölümünü) özetler, toparlar, maddelere ayırır ya da sizin isteğinizi yapar; sonuç
+            öneridir, nota siz eklersiniz. Soldaki «Notlar» sayfasından açılır.</p>
+          </header>
+        </div>
+
+        <div class="as-ayrinti" data-alan="tasarim" hidden>
+          <header class="as-ayrinti-bas">
+            <h2 class="as-bolum-baslik">Tasarım Tahtası</h2>
+            <p class="as-ayrinti-giris">Serbest çizim tahtası: dikdörtgen, elips, karar kutusu, ok, çizgi, kalem
+            ve yazıyla akış ya da yapı çizin. Oklar şekillere bağlanır; şekli taşıyınca ok da gelir. Çiziminiz
+            kendiliğinden kaydedilir, yalnız size görünür ve resim olarak indirilir. Akışı yazıyla anlatırsanız
+            dil modeli kutuları ve okları önerir, yerleşimi platform hesaplar; öneriyi tahtaya siz eklersiniz.
+            Soldaki «Tasarım Tahtası» sayfasından açılır.</p>
+          </header>
+        </div>
       </section>
 
 
@@ -668,4 +703,4 @@
 
 </div>
 <!-- DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) -->
-<span id="amp-html-surum" data-surum="hc4c30ebac8" hidden></span>
+<span id="amp-html-surum" data-surum="ha9808fa0ed" hidden></span>

@@ -4691,7 +4691,18 @@ mark.dg-acik-yeni { background: transparent; color: inherit; text-decoration: un
    aynı boyda. Kenar
    mürekkep siyahı. Başlık kartın enine göre 16 ile 22 px arası: dar
    kartta da tek satıra sığar. */
-.as-kartlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+/* BEŞ KART, İKİ SIRA: üstte üç, altta iki kart ORTADA; beşi de aynı boyda (altı sütunlu ızgarada her kart iki sütun;
+   alttaki iki kart 2. ve 4. sütundan başlar). Dar ekranda kartlar alt alta sığdıkları kadar dizilir. */
+.as-kartlar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.as-kartlar > .as-kart { grid-column: span 2; }
+.as-kartlar > .as-kart:nth-child(4) { grid-column: 2 / span 2; }
+.as-kartlar > .as-kart:nth-child(5) { grid-column: 4 / span 2; }
+@media (max-width: 1100px) {
+  .as-kartlar { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .as-kartlar > .as-kart, .as-kartlar > .as-kart:nth-child(4), .as-kartlar > .as-kart:nth-child(5) { grid-column: auto; }
+}
+/* Çizimi olmayan kartın çizgi ikonu (sol bardaki ikonun aynısı) */
+#kabuk svg.as-kart-ikon.as-kart-cizgi { box-sizing: border-box; padding: 16%; color: var(--murekkep, var(--metin)); filter: none; mix-blend-mode: normal; height: auto; }
 .as-kart {
   container-type: inline-size;
   display: grid; grid-template-columns: 34% minmax(0, 1fr); grid-template-rows: auto 1fr;
@@ -7865,4 +7876,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s9a6e19b328; }
+:root { --amp-stil-surum: s63fd0ea33d; }

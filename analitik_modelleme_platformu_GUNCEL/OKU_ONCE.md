@@ -6863,3 +6863,18 @@ benzeri) tasarım yapılsın; dil modeli desteği de olsun.
 
 ### Testler
 `notlar_test.py` (34), `tasarim_test.py` (36), `notlar_ui.js` (42), `tasarim_ui.js` (53), `asistan_test.py` (+2).
+
+## Ana Sayfa: «Notlar» ve «Tasarım Tahtası» kartları (beş kart, iki sıra)
+
+Kullanıcının isteği: Ana Sayfa'daki «Çalışma Alanları»na iki yeni alanın kartı da eklensin.
+
+- **Düzen.** Üstte üç kart (Model Platformu, Asistanla Sohbet, Gösterge Paneli), altta iki kart (Notlar, Tasarım
+  Tahtası) ORTADA; beşi de aynı boyda, aralarındaki boşluk aynı (`.as-kartlar`: altı sütunlu ızgara, her kart iki sütun;
+  4. ve 5. kart 2. ve 4. sütundan başlar). 1.100 pikselden dar ekranda kartlar sığdıkları kadar yan yana dizilir.
+- **İkon.** Bu iki kartın çizimi klasörde yok: sol bardaki çizgi ikonun aynısı gösterilir (`data-as-yedek`,
+  `.as-kart-cizgi`). Klasöre `notlar.png` / `tasarim_tahtasi.png` konursa öteki kartlardaki gibi çizim gelir.
+- **Açıklama.** Karta basınca altında o alanın açıklaması açılır (`.as-ayrinti[data-alan="notlar" | "tasarim"]`).
+- **Sığdırma.** Sayfa yine tek ekrana sığar: ikinci sıra geldiği için üstteki görsel daha küçük çizilir
+  (`anaSayfaSigdir`; en az yüzde 30 genişlik).
+- **Test.** `anasayfa_ui.js` (12): sıra, simetri (alt sıra ortada, eşit boşluk, eşit boy), ikon türleri, açıklamalar,
+  1280 × 720 ve 1920 × 1080, çizim eklenince.

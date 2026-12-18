@@ -6560,7 +6560,17 @@ document.addEventListener("keydown", e => {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(anaSayfaSigdir);
     kok.querySelectorAll("img[data-as-ikon]").forEach(img => {
         solBarGorseli(img.dataset.asIkon).then(src => { img.src = src; },
-            () => img.classList.add("yok"));
+            () => {
+                img.classList.add("yok");
+                /* Çizimi klasörde olmayan kart (Notlar, Tasarım Tahtası): sol bardaki çizgi ikonun aynısı gösterilir
+                   (yer boş kalmasın); klasöre çizim eklenirse öteki kartlardaki gibi çizim gelir. */
+                const kaynak = img.dataset.asYedek && document.querySelector('#sol-bar .ust-sekme[data-ust="' + img.dataset.asYedek + '"] svg');
+                if (!kaynak) return;
+                const cizgi = kaynak.cloneNode(true);
+                cizgi.setAttribute("class", "as-kart-ikon as-kart-cizgi");
+                cizgi.setAttribute("stroke-width", "1.4");
+                img.replaceWith(cizgi);
+            });
     });
     /* Kart açıklamaları: karta basınca (ya da klavyede Enter / Boşluk)
        kart seçilir ve kartların altında o alanın açıklaması açılır,
@@ -31791,7 +31801,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s9a6e19b328", html: "hc4c30ebac8" };
+const AMP_DOSYA_SURUM = { stil: "s63fd0ea33d", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
