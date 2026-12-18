@@ -64,9 +64,8 @@
          validasyon, model sonucu), DEĞİŞKENLER (kendi seçim paneliyle: Veri ve
          Sözlük, Dağılım ve SFA, Değişken Kontrolleri) ve ÖZET (doküman). İki analiz kutusu .analiz-sekme
          sınıfını taşır: sekme mantığı (aktif, çizim) o sınıfa bağlı.
-         SOHBET ve DASHBOARD ayrı bloklar; içerikleri hazırlanana kadar
-         KAPALI (.kapali: gri, kilitli, tıklanmaz). Açılınca .kapali sınıfı
-         kaldırılır, kendi sayfalarına geçer (app.js: sayfaAc). -->
+         GÖSTERGE PANELİ ayrı blok. Asistan sohbetinin sol barda satırı YOK: her sayfada görünen
+         sürüklenebilir yuvarlak düğmeyle açılır (app.js: rehberKur). -->
     <nav id="ust-sekmeler" aria-label="Sayfalar">
       <!-- ANA SAYFA: MODEL PLATFORMU kümesinin üstünde ayrı satır; kendi
            sayfasını açar (içerik hazırlanıyor). -->
@@ -91,9 +90,6 @@
              alanından farklıdır. -->
         <button class="ust-sekme kapali" data-ust="model_sohbet" type="button" aria-disabled="true"
                 title="Model Sohbeti henüz kapalı: hazırlanıyor"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Model Sohbeti<svg class="kilit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></button>
-      </div>
-      <div class="ust-kume tekli">
-        <button class="ust-sekme" data-ust="sohbet" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Asistanla Sohbet</button>
       </div>
       <div class="ust-kume tekli">
         <button class="ust-sekme" data-ust="dashboard" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli</button>
@@ -197,7 +193,7 @@
            Geri Dön o adıma döner. -->
       <!-- ALTTAKİ YAZMA KUTUSU KALDIRILDI (gizli): seçim ve onaylar kartlardaki
            düğmelerle yapılır. Öğeler kod onlara başvurduğu için duruyor. Soru
-           sormak için sol bardaki «Asistanla Sohbet» sayfası var
+           sormak için her sayfada görünen, sürüklenebilir yuvarlak asistan düğmesi var
            (app.js: rehberKur). -->
       <div id="giris-bolge" hidden>
         <div id="giris">
@@ -279,8 +275,8 @@
           <article class="as-kart" data-ayrinti="sohbet" role="button" tabindex="0" aria-expanded="false">
             <img class="as-kart-ikon" data-as-ikon="katiple_sohbet" alt="">
             <h3>Asistanla Sohbet</h3>
-            <p>Platformdaki iş akışı hakkında sorun: hangi adımda ne yapılıyor,
-              amaç ne, hangi hesap ve ölçü kullanılıyor. Yalnız anlatır; işlem yapmaz.</p>
+            <p>Her sayfadaki yuvarlak düğmeyle açılır: bulunduğunuz ekrandan ayrılmadan
+              sorun. Yalnız anlatır; işlem yapmaz.</p>
           </article>
           <article class="as-kart" data-ayrinti="gosterge" role="button" tabindex="0" aria-expanded="false">
             <img class="as-kart-ikon" data-as-ikon="gosterge_paneli" alt="">
@@ -594,8 +590,8 @@
             <h2 class="as-bolum-baslik">Asistanla Sohbet</h2>
             <p class="as-ayrinti-giris">Bu platformdaki iş akışını anlatan sohbet: adımlar, amaçları,
             analizler, hesaplar ve ölçüler. Açık çalışmanızın hangi adımda olduğunu bilir; işlem yapmaz,
-            hiçbir şeyi değiştirmez. Konuşma çalışma başına hatırlanır. Soldaki «Asistanla Sohbet»
-            sayfasından açılır.</p>
+            hiçbir şeyi değiştirmez. Konuşma çalışma başına hatırlanır. Her sayfada görünen yuvarlak
+            düğmeyle açılır; düğmeyi sürükleyerek taşıyabilir, pencereyi «Büyüt» ile ekrana yayabilirsiniz.</p>
           </header>
         </div>
 
@@ -611,11 +607,6 @@
 
 
     </div>
-  </div>
-  <div id="sayfa-sohbet" class="sayfa gizli">
-    <!-- ASİSTANLA SOHBET: Platform Rehberi sohbeti (app.js: rehberKur). Eskiden iş akışı ekranındaki
-         yuvarlak düğmeyle açılırdı; artık kendi sayfasındadır. -->
-    <div id="rehber-sayfa" class="rehber-sayfa"></div>
   </div>
   <div id="sayfa-dashboard" class="sayfa gizli">
     <div id="gp-kok" class="gp-kok"></div>
@@ -659,4 +650,4 @@
 
 </div>
 <!-- DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) -->
-<span id="amp-html-surum" data-surum="h8747b8dc11" hidden></span>
+<span id="amp-html-surum" data-surum="h0a30262d24" hidden></span>

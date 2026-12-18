@@ -6709,3 +6709,21 @@ açılan sohbet (Platform Rehberi) o sayfanın kendisi olsun; yuvarlak düğme o
   düzeni (iki yanda eşit boşluk, taşma yok), soru / cevap, konu dışı, sayfa değiştirip dönünce konuşma yerinde, bellek ve
   özet, yenilenince hatırlama, «Temizle», görsel yüklenemezse çizgi simge, küçük ekran. Eski `rehber2_ui.js` ve
   `rehber_yer_ui.js` (düğmenin yeri ve boyutu) geçersiz olduğu için kaldırıldı.
+
+## Asistan: yuvarlak düğme geri geldi (her sayfada), «Büyüt»; sol bardaki «Asistanla Sohbet» kalktı
+
+Bir önceki bölümdeki taşıma (sohbetin kendi sayfası) GERİ ALINDI. Kullanıcının kararı: sohbet, bulunulan ekrandan
+ayrılmadan sorulabilsin diye sürüklenen yuvarlak düğmede kalır; hem genel sohbet, hem bulunulan ekranla ilgili sorular,
+hem Gösterge Paneli'ndeki analizler için kullanılacak (bu üçü sonraki adımlarda: ekran bilgisi, pano analizleri, genel
+sohbet).
+
+- **Her sayfada.** Yuvarlak düğme artık yalnız iş akışı ekranında değil, bütün sayfalarda görünür (`rehberKur`,
+  `gorunurluk`: sayfa denetimi kalktı). Yeri ve sürükleme davranışı aynı.
+- **«Büyüt / Küçült».** Pencere başlığında «Temizle» ile «Kapat» arasında. «Büyüt» pencereyi ekrana yayar (kenarlarda 12
+  piksel); mesajlar ve yazma kutusu ortalanmış sütunda durur (`#rehber-pencere.buyuk`). Büyük pencere açıkken yuvarlak
+  düğme gizlenir (kenardan yarım görünmesin), kapanınca geri gelir. Tercih hatırlanır (`amp_rehber_buyuk`). «Küçült»
+  düğmenin yanındaki eski boyuta ve yere döndürür; büyük kipte boyut tutamağı yoktur.
+- **Sol bar.** «Asistanla Sohbet» satırı ve `sayfa-sohbet` kaldırıldı (`UST_SAYFA.sohbet`, `sayfalar.sohbet` yok).
+  «Model Sohbeti» kilitli kalır. Ana Sayfa'daki «Asistanla Sohbet» kartı durur; metni yuvarlak düğmeyi anlatır.
+- **Test.** `rehber_ui.js` (26), `rehber2_ui.js` (24), `rehber_yer_ui.js` (23): her sayfada görünme, sol barda satır
+  olmaması, «Büyüt» (eşit kenar boşluğu, ortalı sütun, düğmenin gizlenmesi, hatırlanma, «Küçült» ile eski boyut).
