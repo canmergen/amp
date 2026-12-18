@@ -1820,6 +1820,102 @@ def ac(kimlik, durum=None):
             "olcu_sirasi": [o for o in OLCU_SIRASI if o in OLCULER]}
 
 
+# ===========================================================================
+# ASISTAN ICIN PANO OZETI (fe_agent/rehber.py): acik panonun kartlari, KODUN HESAPLADIGI sayilarla, kisa metin olarak.
+# Asistan (dil modeli) bu sayilari YORUMLAR; kendisi hesaplamaz. Kartin verisi ekrandakiyle AYNIDIR (ac(): gecerli
+# suzme uygulanmis, kisisel veri / kimlik benzeri kolonlarin grafigi zaten yok). Kart turune ozel kod yoktur: veri
+# oldugu gibi, kisaltilarak (uzun liste kirpilir, sayilar yuvarlanir) yazilir.
+# ===========================================================================
+SOHBET_SINIRI = 6000            # pano ozetinin en cok harfi
+SOHBET_KART_SINIRI = 700        # tek kartin verisi
+SOHBET_LISTE_EN_COK = 12        # bir listede gosterilen en cok oge (kalani «+N» diye sayilir)
+
+
+def _sohbet_sayi(v):
+    """Sayi, okunur ve kisa: tam sayi oldugu gibi; ondalik en cok 4 anlamli basamak."""
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        if v != v or v in (float("inf"), float("-inf")):
+            return None
+        if v == int(v) and abs(v) < 1e15:
+            return int(v)
+        return float("%.4g" % v)
+    return v
+
+
+def _sohbet_kisalt(v, derinlik=0):
+    if isinstance(v, dict):
+        if derinlik > 5:
+            return "…"
+        return dict((str(k), _sohbet_kisalt(x, derinlik + 1)) for k, x in v.items() if x is not None and x != "" and x != [] and x != {})
+    if isinstance(v, (list, tuple)):
+        if derinlik > 5:
+            return "…"
+        ilk = [_sohbet_kisalt(x, derinlik + 1) for x in list(v)[:SOHBET_LISTE_EN_COK]]
+        if len(v) > SOHBET_LISTE_EN_COK:
+            ilk.append("+%d öğe daha" % (len(v) - SOHBET_LISTE_EN_COK))
+        return ilk
+    if isinstance(v, str):
+        return v if len(v) <= 60 else v[:60] + "…"
+    return _sohbet_sayi(v)
+
+
+def _sohbet_veri(veri):
+    """Kartin verisi tek satir metin (JSON); SOHBET_KART_SINIRI'ni asarsa kesilir."""
+    if not isinstance(veri, (dict, list)) or not veri:
+        return ""
+    if isinstance(veri, dict) and (veri.get("hata") or veri.get("bekliyor") or veri.get("eksik")):
+        return "çizilemiyor: %s" % str(veri.get("hata") or veri.get("bekliyor") or veri.get("eksik"))[:200]
+    # (ogeler arasinda bosluk: bitisik yazilan «600,0.6» tek sayi gibi okunmasin; rehber.sayi_denetimi)
+    t = json.dumps(_sohbet_kisalt(veri), ensure_ascii=False, separators=(", ", ":"), default=str)
+    return t if len(t) <= SOHBET_KART_SINIRI else t[:SOHBET_KART_SINIRI] + " …(kesildi)"
+
+
+def sohbet_ozeti(kimlik, durum=None, soru_sozcukleri=None, sinir=SOHBET_SINIRI):
+    """Acik panonun asistana verilecek ozeti (metin) ya da pano yoksa "". soru_sozcukleri: sorudaki sozcukler (sade,
+    kucuk harf): basliginda / kolonunda gecen kartlar ONCE yazilir; sinira sigmayan kartlarin yalniz adi sayilir."""
+    try:
+        a = ac(kimlik, durum)
+    except Exception:           # pylint: disable=broad-except
+        return ""
+    pano, hs = a["pano"], a.get("hesap") or {}
+    kaynak = ("örneklem hesabı" if hs.get("ornek") else "tam veri hesabı") if hs.get("var") else ("kolon özeti" if a["tablo"].get("ozet_var") else "henüz hesaplanmadı")
+    bas = ["Açık pano: «%s». Tablo: %s. Satır: %s. Kartların verisi: %s." % (pano["ad"], pano.get("tablo_gorunen") or "seçilmedi", a["tablo"].get("satir") or 0, kaynak)]
+    if a.get("filtre"):
+        bas.append("Geçerli süzme (bütün kartlara uygulanmış): %s." % json.dumps(_sohbet_kisalt(a["filtre"]), ensure_ascii=False, default=str)[:400])
+    sozcuk = set(soru_sozcukleri or [])
+    tr = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+    def ilgi(k):
+        metin = " ".join(str(k.get(x) or "") for x in ("baslik", "kolon", "kolon2", "tur_adi")).translate(tr).lower()
+        return sum(1 for s in sozcuk if len(s) >= 3 and s in metin)
+    kartlar = [k for k in a.get("kartlar") or [] if k.get("tur") not in ("suzme",)]
+    sirali = sorted(range(len(kartlar)), key=lambda i: (-ilgi(kartlar[i]), i))
+    kalan = sinir - sum(len(x) + 1 for x in bas) - 80
+    yazilan, atlanan = {}, []
+    for i in sirali:
+        k = kartlar[i]
+        tanim = PALET_SOZLUK.get(k["tur"]) or {}
+        kolonlar = ", ".join(x for x in (k.get("kolon"), k.get("kolon2")) if x)
+        satir = "- Kart «%s» (%s: %s)%s%s" % (k.get("baslik") or k.get("tur_adi"), k.get("tur_adi"), tanim.get("aciklama") or "",
+                                              ("; kolon: " + kolonlar) if kolonlar else "", ("; ölçü: " + OLCULER.get(k.get("olcu"), "")) if k.get("olcu") in OLCULER else "")
+        veri = (" Metin: " + str(k.get("metin") or "")[:300]) if k["tur"] == "metin" else ((" Veri: " + _sohbet_veri(k.get("veri"))) if _sohbet_veri(k.get("veri")) else " Veri yok.")
+        if len(satir) + len(veri) + 1 > kalan:
+            atlanan.append(k.get("baslik") or k.get("tur_adi"))
+            continue
+        yazilan[i] = satir + veri
+        kalan -= len(satir) + len(veri) + 1
+    govde = [yazilan[i] for i in sorted(yazilan)]
+    if not kartlar:
+        govde.append("Panoda kart yok.")
+    if atlanan:
+        govde.append("Sığmadığı için verisi yazılmayan kartlar (%d): %s." % (len(atlanan), "; ".join(str(x) for x in atlanan)[:300]))
+    return "\n".join(bas + govde)
+
+
 def tablolar(durum):
     """Calismadaki tablolar (pano icin veri kaynagi secenekleri): [{"ad", "gorunen", "ozet_var", "kup_var", "kolonlar": kalan kolonlar}]."""
     try:

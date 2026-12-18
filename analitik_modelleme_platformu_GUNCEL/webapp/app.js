@@ -23399,6 +23399,7 @@ function kaynakSayfasiAc(alan, kart) {
     const sekmeYap = (ad, etiket, ipucu) => {
         const b_ = elYap("button", "dg-sekme kts-sekme", "");
         b_.type = "button";
+        b_.dataset.tablo = ad;                  /* (asistan: açık sekmenin tablosu; ekranBilgisi) */
         b_.setAttribute("role", "tab");
         b_.title = ipucu || etiket;
         /* tablo sekmesinde YALNIZ tablonun adı yazar; «Birleştirme» kutusunda ayrıca sayfadaki tablo sayısı */
@@ -30206,14 +30207,20 @@ sifirlaBtn.onclick = (e) => {
 calismaAc();
 
 /* ===========================================================================
-   PLATFORM REHBERİ: sürüklenebilir yuvarlak sohbet düğmesi; HER SAYFADA görünür
-   (Ana Sayfa, iş akışı, Gösterge Paneli ...). Ayrı bir sohbet sayfası YOK: kullanıcı
-   bulunduğu ekrandan ayrılmadan sorar. Uzun sohbet için pencere «Büyüt» ile ekranı kaplar.
-   Alttaki yazma kutusu kaldırıldı (seçim ve onaylar kartlardaki düğmelerle).
-   Bu düğmeye basınca açılan pencere YALNIZ KONUŞUR: bu platformdaki iş akışını
-   (adımlar, amaçları, analizler, hesaplar, ölçüler, açıklamalar) anlatır;
-   işlem yapmaz, hiçbir şeyi değiştirmez. Konu dışı soruyu sunucu geri çevirir
-   (fe_agent/rehber.py). Konuşma sayfada tutulur, sunucuya kaydedilmez.
+   ASİSTAN: sürüklenebilir yuvarlak sohbet düğmesi; HER SAYFADA görünür (Ana Sayfa,
+   iş akışı, Gösterge Paneli ...). Ayrı bir sohbet sayfası YOK: kullanıcı bulunduğu
+   ekrandan ayrılmadan sorar. Uzun sohbet için pencere «Büyüt» ile ekranı kaplar.
+   Açılan pencere YALNIZ KONUŞUR (işlem yapmaz, hiçbir şeyi değiştirmez). Üç iş görür
+   (fe_agent/rehber.py):
+     1) PLATFORMU anlatır (adımlar, amaçları, analizler, hesaplar, ölçüler).
+     2) BULUNULAN EKRANI bilir: her soruda açık sayfa, ekranda görünen BAŞLIKLAR (hücre
+        değeri değil) ve açık olan (Kaynak Tablolar'da tablo, Gösterge Paneli'nde pano)
+        gider (ekranBilgisi). Tablonun / panonun içeriğini sunucu kendi kaydından okur;
+        panonun kartlarını KODUN HESAPLADIĞI sayılarla yorumlar. Cevapta asistana
+        verilmeyen bir sayı varsa sunucu işaretler; mesajın altında sarı not çıkar.
+     3) GENEL SOHBET: platform dışı soruyu genel bilgiyle cevaplar; o cevap «Genel
+        bilgi» diye etiketlenir (platformun verisine dayanmaz).
+   Konuşma tarayıcıda tutulur, sunucuya kaydedilmez.
    Düğme fareyle ya da parmakla sürüklenir; yeri tarayıcıda hatırlanır.
    =========================================================================== */
 (function rehberKur() {
@@ -30222,8 +30229,8 @@ calismaAc();
     const dugme = elYap("button", "", "");
     dugme.id = "rehber-dugme";
     dugme.type = "button";
-    dugme.title = "Platform Rehberi: bu iş akışı hakkında soru sorun. Sürükleyerek taşıyabilirsiniz.";
-    dugme.setAttribute("aria-label", "Platform Rehberi sohbetini aç");
+    dugme.title = "Asistan: platformu, bulunduğunuz ekranı ya da genel bir konuyu sorun. Sürükleyerek taşıyabilirsiniz.";
+    dugme.setAttribute("aria-label", "Asistan sohbetini aç");
     /* TEMEL GÖRÜNÜM SATIR İÇİNDE: stil dosyası eski kalsa da (yalnız kod güncellendiyse) düğme yuvarlak,
        sabit ve en üstte görünür; stil dosyası yalnız inceltir. */
     dugme.style.cssText = "position:fixed;left:8px;top:66vh;z-index:950;width:64px;height:64px;padding:0;border-radius:50%;"
@@ -30367,7 +30374,7 @@ calismaAc();
         + "display:none;flex-direction:column;overflow:hidden;border-radius:10px;border:1px solid rgba(0,0,0,0.18);"
         + "background:var(--yuzey,#ffffff);color:var(--metin,#1b1b1b);box-shadow:0 10px 32px rgba(0,0,0,0.30);";
     pencere.setAttribute("role", "dialog");
-    pencere.setAttribute("aria-label", "Platform Rehberi");
+    pencere.setAttribute("aria-label", "Asistan");
     const bas = elYap("div", "rehber-bas");
     const temizle = elYap("button", "", "Temizle");
     temizle.type = "button";
@@ -30377,9 +30384,9 @@ calismaAc();
     buyut.type = "button";
     const kapat = elYap("button", "", "Kapat");
     kapat.type = "button";
-    bas.append(elYap("b", "", "Platform Rehberi"), temizle, buyut, kapat);
+    bas.append(elYap("b", "", "Asistan"), temizle, buyut, kapat);
     const not = elYap("div", "rehber-not", "");
-    not.appendChild(elYap("span", "rehber-not-metin", "Yalnız bu platformdaki iş akışını anlatır: adımlar, amaçları, analizler, hesaplar, ölçüler. İşlem yapmaz, hiçbir şeyi değiştirmez."));
+    not.appendChild(elYap("span", "rehber-not-metin", "Platformu, bulunduğunuz ekranı ve genel konuları sorabilirsiniz. İşlem yapmaz, hiçbir şeyi değiştirmez."));
     /* GEÇİCİ ARAÇ: «Görsel Ayarı» (yüzlerin ve robotun yuvarlağa nasıl oturduğunu kullanıcı bir kez düzeltir; değerler
        koda işlenince bu düğme ve panel KALDIRILACAK). */
     const ayarDugme = elYap("button", "rehber-ayar-dugme", "Görsel Ayarı");
@@ -30392,8 +30399,8 @@ calismaAc();
     const giris = elYap("div", "rehber-giris");
     const yazi = document.createElement("textarea");
     yazi.rows = 1;
-    yazi.placeholder = "Bu iş akışı hakkında sorun";
-    yazi.setAttribute("aria-label", "Platform Rehberi'ne soru");
+    yazi.placeholder = "Sorunuzu yazın";
+    yazi.setAttribute("aria-label", "Asistana soru");
     yazi.maxLength = 1000;
     const yolla = elYap("button", "", "Sor");
     yolla.type = "button";
@@ -30520,7 +30527,7 @@ calismaAc();
             if (b && typeof b === "object") {
                 ozet = String(b.ozet || "").slice(0, 1200);
                 (Array.isArray(b.gecmis) ? b.gecmis : []).forEach(m => {
-                    if (m && (m.rol === "kullanici" || m.rol === "rehber") && typeof m.metin === "string") gecmis.push({ rol: m.rol, metin: m.metin.slice(0, 4000) });
+                    if (m && (m.rol === "kullanici" || m.rol === "rehber") && typeof m.metin === "string") gecmis.push(Object.assign({ rol: m.rol, metin: m.metin.slice(0, 6000) }, m.genel ? { genel: true } : {}));
                 });
             }
         } catch (e) { /* bellek okunamadı: boş başlar */ }
@@ -30544,13 +30551,53 @@ calismaAc();
     let mesgulR = false;
     const ORNEKLER = ["Şu an hangi adımdayım, burada ne yapılıyor?", "Bütün iş akışını kısaca anlat.",
                       "IV nedir, nasıl okunur?", "Kodun kararı ile dil modelinin kararı arasındaki fark ne?"];
+    /* ---- EKRAN BİLGİSİ: her soruyla giden «şu an ekranda ne var» ----
+       sayfa: açık sayfa; analiz: açık analiz alanı; kaynak_tablo: Kaynak Tablolar'da açık sekme (tablonun adı ya da
+       «#birlestirme»); pano: Gösterge Paneli'nde açık panonun kimliği; basliklar: EKRANDA GÖRÜNEN başlıklar (yukarıdan
+       aşağı, en çok 40; tablo hücrelerindeki değerler GİTMEZ). Tablonun ve panonun içeriğini sunucu kendi kaydından okur. */
+    const BASLIK_SECICI = "h1, h2, h3, h4, [role='heading'], .kts-bolum-bas > b, .blok-ad, .gp-kart-baslik, .gp-pano-ad, .dg-sekme.secili .kts-sekme-ad";
+    const ekranBilgisi = () => {
+        const sayfa = acikSayfa(), kok = sayfalar[sayfa], e = { sayfa: sayfa, basliklar: [] };
+        try {
+            if (sayfa === "calisma" && ANALIZ_DAR.acik) { const b = document.querySelector("#sol-bar .ust-sekme.analiz-sekme.aktif"); if (b) e.analiz = b.textContent.trim().slice(0, 60); }
+            const sk = kok && kok.querySelector(".kts-sekme.secili");
+            if (sayfa === "calisma" && sk && sk.getClientRects().length) e.kaynak_tablo = sk.dataset.tablo || "";
+            if (sayfa === "dashboard" && GP.acik && GP.acik.pano) e.pano = GP.acik.pano.id;
+            if (kok) kok.querySelectorAll(BASLIK_SECICI).forEach(el => {
+                if (e.basliklar.length >= 40) return;
+                const r = el.getBoundingClientRect();
+                if (!r.width || !r.height || r.bottom < 0 || r.top > window.innerHeight) return;
+                const t = el.textContent.replace(/\s+/g, " ").trim().slice(0, 120);
+                if (t && e.basliklar.indexOf(t) === -1) e.basliklar.push(t);
+            });
+        } catch (hata) { /* ekran okunamadı: yalnız sayfa gider */ }
+        return e;
+    };
+    /* Boş sohbette gösterilen örnek sorular: ilk ikisi BULUNULAN EKRANA göre (pano açıksa pano, tablo sekmesi açıksa
+       tablo), sonra genel ikisi. */
+    const ornekSorular = () => {
+        const e = ekranBilgisi();
+        if (e.pano) return ["Bu panodaki kartları yorumla.", "Bu panoda dikkat çeken ne?", ORNEKLER[2], ORNEKLER[1]];
+        if (e.sayfa === "dashboard") return ["Gösterge Paneli ne işe yarar?", "Hangi analiz kartlarını ekleyebilirim?", ORNEKLER[2], ORNEKLER[1]];
+        if (e.kaynak_tablo && e.kaynak_tablo !== "#birlestirme") return ["Bu tabloda sırada ne yapmalıyım?", "Bu tabloda boş oranı en yüksek kolonlar hangileri?", ORNEKLER[2], ORNEKLER[1]];
+        return ORNEKLER;
+    };
+    let bosMu = false;             /* listede yalnız karşılama ve örnek sorular var: pencere açılınca ekrana göre yenilenir */
     const asagi = () => { liste.scrollTop = liste.scrollHeight; };
     /* Her mesaj bir SATIR: yuvarlak görsel + balon. Asistanın görseli solda, kullanıcınınki sağda. */
-    const msjEkle = (rol, metin, sinif) => {
+    /* ek: { genel: platform dışı cevap («Genel bilgi» etiketi), sayilar: asistana verilen bilgide OLMAYAN sayılar } */
+    const msjEkle = (rol, metin, sinif, ek) => {
         const satir = elYap("div", "rehber-satir " + rol);
         const m = elYap("div", "rehber-msj " + rol + (sinif ? " " + sinif : ""));
+        if (ek && ek.genel) { const et = elYap("span", "rehber-genel-etiket", "Genel bilgi"); et.title = "Bu cevap dil modelinin genel bilgisidir; platformun verisine dayanmaz"; m.appendChild(et); }
         if (rol === "rehber" && sinif !== "bekle") m.appendChild(balonIcerikYap("bot", metin, false));
         else m.textContent = metin;
+        if (ek && ek.sayilar && ek.sayilar.length) {
+            const u = elYap("div", "rehber-sayi-uyari", "");
+            u.append(elYap("b", "", "Denetleyin"), elYap("span", "", "Şu sayılar asistana verilen bilgide yok: " + ek.sayilar.join(" · ")));
+            u.title = "Dil modeli hesap yapmaz. Bu sayıları kendisi hesaplamış ya da tahmin etmiş olabilir; kartın kendisindeki sayıya bakın.";
+            m.appendChild(u);
+        }
         satir.append(yuzYap(rol), m);
         liste.appendChild(satir);
         asagi();
@@ -30565,12 +30612,14 @@ calismaAc();
                 : "Önceki konuşmanız hatırlanıyor.");
             n.style.cssText = "font-size:0.86em;opacity:0.72;text-align:center;padding:2px 6px 6px;";
             liste.appendChild(n);
-            gecmis.forEach(m => msjEkle(m.rol, m.metin));
+            gecmis.forEach(m => msjEkle(m.rol, m.metin, m.genel ? "genel" : "", m.genel ? { genel: true } : null));
+            bosMu = false;
             return;
         }
-        msjEkle("rehber", "Merhaba. Bu platformdaki iş akışı hakkında sorabilirsiniz: hangi adımda ne yapılıyor, amaç ne, hangi hesap ve ölçü kullanılıyor.");
+        bosMu = true;
+        msjEkle("rehber", "Merhaba. Platformu, bulunduğunuz ekranı ya da genel bir konuyu sorabilirsiniz: hangi adımda ne yapılıyor, bu ekranda ne var, bir ölçü ne anlama geliyor.");
         const o = elYap("div", "rehber-ornekler");
-        ORNEKLER.forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.onclick = () => sor(t); o.appendChild(b); });
+        ornekSorular().forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.onclick = () => sor(t); o.appendChild(b); });
         liste.appendChild(o);
     };
     function sor(metinDisaridan) {
@@ -30581,24 +30630,25 @@ calismaAc();
         yazi.style.height = "auto";
         const ornek = liste.querySelector(".rehber-ornekler");
         if (ornek) ornek.remove();
+        bosMu = false;
         msjEkle("kullanici", metin);
         const bekle = msjEkle("rehber", "Yazıyor…", "bekle");
         mesgulR = true;
         yolla.disabled = true;
         fetch(getWebAppBackendUrl("rehber_sohbet"), {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ oturum_id: OTURUM_ID, mesaj: metin, gecmis: gecmis.slice(-6), ozet: ozet })
+            body: JSON.stringify({ oturum_id: OTURUM_ID, mesaj: metin, gecmis: gecmis.slice(-6).map(m => ({ rol: m.rol, metin: m.metin })), ozet: ozet, ekran: ekranBilgisi() })
         }).then(r => r.json()).then(j => {
             msjSil(bekle);
-            if (!j.tamam) { msjEkle("rehber", j.hata || "Rehber şu an cevap veremiyor.", "hata"); return; }
-            msjEkle("rehber", j.cevap, j.konu_disi ? "dis" : "");
-            if (!j.konu_disi) gecmis.push({ rol: "kullanici", metin: metin }, { rol: "rehber", metin: j.cevap });
+            if (!j.tamam) { msjEkle("rehber", j.hata || "Asistan şu an cevap veremiyor.", "hata"); return; }
+            msjEkle("rehber", j.cevap, j.konu_disi ? "dis" : j.genel ? "genel" : "", { genel: !!j.genel, sayilar: j.yeni_sayilar || [] });
+            if (!j.konu_disi) gecmis.push({ rol: "kullanici", metin: metin }, Object.assign({ rol: "rehber", metin: j.cevap }, j.genel ? { genel: true } : {}));
             if (gecmis.length > 24) gecmis.splice(0, gecmis.length - 24);
             bellekYaz();
             ozetGuncelle();
         }).catch(() => {
             msjSil(bekle);
-            msjEkle("rehber", "Rehbere ulaşılamadı; biraz sonra yeniden deneyin.", "hata");
+            msjEkle("rehber", "Asistana ulaşılamadı; biraz sonra yeniden deneyin.", "hata");
         }).finally(() => { mesgulR = false; yolla.disabled = false; if (!pencere.hidden) yazi.focus({ preventScroll: true }); });
     }
     yolla.onclick = () => sor();
@@ -30695,7 +30745,7 @@ calismaAc();
         dugme.setAttribute("aria-expanded", durum ? "true" : "false");
         if (!durum) buyukYaz();
         if (durum) {
-            if (bellekOku() || !liste.childElementCount) bosCiz();
+            if (bellekOku() || !liste.childElementCount || (bosMu && !mesgulR)) bosCiz();      /* (boş sohbet: örnek sorular ekrana göre) */
             buyukYaz();
             if (!buyuk) boyutKoy();
             pencereYerlestir();
@@ -31733,7 +31783,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s9cf3ed6f18", html: "h0a30262d24" };
+const AMP_DOSYA_SURUM = { stil: "sf2610ab40d", html: "h4dd4ef5415" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

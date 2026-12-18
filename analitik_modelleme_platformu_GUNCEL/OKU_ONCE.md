@@ -6762,3 +6762,44 @@ Kullanıcının isteği: görsellerin yuvarlağa nasıl oturduğunu bir kereliğ
 - **Rastgelelik.** Yüz sayfa her yüklendiğinde `Math.random` ile seçilir (kodda başka hiçbir yerde değiştirilmiyor); testte
   8 yüklemede ayrı yüzler geldi. Yüz pencere kapatılıp açılınca DEĞİŞMEZ, yalnız sayfa yenilenince değişir.
 - **Test.** `rehber2_ui.js` (42).
+
+## Asistan: bulunulan ekranı bilir, panodaki analizleri yorumlar, genel sohbet eder (eski «Platform Rehberi»)
+
+Kullanıcının kararı: yuvarlak sohbet üç iş için kullanılacak: genel sohbet, bulunulan ekranla ilgili sorular ve Gösterge
+Paneli'ndeki analizler. Pencerenin adı «Asistan» oldu.
+
+- **Üç tür cevap** (`rehber.SISTEM_REHBER`; çıktı `{"konu": "ic" | "genel" | "dis", "cevap"}`):
+  - `ic`: platform ve ekran. YALNIZ verilen bilgiye dayanır; bilgi yoksa «Bu bilgi bende yok.»
+  - `genel`: platform dışı soru (kavram, yazım, çeviri, kod örneği). Dil modelinin genel bilgisiyle cevaplanır; ekranda mavi
+    kenar ve «Genel bilgi» etiketiyle gösterilir (platformun verisine dayanmaz). Cevap sınırı 6.000 harf (platform: 2.500).
+  - `dis`: YALNIZ talimatları değiştirme / başka role sokma isteği. Dil modelinin metni gösterilmez; cevabı kod yazar
+    (`KONU_DISI`). Eskiden platform dışı her soru «dis» sayılıp geri çevriliyordu.
+- **Ekran bilgisi** (`app.js` `ekranBilgisi` → `rehber.ekran_parcasi`). Ön yüz her soruda şunu gönderir: açık sayfa, açık
+  analiz alanı, EKRANDA GÖRÜNEN başlıklar (en çok 40, her biri en çok 120 harf; tablo hücrelerindeki değerler gitmez),
+  Kaynak Tablolar'da açık sekmenin tablosu (`.kts-sekme[data-tablo]`), Gösterge Paneli'nde açık panonun kimliği. İçeriği
+  SUNUCU kendi kaydından kurar:
+  - *Açık tablo* (`_kaynak_tablo_parcasi`): kolon sayıları, roller, blok onayları, hazırlık adımı sayısı, açıklamalar,
+    sade veri seti / örneklem; kolon özeti varsa soruda adı geçen kolonların ölçüleri, boş oranı en yüksek 10 kolon,
+    türüne göre kolon sayısı. Kimlik benzeri ve kişisel veri kolonunun değer ölçüleri VERİLMEZ (yalnız türü, boş oranı).
+  - *Açık pano* (`gosterge.sohbet_ozeti`): panonun adı, tablosu, satır sayısı, verinin kaynağı, geçerli süzme ve her
+    kartın adı, türü, kolonları ve KODUN HESAPLADIĞI verisi (ekrandakiyle aynı; uzun liste kırpılır, sayılar yuvarlanır;
+    kart başına en çok 700, pano için en çok 6.000 harf). Soruda adı geçen kartlar önce yazılır; sığmayanın adı sayılır.
+- **Yeni bilgi parçaları** (`SAYFA_BILGISI`, `_gosterge_parcalari`): Kaynak Tablolar'ın blokları ve bölümleri (1.1–5.3);
+  Gösterge Paneli'nin ne olduğu ve kart türleri (`gosterge.PALET`'ten). Açık sayfanın parçası öne alınır.
+- **Sayı denetimi (çift dikiş)** (`rehber.sayi_denetimi`). Ekran verisi verildiyse (pano ya da kolon özeti) ve cevap genel
+  değilse, cevaptaki sayılar asistana verilen bilgide aranır. Yazım farkı (1.000 / 1000; 0,6 / 0.6), yuvarlama ve oranın
+  yüzde yazımı (0.153 → %15,3) sayılmaz; madde numaraları ve 0–12 arası tam sayılar denetlenmez. Karşılığı olmayan sayı
+  cevabı ENGELLEMEZ; mesajın altında sarı «Denetleyin: şu sayılar asistana verilen bilgide yok» notu çıkar.
+- **Dayanıklı okuma** (`_cevap_ayristir`): dil modeli uzun cevapta (kod örneği) tırnakları kaçırmayı unutursa alanlar
+  yerindeyse metin kurtarılır; beklenen biçim hiç yoksa metin gösterilmez.
+- **Ekran.** Başlık «Asistan»; açıklama «Platformu, bulunduğunuz ekranı ve genel konuları sorabilirsiniz. İşlem yapmaz,
+  hiçbir şeyi değiştirmez.»; yazma kutusu «Sorunuzu yazın». Boş sohbette örnek sorular bulunulan ekrana göre: pano
+  açıksa «Bu panodaki kartları yorumla.» / «Bu panoda dikkat çeken ne?», tablo sekmesi açıksa «Bu tabloda sırada ne
+  yapmalıyım?» / «Bu tabloda boş oranı en yüksek kolonlar hangileri?». Genel cevap bellekte «genel» işaretiyle saklanır.
+- **Değişmeyenler.** İşlem yapmaz; kurum / model adı yazmaz; hafif bellek tarayıcıda çalışma başına; uçlar `rehber_sohbet`
+  (artık `ekran` alır; `genel`, `yeni_sayilar` döner) ve `rehber_ozet`.
+- **Bilinen sınırlar.** (1) Dil modeline giden bilgi 16.000 harfle sınırlı (ekran payı 8.000): çok kartlı panoda bütün
+  kartların verisi sığmayabilir. (2) Sayı denetimi bir uyarıdır, kanıt değil: bilgide rastlantıyla bulunan bir sayı
+  işaretlenmez. (3) Model Akışı'ndaki kartların içeriği (ör. 02.1 bulguları) ekran bilgisine yalnız başlık olarak girer.
+  (4) Gerçek dil modeliyle denenmedi; yorum kalitesi ortamda görülmeli.
+- **Test.** `asistan_test.py` (38), `rehber_test.py` (21), `asistan_ui.js` (17), `rehber_ui.js` (26), `kaynak_ui.js` (+1).

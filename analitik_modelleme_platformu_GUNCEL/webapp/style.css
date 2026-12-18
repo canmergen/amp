@@ -6758,6 +6758,14 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .rehber-msj.kullanici { background: color-mix(in srgb, var(--mavi) 14%, var(--yuzey)); }
 .rehber-msj.rehber { background: color-mix(in srgb, var(--metin) 6%, var(--yuzey)); }
 .rehber-msj.rehber.dis { border-left: 3px solid var(--sari); }
+/* GENEL SOHBET cevabı: mavi (bilgi) kenar ve «Genel bilgi» etiketi: platformun verisine dayanmaz */
+.rehber-msj.rehber.genel { border-left: 3px solid var(--mavi); }
+.rehber-genel-etiket { display: inline-block; margin-bottom: 4px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--mavi); color: var(--mavi);
+  font-size: var(--fs-ustbar); line-height: 1.5; }
+/* SAYI DENETİMİ: cevapta asistana verilmeyen sayı var (sarı: kullanıcıya bırakılır) */
+.rehber-sayi-uyari { margin-top: 6px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--sari); background: var(--amber-acik, color-mix(in srgb, var(--sari) 14%, var(--yuzey)));
+  color: #1b1b1b; font-size: var(--fs-ustbar); display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.rehber-sayi-uyari b { font-weight: var(--fw-kalin); }
 .rehber-msj.rehber.hata { border-left: 3px solid var(--kirmizi); }
 .rehber-msj.bekle { color: var(--metin-tamam); font-style: italic; }
 .rehber-msj .balon { background: transparent; padding: 0; margin: 0; border: 0; box-shadow: none; max-width: none; }
@@ -7769,4 +7777,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s9cf3ed6f18; }
+:root { --amp-stil-surum: sf2610ab40d; }

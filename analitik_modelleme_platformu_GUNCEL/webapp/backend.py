@@ -3067,30 +3067,32 @@ def kesif_ornek_endpoint():
 
 @app.route("/rehber_sohbet", methods=["POST"])
 def rehber_sohbet_endpoint():
-    """PLATFORM REHBERI (soldaki surüklenebilir sohbet dugmesi): yalniz bu
-    platformdaki is akisi hakkinda KONUSUR; hicbir sey kaydetmez, adim
-    ilerletmez, karar degistirmez. Govde: {oturum_id, mesaj, gecmis:
-    [{rol: "kullanici" | "rehber", metin}]}. Doner: {tamam, cevap,
-    konu_disi}."""
+    """ASISTAN (her sayfadaki suruklenebilir yuvarlak sohbet dugmesi; fe_agent/rehber.py): platformu ve o an acik
+    ekrani anlatir, genel sorulari cevaplar; hicbir sey kaydetmez, adim ilerletmez, karar degistirmez.
+    Govde: {oturum_id, mesaj, gecmis: [{rol: "kullanici" | "rehber", metin}], ozet, ekran: {sayfa, analiz, basliklar,
+    kaynak_tablo, pano}}. ekran on yuzun gonderdigi «hangi sayfa / tablo / pano acik» bilgisidir; tablonun ve panonun
+    icerigini sunucu kendi kaydindan okur. Doner: {tamam, cevap, konu_disi, genel, yeni_sayilar}."""
     try:
         istek = request.get_json(force=True) or {}
         anahtar = _oturum_anahtari(_temiz(istek.get("oturum_id")))
         durum = _durum_al(anahtar)
+        durum.setdefault("_oturum_id", anahtar)
         from fe_agent import rehber
         gecmis = istek.get("gecmis") if isinstance(istek.get("gecmis"), list) else []
         sonuc = rehber.cevapla(durum, str(istek.get("mesaj") or ""), gecmis[-rehber.GECMIS_EN_COK:],
-                               str(istek.get("ozet") or ""))
-        return jsonify({"tamam": True, "cevap": sonuc["cevap"], "konu_disi": bool(sonuc.get("konu_disi"))})
+                               str(istek.get("ozet") or ""), istek.get("ekran") if isinstance(istek.get("ekran"), dict) else None)
+        return jsonify({"tamam": True, "cevap": sonuc["cevap"], "konu_disi": bool(sonuc.get("konu_disi")),
+                        "genel": bool(sonuc.get("genel")), "yeni_sayilar": list(sonuc.get("yeni_sayilar") or [])})
     except CalismaErisimYok as e:
         return jsonify({"tamam": False, "hata": str(e)})
     except Exception as e:
         _hata_kaydet("rehber_sohbet", e)
-        return jsonify({"tamam": False, "hata": "Rehber şu an cevap veremiyor; biraz sonra yeniden deneyin."})
+        return jsonify({"tamam": False, "hata": "Asistan şu an cevap veremiyor; biraz sonra yeniden deneyin."})
 
 
 @app.route("/rehber_ozet", methods=["POST"])
 def rehber_ozet_endpoint():
-    """PLATFORM REHBERI'nin hafif bellegi: onceki ozet ile onu izleyen
+    """ASISTANIN hafif bellegi: onceki ozet ile onu izleyen
     mesajlari tek ozette birlestirir. Sunucuda hicbir sey kaydedilmez; ozet
     tarayicida saklanir ve her soruda geri gonderilir. Govde: {oturum_id,
     ozet, mesajlar: [{rol, metin}]}. Doner: {tamam, ozet}."""
