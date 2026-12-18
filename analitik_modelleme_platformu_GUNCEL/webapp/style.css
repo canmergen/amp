@@ -6861,11 +6861,17 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-govde > .kts-liste, .kts-govde > .kts-tablo.kts-bir { margin-top: calc(-1 * var(--b-4)); }
 /* ADIM ADIM: bir blok onaylanmadan sonraki bloklar açılmaz (app.js: blokOnayCiz). Kapalı blok GÖRÜNÜR (akışta daha hangi
    aşamaların olduğu görülsün): yalnız başlık şeridi, GRİ ve kesikli çerçeveli; içi ve onay çubuğu çizilmez. */
-.kts-tablo > .kts-blok.kts-blok-kapali { border-style: dashed; border-color: var(--kenar-guclu); background: transparent; box-shadow: none; }
+.kts-tablo > .kts-blok.kts-blok-kapali { border-style: dashed; border-color: var(--kenar-guclu); background: var(--yuzey-alt); box-shadow: none; }
 .kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-govde, .kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-onay { display: none; }
-.kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas { background: var(--yuzey-alt); color: var(--metin-soluk); }
-.kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas > .kts-blok-no { background: var(--metin-soluk); color: var(--yuzey); }
+.kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas { background: var(--yuzey-alt); color: var(--metin-tamam); }      /* (GRİ: --metin-soluk bu temada siyahtır) */
+.kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas > .kts-blok-no { background: var(--metin-tamam); color: var(--yuzey); }
 .kts-blok-bas > .kts-blok-kilit { flex: none; background: var(--yuzey); }
+/* kapalı bloğun içindeki bölümler: başlık şeridinin altında, HER BÖLÜM AYRI SATIRDA: numarası, adı ve ne yapıldığı (gri) */
+.kts-blok > .kts-blok-altlar { display: flex; flex-direction: column; gap: var(--b-2); padding: 0 var(--b-5) var(--b-3); color: var(--metin-tamam); }
+.kts-blok-alt { display: flex; align-items: baseline; gap: var(--b-2) var(--b-3); }
+.kts-blok-alt > .kts-blok-alt-ad { flex: none; }
+.kts-blok-alt > .kts-blok-alt-ne { flex: 1 1 0; min-width: 0; }
+.kts-blok.kts-blok-kapali > .kts-blok-altlar .kts-bolum-no { background: var(--metin-tamam); color: var(--yuzey); }
 /* ONAY ÇUBUĞU: bloğun sonunda, ORTADA «Onayla» çipi (işaretliyse onaylanmıştır: yeşil dolu) */
 .kts-blok-onay { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--b-2) var(--b-4); padding: var(--b-3) var(--b-4);
   border-top: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); background: var(--yuzey); }
@@ -6875,6 +6881,8 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-blok-onay .gl-cip-tik { min-width: 120px; height: var(--btn-h); padding: 0 var(--b-4); box-sizing: border-box; text-align: center; font-size: var(--fs-govde); font-weight: var(--fw-kalin);
   border: 1px solid var(--kenar-guclu); background: var(--yuzey); color: var(--metin); }
 .kts-blok-onay .kts-onay-evet.secili { color: #fff; background: var(--yesil); border-color: var(--yesil); }
+.kts-blok-onay .kts-onay-gec.secili { color: var(--metin); background: var(--amber-acik); border-color: var(--amber); }      /* (şimdilik geçildi: sarı = sizden bekleniyor) */
+.kts-blok-bas > .kts-blok-gecildi { flex: none; color: var(--metin); background: var(--amber-acik); }      /* (dolu renkli başlık şeridinde okunur: koyu yazı, açık sarı zemin) */
 .kts-tablo-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); padding: var(--b-4) var(--b-5);
   background: var(--yuzey); border: 1px solid var(--kenar-guclu); border-left: 5px solid var(--metin); border-radius: var(--r); }
 .kts-tablo-ust { flex: 0 0 100%; font-size: var(--fs-ustbar); font-weight: var(--fw-kalin); letter-spacing: .08em; color: var(--metin-soluk); }
@@ -7715,4 +7723,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s49c25312f9; }
+:root { --amp-stil-surum: s207015c5f4; }

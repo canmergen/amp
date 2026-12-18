@@ -6646,3 +6646,40 @@ Kullanıcının şikâyeti: yazının yeri belli değil, «İptal» ayrı satır
 - **Kodun önerisi.** Renkli kutu ve numaralı liste yerine öteki satırlarla aynı düzende bir satır («Kodun önerisi» | notlar alt
   alta).
 - Hesap, istekler ve kayıt değişmedi; yalnız görünüm ve metinler.
+
+## Yapılandırma onayında «Şimdilik Geç»; ilk satırlar çok kolonlu tabloda tam gösterilir
+
+- **Karar.** Kullanıcı «önce veriye bakayım» diyebilmek istedi (03 / 04 / 05'i sonra ayarlamak). Bölümler BAŞKA bloklara
+  kopyalanmadı: roller ve hazırlık adımları TEK YERDE (1 Yapılandırma) kalır; onun onay çubuğuna «Şimdilik Geç» eklendi.
+  Neden: aynı ayarın iki düzenleyicisi karışıklık üretir ve bölümlerin yukarıdan aşağı sırası bozulur; filtre değişince özetin
+  eskimesi gibi bedeller bölüm nerede durursa dursun geçerlidir.
+- **«Şimdilik Geç»** (yalnız Yapılandırma'da): sonraki bloğu (Genel Bakış) açar ama ONAY DEĞİLDİR. «Onayla»dan farkı: kolonu
+  seçilmemiş roller «yok» diye işaretlenmez (onay bunu tablonun hafızasına yazar). Blok başlığında sarı «Onaylanmadı: şimdilik
+  geçildi» durur. Geçiş rol seçimine bağlı değildir: kullanıcı bakıp dönünce rolleri ve adımları ayarlar, bloklar açık kalır;
+  «Onayla»ya basınca geçiş kalkar ve onay yazılır. Onaydan sonra rol değişirse eski davranış sürer (onay düşer).
+  Sunucu: `blok_onay_kaydet` yapılandırmada "gec" kabul eder (`t["rol_gec"]`), `blok_onaylari` "gec" döner. Öteki bloklarda
+  «Onayla»nın yan etkisi olmadığı için ayrı bir geçiş düğmesi yoktur.
+- **Bedeller (ekran söyler).** Sonradan filtre / yeni kolon eklenince kolon özeti sarı «… değişti: yeniden hesaplayın» çipiyle
+  eskidiğini yazar; çok büyük tabloda özet varsayılan olarak hızlı taramada durduğu için yeniden hesap tam tarama değildir.
+- **İlk satırlar çok kolonlu tabloda** (`genis_ui.js`, 1.000 kolon × 20 satır): bütün kolonlar çizilir, kolonlar arasında ya da
+  hücrelerde «…» yoktur, hücre kırpılmaz; tablo kendi kutusunda yatay kayar; «Kolon adında ara» kolonu buldurur. Tek kırpma:
+  2.000 karakterden uzun tek bir metin değeri (sunucu, `ONIZLEME_HUCRE_EN_UZUN`).
+
+## Bölüm numaraları «blok.sıra» oldu (02.1 Kolon Özeti); kapalı blokta bölümler alt alta ve ne yapıldığıyla; «İsteğe Bağlı» çipi
+
+Kullanıcının istekleri: isteğe bağlı bölümlerin adının yanında «İsteğe Bağlı» yazsın; kapalı bloklarda yalnız başlık değil
+içindeki bölümler de görünsün; bölümler alt alta, ne yapıldıklarıyla ve BULUNDUKLARI bloğa göre numaralansın.
+
+- **Numara.** Bölüm numarası artık `bolumNo(t, n)` ile «blok.sıra» biçimindedir; blok numaraları iki hanelidir (01–05):
+  01.1 İlk Satırlar, 01.2 Çalışılacak Kolonlar, 01.3 Hazırlık Adımları, 01.4 Tekil Kimlik / Hedef / Dönem / Segment, 01.5
+  Sonraki Hazırlık Adımları | 02.1 Kolon Özeti | 03.1 Tablo Açıklaması, 03.2 Kolon Açıklamaları | 04.1 Kimlik İçi Profil,
+  04.2 Dil Modelinin Düzenleme Önerisi, 04.3 Kimlik Başına Özetleme, 04.4 Sade Veri Seti | 05.1 Strateji, 05.2 Veri Seti, 05.3
+  Örneklemin Kolon Özeti. Sade tablonun kendi sekmesinde (düzenleme bloğu yok) örneklem 04.1–04.3; sunucu tablosunda hazırlık
+  adımları yok: roller 01.3. Metinlerdeki bütün göndermeler aynı işlevden gelir (elle yazılmış numara kalmadı; ek: `noDe`).
+  Sunucudaki tek mesaj da güncellendi (`kaynak_sayfa`: «… (01.3, 01.5) … (04.3)»). Baz tablo (Birleştirme) sayfasının kendi
+  01–05 numaraları değişmedi.
+- **Bilinen benzerlik.** Sayfanın akıştaki numarası «01.2 Kaynak Tablolar»dır; sayfa içindeki «01.2 Çalışılacak Kolonlar» ona
+  benzer görünür. Kullanıcıya söylendi.
+- **Kapalı blok.** Başlık şeridinin altında o bloğun bölümleri ALT ALTA: numara, ad ve o bölümde ne yapıldığı (`BLOK_BOLUM`).
+  Kapalı blok gerçekten gridir (`--metin-tamam`; bu temada `--metin-soluk` siyahtır) ve zemini tek renktir.
+- **«İsteğe Bağlı».** 01.3 ve 01.5 başlıklarında adın hemen yanında mavi çip; açıklama cümlesinden «İsteğe bağlı.» çıkarıldı.

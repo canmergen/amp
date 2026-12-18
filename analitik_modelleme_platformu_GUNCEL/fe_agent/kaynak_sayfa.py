@@ -472,7 +472,10 @@ def roller_kaydet(durum, tablo, govde):
 #          = onaylanan secimin IMZASI (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim
 #          degisince imza tutmaz: karar kendiliginden duser (yeniden sorulur), eski secime donulurse geri gelir.
 #   genel, tanim, duzen (2 Genel Bakis, 3 Tanimlar, 4 Duzenleme): «bu adim tamam, sonrakine gec» karari; t["blok_onay"][blok].
-# Karar: "onay" | "" (henuz onaylanmadi).
+# Karar: "onay" | "" (henuz onaylanmadi); YALNIZ yapilandirmada ayrica "gec" («Şimdilik Geç»: kullanici once veriye bakmak
+# istiyor). "gec" sonraki blogu ACAR ama ONAY DEGILDIR: kolonu secilmemis roller «yok» diye ISARETLENMEZ (hafizaya «bu tabloda
+# yok» yazilmaz). Kayit: t["rol_gec"] = True; rol secimine bagli degildir (kullanici bakip donunce rolleri degistirir: bloklar
+# acik kalir). «Onayla» gecisi kaldirir; onaydan sonra rol degisirse eski davranis surer (onay duser, sonraki bloklar kapanir).
 # ---------------------------------------------------------------------------
 BLOK_ONAY = ("yapi", "genel", "tanim", "duzen")
 
@@ -485,10 +488,10 @@ def _rol_imza(t):
 
 
 def blok_onaylari(t):
-    """{blok: "onay" | ""} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner)."""
+    """{blok: "onay" | ""; yapi icin ayrica "gec"} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner)."""
     imza = _rol_imza(t)
     b = t.get("blok_onay") if isinstance(t.get("blok_onay"), dict) else {}
-    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ""}
+    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("gec" if t.get("rol_gec") else "")}
     for kod in BLOK_ONAY[1:]:
         cikti[kod] = "onay" if b.get(kod) == "onay" else ""
     return cikti
@@ -500,9 +503,9 @@ def rol_onayli(t):
 
 
 def blok_onay_kaydet(durum, tablo, blok, karar):
-    """Bir blogun kararini kaydeder. karar: "onay" | "" (onayi geri al)."""
+    """Bir blogun kararini kaydeder. karar: "onay" | "" (karari geri al); yapilandirmada ayrica "gec" (simdilik gec)."""
     blok, karar = str(blok or ""), str(karar or "")
-    if blok not in BLOK_ONAY or karar not in ("onay", ""):
+    if blok not in BLOK_ONAY or karar not in (("onay", "gec", "") if blok == "yapi" else ("onay", "")):
         raise AdimHatasi("Onay isteği geçersiz.")
 
     def islev(veri):
@@ -515,8 +518,11 @@ def blok_onay_kaydet(durum, tablo, blok, karar):
             t["blok_onay"] = b
             return
         t.pop("rol_onay", None)
-        t.pop("rol_red", None)
-        if karar == "onay":
+        t.pop("rol_red", None)          # (eski kayit)
+        t.pop("rol_gec", None)
+        if karar == "gec":
+            t["rol_gec"] = True         # (roller OLDUGU GIBI kalir: «yok» isaretlenmez)
+        elif karar == "onay":
             rl = roller(t)
             for kod, _ad in ROLLER:         # kolonu olmayan rol «yok» isaretlenir
                 rl[kod]["yok"] = not rl[kod]["kolonlar"]
@@ -2526,7 +2532,7 @@ def sade_olustur(durum, tablo, esli=False):
     if ek.get("hedef_ek"):
         neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"], adimdan=not hedef_ek(t))
         if neden:
-            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (04)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (03, 05) ya da özetlemenin anahtarını (11) düzeltin."))
+            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (01.4)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (01.3, 01.5) ya da özetlemenin anahtarını (04.3) düzeltin."))
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
             return
