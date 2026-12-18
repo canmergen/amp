@@ -7058,3 +7058,40 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   benzeriyle gösterilir.
 - Hâlâ yok: serbest renk seçimi (hazır renkler var), hücre birleştirme, sayfa kenar boşluğu / kâğıt boyu, üst / alt
   bilgi, içindekiler, yazdırma düzeni.
+
+## Tasarım Tahtası: sıfırdan yeniden yazıldı (yüzen araçlar, el çizimi görünümü, biçim paneli)
+
+Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el çizimi titremesi, simgeler ve bütün araçlar
+`app.js` içindeki kendi kodumuzdur (TASARIM TAHTASI bölümü). Kayıt biçimi geriye uyumludur: eski tahtalar açılır.
+
+- **Düzen.** Tahta bütün alanı kaplar; araçlar tahtanın üstünde yüzen adalardadır (`.tt-kat > .tt-ada`): üst ortada araç
+  çubuğu, solda biçim paneli (yalnız çizim aracı ya da seçim varken), sol üstte menü, sol altta yakınlık ve geri al /
+  yinele, sağ altta kısayol listesi. Başlıktaki liste düğmesi tahta listesini gizler (tahta genişler).
+- **Araçlar** (rakam / harf kısayolu): El (H), Seç (1 / V), Dikdörtgen (2 / R), Karar (3 / D), Elips (4 / O), Ok (5 / A),
+  Çizgi (6 / L), Kalem (7 / P), Yazı (8 / T), Yapışkan Not (9 / N), Silgi (0 / E); «Öteki şekiller»: üçgen, silindir,
+  paralelkenar, altıgen. Kilit düğmesi (Q) aracı seçili tutar.
+- **Biçim paneli.** Çizgi rengi (12), zemin (yok + 12), dolgu türü (düz, tarama, çapraz, nokta), kalınlık, çizgi türü
+  (düz, kesik, noktalı), tarz (düz, el çizimi, karalama), köşe (yuvarlak, keskin), başlangıç / bitiş ucu (yok, dolu ok,
+  açık ok, nokta, çubuk, karo), ok biçimi (düz, eğri, dirsekli), yazı tipi (düz, el yazısı, eş aralıklı), yazı boyu,
+  hiza, saydamlık. Seçim varken: katman (4), hizala (6) / dağıt (2), çoğalt, sil, grupla / çöz, kilitle, yatay / dikey
+  çevir, bağlantı. Seçim seçili öğelere uygulanır ve yeni öğelerin ayarı olur (tarayıcıda saklanır: `amp_tt_bicim`).
+- **El çizimi.** Çizgi iki geçişte, hafif titretilerek çizilir (`ttElCizgi`, `ttElCokgen`, `ttElEgri`); titreme öğenin
+  `tohum` alanından üretilir (`ttRasgele`): aynı öğe her çizimde ve dışa aktarımda aynı görünür. Yeni öğeler el çizimi
+  tarzında gelir; `tarz` alanı olmayan eski öğe düz çizilir.
+- **Seçim.** Tek şekil: 8 boyut tutamağı + döndürme tutamağı (Shift: oran korunur / 15°). Tek ok: uç tutamakları +
+  ortada kavis tutamağı. Çoklu seçim, kalem: bütününe ölçek + döndürme. Alt ile sürükleme kopyalar; Boşluk ile kaydırma;
+  boş yere çift tıklama yazı açar; sağ tık bağlam menüsü. Taşırken hizalama kılavuzları (Ctrl basılıyken yapışmaz);
+  «Izgaraya Yapış» açıksa 20'lik ızgara. Grup birlikte seçilir; kilitli öğe taşınmaz, silinmez, tek tıkla seçilip açılır.
+- **Menü.** Dosyadan Ekle / Dosyaya Kaydet (`.tahta.json`: kendi biçimimiz; eklenen çizim açık tahtaya katılır), PNG
+  İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle (iki adımlı), Izgara, Izgaraya Yapış, Hizalama Kılavuzları, Zemin (beyaz,
+  krem, gri, mavi), Kısayollar. Izgara / zemin kişisel tercihtir (`amp_tt_ayar`), tahtanın kaydına girmez.
+- **Sunucu** (`fe_agent/tasarim.py`). Yeni türler: `ucgen`, `silindir`, `paralel`, `altigen`, `not`; yeni renkler;
+  isteğe bağlı biçim alanları (`_bicim`): `aci, opak, tarz, tohum, kilit, grup, cizgi, bag, zemin, dolgu_tur, kose, yt,
+  boy, hiza, uc_bas, uc_son, egri, kavis`. Varsayılan değer kayda yazılmaz; listede olmayan değer varsayılana döner.
+- **Renkler.** Renkler hesapla düz `rgb` olarak yazılır (`ttKaris`): ekran, PNG ve SVG aynıdır. «Sarı» artık gerçek sarı
+  (önceden kehribar tonuydu: eski tahtalardaki sarı öğeler yeni sarıyla görünür); yapışkan notun zemini canlı sarıdır.
+- **El yazısı** bilgisayarda kurulu yazı tipleriyle gösterilir (Segoe Print, Ink Free, ...; yazı tipi indirilmez);
+  kurulu değilse benzeri kullanılır.
+- **Bu aşamada yok** (sonraki aşama): resim ekleme, hazır şekil kitaplığı / şablonlar, çok noktalı (kırık) çizgi,
+  çerçeve, serbest renk seçimi, birlikte (aynı anda çok kişi) çizim.
+- Testler: `tasarim_ui` (61), `tasarim2_ui` (80: yeni özellikler), `tasarim_test` (42).

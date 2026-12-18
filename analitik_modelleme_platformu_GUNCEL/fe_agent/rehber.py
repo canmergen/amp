@@ -339,18 +339,27 @@ SAYFA_BILGISI = (
      "dönülür (yanlışlıkla silinen metin böyle geri gelir). Bu sohbet AÇIK NOTUN metnini ve notların adlarını görür "
      "(yalnız okur): açık not hakkında soru cevaplar, onu özetler ya da çevirir; ama notu değiştiremez, cevabı nota "
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
-    ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png sema onerdir",
-     "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı kutu, ok ve yazıyla şema çizer. Tahtalar yalnız o "
-     "kullanıcıya görünür ve çizdikçe kendiliğinden kaydedilir. Araçlar: Seç (taşı, köşeden boyutla, boş yerde "
-     "sürükleyerek alan seç), El (tahtayı kaydır), Dikdörtgen, Elips, Karar (eşkenar dörtgen), Ok, Çizgi, Kalem (serbest "
-     "çizim), Yazı. Bir okun ucu bir şeklin üstünde bırakılırsa o şekle bağlanır; şekil taşınınca ok da gelir. Bir öğeye "
-     "iki kez tıklayınca yazısı düzenlenir. Renk, kalınlık, dolgu ve yazı boyu seçili öğelere uygulanır. «Geri Al», "
-     "«Yinele», «Çoğalt», «Öne Getir», «Arkaya Gönder», «Sil» düğmeleri ve kısayolları vardır (Ctrl+Z, Ctrl+Y, Ctrl+D, "
-     "Delete, Ctrl+A, ok tuşları). Fare tekeri tahtayı kaydırır, Ctrl ile birlikte yakınlaştırır; «Sığdır» bütün çizimi "
-     "gösterir. «PNG İndir» çizimi resim olarak indirir. Altta «Dil Modeli» satırı vardır: akış yazıyla anlatılır, "
-     "«Şema Önerdir» denir; dil modeli kutuları ve okları verir, yerleşimi kod hesaplar. Öneri tahtada soluk ve kesik "
-     "çizgili görünür; «Tahtaya Ekle» denince çizilir. «Kaydet» düğmesi ve Ctrl+S beklemeden kaydeder. Bu sohbet açık "
-     "tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
+    ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir "
+     "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman",
+     "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. Tahtalar yalnız o "
+     "kullanıcıya görünür ve çizdikçe kendiliğinden kaydedilir. Araçlar tahtanın üstünde yüzer: üst ortada araç çubuğu "
+     "(rakam kısayollu): El, Seç (1), Dikdörtgen (2), Karar (3), Elips (4), Ok (5), Çizgi (6), Kalem (7), Yazı (8), "
+     "Yapışkan Not (9), Silgi (0) ve «Öteki şekiller» (üçgen, silindir, paralelkenar, altıgen); baştaki kilit düğmesi (Q) "
+     "aracı seçili tutar. Bir çizim aracı ya da öğe seçiliyken solda biçim paneli açılır: çizgi rengi, zemin rengi, dolgu "
+     "türü (düz, tarama, çapraz, nokta), kalınlık, çizgi türü (düz, kesik, noktalı), tarz (düz, el çizimi, karalama), köşe, "
+     "ok uçları, ok biçimi (düz, eğri, dirsekli), yazı tipi / boyu / hizası, saydamlık; seçim varken katman sırası, "
+     "hizalama ve dağıtma, çoğalt, sil, grupla, kilitle, yatay / dikey çevir, bağlantı. Seçili şekil 8 tutamakla "
+     "boyutlanır, üstündeki yuvarlak tutamakla döndürülür; okun ortasındaki tutamak oku eğer. Bir okun ucu bir şeklin "
+     "üstünde bırakılırsa o şekle bağlanır; şekil taşınınca ok da gelir. Bir öğeye iki kez tıklayınca yazısı düzenlenir; "
+     "boş yere iki kez tıklayınca oraya yazı yazılır. Alt ile sürükleyince kopyası taşınır; taşırken hizalama kılavuzları "
+     "öteki şekillerin hizasına oturtur. Sağ tık menüsü vardır (kopyala, yapıştır, katman, grupla, kilitle). Sol üstteki "
+     "menüde: Dosyadan Ekle, Dosyaya Kaydet, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgara, Izgaraya Yapış, "
+     "Hizalama Kılavuzları, Zemin, Kısayollar. Sol altta yakınlık, sığdır, geri al / yinele; sağ altta kısayol listesi (?). "
+     "Fare tekeri tahtayı kaydırır, Ctrl ile yakınlaştırır; Boşluk basılıyken sürükleyince tahta kayar. Başlıktaki "
+     "liste düğmesi tahta listesini gizler. Altta «Dil Modeli» satırı vardır: akış yazıyla anlatılır, «Şema Önerdir» "
+     "denir; dil modeli kutuları ve okları verir, yerleşimi kod hesaplar. Öneri tahtada soluk ve kesik çizgili görünür; "
+     "«Tahtaya Ekle» denince çizilir. «Kaydet» düğmesi ve Ctrl+S beklemeden kaydeder. Tahtaya resim eklenemez. Bu sohbet "
+     "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),
     ("Ana Sayfa: ne işe yarar", "ana sayfa giris kartlar model platformu asistan gosterge paneli notlar tasarim tahtasi",
      "Ana Sayfa platformun giriş sayfasıdır ve iş akışının bir adımı değildir. Beş kart vardır; karta basınca o alanın "
@@ -737,7 +746,7 @@ def _tasarim_parcasi(kullanici, ekran):
     a = tasarim.ac(kullanici, kimlik)
     ogeler = [o for o in a.get("ogeler") or [] if isinstance(o, dict)]
     ad = dict((o.get("id"), _temiz_satir(o.get("metin"), 60)) for o in ogeler)
-    sekiller = [o for o in ogeler if o.get("tur") in ("kutu", "elips", "karo")]
+    sekiller = [o for o in ogeler if o.get("tur") in tasarim.SEKILLER]
     yazilar = [_temiz_satir(o.get("metin"), 80) for o in ogeler if o.get("tur") == "yazi" and str(o.get("metin") or "").strip()]
     oklar = [o for o in ogeler if o.get("tur") in ("ok", "cizgi")]
     par.append("Açık tahta: «%s» (%d öğe: %d şekil, %d ok / çizgi, %d yazı, %d serbest çizim)." % (

@@ -7,12 +7,19 @@ NE
   (app.js: TASARIM TAHTASI; dis kutuphane yok); burasi yalniz DOGRULAR ve SAKLAR.
 
 OGE (dogrula): {"id", "tur", "renk", "kalin", ...}
-  kutu / elips / karo : x, y, g, h, metin, dolgu          (dikdortgen, elips, eskenar dortgen; metin ortada)
+  SEKILLER            : x, y, g, h, metin, dolgu          (kutu, elips, karo, ucgen, silindir, paralel, altigen, not;
+                                                            metin ortada)
   yazi                : x, y, metin, boy                   (serbest yazi; boy: punto)
   ok / cizgi          : x1, y1, x2, y2, bas, son, metin    (bas / son: ucun BAGLI oldugu sekillerin kimligi ya da "";
                                                             bagli uc sekille birlikte tasinir; on yuz cizerken hesaplar)
   kalem               : noktalar [[x, y], ...]             (serbest cizim)
   Taninmayan tur, bozuk sayi ya da sinir disi deger ATILMAZ: istek REDDEDILIR (kayit sessizce eksilmesin).
+  BICIM (istege bagli; VARSAYILAN degerdeyse kayda YAZILMAZ, boylece eski tahtalar oldugu gibi kalir):
+    aci (donme, radyan), opak (10-100), kilit, grup (ayni gruptaki ogeler birlikte secilir), tarz (0 duz, 1 el cizimi,
+    2 karalama), cizgi (kesik / nokta), tohum (el cizimi titremesinin tohumu: cizim her seferinde ayni ciksin),
+    bag (baglanti: http / https), zemin (dolgu rengi), dolgu_tur (tarama / capraz / nokta), kose (keskin),
+    yt (yazi tipi: el / kod), boy, hiza; ok / cizgide uc_bas, uc_son (ok ucu turu), egri (egri / dirsek), kavis.
+    Bu alanlarda listede olmayan deger sessizce varsayilana doner (bicim, cizimin kendisi degildir).
 
 DIL MODELI (dm): kullanici bir akisi / yapiyi yaziyla anlatir; dil modeli KUTULARI ve OKLARI JSON olarak verir
   ({"kutular": [{"no", "metin", "tur"}], "oklar": [{"kaynak", "hedef", "metin"}]}). Kod bunu dogrular (olmayan kutuya
@@ -33,18 +40,21 @@ TAHTA_EN_COK = 200
 AD_EN_UZUN = 80
 OGE_EN_COK = 1500
 NOKTA_EN_COK = 2000             # serbest cizimde bir ogedeki en cok nokta
-METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "yazi": 2000, "ok": 200, "cizgi": 200}
+METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "ucgen": 500, "silindir": 500, "paralel": 500, "altigen": 500, "not": 1000,
+                 "yazi": 2000, "ok": 200, "cizgi": 200}
 KONUM_SINIRI = 200000.0         # koordinatlarin mutlak sinir degeri
 BOYUT_EN_AZ = 4.0
 KAYIT_EN_BUYUK = 3000000        # bir tahtanin JSON'u (harf)
 TALIMAT_EN_UZUN = 2000
 VARSAYILAN_AD = "Adsız Tahta"
-TURLER = ("kutu", "elips", "karo", "yazi", "ok", "cizgi", "kalem")
-SEKILLER = ("kutu", "elips", "karo")
+SEKILLER = ("kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not")
 CIZGILER = ("ok", "cizgi")
-RENKLER = ("siyah", "gri", "kirmizi", "mavi", "yesil", "sari")
+TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem",)
+RENKLER = ("siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz")
 KALINLIKLAR = (1, 2, 4)
-YAZI_BOYLARI = (14, 18, 24, 32)
+YAZI_BOYLARI = (12, 14, 18, 24, 32, 48)
+UCLAR = ("yok", "ok", "acik", "nokta", "cubuk", "karo")      # ok: dolu ucgen; acik: iki cizgili (V) uc
+_BAG = re.compile(r"^https?://[^\s\"'<>`]{1,2000}$", re.I)
 _OGE_KIMLIK = re.compile(r"^[a-z0-9]{4,20}$")
 
 # dil modelinin semasi
@@ -95,6 +105,47 @@ def _yazi(v, en_uzun):
     return str(v or "").replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")[:en_uzun]
 
 
+def _bicim(o, t, tur):
+    """Istege bagli bicim alanlari: gecerli ve VARSAYILANDAN FARKLI ise t'ye yazilir (bkz. dosya basi «BICIM»)."""
+    def sayi(ad, en_az, en_cok, varsayilan, tam=False):
+        v = o.get(ad)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not en_az <= v <= en_cok:
+            return
+        v = int(round(v)) if tam else round(float(v), 4)
+        if v != varsayilan:
+            t[ad] = v
+
+    def secim(ad, izinli):
+        if o.get(ad) in izinli:
+            t[ad] = o[ad]
+    sayi("aci", -6.2832, 6.2832, 0)
+    sayi("opak", 10, 100, 100, tam=True)
+    sayi("tarz", 0, 2, 0, tam=True)
+    sayi("tohum", 0, 2147483647, 0, tam=True)
+    if o.get("kilit") is True:
+        t["kilit"] = True
+    if _OGE_KIMLIK.match(str(o.get("grup") or "")):
+        t["grup"] = str(o["grup"])
+    secim("cizgi", ("kesik", "nokta"))
+    if _BAG.match(str(o.get("bag") or "")):
+        t["bag"] = str(o["bag"])
+    if tur in SEKILLER:
+        secim("zemin", RENKLER)
+        secim("dolgu_tur", ("tarama", "capraz", "nokta"))
+        secim("kose", ("keskin",))
+    if tur in SEKILLER or tur == "yazi":
+        secim("yt", ("el", "kod"))
+        secim("hiza", ("sol", "sag") if tur in SEKILLER else ("orta", "sag"))
+        if tur in SEKILLER:
+            secim("boy", YAZI_BOYLARI)
+    if tur in CIZGILER:
+        for ad, varsayilan in (("uc_bas", "yok"), ("uc_son", "ok" if tur == "ok" else "yok")):
+            if o.get(ad) in UCLAR and o[ad] != varsayilan:
+                t[ad] = o[ad]
+        secim("egri", ("egri", "dirsek"))
+        sayi("kavis", -5000, 5000, 0)
+
+
 def dogrula(ogeler):
     """Ogeleri dogrular ve temiz hallerini doner (yalniz bilinen alanlar; sira korunur: sira cizim sirasidir, sonraki
     ustte). Bagli ucun (bas / son) gosterdigi sekil listede yoksa bag kopar (uc yerinde kalir)."""
@@ -135,6 +186,7 @@ def dogrula(ogeler):
                     raise AdimHatasi("Tahta kaydedilemedi: bir serbest çizimin noktası okunamadı.")
                 temiz.append([_sayi(n[0], "x"), _sayi(n[1], "y")])
             t["noktalar"] = temiz
+        _bicim(o, t, tur)
         cikti.append(t)
     sekil = {t["id"] for t in cikti if t["tur"] in SEKILLER}
     for t in cikti:
@@ -362,5 +414,6 @@ def islem(kullanici, ad, govde):
         k = next((x for x in cikti["tahtalar"] if x["id"] == kimlik), {})
         cikti["kayit"] = {"id": kimlik, "ad": k.get("ad"), "zaman": k.get("zaman")}
     cikti["sinir"] = {"ad": AD_EN_UZUN, "oge": OGE_EN_COK, "nokta": NOKTA_EN_COK, "talimat": TALIMAT_EN_UZUN, "tahta": TAHTA_EN_COK,
-                      "metin": METIN_EN_UZUN, "renkler": list(RENKLER), "kalinliklar": list(KALINLIKLAR), "yazi_boylari": list(YAZI_BOYLARI)}
+                      "metin": METIN_EN_UZUN, "renkler": list(RENKLER), "kalinliklar": list(KALINLIKLAR), "yazi_boylari": list(YAZI_BOYLARI),
+                      "sekiller": list(SEKILLER), "uclar": list(UCLAR)}
     return cikti
