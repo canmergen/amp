@@ -7042,3 +7042,19 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
 - Excel'de ilk sayfanın bütün dolu hücreleri okunur (adlar bir sütunda da bir satırda da olabilir; başlık hücresi varsa
   «tabloda yok» sayılır). Eski `.xls` okunmaz (dosyayı `.xlsx` ya da `.csv` kaydedin). En çok 5 MB, 20.000 ad.
 - Notlar araç çubuğu: basılı düğmenin (ör. «Metin») üstüne gelince yazısının kaybolması düzeltildi.
+
+## Notlar: yazı tipi, boy, renk, satır aralığı, girinti, sayfa eni
+
+- Araç çubuğuna eklendi: **Yazı tipi** (Arial, Calibri, Verdana, Tahoma, Times New Roman, Georgia, Courier New,
+  Consolas), **Yazı boyu** (10 – 48), **Yazı rengi** ve **Vurgu rengi** (renk satırı açılır; seçince hemen uygulanır),
+  **üst / alt simge**, **iki yana yaslama**, **Satır aralığı** (1,0 / 1,15 / 1,5 / 2,0), **girintiyi azalt / artır**,
+  **Sayfa eni** (tam / orta / dar: yazı ortada, belirli genişlikte bir sütunda durur; notla birlikte kaydedilir).
+- Seçili yazıya uygulanır; seçim yoksa yazı tipi / boyu imlecin olduğu yerden sonra yazılanlara uygulanır. Açılır
+  listeler imlecin olduğu yerin biçimini gösterir. Hepsi geri alınabilir adımlardır.
+- Biçim içerikte **nitelik** olarak durur (`data-yt`, `data-boy`, `data-renk`, `data-vurgu`, `data-aralik`,
+  `data-girinti`, `data-hiza`); görünümü stil dosyası verir. Sunucu yalnız sabit listelerdeki değerleri saklar
+  (`not_icerik.py`: `YAZI_TIPLERI`, `YAZI_BOYLARI`, ...); serbest `style` niteliği hiçbir zaman saklanmaz.
+- Yazı tipleri kullanıcının bilgisayarında kurulu olanlardır (internetten yazı tipi indirilmez); kurulu olmayan tip
+  benzeriyle gösterilir.
+- Hâlâ yok: serbest renk seçimi (hazır renkler var), hücre birleştirme, sayfa kenar boşluğu / kâğıt boyu, üst / alt
+  bilgi, içindekiler, yazdırma düzeni.

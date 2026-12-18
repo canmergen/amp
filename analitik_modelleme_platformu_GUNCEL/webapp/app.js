@@ -32001,7 +32001,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sccfc39ab13", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sec7dc01cc6", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32052,7 +32052,7 @@ const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: 
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
-             baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "",
+             baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
 function ntIstek(islem, ek) {
     const govde = JSON.stringify(Object.assign({ islem: islem }, ek || {}));
@@ -32167,14 +32167,24 @@ function ntSurumCiz() {
 }
 /* ---- kayıt ---- */
 /* ---- BİÇİMLİ İÇERİK (düzenleyici) ----
-   Notun metni düz yazı değil BİÇİMLİ içeriktir: başlık, kalın / italik / altı çizili / üstü çizili, vurgu, madde ve
-   numaralı liste, yapılacak listesi, alıntı, kod, ayraç, hizalama, bağlantı, tablo, görsel. Düzenleyici tarayıcının
+   Notun metni düz yazı değil BİÇİMLİ içeriktir: yazı tipi, yazı boyu, yazı rengi, vurgu rengi, başlık, kalın / italik /
+   altı çizili / üstü çizili, üst / alt simge, madde ve numaralı liste, yapılacak listesi, alıntı, kod, ayraç, hizalama
+   (iki yana dahil), satır aralığı, girinti, bağlantı, tablo, görsel; notun sayfa eni (tam / orta / dar). Düzenleyici tarayıcının
    «contenteditable» alanıdır; dış kütüphane yoktur. İçerik HTML olarak kaydedilir; SUNUCU onu temizler (yalnız izinli
    etiketler: fe_agent/not_icerik.py) ve yazı halini kendisi türetir. Ekran da yapıştırılan içeriği aynı izin listesiyle
    temizler (ntTemizHtml). GERİ AL / YİNELE: düzenleyicinin kendi adım yığını (yazma duraklarında ve her komutta bir adım;
    en çok 200 adım); Ctrl+Z / Ctrl+Y. GÖRSEL: dosya seçilir, yapıştırılır ya da sürüklenir; sunucuya yüklenir, içerikte
    <img data-gorsel="kimlik"> olarak durur (kaynağı /not_gorsel ucundan gelir; yalnız notun sahibi okur). */
-const NT_IZINLI = new Set("P BR H1 H2 H3 STRONG B EM I U S MARK CODE PRE BLOCKQUOTE UL OL LI HR A TABLE THEAD TBODY TR TH TD IMG".split(" "));
+const NT_IZINLI = new Set("P BR H1 H2 H3 STRONG B EM I U S SUP SUB MARK SPAN CODE PRE BLOCKQUOTE UL OL LI HR A TABLE THEAD TBODY TR TH TD IMG".split(" "));
+/* Biçim değerleri: [kod, ekrandaki adı]. Sunucudaki listelerle AYNI (fe_agent/not_icerik.py); kod içeriğe nitelik olarak
+   yazılır (data-yt, data-boy, data-renk, data-vurgu, data-aralik), görünümü stil dosyası verir. "" = varsayılan. */
+const NT_YT = [["", "Yazı tipi"], ["arial", "Arial"], ["calibri", "Calibri"], ["verdana", "Verdana"], ["tahoma", "Tahoma"], ["times", "Times New Roman"], ["georgia", "Georgia"], ["courier", "Courier New"], ["consolas", "Consolas"]];
+const NT_BOY = [["", "Boy"]].concat(["10", "11", "12", "14", "16", "18", "20", "24", "28", "36", "48"].map(x => [x, x]));
+const NT_RENK = [["", "Varsayılan"], ["kirmizi", "Kırmızı"], ["turuncu", "Turuncu"], ["yesil", "Yeşil"], ["mavi", "Mavi"], ["mor", "Mor"], ["gri", "Gri"]];
+const NT_VURGU = [["", "Yok"], ["sari", "Sarı"], ["yesil", "Yeşil"], ["mavi", "Mavi"], ["pembe", "Pembe"], ["gri", "Gri"]];
+const NT_ARALIK = [["", "Satır aralığı"], ["1", "1,0"], ["1.15", "1,15"], ["1.5", "1,5"], ["2", "2,0"]];
+const NT_EN = [["tam", "Sayfa: tam"], ["orta", "Sayfa: orta"], ["dar", "Sayfa: dar"]];
+const ntKodlar = l => l.map(x => x[0]).filter(Boolean);
 const NT_ESLE = { DIV: "P", STRIKE: "S", DEL: "S", H4: "H3", H5: "H3", H6: "H3" };
 const NT_ATILAN = new Set("SCRIPT STYLE IFRAME OBJECT EMBED NOSCRIPT TEMPLATE SVG MATH HEAD TITLE META LINK FORM SELECT TEXTAREA BUTTON CANVAS AUDIO VIDEO".split(" "));
 const NT_BAG = /^(https?:\/\/|mailto:)[^\s"'<>`]{1,2000}$/i;
@@ -32197,7 +32207,14 @@ function ntTemizDugum(kaynak, hedef, derinlik) {
             if (["25", "50", "75", "100"].includes(al("data-en"))) y.setAttribute("data-en", al("data-en"));
         } else if (t === "UL" && al("data-tur") === "yap") y.setAttribute("data-tur", "yap");
         else if (t === "LI" && ["0", "1"].includes(al("data-tik"))) y.setAttribute("data-tik", al("data-tik"));
-        else if (["P", "H1", "H2", "H3"].includes(t) && ["orta", "sag"].includes(al("data-hiza"))) y.setAttribute("data-hiza", al("data-hiza"));
+        else if (["P", "H1", "H2", "H3"].includes(t)) {
+            if (["orta", "sag", "iki"].includes(al("data-hiza"))) y.setAttribute("data-hiza", al("data-hiza"));
+            if (ntKodlar(NT_ARALIK).includes(al("data-aralik"))) y.setAttribute("data-aralik", al("data-aralik"));
+            if (/^[1-6]$/.test(al("data-girinti"))) y.setAttribute("data-girinti", al("data-girinti"));
+        } else if (t === "SPAN") {
+            [["data-yt", NT_YT], ["data-boy", NT_BOY], ["data-renk", NT_RENK]].forEach(x => { if (al(x[0]) === "varsayilan" || ntKodlar(x[1]).includes(al(x[0]))) y.setAttribute(x[0], al(x[0])); });
+            if (!y.attributes.length) { ntTemizDugum(n, hedef, derinlik + 1); return; }             /* (biçimsiz span: açılır, yazısı kalır) */
+        } else if (t === "MARK" && ["yesil", "mavi", "pembe", "gri"].includes(al("data-vurgu"))) y.setAttribute("data-vurgu", al("data-vurgu"));
         if (t !== "BR" && t !== "HR" && t !== "IMG") ntTemizDugum(n, y, derinlik + 1);
         hedef.appendChild(y);
     });
@@ -32355,10 +32372,10 @@ function ntYakin(secici) {
     while (d && d !== el) { if (d.nodeType === 1 && d.matches(secici)) return d; d = d.parentNode; }
     return null;
 }
-/* Seçili yazıyı etiketle sarar; hepsi zaten sarılıysa sarmayı kaldırır (vurgu) */
-function ntSar(etiket) {
+/* Seçimdeki yazı parçaları (metin düğümleri, sınırlarından bölünmüş). Seçim sonra parçaların tamamına geri konur. */
+function ntParcalar() {
     const el = ntMetinEl(), s = window.getSelection();
-    if (!el || !s.rangeCount || s.isCollapsed || !el.contains(s.anchorNode)) return;
+    if (!el || !s.rangeCount || s.isCollapsed || !el.contains(s.anchorNode)) return [];
     const r = s.getRangeAt(0), w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), is = [];
     while (w.nextNode()) {
         const n = w.currentNode;
@@ -32366,20 +32383,112 @@ function ntSar(etiket) {
         const bas = n === r.startContainer ? r.startOffset : 0, son = n === r.endContainer ? r.endOffset : n.nodeValue.length;
         if (son > bas) is.push([n, bas, son]);
     }
-    if (!is.length) return;
-    const sarili = n => n.parentNode && n.parentNode.closest && n.parentNode.closest(etiket);
-    if (is.every(x => sarili(x[0]))) {
-        new Set(is.map(x => sarili(x[0]))).forEach(m => { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
-    } else is.forEach(x => {
-        let h = x[0];
-        if (sarili(h)) return;
-        if (x[2] < h.nodeValue.length) h.splitText(x[2]);
-        if (x[1] > 0) h = h.splitText(x[1]);
-        const m = document.createElement(etiket);
-        h.parentNode.insertBefore(m, h);
-        m.appendChild(h);
+    return is.map(x => { let h = x[0]; if (x[2] < h.nodeValue.length) h.splitText(x[2]); if (x[1] > 0) h = h.splitText(x[1]); return h; });
+}
+function ntParcaSec(parcalar) {
+    if (!parcalar.length) return;
+    const r = document.createRange(), son = parcalar[parcalar.length - 1];
+    r.setStart(parcalar[0], 0); r.setEnd(son, son.nodeValue.length);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+/* YAZI TİPİ / BOYU / RENGİ: seçili yazıya <span data-…> verir. Seçim yoksa imlecin olduğu yere, bundan sonra yazılacaklar
+   için boş bir span açar. deger "": o biçim kalkar (dıştaki bir span aynı biçimi veriyorsa «varsayilan» ile sıfırlanır). */
+function ntStil(ad, deger) {
+    const el = ntMetinEl(), s = window.getSelection();
+    if (!el || !s.rangeCount || !el.contains(s.anchorNode)) return;
+    if (s.isCollapsed) {
+        if (!deger) return;
+        const y = document.createElement("span"), r = s.getRangeAt(0);
+        y.setAttribute(ad, deger);
+        y.appendChild(document.createTextNode("\u200b"));
+        r.insertNode(y);
+        const r2 = document.createRange();
+        r2.setStart(y.firstChild, 1); r2.collapse(true);
+        s.removeAllRanges(); s.addRange(r2);
+        return;
+    }
+    const parcalar = ntParcalar();
+    parcalar.forEach(h => {
+        const p = h.parentNode, tek = p !== el && p.tagName === "SPAN" && p.childNodes.length === 1;
+        const dis = (tek ? p.parentNode : p).closest ? (tek ? p.parentNode : p).closest("span[" + ad + "]") : null;
+        const yeni = deger || (dis && el.contains(dis) && dis.getAttribute(ad) !== "varsayilan" ? "varsayilan" : "");
+        if (tek) {
+            if (yeni) p.setAttribute(ad, yeni); else p.removeAttribute(ad);
+            if (!p.attributes.length) { p.parentNode.insertBefore(h, p); p.remove(); }
+            return;
+        }
+        if (!yeni) return;
+        const y = document.createElement("span");
+        y.setAttribute(ad, yeni);
+        p.insertBefore(y, h);
+        y.appendChild(h);
     });
-    el.normalize();
+    ntParcaSec(parcalar);
+}
+/* VURGU RENGİ: "" vurguyu kaldırır; "sari" niteliksiz <mark>; diğerleri <mark data-vurgu>. */
+function ntVurgu(renk) {
+    const el = ntMetinEl(), parcalar = ntParcalar();
+    if (!el || !parcalar.length) return;
+    const sarili = n => n.parentNode && n.parentNode.closest ? n.parentNode.closest("mark") : null;
+    if (!renk) new Set(parcalar.map(sarili).filter(Boolean)).forEach(m => { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); });
+    else parcalar.forEach(h => {
+        let m = sarili(h);
+        if (!m || !el.contains(m)) { m = document.createElement("mark"); h.parentNode.insertBefore(m, h); m.appendChild(h); }
+        if (renk === "sari") m.removeAttribute("data-vurgu"); else m.setAttribute("data-vurgu", renk);
+    });
+    ntParcaSec(parcalar.filter(h => el.contains(h)));
+}
+/* Seçimin değdiği paragraf ve başlıklara nitelik verir (satır aralığı); deger "" ise kaldırır. */
+function ntBlokNitelik(ad, deger) {
+    const el = ntMetinEl(), s = window.getSelection();
+    if (!el || !s.rangeCount || !el.contains(s.anchorNode)) return;
+    if (!ntYakin("p, h1, h2, h3, li, td, th, pre, blockquote")) { try { document.execCommand("formatBlock", false, "p"); } catch (e) { /* biçimlenemedi */ } }
+    const r = window.getSelection().getRangeAt(0);
+    el.querySelectorAll("p, h1, h2, h3").forEach(b => { if (!r.intersectsNode(b)) return; if (deger) b.setAttribute(ad, deger); else b.removeAttribute(ad); });
+}
+/* GİRİNTİ: paragrafı sağa / sola kaydırır (0 - 6 basamak) */
+function ntGirinti(yon) {
+    const el = ntMetinEl(), s = window.getSelection();
+    if (!el || !s.rangeCount || !el.contains(s.anchorNode)) return;
+    if (ntYakin("li")) { try { document.execCommand(yon > 0 ? "indent" : "outdent"); } catch (e) { /* uygulanamadı */ } return; }
+    if (!ntYakin("p, h1, h2, h3, td, th, pre, blockquote")) { try { document.execCommand("formatBlock", false, "p"); } catch (e) { /* biçimlenemedi */ } }
+    const r = window.getSelection().getRangeAt(0);
+    el.querySelectorAll("p, h1, h2, h3").forEach(b => {
+        if (!r.intersectsNode(b)) return;
+        const g = Math.max(0, Math.min(6, (Number(b.dataset.girinti) || 0) + yon));
+        if (g) b.setAttribute("data-girinti", String(g)); else b.removeAttribute("data-girinti");
+    });
+}
+/* Renk seçenekleri: araç çubuğunun altındaki satır (yazı rengi / vurgu rengi); seçince hemen uygulanır */
+function ntPaletCiz() {
+    const kap = ntEl(".nt-renk-form");
+    if (!kap) return;
+    kap.textContent = "";
+    kap.hidden = !NT.palet;
+    ["renk", "vurgu"].forEach(k => { const b = ntEl(".nt-ab-" + k); if (b) b.setAttribute("aria-expanded", NT.palet === k ? "true" : "false"); });
+    if (!NT.palet) return;
+    const vurgu = NT.palet === "vurgu";
+    kap.appendChild(elYap("b", "", vurgu ? "Vurgu rengi" : "Yazı rengi"));
+    (vurgu ? NT_VURGU : NT_RENK).forEach(x => {
+        const b = elYap("button", "gl-cip gl-cip-tik nt-renk-cip nt-renk-" + (x[0] || "yok"), "");
+        b.type = "button"; b.dataset.renk = x[0]; b.dataset.tur = NT.palet;
+        b.append(elYap("span", "nt-renk-nokta", ""), document.createTextNode(x[1]));
+        b.addEventListener("mousedown", e => e.preventDefault());
+        b.onclick = () => { const tur = NT.palet; NT.palet = ""; ntPaletCiz(); ntSecimUygula(() => { if (tur === "vurgu") ntVurgu(x[0]); else ntStil("data-renk", x[0]); }); };
+        kap.appendChild(b);
+    });
+    kap.appendChild(gpDugme("Vazgeç", "nt-renk-vazgec", () => { NT.palet = ""; ntPaletCiz(); }));
+}
+/* Yazıdaki son seçimi geri koyar ve işlemi bir geri alma adımı olarak uygular (açılır liste / renk satırı seçimi kaydırır) */
+function ntSecimUygula(islem) {
+    const el = ntMetinEl();
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    const r = NT.sonSecim || NT.imlec;
+    if (r && el.contains(r.commonAncestorContainer)) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+    ntGecmisIsle();
+    islem();
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
 }
 function ntHiza(deger) {
     const el = ntMetinEl(), s = window.getSelection();
@@ -32511,6 +32620,7 @@ function ntKomut(k) {
     if (!el) return;
     if (k === "geri" || k === "ileri") { ntGeriAl(k === "geri" ? -1 : 1); return; }
     if (k === "gorsel") { const d = ntEl(".nt-dosya"); if (d) d.click(); return; }
+    if (k === "renk" || k === "vurgu") { NT.palet = NT.palet === k ? "" : k; ntPaletCiz(); return; }
     if (k === "bag") {
         const s0 = window.getSelection();
         NT.bagAralik = s0.rangeCount && el.contains(s0.anchorNode) ? s0.getRangeAt(0).cloneRange() : null;
@@ -32525,7 +32635,9 @@ function ntKomut(k) {
     else if (k === "italik") ex("italic");
     else if (k === "alti") ex("underline");
     else if (k === "ustu") ex("strikeThrough");
-    else if (k === "vurgu") ntSar("mark");
+    else if (k === "ust") ex("superscript");
+    else if (k === "alt") ex("subscript");
+    else if (k === "girintiart" || k === "girintiaz") ntGirinti(k === "girintiart" ? 1 : -1);
     else if (k === "metin") { if (ntYakin("blockquote")) ex("outdent"); ex("formatBlock", "p"); }
     else if (k === "b1" || k === "b2" || k === "b3") { const h = "h" + k[1]; ex("formatBlock", ntYakin(h) ? "p" : h); }
     else if (k === "alinti") { if (ntYakin("blockquote")) ex("outdent"); else ex("formatBlock", "blockquote"); }
@@ -32544,7 +32656,7 @@ function ntKomut(k) {
             if (!ntListeYap("yap")) { ex("insertUnorderedList"); l = ntYakin("ul"); if (l) l.dataset.tur = "yap"; }
         }
     } else if (k === "ayrac") ex("insertHorizontalRule");
-    else if (k === "sol" || k === "orta" || k === "sag") ntHiza(k);
+    else if (k === "sol" || k === "orta" || k === "sag" || k === "iki") ntHiza(k);
     else if (k === "temizle") { ex("removeFormat"); if (ntYakin("mark") || !window.getSelection().isCollapsed) { const s1 = window.getSelection(); if (!s1.isCollapsed) { const r1 = s1.getRangeAt(0); el.querySelectorAll("mark").forEach(m => { if (r1.intersectsNode(m)) { while (m.firstChild) m.parentNode.insertBefore(m.firstChild, m); m.remove(); } }); } } }
     else if (k === "tablo") {
         const hucre = t => "<" + t + "><br></" + t + ">", satir = t => "<tr>" + hucre(t).repeat(3) + "</tr>";
@@ -32585,17 +32697,36 @@ const NT_SIMGE = {
     bag: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
     tablo: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
     gorsel: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-8 8"/>',
-    temizle: '<path d="M5 6h11M10.5 6v12M8 18h5"/><path d="m15.5 13.5 5 5m0-5-5 5"/>'
+    temizle: '<path d="M5 6h11M10.5 6v12M8 18h5"/><path d="m15.5 13.5 5 5m0-5-5 5"/>',
+    iki: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+    girintiart: '<path d="M11 6h9M11 12h9M11 18h9M4 9l3 3-3 3"/>', girintiaz: '<path d="M11 6h9M11 12h9M11 18h9M7 9l-3 3 3 3"/>'
 };
+/* Açılır listeler: [komut, seçenekler, ipucu] */
+const NT_SEC = { yt: [NT_YT, "Yazı tipi"], boy: [NT_BOY, "Yazı boyu"], aralik: [NT_ARALIK, "Satır aralığı"], en: [NT_EN, "Sayfa eni: yazının sayfadaki genişliği"] };
 /* [komut, görünen (yazı ya da simge adı), ipucu, simge mi]; null: grup ayracı */
 const NT_ARAC = [["geri", "geri", "Geri al (Ctrl+Z)", 1], ["ileri", "ileri", "Yinele (Ctrl+Y)", 1], null,
+    ["sec:yt"], ["sec:boy"], null,
     ["metin", "Metin", "Düz metin"], ["b1", "B1", "Başlık 1"], ["b2", "B2", "Başlık 2"], ["b3", "B3", "Başlık 3"], null,
-    ["kalin", "K", "Kalın (Ctrl+B)"], ["italik", "İ", "İtalik (Ctrl+I)"], ["alti", "A", "Altı çizili (Ctrl+U)"], ["ustu", "Ü", "Üstü çizili"], ["vurgu", "vurgu", "Vurgula", 1], null,
+    ["kalin", "K", "Kalın (Ctrl+B)"], ["italik", "İ", "İtalik (Ctrl+I)"], ["alti", "A", "Altı çizili (Ctrl+U)"], ["ustu", "Ü", "Üstü çizili"], ["ust", "x²", "Üst simge"], ["alt", "x₂", "Alt simge"],
+    ["renk", "A", "Yazı rengi"], ["vurgu", "vurgu", "Vurgu rengi", 1], null,
     ["madde", "madde", "Madde listesi", 1], ["numara", "numara", "Numaralı liste", 1], ["yap", "yap", "Yapılacak listesi", 1], null,
     ["alinti", "alinti", "Alıntı", 1], ["kod", "kod", "Kod", 1], ["ayrac", "ayrac", "Ayraç çizgisi", 1], null,
-    ["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], null,
+    ["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], ["iki", "iki", "İki yana yasla", 1], null,
+    ["sec:aralik"], ["girintiaz", "girintiaz", "Girintiyi azalt", 1], ["girintiart", "girintiart", "Girintiyi artır", 1], null,
     ["bag", "bag", "Bağlantı (Ctrl+K)", 1], ["tablo", "tablo", "Tablo ekle", 1], ["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1], null,
-    ["temizle", "temizle", "Biçimi temizle", 1]];
+    ["temizle", "temizle", "Biçimi temizle", 1], null, ["sec:en"]];
+/* Açılır liste: seçince yazıdaki son seçime uygulanır (sayfa eni notun kendisine) */
+function ntAracSecim(k) {
+    const e = document.createElement("select"), tanim = NT_SEC[k];
+    e.className = "nt-sec nt-sec-" + k; e.title = tanim[1]; e.setAttribute("aria-label", tanim[1]);
+    tanim[0].forEach(x => { const o = document.createElement("option"); o.value = x[0]; o.textContent = x[1]; e.appendChild(o); });
+    e.onchange = () => {
+        const v = e.value;
+        if (k === "en") { if (NT.acik) { NT.acik.duzen = { en: v }; const m = ntMetinEl(); if (m) m.dataset.en = v; ntDegisti(); } return; }
+        ntSecimUygula(() => { if (k === "aralik") ntBlokNitelik("data-aralik", v); else ntStil(k === "yt" ? "data-yt" : "data-boy", v); });
+    };
+    return e;
+}
 function ntAracDugme(komut, gorunen, ipucu, simgeMi, tikla) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "nt-ab nt-ab-" + komut; b.title = ipucu; b.setAttribute("aria-label", ipucu);
@@ -32608,7 +32739,7 @@ function ntAracDugme(komut, gorunen, ipucu, simgeMi, tikla) {
 function ntAracCiz(kap) {
     kap.textContent = "";
     let grup = elYap("div", "nt-ag");
-    NT_ARAC.forEach(x => { if (!x) { kap.appendChild(grup); grup = elYap("div", "nt-ag"); return; } grup.appendChild(ntAracDugme(x[0], x[1], x[2], x[3])); });
+    NT_ARAC.forEach(x => { if (!x) { kap.appendChild(grup); grup = elYap("div", "nt-ag"); return; } grup.appendChild(x[0].indexOf("sec:") === 0 ? ntAracSecim(x[0].slice(4)) : ntAracDugme(x[0], x[1], x[2], x[3])); });
     kap.appendChild(grup);
     const ek = elYap("div", "nt-ag nt-arac-ek");
     ek.hidden = true;
@@ -32628,7 +32759,13 @@ function ntAracDurum() {
     bas("metin", !!blok && blok.tagName === "P" && !ntYakin("blockquote"));
     bas("alinti", !!ntYakin("blockquote")); bas("kod", !!ntYakin("pre")); bas("vurgu", !!ntYakin("mark")); bas("bag", !!ntYakin("a"));
     const hb = ntYakin("p, h1, h2, h3"), hz = hb ? hb.dataset.hiza || "sol" : "";
-    bas("sol", hz === "sol"); bas("orta", hz === "orta"); bas("sag", hz === "sag");
+    bas("sol", hz === "sol"); bas("orta", hz === "orta"); bas("sag", hz === "sag"); bas("iki", hz === "iki");
+    bas("ust", durum("superscript")); bas("alt", durum("subscript"));
+    /* açılır listeler imlecin olduğu yerin biçimini gösterir */
+    const secKoy = (k, v) => { const e = kap.querySelector(".nt-sec-" + k); if (e && document.activeElement !== e) e.value = [...e.options].some(o => o.value === v) ? v : ""; };
+    const sp = a => { const y = ntYakin("span[" + a + "]"); const v = y ? y.getAttribute(a) : ""; return v === "varsayilan" ? "" : v; };
+    if (icinde) { secKoy("yt", sp("data-yt")); secKoy("boy", sp("data-boy")); secKoy("aralik", hb ? hb.dataset.aralik || "" : ""); }
+    secKoy("en", (NT.acik && NT.acik.duzen && NT.acik.duzen.en) || "tam");
     const g = kap.querySelector(".nt-ab-geri"), i = kap.querySelector(".nt-ab-ileri");
     if (g) g.disabled = !(NT.gecmisNo > 0 || NT.gecmisZ || (NT.gecmis[NT.gecmisNo] && NT.gecmis[NT.gecmisNo].html !== el.innerHTML.replace(/ class="secili"/g, "")));
     if (i) i.disabled = NT.gecmisNo >= NT.gecmis.length - 1;
@@ -32750,22 +32887,23 @@ function ntKaydet(zorla) {
     if (!a || !me || !ae) return Promise.resolve();
     if (NT.suruyor) { NT.sonra = true; return NT.suruyor; }
     const html = ntSerile(me), ad = ae.value.replace(/\s+/g, " ").trim();
-    if (!zorla && html === NT.kayitliHtml && (ad === a.ad || !ad)) { if (NT.kayit !== "hata") NT.kayit = "tamam"; ntDurumYaz(); return Promise.resolve(); }
+    const duzen = JSON.stringify(a.duzen || { en: "tam" });
+    if (!zorla && html === NT.kayitliHtml && duzen === NT.kayitliDuzen && (ad === a.ad || !ad)) { if (NT.kayit !== "hata") NT.kayit = "tamam"; ntDurumYaz(); return Promise.resolve(); }
     NT.kayit = "suruyor";
     ntDurumYaz();
     const id = a.id;
-    NT.suruyor = ntIstek("kaydet", { id: id, ad: ad || a.ad, icerik: html }).then(j => {      /* (ad kutusu o an boşsa eski ad korunur) */
+    NT.suruyor = ntIstek("kaydet", { id: id, ad: ad || a.ad, icerik: html, duzen: JSON.parse(duzen) }).then(j => {      /* (ad kutusu o an boşsa eski ad korunur) */
         NT.suruyor = null;
         const tekrar = NT.sonra;
         NT.sonra = false;
         if (!NT.acik || NT.acik.id !== id) { ntListeCiz(); return; }
         if (j.tamam && j.acik) {
-            NT.kayitliHtml = html;
+            NT.kayitliHtml = html; NT.kayitliDuzen = duzen;
             NT.acik.metin = j.acik.metin; NT.acik.icerik = j.acik.icerik; NT.acik.ad = j.acik.ad; NT.acik.zaman = j.acik.zaman; NT.kayitHata = "";
             if (j.acik.surumler) { NT.acik.surumler = j.acik.surumler; ntSurumDugmeYaz(); if (NT.surumAcik) ntSurumCiz(); }
             const me2 = ntMetinEl(), ae2 = ntEl(".nt-ad");
             if (ae2 && document.activeElement !== ae2) ae2.value = j.acik.ad;
-            NT.kayit = (me2 && ntSerile(me2) !== html) || tekrar ? "bekliyor" : "tamam";
+            NT.kayit = (me2 && ntSerile(me2) !== html) || tekrar || JSON.stringify(NT.acik.duzen || { en: "tam" }) !== duzen ? "bekliyor" : "tamam";
         } else { NT.kayit = "hata"; NT.kayitHata = j.hata || ""; }
         ntDurumYaz();
         ntListeCiz();
@@ -33022,8 +33160,8 @@ function ntCiz() {
         arac.setAttribute("role", "toolbar");
         arac.setAttribute("aria-label", "Biçim araçları");
         ntAracCiz(arac);
-        const bagForm = elYap("div", "nt-bag-form"), aracBilgi = elYap("div", "nt-arac-bilgi");
-        bagForm.hidden = true; aracBilgi.hidden = true;
+        const bagForm = elYap("div", "nt-bag-form"), aracBilgi = elYap("div", "nt-arac-bilgi"), renkForm = elYap("div", "nt-renk-form");
+        bagForm.hidden = true; aracBilgi.hidden = true; renkForm.hidden = true;
         const dosya = document.createElement("input");
         dosya.type = "file"; dosya.className = "nt-dosya"; dosya.accept = "image/png,image/jpeg,image/gif,image/webp"; dosya.multiple = true; dosya.hidden = true;
         dosya.setAttribute("aria-label", "Nota eklenecek görsel");
@@ -33033,6 +33171,7 @@ function ntCiz() {
         metin.className = "nt-metin nt-icerik"; metin.contentEditable = "true"; metin.spellcheck = false;
         metin.setAttribute("role", "textbox"); metin.setAttribute("aria-multiline", "true"); metin.setAttribute("aria-label", "Notun metni");
         metin.dataset.bos = "Notunuzu yazın";
+        metin.dataset.en = (a.duzen && a.duzen.en) || "tam";
         metin.ntAcik = a;
         const taslak = a.taslak;
         delete a.taslak;
@@ -33044,7 +33183,7 @@ function ntCiz() {
         alt.appendChild(elYap("span", "nt-sayac", ""));
         const surPanel = elYap("div", "nt-surum-panel");
         surPanel.hidden = true;
-        sag.append(bas, surPanel, arac, bagForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
+        sag.append(bas, surPanel, arac, bagForm, renkForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
         sag.dataset.taslak = taslak !== undefined ? "1" : "";
     }
     govde.append(sol, sag);
@@ -33058,9 +33197,9 @@ function ntCiz() {
     if (yeniEl) {
         yeniEl.classList.toggle("bos", ntBosMu(yeniEl));
         /* yeni açılan not: kayıtlı hal ve geri alma yığını baştan; aynı notun yeniden çizimi: ikisi de korunur */
-        if (sag.dataset.taslak !== "1") { NT.kayitliHtml = ntSerile(yeniEl); ntGecmisSifirla(); NT.sonSecim = null; NT.imlec = null; NT.seciliGorsel = null; NT.baglanti = false; NT.aracHata = ""; }
+        if (sag.dataset.taslak !== "1") { NT.kayitliHtml = ntSerile(yeniEl); NT.kayitliDuzen = JSON.stringify(NT.acik.duzen || { en: "tam" }); ntGecmisSifirla(); NT.sonSecim = null; NT.imlec = null; NT.seciliGorsel = null; NT.baglanti = false; NT.aracHata = ""; NT.palet = ""; }
         else if (ntSerile(yeniEl) !== NT.kayitliHtml && NT.kayit === "tamam") ntDegisti();
-        ntBagCiz(); ntAracBilgi(); ntAracDurum(); ntDurumYaz(); ntKapsamYaz();
+        ntBagCiz(); ntPaletCiz(); ntAracBilgi(); ntAracDurum(); ntDurumYaz(); ntKapsamYaz();
     }
 }
 

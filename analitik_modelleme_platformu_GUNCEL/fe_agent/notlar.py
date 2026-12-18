@@ -164,7 +164,7 @@ def ac(kullanici, kimlik):
     k = DEFTER.oku(kullanici, kimlik)
     sur = _surumler(k)
     metin = str(k.get("metin") or "")
-    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": metin, "icerik": _icerik(k), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
+    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": metin, "icerik": _icerik(k), "duzen": _duzen(k.get("duzen")), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
             "surumler": [{"no": i, "zaman": x.get("zaman"), "uzunluk": len(x["metin"]), "onizleme": re.sub(r"\s+", " ", x["metin"]).strip()[:ONIZLEME_EN_UZUN]}
                          for i, x in reversed(list(enumerate(sur)))]}
 
@@ -188,12 +188,21 @@ def _surum_ekle(k, metin, zaman, icerik=None):
     return True
 
 
-def kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
+SAYFA_ENLERI = ("tam", "orta", "dar")       # notun sayfa eni (ekrandaki «Sayfa» secimi)
+
+
+def _duzen(d):
+    """Notun sayfa duzeni: {"en": "tam" | "orta" | "dar"}; bozuk / eksik deger "tam" sayilir."""
+    en = d.get("en") if isinstance(d, dict) else None
+    return {"en": en if en in SAYFA_ENLERI else "tam"}
+
+
+def kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None, duzen=None):
     with _KILIT:
-        return _kaydet(kullanici, kimlik, ad, metin, icerik)
+        return _kaydet(kullanici, kimlik, ad, metin, icerik, duzen)
 
 
-def _kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
+def _kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None, duzen=None):
     """Yalniz verilen alan degisir (ad ya da icerik). Hicbir sey degismediyse yazilmaz (zaman ilerlemez).
     icerik: ekrandan gelen bicimli icerik (HTML); TEMIZLENIR ve metni ondan turetilir. metin: duz metin (bicimsiz kayit)."""
     k = DEFTER.oku(kullanici, kimlik)
@@ -207,7 +216,8 @@ def _kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
     else:
         yeni_metin, yeni_icerik = eski, eski_icerik
     degisti = yeni_metin != eski or yeni_icerik != eski_icerik
-    if yeni_ad == k.get("ad") and not degisti:
+    yeni_duzen = _duzen(k.get("duzen")) if duzen is None else _duzen(duzen)
+    if yeni_ad == k.get("ad") and not degisti and yeni_duzen == _duzen(k.get("duzen")):
         return k
     if degisti:
         # ONCEKI hal surum olur: son surumun uzerinden yeterince zaman gectiyse ya da metnin buyuk kismi siliniyorsa
@@ -215,7 +225,7 @@ def _kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
         buyuk_silme = len(eski) - len(yeni_metin) >= max(200, 0.3 * len(eski))
         if buyuk_silme or time.time() - (k.get("surum_zaman") or k.get("olusturma") or 0) >= SURUM_ARALIK:
             _surum_ekle(k, eski, k.get("zaman"), eski_icerik)
-    k["ad"], k["metin"], k["icerik"] = yeni_ad, yeni_metin, yeni_icerik
+    k["ad"], k["metin"], k["icerik"], k["duzen"] = yeni_ad, yeni_metin, yeni_icerik, yeni_duzen
     return DEFTER.yaz(kullanici, k)
 
 
@@ -391,7 +401,7 @@ def islem(kullanici, ad, govde):
     if ad == "olustur":
         kimlik = olustur(kullanici, govde.get("ad"))
     elif ad == "kaydet":
-        kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"))
+        kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"), govde.get("duzen"))
     elif ad == "gorsel_ekle":
         cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
     elif ad == "sil":

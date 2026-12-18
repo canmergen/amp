@@ -319,8 +319,9 @@ SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar. Not BİÇİMLİ yazılır; metnin "
-     "üstündeki araç çubuğunda: geri al / yinele (Ctrl+Z, Ctrl+Y; adım adım), düz metin ve üç başlık düzeyi, kalın, "
-     "italik, altı çizili, üstü çizili, vurgu, madde listesi, numaralı liste, yapılacak listesi (kutusuna basınca "
+     "üstündeki araç çubuğunda: geri al / yinele (Ctrl+Z, Ctrl+Y; adım adım), yazı tipi, yazı boyu, düz metin ve üç "
+     "başlık düzeyi, kalın, italik, altı çizili, üstü çizili, üst / alt simge, yazı rengi, vurgu rengi, satır aralığı, "
+     "girinti, iki yana yaslama, sayfa eni (tam / orta / dar), madde listesi, numaralı liste, yapılacak listesi (kutusuna basınca "
      "işaretlenir), alıntı, kod, ayraç çizgisi, sola / ortaya / sağa hizalama, bağlantı, tablo (imleç tablodayken satır "
      "ve sütun eklenir, silinir) ve görsel (dosyadan seçilir, yapıştırılır ya da sürüklenir; seçilince boyu "
      "ayarlanır). Satır başında «# », «- », «1. », «[] », «> » yazıp boşluğa basmak da başlık, liste, yapılacak "

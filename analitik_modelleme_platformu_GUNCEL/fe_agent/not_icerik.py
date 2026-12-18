@@ -7,10 +7,13 @@ NE
   kalir, gerisi (betik, stil, olay nitelikleri, bilinmeyen etiket) atilir. Boylece kayda calisabilir kod giremez;
   baska yerden yapistirilan (Word, web sayfasi) icerik de sadelesir.
 
-  IZINLI: p, br, h1-h3, strong / b, em / i, u, s, mark, code, pre, blockquote, ul, ol, li, hr, a (href: http, https,
-          mailto), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
+  IZINLI: p, br, h1-h3, strong / b, em / i, u, s, sup, sub, mark, span, code, pre, blockquote, ul, ol, li, hr,
+          a (href: http, https, mailto), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
   NITELIK: a[href]; img[data-gorsel, data-en]; ul[data-tur="yap"] (yapilacak listesi); li[data-tik="0|1"];
-           p, h1-h3[data-hiza="orta|sag"]. Baska nitelik (style, class, on...) atilir.
+           p, h1-h3[data-hiza (orta, sag, iki), data-aralik (satir araligi), data-girinti (1-6)];
+           span[data-yt (yazi tipi), data-boy (yazi boyu), data-renk (yazi rengi)]; mark[data-vurgu (vurgu rengi)].
+           Degerler SABIT listelerden secilir (YAZI_TIPLERI, YAZI_BOYLARI, ...); listede olmayan deger ve baska her
+           nitelik (style, class, on...) atilir. Hicbir niteligi kalmayan span acilir (yazisi kalir).
 
   duz_metin: icerigin yazi hali (arama, liste onizlemesi ve dil modeli icin). Dil modeli burada kullanilmaz.
 """
@@ -26,7 +29,15 @@ GORSEL_EN_BUYUK = 3 * 1024 * 1024     # bir gorselin en cok boyutu (bayt)
 DERINLIK_EN_COK = 40
 _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
 
-IZINLI = frozenset("p br h1 h2 h3 strong b em i u s mark code pre blockquote ul ol li hr a table thead tbody tr th td img".split())
+IZINLI = frozenset("p br h1 h2 h3 strong b em i u s sup sub mark span code pre blockquote ul ol li hr a table thead tbody tr th td img".split())
+# Bicim degerleri (ekrandaki listelerle AYNI: webapp/app.js NT_YT, NT_BOY, NT_RENK, NT_VURGU, NT_ARALIK)
+YAZI_TIPLERI = frozenset("varsayilan arial calibri verdana tahoma times georgia courier consolas".split())
+YAZI_BOYLARI = frozenset("varsayilan 10 11 12 14 16 18 20 24 28 36 48".split())
+YAZI_RENKLERI = frozenset("varsayilan kirmizi turuncu yesil mavi mor gri".split())
+VURGU_RENKLERI = frozenset("yesil mavi pembe gri".split())          # (nitelik yoksa sari)
+SATIR_ARALIKLARI = frozenset(("1", "1.15", "1.5", "2"))
+GIRINTILER = frozenset("123456")
+HIZALAR = frozenset(("orta", "sag", "iki"))
 ESLE = {"div": "p", "strike": "s", "del": "s", "h4": "h3", "h5": "h3", "h6": "h3"}
 BOS = frozenset(("br", "hr", "img"))
 # icerigiyle birlikte atilanlar (yazisi da alinmaz)
@@ -41,7 +52,7 @@ _HREF = re.compile(r"^(https?://|mailto:)[^\s\"'<>`]{1,2000}$", re.I)
 class _Temizleyici(HTMLParser):
     def __init__(self):
         HTMLParser.__init__(self, convert_charrefs=True)
-        self.cikti, self.yigin, self.atla = [], [], 0
+        self.cikti, self.yigin, self.atla, self.span_yigin = [], [], 0, []
 
     def _kapat(self, etiket):
         """Yigindaki en ustteki etiket'e kadar (o dahil) kapatir."""
@@ -78,8 +89,19 @@ class _Temizleyici(HTMLParser):
             nitelik = ' data-tur="yap"'
         elif tag == "li" and a.get("data-tik") in ("0", "1"):
             nitelik = ' data-tik="%s"' % a["data-tik"]
-        elif tag in PARAGRAF and a.get("data-hiza") in ("orta", "sag"):
-            nitelik = ' data-hiza="%s"' % a["data-hiza"]
+        elif tag in PARAGRAF:
+            for ad, izinli in (("data-hiza", HIZALAR), ("data-aralik", SATIR_ARALIKLARI), ("data-girinti", GIRINTILER)):
+                if a.get(ad) in izinli:
+                    nitelik += ' %s="%s"' % (ad, a[ad])
+        elif tag == "span":
+            for ad, izinli in (("data-yt", YAZI_TIPLERI), ("data-boy", YAZI_BOYLARI), ("data-renk", YAZI_RENKLERI)):
+                if a.get(ad) in izinli:
+                    nitelik += ' %s="%s"' % (ad, a[ad])
+            self.span_yigin.append(bool(nitelik))
+            if not nitelik:
+                return                      # bicimi olmayan span: etiket atilir, yazisi kalir
+        elif tag == "mark" and a.get("data-vurgu") in VURGU_RENKLERI:
+            nitelik = ' data-vurgu="%s"' % a["data-vurgu"]
         if tag in BLOK:
             # acik paragraf / baslik icinde yeni blok baslamaz: once o kapanir (ic ice <p> olmaz)
             for i in range(len(self.yigin) - 1, -1, -1):
@@ -119,6 +141,9 @@ class _Temizleyici(HTMLParser):
         if self.atla:
             return
         tag = ESLE.get(tag, tag)
+        if tag == "span":
+            if not self.span_yigin or not self.span_yigin.pop():
+                return                      # acilisi atilmis (bicimsiz) span: kapanisi da atilir
         if tag in IZINLI and tag not in BOS and tag in self.yigin:
             self._kapat(tag)
 
@@ -143,7 +168,7 @@ def temizle(icerik):
         t.close()
     except Exception:           # pylint: disable=broad-except
         raise AdimHatasi("Notun içeriği okunamadı.")
-    temiz = re.sub(r"<(p|h[1-3])( data-hiza=\"[a-z]+\")?></\1>", "", t.sonuc())      # ici bos paragraf / baslik (satir bosluklari <p><br></p> olarak kalir)
+    temiz = re.sub(r"<(p|h[1-3])(?: data-[a-z]+=\"[a-z0-9.]+\")*></\1>", "", t.sonuc())      # ici bos paragraf / baslik (satir bosluklari <p><br></p> olarak kalir)
     if len(temiz) > ICERIK_EN_UZUN:
         raise AdimHatasi("Not çok uzun (en çok %s karakter); kaydedilemedi." % "{:,}".format(ICERIK_EN_UZUN).replace(",", "."))
     return temiz
@@ -204,7 +229,7 @@ def duz_metin(icerik):
     d = _Duzlestirici()
     d.feed(str(icerik or ""))
     d.close()
-    metin = "".join(d.cikti).replace("\xa0", " ")
+    metin = "".join(d.cikti).replace("\xa0", " ").replace("\u200b", "")
     metin = "\n".join(s.rstrip() for s in metin.split("\n"))
     return re.sub(r"\n{3,}", "\n\n", metin).strip()
 
