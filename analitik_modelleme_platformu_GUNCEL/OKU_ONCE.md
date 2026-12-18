@@ -6727,3 +6727,19 @@ sohbet).
   «Model Sohbeti» kilitli kalır. Ana Sayfa'daki «Asistanla Sohbet» kartı durur; metni yuvarlak düğmeyi anlatır.
 - **Test.** `rehber_ui.js` (26), `rehber2_ui.js` (24), `rehber_yer_ui.js` (23): her sayfada görünme, sol barda satır
   olmaması, «Büyüt» (eşit kenar boşluğu, ortalı sütun, düğmenin gizlenmesi, hatırlanma, «Küçült» ile eski boyut).
+
+## Asistan: mesajlarda yuvarlak görseller (asistan: robot, kullanıcı: rastgele yüz)
+
+Kullanıcının isteği: sohbette (büyük pencerede de) asistanın konuştuğu belli olsun diye solunda robotun görseli, kullanıcının
+mesajında da bir kişi görseli olsun; kişi `people.png` içinden rastgele seçilsin, sayfa yenilenince başkası gelebilsin.
+
+- **Satır.** Her mesaj bir satırdır (`.rehber-satir`): yuvarlak görsel (`.rehber-yuz`) + balon. Asistanınki SOLDA, kırmızı
+  halkalı, düğmedeki robot görseliyle aynı (`gorsel/robot`). Kullanıcınınki SAĞDA, siyah halkalı. İkisi aynı boyda (küçük
+  pencerede 32, büyük pencerede 44 piksel); listenin iki kenarına eşit uzaklıkta.
+- **Kullanıcının yüzü.** `backend.py` `GORSELLER["kisiler"] = "people.png"`: TEK dosya, 5 sütun × 3 satır yüz
+  (`KISI_IZGARA`). Ön yüz sayfa her yüklendiğinde rastgele bir hücre seçer (`kisiSec`), hücredeki çizimin sınırını bulur
+  (beyaz kenar atılır) ve üstten başlayan kare keser (baş ve omuzlar). Yüz o yükleme boyunca aynı kalır. Dosyadaki yüz
+  sayısı ya da dizilişi değişirse `KISI_IZGARA` güncellenir.
+- **Görsel yoksa** yuvarlağın içinde çizgi simge durur (asistan: konuşma balonu, kullanıcı: kişi).
+- **Test.** `rehber2_ui.js` (29): görsellerin yeri, boyu, simetrisi; yüzün seçilen hücreden kesildiği (hücre renginden);
+  büyük pencere; 8 yüklemede en az 2 ayrı yüz; görsel yokken çizgi simge.

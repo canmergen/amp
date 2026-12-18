@@ -56,6 +56,9 @@ GORSELLER = {
     # ROBOT HER YERDE AYNI GORSEL (robot_head.png): sohbetteki avatar (ilk mesajda, normal konusmada,
     # arkada is surerken) ve soldaki suruklenen Platform Rehberi dugmesi. On yuz hepsini "robot"
     # anahtarindan ister; eski anahtarlar (karsilama, bot, dusunme, rehber) da ayni dosyayi verir.
+    # Asistan sohbetinde KULLANICININ mesajlarinin yanindaki yuz: 5 sutun x 3 satir yuzden olusan tek gorsel; on yuz
+    # sayfa her yuklendiginde icinden rastgele bir yuzu keser (app.js: rehberKur, KISI_IZGARA).
+    "kisiler":    "people.png",
     "robot":      "robot_head.png",
     "karsilama":  "robot_head.png",
     "bot":        "robot_head.png",

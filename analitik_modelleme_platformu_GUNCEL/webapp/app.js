@@ -30241,7 +30241,72 @@ calismaAc();
         g.style.cssText = "width:100%;height:100%;object-fit:contain;padding:3px;box-sizing:border-box;pointer-events:none;user-select:none;";
         g.onload = () => { dugme.textContent = ""; dugme.appendChild(g); dugme.classList.add("gorselli"); };
         g.src = src;
+        yuzSrc.rehber = src;
+        yuzleriYaz();
     }, () => { /* çizgi simge kalır */ }, true, false);
+    /* MESAJLARDAKİ YUVARLAK GÖRSELLER: asistanın mesajının SOLUNDA robotun görseli (düğmedekiyle aynı), kullanıcının
+       mesajının SAĞINDA «kisiler» görselinden (people.png: KISI_IZGARA sütun × satır yüz) bir yüz. Yüz sayfa HER
+       YÜKLENDİĞİNDE rastgele seçilir ve o yükleme boyunca aynı kalır. Görsel gelene kadar / gelmezse çizgi simge durur. */
+    const KISI_IZGARA = [5, 3];
+    const yuzSrc = { rehber: "", kullanici: "" };
+    const YUZ_SIMGE = {
+        rehber: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>',
+        kullanici: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
+    };
+    const yuzYaz = el => {
+        const src = yuzSrc[el.dataset.rol];
+        if (!src || el.querySelector("img")) return;
+        const g = new Image();
+        g.alt = "";
+        g.draggable = false;
+        g.src = src;
+        el.textContent = "";
+        el.appendChild(g);
+    };
+    function yuzleriYaz() { try { liste.querySelectorAll(".rehber-yuz").forEach(yuzYaz); } catch (e) { /* liste henüz kurulmadı */ } }
+    const yuzYap = rol => {
+        const y = elYap("span", "rehber-yuz", "");
+        y.dataset.rol = rol;
+        y.setAttribute("aria-hidden", "true");
+        y.innerHTML = YUZ_SIMGE[rol];
+        yuzYaz(y);
+        return y;
+    };
+    /* Izgaradaki bir yüzü keser: hücrenin içindeki çizimin sınırı bulunur (beyaz / saydam kenar atılır), üstten
+       başlayan KARE alınır (baş ve omuzlar; yuvarlağa oturur). Kesilemezse yüz gösterilmez (çizgi simge kalır). */
+    (function kisiSec() {
+        const ham = new Image();
+        ham.onload = () => {
+            try {
+                const adet = KISI_IZGARA[0] * KISI_IZGARA[1], no = Math.min(adet - 1, Math.floor(Math.random() * adet));
+                const hw = Math.floor(ham.naturalWidth / KISI_IZGARA[0]), hh = Math.floor(ham.naturalHeight / KISI_IZGARA[1]);
+                if (hw < 4 || hh < 4) return;
+                const c = document.createElement("canvas");
+                c.width = hw; c.height = hh;
+                const g = c.getContext("2d");
+                g.drawImage(ham, (no % KISI_IZGARA[0]) * hw, Math.floor(no / KISI_IZGARA[0]) * hh, hw, hh, 0, 0, hw, hh);
+                const a = g.getImageData(0, 0, hw, hh).data;
+                let x0 = hw, y0 = hh, x1 = -1, y1 = -1;
+                for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+                    const i = (y * hw + x) * 4;
+                    if (a[i + 3] > 20 && !(a[i] > 235 && a[i + 1] > 235 && a[i + 2] > 235)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                }
+                if (x1 < x0 || y1 < y0) return;
+                const bw = x1 - x0 + 1, bh = y1 - y0 + 1, kenar = Math.min(bw, bh), boy = Math.min(160, kenar);
+                const k = document.createElement("canvas");
+                k.width = boy; k.height = boy;
+                const kg = k.getContext("2d");
+                kg.fillStyle = "#ffffff";
+                kg.fillRect(0, 0, boy, boy);
+                kg.drawImage(c, x0 + Math.floor((bw - kenar) / 2), y0, kenar, kenar, 0, 0, boy, boy);
+                yuzSrc.kullanici = k.toDataURL("image/png");
+                dugme.dataset.kisi = String(no);          /* (hangi yüz seçildi: denetim için) */
+                yuzleriYaz();
+            } catch (e) { /* kesilemedi: çizgi simge kalır */ }
+        };
+        ham.onerror = () => { /* görsel yok: çizgi simge kalır */ };
+        ham.src = getWebAppBackendUrl("gorsel/kisiler");
+    })();
     const pencere = elYap("div", "", "");
     pencere.id = "rehber-pencere";
     pencere.hidden = true;
@@ -30326,14 +30391,18 @@ calismaAc();
     const ORNEKLER = ["Şu an hangi adımdayım, burada ne yapılıyor?", "Bütün iş akışını kısaca anlat.",
                       "IV nedir, nasıl okunur?", "Kodun kararı ile dil modelinin kararı arasındaki fark ne?"];
     const asagi = () => { liste.scrollTop = liste.scrollHeight; };
+    /* Her mesaj bir SATIR: yuvarlak görsel + balon. Asistanın görseli solda, kullanıcınınki sağda. */
     const msjEkle = (rol, metin, sinif) => {
+        const satir = elYap("div", "rehber-satir " + rol);
         const m = elYap("div", "rehber-msj " + rol + (sinif ? " " + sinif : ""));
         if (rol === "rehber" && sinif !== "bekle") m.appendChild(balonIcerikYap("bot", metin, false));
         else m.textContent = metin;
-        liste.appendChild(m);
+        satir.append(yuzYap(rol), m);
+        liste.appendChild(satir);
         asagi();
         return m;
     };
+    const msjSil = m => { const sr = m.closest(".rehber-satir"); (sr || m).remove(); };
     const bosCiz = () => {
         liste.textContent = "";
         if (ozet || gecmis.length) {
@@ -30366,7 +30435,7 @@ calismaAc();
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ oturum_id: OTURUM_ID, mesaj: metin, gecmis: gecmis.slice(-6), ozet: ozet })
         }).then(r => r.json()).then(j => {
-            bekle.remove();
+            msjSil(bekle);
             if (!j.tamam) { msjEkle("rehber", j.hata || "Rehber şu an cevap veremiyor.", "hata"); return; }
             msjEkle("rehber", j.cevap, j.konu_disi ? "dis" : "");
             if (!j.konu_disi) gecmis.push({ rol: "kullanici", metin: metin }, { rol: "rehber", metin: j.cevap });
@@ -30374,7 +30443,7 @@ calismaAc();
             bellekYaz();
             ozetGuncelle();
         }).catch(() => {
-            bekle.remove();
+            msjSil(bekle);
             msjEkle("rehber", "Rehbere ulaşılamadı; biraz sonra yeniden deneyin.", "hata");
         }).finally(() => { mesgulR = false; yolla.disabled = false; if (!pencere.hidden) yazi.focus({ preventScroll: true }); });
     }
@@ -31510,7 +31579,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s9ae873bda1", html: "h0a30262d24" };
+const AMP_DOSYA_SURUM = { stil: "s20d49e88a2", html: "h0a30262d24" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
