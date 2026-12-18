@@ -6665,21 +6665,23 @@ Kullanıcının şikâyeti: yazının yeri belli değil, «İptal» ayrı satır
   hücrelerde «…» yoktur, hücre kırpılmaz; tablo kendi kutusunda yatay kayar; «Kolon adında ara» kolonu buldurur. Tek kırpma:
   2.000 karakterden uzun tek bir metin değeri (sunucu, `ONIZLEME_HUCRE_EN_UZUN`).
 
-## Bölüm numaraları «blok.sıra» oldu (02.1 Kolon Özeti); kapalı blokta bölümler alt alta ve ne yapıldığıyla; «İsteğe Bağlı» çipi
+## Bölüm numaraları «blok.sıra» oldu (2.1 Kolon Özeti); kapalı blokta bölümler alt alta ve ne yapıldığıyla; «İsteğe Bağlı» çipi
 
 Kullanıcının istekleri: isteğe bağlı bölümlerin adının yanında «İsteğe Bağlı» yazsın; kapalı bloklarda yalnız başlık değil
-içindeki bölümler de görünsün; bölümler alt alta, ne yapıldıklarıyla ve BULUNDUKLARI bloğa göre numaralansın.
+içindeki bölümler de görünsün; bölümler alt alta, ne yapıldıklarıyla ve BULUNDUKLARI bloğa göre numaralansın; numaranın başında
+sıfır OLMASIN (1.2; «01.2» değil).
 
-- **Numara.** Bölüm numarası artık `bolumNo(t, n)` ile «blok.sıra» biçimindedir; blok numaraları iki hanelidir (01–05):
-  01.1 İlk Satırlar, 01.2 Çalışılacak Kolonlar, 01.3 Hazırlık Adımları, 01.4 Tekil Kimlik / Hedef / Dönem / Segment, 01.5
-  Sonraki Hazırlık Adımları | 02.1 Kolon Özeti | 03.1 Tablo Açıklaması, 03.2 Kolon Açıklamaları | 04.1 Kimlik İçi Profil,
-  04.2 Dil Modelinin Düzenleme Önerisi, 04.3 Kimlik Başına Özetleme, 04.4 Sade Veri Seti | 05.1 Strateji, 05.2 Veri Seti, 05.3
-  Örneklemin Kolon Özeti. Sade tablonun kendi sekmesinde (düzenleme bloğu yok) örneklem 04.1–04.3; sunucu tablosunda hazırlık
-  adımları yok: roller 01.3. Metinlerdeki bütün göndermeler aynı işlevden gelir (elle yazılmış numara kalmadı; ek: `noDe`).
-  Sunucudaki tek mesaj da güncellendi (`kaynak_sayfa`: «… (01.3, 01.5) … (04.3)»). Baz tablo (Birleştirme) sayfasının kendi
+- **Numara.** Bölüm numarası `bolumNo(t, n)` ile «blok.sıra» biçimindedir; blok numaraları tek hanelidir (1–5), başta sıfır
+  yoktur: 1.1 İlk Satırlar, 1.2 Çalışılacak Kolonlar, 1.3 Hazırlık Adımları, 1.4 Tekil Kimlik / Hedef / Dönem / Segment, 1.5
+  Sonraki Hazırlık Adımları | 2.1 Kolon Özeti | 3.1 Tablo Açıklaması, 3.2 Kolon Açıklamaları | 4.1 Kimlik İçi Profil,
+  4.2 Dil Modelinin Düzenleme Önerisi, 4.3 Kimlik Başına Özetleme, 4.4 Sade Veri Seti | 5.1 Strateji, 5.2 Veri Seti, 5.3
+  Örneklemin Kolon Özeti. Sade tablonun kendi sekmesinde (düzenleme bloğu yok) örneklem 4.1–4.3; sunucu tablosunda hazırlık
+  adımları yok: roller 1.3. Metinlerdeki bütün göndermeler aynı işlevden gelir (elle yazılmış numara kalmadı; ek: `noDe`).
+  Sunucudaki tek mesaj da aynı biçimdedir (`kaynak_sayfa`: «… (1.3, 1.5) … (4.3)»). Baz tablo (Birleştirme) sayfasının kendi
   01–05 numaraları değişmedi.
-- **Bilinen benzerlik.** Sayfanın akıştaki numarası «01.2 Kaynak Tablolar»dır; sayfa içindeki «01.2 Çalışılacak Kolonlar» ona
-  benzer görünür. Kullanıcıya söylendi.
+- **Neden sıfırsız.** İlk sürümde numaralar «01.2» biçimindeydi; sayfanın akıştaki numarası da «01.2 Kaynak Tablolar» olduğu
+  için sayfa içindeki «01.2 Çalışılacak Kolonlar» onunla karışıyordu. Kullanıcı kararı: sayfa içi numaralar sıfırsız (1.2).
 - **Kapalı blok.** Başlık şeridinin altında o bloğun bölümleri ALT ALTA: numara, ad ve o bölümde ne yapıldığı (`BLOK_BOLUM`).
   Kapalı blok gerçekten gridir (`--metin-tamam`; bu temada `--metin-soluk` siyahtır) ve zemini tek renktir.
-- **«İsteğe Bağlı».** 01.3 ve 01.5 başlıklarında adın hemen yanında mavi çip; açıklama cümlesinden «İsteğe bağlı.» çıkarıldı.
+- **«İsteğe Bağlı».** 1.2, 1.3 ve 1.5 başlıklarında adın hemen yanında mavi çip (`istegeBagli`); 1.3 ve 1.5'in açıklama
+  cümlesinden «İsteğe bağlı.» çıkarıldı. 1.2'de hiçbir kolon çıkarılmazsa tablonun bütün kolonlarıyla çalışılır.

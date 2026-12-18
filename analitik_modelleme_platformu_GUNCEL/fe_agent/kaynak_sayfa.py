@@ -2532,7 +2532,7 @@ def sade_olustur(durum, tablo, esli=False):
     if ek.get("hedef_ek"):
         neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"], adimdan=not hedef_ek(t))
         if neden:
-            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (01.4)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (01.3, 01.5) ya da özetlemenin anahtarını (04.3) düzeltin."))
+            raise AdimHatasi("Hedef başka tablodan alınamıyor: %s %s" % (neden, "Tanımı düzeltin ya da kaldırın (1.4)." if hedef_ek(t) else "Hedefi alan hazırlık adımını (1.3, 1.5) ya da özetlemenin anahtarını (4.3) düzeltin."))
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
             return
