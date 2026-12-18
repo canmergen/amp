@@ -30454,12 +30454,19 @@ calismaAc();
     const yolla = elYap("button", "", "Sor");
     yolla.type = "button";
     giris.append(yazi, yolla);
-    /* BOYUT TUTAMAĞI: pencerenin düğmeden uzak üst köşesinde; sürükleyince pencere büyür / küçülür. */
+    /* BOYUT: pencere ÇEKİLEREK büyütülür / küçültülür: ÜST KENAR (yükseklik), düğmeden UZAK YAN KENAR (genişlik) ve o
+       ikisinin birleştiği KÖŞE (ikisi birden; köşede tutamak çizgileri görünür). Pencerenin alt kenarı düğmeye bağlıdır. */
     const tut = elYap("div", "rehber-tut", "");
     tut.title = "Boyutu değiştirmek için sürükleyin";
     tut.setAttribute("aria-hidden", "true");
-    tut.style.cssText = "position:absolute;top:0;right:0;width:16px;height:16px;cursor:nesw-resize;touch-action:none;z-index:2;";
-    pencere.append(bas, not, liste, giris, tut);
+    tut.style.cssText = "position:absolute;top:0;right:0;width:20px;height:20px;cursor:nesw-resize;touch-action:none;z-index:3;";
+    const kenarUst = elYap("div", "rehber-kenar ust", ""), kenarYan = elYap("div", "rehber-kenar yan", "");
+    [kenarUst, kenarYan].forEach(k => { k.title = "Boyutu değiştirmek için sürükleyin"; k.setAttribute("aria-hidden", "true"); });
+    const ekranOrnek = elYap("div", "rehber-ekran-ornek");
+    ekranOrnek.hidden = true;
+    ekranOrnek.setAttribute("aria-label", "Bu ekranla ilgili örnek sorular");
+    pencere.append(bas, not, liste, ekranOrnek, giris, kenarUst, kenarYan, tut);
+    pencere.addEventListener("pointerenter", () => { if (!pencere.hidden) ekranOrnekCiz(); });
     document.body.append(dugme, pencere);
 
     /* ---- GÖRSELİMİ SEÇ ve GÖRSEL AYARI ----
@@ -30605,6 +30612,7 @@ calismaAc();
         secDugme.setAttribute("aria-pressed", mod === "secim" ? "true" : "false");
         ayarDugme.setAttribute("aria-pressed", mod === "ayar" ? "true" : "false");
         if (mod) ayarCiz(); else { ayarPanel.remove(); ayarPanel = null; asagi(); }
+        ekranOrnekCiz();
     }
     /* ayarGec(mod): kaydedilmemiş ayar varken önce sorar (iki adım); yoksa doğrudan geçer */
     function ayarGec(mod) {
@@ -30660,7 +30668,8 @@ calismaAc();
                       "IV nedir, nasıl okunur?", "Kodun kararı ile dil modelinin kararı arasındaki fark ne?"];
     /* ---- EKRAN BİLGİSİ: her soruyla giden «şu an ekranda ne var» ----
        sayfa: açık sayfa; analiz: açık analiz alanı; kaynak_tablo: Kaynak Tablolar'da açık sekme (tablonun adı ya da
-       «#birlestirme»); pano: Gösterge Paneli'nde açık panonun kimliği; basliklar: EKRANDA GÖRÜNEN başlıklar (yukarıdan
+       «#birlestirme»); pano: Gösterge Paneli'nde açık panonun kimliği; not_id / tahta_id: Notlar'da / Tasarım Tahtası'nda
+       açık kaydın kimliği; basliklar: EKRANDA GÖRÜNEN başlıklar (yukarıdan
        aşağı, en çok 40; tablo hücrelerindeki değerler GİTMEZ). Tablonun ve panonun içeriğini sunucu kendi kaydından okur. */
     const BASLIK_SECICI = "h1, h2, h3, h4, [role='heading'], .kts-bolum-bas > b, .blok-ad, .gp-kart-baslik, .gp-pano-ad, .dg-sekme.secili .kts-sekme-ad";
     const ekranBilgisi = () => {
@@ -30670,6 +30679,9 @@ calismaAc();
             const sk = kok && kok.querySelector(".kts-sekme.secili");
             if (sayfa === "calisma" && sk && sk.getClientRects().length) e.kaynak_tablo = sk.dataset.tablo || "";
             if (sayfa === "dashboard" && GP.acik && GP.acik.pano) e.pano = GP.acik.pano.id;
+            /* (Notlar / Tasarım Tahtası: açık kaydın kimliği gider; içeriğini sunucu kullanıcının KENDİ kaydından okur) */
+            if (sayfa === "notlar" && NT.acik) e.not_id = NT.acik.id;
+            if (sayfa === "tasarim" && TT.acik) e.tahta_id = TT.acik.id;
             if (kok) kok.querySelectorAll(BASLIK_SECICI).forEach(el => {
                 if (e.basliklar.length >= 40) return;
                 const r = el.getBoundingClientRect();
@@ -30682,13 +30694,36 @@ calismaAc();
     };
     /* Boş sohbette gösterilen örnek sorular: ilk ikisi BULUNULAN EKRANA göre (pano açıksa pano, tablo sekmesi açıksa
        tablo), sonra genel ikisi. */
+    /* ekranOrnekleri: BULUNULAN EKRANLA ilgili, asistanın cevaplayabildiği sorular (en çok üç). Asistan bu ekranların
+       bilgisini sunucudan alır (rehber.py: SAYFA_BILGISI, açık tablo / pano, ekrandaki başlıklar). */
+    const ekranOrnekleri = e => {
+        if (e.pano) return ["Bu panodaki kartları yorumla.", "Bu panoda dikkat çeken ne?", "Bu panoya hangi kartları ekleyebilirim?"];
+        if (e.sayfa === "dashboard") return ["Gösterge Paneli ne işe yarar?", "Hangi analiz kartlarını ekleyebilirim?", "Pano nasıl oluşturulur?"];
+        if (e.kaynak_tablo && e.kaynak_tablo !== "#birlestirme") return ["Bu tabloda sırada ne yapmalıyım?", "Bu tabloda boş oranı en yüksek kolonlar hangileri?", "Bu tabloda hangi bloklar onaylandı?"];
+        if (e.sayfa === "notlar") return e.not_id ? ["Notlar sayfasında neler yapabilirim?", "Açık notumu özetle.", "Silinen notu nasıl geri getiririm?"]
+            : ["Notlar sayfasında neler yapabilirim?", "Silinen notu nasıl geri getiririm?", "Dil modeli notumda neler yapabilir?"];
+        if (e.sayfa === "tasarim") return e.tahta_id ? ["Tasarım Tahtası'nda neler çizebilirim?", "Açık tahtadaki akışı anlat.", "Şema önerisi nasıl çalışır?"]
+            : ["Tasarım Tahtası'nda neler çizebilirim?", "Şema önerisi nasıl çalışır?", "Çizimi resim olarak nasıl indiririm?"];
+        if (e.sayfa === "anasayfa") return ["Bu platformda neler yapabilirim?", "Bütün iş akışını kısaca anlat.", "Notlar ve Tasarım Tahtası ne işe yarar?"];
+        return ["Şu an hangi adımdayım, burada ne yapılıyor?", "Bu ekranda neler var?", "Bu adımdan sonra ne geliyor?"];
+    };
     const ornekSorular = () => {
         const e = ekranBilgisi();
-        if (e.pano) return ["Bu panodaki kartları yorumla.", "Bu panoda dikkat çeken ne?", ORNEKLER[2], ORNEKLER[1]];
-        if (e.sayfa === "dashboard") return ["Gösterge Paneli ne işe yarar?", "Hangi analiz kartlarını ekleyebilirim?", ORNEKLER[2], ORNEKLER[1]];
-        if (e.kaynak_tablo && e.kaynak_tablo !== "#birlestirme") return ["Bu tabloda sırada ne yapmalıyım?", "Bu tabloda boş oranı en yüksek kolonlar hangileri?", ORNEKLER[2], ORNEKLER[1]];
+        if (e.pano || e.sayfa === "dashboard" || e.sayfa === "notlar" || e.sayfa === "tasarim" || (e.kaynak_tablo && e.kaynak_tablo !== "#birlestirme")) return ekranOrnekleri(e).slice(0, 2).concat([ORNEKLER[2], ORNEKLER[1]]);
         return ORNEKLER;
     };
+    /* SOHBET SÜRERKEN de ekranla ilgili örnek sorular: yazma kutusunun üstündeki satır (boş sohbette gizli: orada örnekler
+       listede durur). Pencere açılınca, cevap gelince ve pencereye girilince bulunulan ekrana göre yenilenir. */
+    function ekranOrnekCiz() {
+        const gizle = bosMu || !!ayarPanel;
+        ekranOrnek.hidden = gizle;
+        if (gizle) { ekranOrnek.textContent = ""; return; }
+        const sorular = ekranOrnekleri(ekranBilgisi()), imza = sorular.join("|") + (mesgulR ? "#" : "");
+        if (ekranOrnek.dataset.imza === imza && ekranOrnek.childElementCount) return;
+        ekranOrnek.dataset.imza = imza;
+        ekranOrnek.textContent = "";
+        sorular.forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.disabled = mesgulR; b.onclick = () => sor(t); ekranOrnek.appendChild(b); });
+    }
     let bosMu = false;             /* listede yalnız karşılama ve örnek sorular var: pencere açılınca ekrana göre yenilenir */
     const asagi = () => { liste.scrollTop = liste.scrollHeight; };
     /* Her mesaj bir SATIR: yuvarlak görsel + balon. Asistanın görseli solda, kullanıcınınki sağda. */
@@ -30721,9 +30756,11 @@ calismaAc();
             liste.appendChild(n);
             gecmis.forEach(m => msjEkle(m.rol, m.metin, m.genel ? "genel" : "", m.genel ? { genel: true } : null));
             bosMu = false;
+            ekranOrnekCiz();
             return;
         }
         bosMu = true;
+        ekranOrnekCiz();
         msjEkle("rehber", "Merhaba. Platformu, bulunduğunuz ekranı ya da genel bir konuyu sorabilirsiniz: hangi adımda ne yapılıyor, bu ekranda ne var, bir ölçü ne anlama geliyor.");
         const o = elYap("div", "rehber-ornekler");
         ornekSorular().forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.onclick = () => sor(t); o.appendChild(b); });
@@ -30742,6 +30779,7 @@ calismaAc();
         const bekle = msjEkle("rehber", "Yazıyor…", "bekle");
         mesgulR = true;
         yolla.disabled = true;
+        ekranOrnekCiz();
         fetch(getWebAppBackendUrl("rehber_sohbet"), {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ oturum_id: OTURUM_ID, mesaj: metin, gecmis: gecmis.slice(-6).map(m => ({ rol: m.rol, metin: m.metin })), ozet: ozet, ekran: ekranBilgisi() })
@@ -30756,7 +30794,7 @@ calismaAc();
         }).catch(() => {
             msjSil(bekle);
             msjEkle("rehber", "Asistana ulaşılamadı; biraz sonra yeniden deneyin.", "hata");
-        }).finally(() => { mesgulR = false; yolla.disabled = false; if (!pencere.hidden) yazi.focus({ preventScroll: true }); });
+        }).finally(() => { mesgulR = false; yolla.disabled = false; ekranOrnekCiz(); if (!pencere.hidden) yazi.focus({ preventScroll: true }); });
     }
     yolla.onclick = () => sor();
     yazi.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sor(); } });
@@ -30785,6 +30823,7 @@ calismaAc();
         buyut.title = buyuk ? "Pencereyi düğmenin yanındaki boyutuna döndür" : "Pencereyi ekranı kaplayacak kadar büyüt";
         buyut.setAttribute("aria-pressed", buyuk ? "true" : "false");
         tut.style.display = buyuk ? "none" : "";
+        kenarUst.style.display = kenarYan.style.display = buyuk ? "none" : "";
         /* Büyük pencere açıkken yuvarlak düğme gizlenir (pencerenin kenarından yarım görünmesin); kapanınca geri gelir. */
         dugme.style.visibility = buyuk && !pencere.hidden ? "hidden" : "";
     };
@@ -30853,6 +30892,7 @@ calismaAc();
         if (!durum) buyukYaz();
         if (durum) {
             if (bellekOku() || !liste.childElementCount || (bosMu && !mesgulR)) bosCiz();      /* (boş sohbet: örnek sorular ekrana göre) */
+            ekranOrnekCiz();
             buyukYaz();
             if (!buyuk) boyutKoy();
             pencereYerlestir();
@@ -30902,27 +30942,36 @@ calismaAc();
         if (kaydet) { try { localStorage.setItem(BOYUT_ANAHTARI, JSON.stringify([Math.round(sw), Math.round(sh)])); } catch (e) { /* hatırlanmaz */ } }
         pencereYerlestir();
     }
-    tut.addEventListener("pointerdown", e => {
-        if (buyuk || (e.button !== undefined && e.button !== 0)) return;
-        e.preventDefault();
-        const z = olcek(), r = pencere.getBoundingClientRect();
-        boyut = { x: e.clientX, y: e.clientY, w: r.width / z, h: r.height / z, z: z, sol: pencere.dataset.taraf === "sol" };
-        try { tut.setPointerCapture(e.pointerId); } catch (err) { /* eski tarayıcı */ }
-    });
-    tut.addEventListener("pointermove", e => {
-        if (!boyut) return;
-        const dx = (e.clientX - boyut.x) / boyut.z, dy = (e.clientY - boyut.y) / boyut.z;
-        boyutKoy(boyut.w + (boyut.sol ? -dx : dx), boyut.h - dy, false);
-    });
-    const boyutBirak = e => {
-        if (!boyut) return;
-        try { tut.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ }
-        const z = olcek(), r = pencere.getBoundingClientRect();
-        boyutKoy(r.width / z, r.height / z, true);
-        setTimeout(() => { boyut = null; }, 0);          // bırakma anındaki basış «dışarı tıklama» sayılmasın
+    /* tur: "k" köşe (genişlik + yükseklik), "u" üst kenar (yalnız yükseklik), "y" yan kenar (yalnız genişlik) */
+    const boyutBagla = (el, tur) => {
+        el.addEventListener("pointerdown", e => {
+            if (buyuk || (e.button !== undefined && e.button !== 0)) return;
+            e.preventDefault();
+            const z = olcek(), r = pencere.getBoundingClientRect();
+            boyut = { x: e.clientX, y: e.clientY, w: r.width / z, h: r.height / z, z: z, sol: pencere.dataset.taraf === "sol", tur: tur, el: el, bitti: false };
+            el.classList.add("suruyor");
+            try { el.setPointerCapture(e.pointerId); } catch (err) { /* eski tarayıcı */ }
+        });
+        el.addEventListener("pointermove", e => {
+            /* (yalnız BU tutamakla SÜREN çekme: bırakıldıktan hemen sonra başka kenarın üstünden geçen fare boyutu değiştirmesin) */
+            if (!boyut || boyut.el !== el || boyut.bitti) return;
+            const dx = (e.clientX - boyut.x) / boyut.z, dy = (e.clientY - boyut.y) / boyut.z;
+            boyutKoy(boyut.tur === "u" ? boyut.w : boyut.w + (boyut.sol ? -dx : dx), boyut.tur === "y" ? boyut.h : boyut.h - dy, false);
+        });
+        el.addEventListener("pointerup", e => {
+            if (!boyut || boyut.el !== el || boyut.bitti) return;
+            try { el.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ }
+            el.classList.remove("suruyor");
+            const z = olcek(), r = pencere.getBoundingClientRect(), biten = boyut;
+            biten.bitti = true;
+            boyutKoy(r.width / z, r.height / z, true);
+            setTimeout(() => { if (boyut === biten) boyut = null; }, 0);          // bırakma anındaki basış «dışarı tıklama» sayılmasın
+        });
+        el.addEventListener("pointercancel", () => { boyut = null; el.classList.remove("suruyor"); });
     };
-    tut.addEventListener("pointerup", boyutBirak);
-    tut.addEventListener("pointercancel", () => { boyut = null; });
+    boyutBagla(tut, "k");
+    boyutBagla(kenarUst, "u");
+    boyutBagla(kenarYan, "y");
     /* HER SAYFADA görünür (Ana Sayfa, iş akışı, Gösterge Paneli ...): kullanıcı bulunduğu ekrandan ayrılmadan sorar.
        Düğme ekranın dışında kaldıysa (ölçek ya da pencere boyu değişti) içeri çekilir. */
     const gorunurluk = () => {
@@ -31890,7 +31939,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s4ead6ae49d", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s342cb94d08", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

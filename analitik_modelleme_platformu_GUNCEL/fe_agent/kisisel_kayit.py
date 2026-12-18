@@ -30,6 +30,26 @@ _KULLANICI = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 _KIMLIK = re.compile(r"^[a-f0-9]{8,32}$")
 
 
+def _ikili_yaz(yol, veri):
+    """Kayit klasorune ikili dosya (gorsel) yazar. Doner: yazildi mi."""
+    try:
+        from fe_agent.akis_durum import _folder
+        _folder().upload_stream(yol, bytes(veri))
+        return True
+    except Exception:           # pylint: disable=broad-except
+        return False
+
+
+def _ikili_oku(yol):
+    """Kayit klasorunden ikili dosya okur; yoksa / okunamazsa None."""
+    try:
+        from fe_agent.akis_durum import _folder
+        with _folder().get_download_stream(yol) as s:
+            return s.read()
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
 def temiz_ad(ad, en_uzun, varsayilan):
     """Kaydin adi: tek satir, bosluklari sade, en cok en_uzun karakter; bossa varsayilan."""
     ad = re.sub(r"\s+", " ", str(ad or "")).strip()[:en_uzun].strip()
@@ -42,10 +62,23 @@ class Defter(object):
     dizin_adi : liste dosyasinin adi
     tekil     : ekrandaki adi, buyuk harfle ("Not", "Tahta"): hata metinlerinde gecer
     en_cok    : bir kullanicinin saklayabildigi en cok kayit
-    ozet      : kayit -> listede tutulacak ek alanlar (dict); liste kaydi acmadan cizilebilsin diye"""
+    ozet      : kayit -> listede tutulacak ek alanlar (dict); liste kaydi acmadan cizilebilsin diye
+    yok_edilirken : (kullanici, kayit) -> None; kayit KALICI silinmeden hemen once cagrilir (kayda bagli baska dosyalar,
+                ornegin notun gorselleri, burada silinir). Hata verirse silme yine surer."""
 
-    def __init__(self, bolum, dizin_adi, tekil, en_cok, ozet=None):
-        self.bolum, self.dizin_adi, self.tekil, self.en_cok, self.ozet = bolum, dizin_adi, tekil, en_cok, ozet
+    def __init__(self, bolum, dizin_adi, tekil, en_cok, ozet=None, yok_edilirken=None):
+        self.bolum, self.dizin_adi, self.tekil, self.en_cok, self.ozet, self.yok_edilirken = bolum, dizin_adi, tekil, en_cok, ozet, yok_edilirken
+
+    def _yok_et(self, kullanici, yol):
+        """Kaydin dosyasini siler; once yok_edilirken cagrilir."""
+        if self.yok_edilirken:
+            try:
+                kayit = ks._hafiza_dosya_oku(yol)
+                if isinstance(kayit, dict):
+                    self.yok_edilirken(kullanici, kayit)
+            except Exception:           # pylint: disable=broad-except
+                pass
+        ks._hafiza_dosya_sil(yol)
 
     def _klasor(self, kullanici):
         if not _KULLANICI.match(str(kullanici or "")):
@@ -118,7 +151,7 @@ class Defter(object):
                     yol = None
                 tum = [x for x in tum if x["id"] != str(kimlik)]
                 if yol:
-                    ks._hafiza_dosya_sil(yol)       # kaydin dosyasi da silinir (bos dosya birakilmaz)
+                    self._yok_et(kullanici, yol)    # kaydin dosyasi da silinir (bos dosya birakilmaz)
             else:
                 for x in tum:
                     if x["id"] == str(kimlik) and not x.get("silindi"):
@@ -128,7 +161,7 @@ class Defter(object):
             at = [x for i, x in enumerate(cop) if i >= COP_EN_COK or time.time() - (x.get("silindi") or 0) > COP_GUN * 86400]
             for x in at:
                 if x.get("dosya") and "/" not in x["dosya"]:
-                    ks._hafiza_dosya_sil("%s/%s" % (klasor, x["dosya"]))
+                    self._yok_et(kullanici, "%s/%s" % (klasor, x["dosya"]))
             atilan = {x["id"] for x in at}
             ks._hafiza_dosya_yaz("%s/%s" % (klasor, self.dizin_adi), json.dumps([x for x in tum if x["id"] not in atilan], ensure_ascii=False))
 

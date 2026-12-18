@@ -2,8 +2,19 @@
 """fe_agent/notlar.py - NOTLAR sayfasi: kullanicinin kendi notlari; istenirse dil modeli yardimi.
 
 NE
-  Not = ad + duz metin. Kullaniciya ozeldir, calismadan bagimsizdir (fe_agent/kisisel_kayit.py). Ekran her degisikligi
-  kendiliginden kaydeder (kaydet).
+  Not = ad + BICIMLI ICERIK (baslik, liste, yapilacak listesi, tablo, baglanti, gorsel). Kullaniciya ozeldir, calismadan
+  bagimsizdir (fe_agent/kisisel_kayit.py). Ekran her degisikligi kendiliginden kaydeder (kaydet).
+
+ICERIK (fe_agent/not_icerik.py)
+  Kayitta iki alan durur: "icerik" (TEMIZLENMIS HTML: yalniz izinli etiketler; betik, stil ve bilinmeyen etiket atilir)
+  ve "metin" (icerigin yazi hali: arama, liste onizlemesi, surum karsilastirmasi ve dil modeli icin). Ekran icerigi
+  yollar; metni KOD turetir. Eski (bicimsiz) notlarda yalniz "metin" vardir; acilirken satir basina paragraf olur.
+
+GORSELLER
+  Nota eklenen gorsel notun kaydina GOMULMEZ; ayri dosyadir: /kisisel_kayitlar/<kullanici>/notlar/gorseller/<not>/<kimlik>.<uzanti>.
+  Tur ILK BAYTLARDAN anlasilir (PNG, JPEG, GIF, WebP; SVG alinmaz); kimlik iceriginden turetilir (ayni gorsel tek dosya).
+  Icerikte <img data-gorsel="kimlik"> olarak durur; gorseli yalniz notun sahibi okur (gorsel_oku). Not kalici silinince
+  gorselleri de silinir; icerikten cikarilan gorsel dosyasi durur (onceki surumlerde kullaniliyor olabilir).
 
 KAYIP KORUMASI
   - SILINENLER: silinen not yok edilmez, cop kutusuna gider (kisisel_kayit: COP_GUN gun); geri getirilir ya da kalici silinir.
@@ -18,11 +29,15 @@ DIL MODELI (dm): notun (ya da secili bolumunun) OZETI, TOPARLANMIS hali, YAZIMI 
   yerine koyar ya da vazgecer. Dil modeli sayi HESAPLAMAZ: cevapta notta (ve istekte) GECMEYEN sayi varsa kod bunlari
   ayri listeler ("yeni_sayilar") ve ekran uyarir (cift dikis: dil modeli yazar, kod denetler).
 """
+import base64
+import binascii
 import re
 import time
 
 from fe_agent import hafiza_duzeni
 from fe_agent import kisisel_kayit
+from fe_agent import kaynak_sayfa as ks
+from fe_agent import not_icerik
 from fe_agent.akis_durum import AdimHatasi
 
 NOT_EN_COK = 500
@@ -32,6 +47,10 @@ TALIMAT_EN_UZUN = 1000
 DM_METIN_EN_UZUN = 24000        # dil modeline bir kerede giden en cok karakter (uzun notta bolum secilir)
 ONIZLEME_EN_UZUN = 140
 VARSAYILAN_AD = "Adsız Not"
+
+GORSEL_EN_COK = 60              # bir notta saklanan en cok gorsel
+GORSEL_KLASORU = "gorseller"
+_GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
 
 SURUM_EN_COK = 10               # bir notun saklanan en cok onceki surumu
 SURUM_ARALIK = 120              # iki surum arasinda en az bu kadar saniye (buyuk silmede beklenmez)
@@ -95,7 +114,22 @@ def _ozet(kayit):
     return {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN]}
 
 
-DEFTER = kisisel_kayit.Defter(hafiza_duzeni.NOT_BOLUMU, hafiza_duzeni.NOT_DIZINI, "Not", NOT_EN_COK, _ozet)
+def _gorsel_yolu(kullanici, kimlik, gorsel):
+    """Notun bir gorselinin dosya yolu. gorsel: {"id", "uzanti"}."""
+    return "%s/%s/%s/%s.%s" % (DEFTER._klasor(kullanici), GORSEL_KLASORU, kimlik, gorsel["id"], gorsel["uzanti"])
+
+
+def _gorseller(k):
+    return [g for g in (k.get("gorseller") or []) if isinstance(g, dict) and _GORSEL_KIMLIK.match(str(g.get("id") or "")) and g.get("uzanti") in ("png", "jpg", "gif", "webp")]
+
+
+def _gorselleri_sil(kullanici, kayit):
+    """Not kalici silinirken gorsel dosyalari da silinir."""
+    for g in _gorseller(kayit):
+        ks._hafiza_dosya_sil(_gorsel_yolu(kullanici, kayit["id"], g))
+
+
+DEFTER = kisisel_kayit.Defter(hafiza_duzeni.NOT_BOLUMU, hafiza_duzeni.NOT_DIZINI, "Not", NOT_EN_COK, _ozet, yok_edilirken=_gorselleri_sil)
 
 
 def _metin(metin):
@@ -124,38 +158,54 @@ def ac(kullanici, kimlik):
     """Acik not. surumler: onceki surumlerin KUNYESI (yeniden eskiye; metni surum() ile istenir)."""
     k = DEFTER.oku(kullanici, kimlik)
     sur = _surumler(k)
-    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": str(k.get("metin") or ""), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
+    metin = str(k.get("metin") or "")
+    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": metin, "icerik": _icerik(k), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
             "surumler": [{"no": i, "zaman": x.get("zaman"), "uzunluk": len(x["metin"]), "onizleme": re.sub(r"\s+", " ", x["metin"]).strip()[:ONIZLEME_EN_UZUN]}
                          for i, x in reversed(list(enumerate(sur)))]}
 
 
-def _surum_ekle(k, metin, zaman):
-    """Notun onceki surumlerine metni ekler (bos metin ve son surumle ayni metin eklenmez); fazlasi (en eskiler) atilir."""
+def _icerik(k):
+    """Kaydin bicimli icerigi; eski (bicimsiz) kayitta metinden uretilir."""
+    icerik = k.get("icerik")
+    return icerik if isinstance(icerik, str) else not_icerik.metinden_html(k.get("metin"))
+
+
+def _surum_ekle(k, metin, zaman, icerik=None):
+    """Notun onceki surumlerine metni (ve bicimli icerigini) ekler; bos metin ve son surumle ayni icerik eklenmez;
+    fazlasi (en eskiler) atilir."""
     sur = _surumler(k)
-    if not metin.strip() or (sur and sur[-1]["metin"] == metin):
+    if not (metin.strip() or not_icerik.gorsel_kimlikleri(icerik)) or (sur and sur[-1]["metin"] == metin and sur[-1].get("icerik") == icerik):
         k["surumler"] = sur
         return False
-    sur.append({"zaman": zaman or time.time(), "metin": metin})
+    sur.append({"zaman": zaman or time.time(), "metin": metin, "icerik": icerik})
     k["surumler"] = sur[-SURUM_EN_COK:]
     k["surum_zaman"] = time.time()
     return True
 
 
-def kaydet(kullanici, kimlik, ad=None, metin=None):
-    """Yalniz verilen alan degisir (ad ya da metin). Hicbir sey degismediyse yazilmaz (zaman ilerlemez)."""
+def kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
+    """Yalniz verilen alan degisir (ad ya da icerik). Hicbir sey degismediyse yazilmaz (zaman ilerlemez).
+    icerik: ekrandan gelen bicimli icerik (HTML); TEMIZLENIR ve metni ondan turetilir. metin: duz metin (bicimsiz kayit)."""
     k = DEFTER.oku(kullanici, kimlik)
     yeni_ad = k.get("ad") if ad is None else kisisel_kayit.temiz_ad(ad, AD_EN_UZUN, VARSAYILAN_AD)
-    yeni_metin = str(k.get("metin") or "") if metin is None else _metin(metin)
-    eski = str(k.get("metin") or "")
-    if yeni_ad == k.get("ad") and yeni_metin == eski:
+    eski, eski_icerik = str(k.get("metin") or ""), k.get("icerik") if isinstance(k.get("icerik"), str) else None
+    if icerik is not None:
+        yeni_icerik = not_icerik.temizle(icerik)
+        yeni_metin = _metin(not_icerik.duz_metin(yeni_icerik))
+    elif metin is not None:
+        yeni_metin, yeni_icerik = _metin(metin), None
+    else:
+        yeni_metin, yeni_icerik = eski, eski_icerik
+    degisti = yeni_metin != eski or yeni_icerik != eski_icerik
+    if yeni_ad == k.get("ad") and not degisti:
         return k
-    if yeni_metin != eski:
-        # ONCEKI metin surum olur: son surumun uzerinden yeterince zaman gectiyse ya da metnin buyuk kismi siliniyorsa
+    if degisti:
+        # ONCEKI hal surum olur: son surumun uzerinden yeterince zaman gectiyse ya da metnin buyuk kismi siliniyorsa
         # (yanlislikla silinip kendiliginden kaydedilen metin geri gelebilsin)
         buyuk_silme = len(eski) - len(yeni_metin) >= max(200, 0.3 * len(eski))
         if buyuk_silme or time.time() - (k.get("surum_zaman") or k.get("olusturma") or 0) >= SURUM_ARALIK:
-            _surum_ekle(k, eski, k.get("zaman"))
-    k["ad"], k["metin"] = yeni_ad, yeni_metin
+            _surum_ekle(k, eski, k.get("zaman"), eski_icerik)
+    k["ad"], k["metin"], k["icerik"] = yeni_ad, yeni_metin, yeni_icerik
     return DEFTER.yaz(kullanici, k)
 
 
@@ -168,18 +218,20 @@ def surum(kullanici, kimlik, no):
             raise IndexError
     except (TypeError, ValueError, IndexError):
         raise AdimHatasi("Bu sürüm bulunamadı.")
-    return {"no": int(no), "zaman": x.get("zaman"), "metin": x["metin"]}
+    return {"no": int(no), "zaman": x.get("zaman"), "metin": x["metin"], "icerik": x["icerik"] if isinstance(x.get("icerik"), str) else not_icerik.metinden_html(x["metin"])}
 
 
 def surum_don(kullanici, kimlik, no):
     """Notu bir onceki surume dondurur. O anki metin de surum olarak saklanir (donus de geri alinabilir)."""
     k = DEFTER.oku(kullanici, kimlik)
-    hedef = surum(kullanici, kimlik, no)["metin"]
-    simdiki = str(k.get("metin") or "")
-    if hedef == simdiki:
+    surum(kullanici, kimlik, no)            # (gecerli mi: degilse AdimHatasi)
+    x = _surumler(k)[int(no)]
+    hedef, hedef_icerik = x["metin"], x.get("icerik") if isinstance(x.get("icerik"), str) else None
+    simdiki, simdiki_icerik = str(k.get("metin") or ""), k.get("icerik") if isinstance(k.get("icerik"), str) else None
+    if hedef == simdiki and hedef_icerik == simdiki_icerik:
         return k
-    _surum_ekle(k, simdiki, k.get("zaman"))
-    k["metin"] = hedef
+    _surum_ekle(k, simdiki, k.get("zaman"), simdiki_icerik)
+    k["metin"], k["icerik"] = hedef, hedef_icerik
     return DEFTER.yaz(kullanici, k)
 
 
@@ -195,6 +247,53 @@ def silinenler(kullanici):
 
 def geri_getir(kullanici, kimlik):
     DEFTER.geri_getir(kullanici, kimlik)
+
+
+def gorsel_ekle(kullanici, kimlik, veri):
+    """Nota gorsel ekler. veri: base64 (istenirse «data:...;base64,» onekiyle). Tur ILK BAYTLARDAN anlasilir.
+    Doner: {"id", "uzanti", "boyut"}. Icerige ekran yerlestirir (<img data-gorsel="id">)."""
+    k = DEFTER.oku(kullanici, kimlik)
+    ham = str(veri or "")
+    if ham.startswith("data:"):
+        ham = ham.split(",", 1)[1] if "," in ham else ""
+    if len(ham) > not_icerik.GORSEL_EN_BUYUK * 4 // 3 + 16:
+        raise AdimHatasi("Görsel çok büyük (en çok %d MB)." % (not_icerik.GORSEL_EN_BUYUK // (1024 * 1024)))
+    try:
+        bayt = base64.b64decode(ham, validate=True)
+    except (binascii.Error, ValueError):
+        raise AdimHatasi("Görsel okunamadı.")
+    if not bayt:
+        raise AdimHatasi("Görsel okunamadı.")
+    if len(bayt) > not_icerik.GORSEL_EN_BUYUK:
+        raise AdimHatasi("Görsel çok büyük (en çok %d MB)." % (not_icerik.GORSEL_EN_BUYUK // (1024 * 1024)))
+    tur = not_icerik.gorsel_turu(bayt)
+    if not tur:
+        raise AdimHatasi("Bu dosya görsel değil ya da türü desteklenmiyor (PNG, JPEG, GIF, WebP eklenebilir).")
+    gorseller = _gorseller(k)
+    g = {"id": not_icerik.gorsel_kimligi(bayt), "uzanti": tur[0], "boyut": len(bayt)}
+    if any(x["id"] == g["id"] for x in gorseller):
+        return g                    # ayni gorsel zaten var: yeniden yazilmaz
+    if len(gorseller) >= GORSEL_EN_COK:
+        raise AdimHatasi("Bir nota en çok %d görsel eklenir." % GORSEL_EN_COK)
+    if not kisisel_kayit._ikili_yaz(_gorsel_yolu(kullanici, k["id"], g), bayt):
+        raise AdimHatasi("Görsel saklanamadı (kayıt klasörüne yazılamadı).")
+    k["gorseller"] = gorseller + [g]
+    DEFTER.yaz(kullanici, k)
+    return g
+
+
+def gorsel_oku(kullanici, kimlik, gorsel_kimligi):
+    """Notun bir gorseli: (baytlar, mime). Yalniz notun SAHIBI okur (klasor kullanicidan turetilir); notta kayitli
+    olmayan kimlik bulunamaz sayilir."""
+    k = DEFTER.oku(kullanici, kimlik)
+    g = next((x for x in _gorseller(k) if x["id"] == str(gorsel_kimligi or "")), None)
+    if not g:
+        raise AdimHatasi("Görsel bulunamadı.")
+    bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(kullanici, k["id"], g))
+    tur = not_icerik.gorsel_turu(bayt or b"")
+    if not bayt or not tur:
+        raise AdimHatasi("Görsel bulunamadı.")
+    return bayt, tur[1]
 
 
 _SAYI = re.compile(r"\d+(?:[.,]\d+)*")
@@ -272,7 +371,9 @@ def islem(kullanici, ad, govde):
     if ad == "olustur":
         kimlik = olustur(kullanici, govde.get("ad"))
     elif ad == "kaydet":
-        kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"))
+        kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"))
+    elif ad == "gorsel_ekle":
+        cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
     elif ad == "sil":
         sil(kullanici, kimlik)
         cikti["silinen"] = kimlik
@@ -295,6 +396,6 @@ def islem(kullanici, ad, govde):
     if kimlik:
         cikti["acik"] = ac(kullanici, kimlik)
     cikti["sinir"] = {"ad": AD_EN_UZUN, "metin": METIN_EN_UZUN, "talimat": TALIMAT_EN_UZUN, "dm_metin": DM_METIN_EN_UZUN, "not": NOT_EN_COK,
-                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN}
+                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "gorsel": GORSEL_EN_COK, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
     cikti["istekler"] = [[k, a] for k, a, _g in ISTEKLER]
     return cikti

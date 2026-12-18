@@ -3016,8 +3016,9 @@ def gosterge_islem_endpoint():
 
 @app.route("/not_islem", methods=["POST"])
 def not_islem_endpoint():
-    """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi ve dil modeli
-    yardimi (oneri olarak doner; kayda yazilmaz). Govde: {islem, id, ad, metin, istek, talimat, kaynak}. Notlar
+    """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi (silinenler,
+    surumler), gorsel eklenmesi ve dil modeli yardimi (oneri olarak doner; kayda yazilmaz).
+    Govde: {islem, id, ad, icerik, metin, istek, talimat, kaynak, no, veri}. Notlar
     calismadan bagimsiz ve KULLANICIYA OZELDIR: klasor, istegi yapan kullanicinin adindan turetilir (_kullanici_on_eki);
     istemciden kullanici bilgisi ALINMAZ."""
     from fe_agent.akis_durum import AdimHatasi
@@ -3035,6 +3036,23 @@ def not_islem_endpoint():
             return jsonify({"tamam": False, "hata": str(e), "notlar": liste})
     except Exception as e:
         return jsonify(_hata_govdesi("not_islem", e, "Notlar işlemi tamamlanamadı."))
+
+
+@app.route("/not_gorsel")
+def not_gorsel_endpoint():
+    """Notun bir gorseli (fe_agent/notlar.py gorsel_oku). Sorgu: not=<not kimligi>&g=<gorsel kimligi>. Gorseli yalniz
+    notun SAHIBI okur: klasor istegi yapan kullanicidan turetilir (_kullanici_on_eki); istemciden kullanici ALINMAZ."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        from fe_agent import notlar
+        try:
+            veri, mime = notlar.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("not")), _temiz(request.args.get("g")))
+        except AdimHatasi:
+            return Response("gorsel bulunamadi", status=404)
+        return Response(veri, mimetype=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    except Exception as e:
+        kod = _hata_kaydet("not_gorsel", e)
+        return Response("okuma hatasi (%s)" % kod, status=500)
 
 
 def _asistan_yoneticisi():
@@ -3172,7 +3190,8 @@ def rehber_sohbet_endpoint():
         from fe_agent import rehber
         gecmis = istek.get("gecmis") if isinstance(istek.get("gecmis"), list) else []
         sonuc = rehber.cevapla(durum, str(istek.get("mesaj") or ""), gecmis[-rehber.GECMIS_EN_COK:],
-                               str(istek.get("ozet") or ""), istek.get("ekran") if isinstance(istek.get("ekran"), dict) else None)
+                               str(istek.get("ozet") or ""), istek.get("ekran") if isinstance(istek.get("ekran"), dict) else None,
+                               kullanici=_kullanici_on_eki())
         return jsonify({"tamam": True, "cevap": sonuc["cevap"], "konu_disi": bool(sonuc.get("konu_disi")),
                         "genel": bool(sonuc.get("genel")), "yeni_sayilar": list(sonuc.get("yeni_sayilar") or [])})
     except CalismaErisimYok as e:

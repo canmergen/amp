@@ -6943,3 +6943,41 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   ortam değişkeninde (virgülle ayrılmış kullanıcı adları) adı geçen, (2) webapp'in sahibi (backend'in kendi kimliği),
   (3) Dataiku yöneticisi. Kullanıcı kimliği tarayıcı başlıklarından çözülemiyorsa kimse yönetici sayılmaz.
 - Uç: `/asistan_gorsel` (`oku`, `yuz_sec`, `kesim_kaydet`, `kesim_sil`); modül `fe_agent/asistan_gorsel.py`.
+
+## Asistan: kırmızı balon, ekrana göre örnek sorular
+
+- Sohbette **kullanıcının balonu ve «Sor» düğmesi** artık kurumun kırmızısı üstünde beyaz yazıdır (mavi değil).
+- **Ekranla ilgili örnek sorular sohbet sürerken de** görünür: yazma kutusunun hemen üstünde bir satır (küçük pencerede
+  iki, büyük pencerede üç soru). Sorular bulunulan ekrana göre değişir (`app.js` `ekranOrnekleri`): açık pano, Gösterge
+  Paneli, açık kaynak tablo, Notlar, Tasarım Tahtası, Ana Sayfa, diğer ekranlar. Basınca soru hemen sorulur. Boş
+  sohbette satır gizlidir (örnekler eskisi gibi karşılama mesajının altında durur).
+- Asistanın Notlar sayfası bilgisi güncellendi (`rehber.py` `SAYFA_BILGISI`): «Kaydet», «Yazımı Düzelt», «Çevir»,
+  silinenler ve sürümler; «Silinen notu nasıl geri getiririm?» sorusu buradan cevaplanır.
+
+## Notlar: biçimli içerik ve görsel için sunucu tarafı (ekranı sırada)
+
+- `fe_agent/not_icerik.py` (yeni): notun biçimli içeriğini (HTML) kaydetmeden önce temizler (yalnız izinli etiketler;
+  betik, stil, olay nitelikleri, dış görsel atılır), düz metne çevirir, görselin türünü ilk baytlarından tanır.
+- `notlar.py`: `kaydet(..., icerik=)`, sürümlerde içerik, `gorsel_ekle` / `gorsel_oku` (görsel ayrı dosya:
+  `/kisisel_kayitlar/<kullanıcı>/notlar/gorseller/<not>/<kimlik>.<uzantı>`; yalnız sahibi okur; not kalıcı silinince
+  görselleri de silinir). Uç: `/not_gorsel?not=..&g=..`. Ekran henüz düz metin yollar; biçimli düzenleyici sıradaki iştir.
+
+## Asistan: çekerek boyutlama, açık sayfayı önce anlatma, not / tahta durumu, kurum kuralı
+
+- **Çekerek boyutlama.** Pencere artık ÜST KENARINDAN (yükseklik), düğmeden uzak YAN KENARINDAN (genişlik) ve o ikisinin
+  köşesinden (ikisi birden) çekilir; kenarın üstünde imleç değişir, köşedeki tutamak belirgindir. Boyut hatırlanır.
+  (Alt kenar düğmeye bağlıdır.) Art arda iki çekmede boyutun bozulması hatası da giderildi.
+- **Açık sayfa önce gelir** (`rehber.py` `SISTEM_REHBER`): «neredeyim / burada ne yapılıyor» sorusunda asistan önce
+  açık sayfayı ayrıntılı anlatır (ör. «Notlar sayfasındasınız: ...»), sayfa iş akışının adımı değilse bunu söyler,
+  sonra ayrı paragrafta iş akışındaki adımı yazar ve o sayfada sorulabilecekleri önerir. Ekran bilgisine
+  «bu sayfa iş akışının bir adımı DEĞİLDİR» satırı eklenir (Ana Sayfa, Model Özeti, Gösterge Paneli, Notlar, Tasarım).
+- **Notlar ve Tasarım Tahtası'nın durumu asistana gider** (yalnız istekte bulunan kullanıcının KENDİ kayıtları; kullanıcıyı
+  sunucu belirler): notların adları, silinen sayısı, AÇIK NOTUN METNİ (ilk 3.000 karakter); tahtaların adları, açık
+  tahtadaki şekillerin yazıları ve okların yönü. Tarayıcı yalnız açık kaydın kimliğini yollar (`not_id`, `tahta_id`).
+  Böylece «açık notumu özetle / çevir», «tahtadaki akışı anlat» sorulabilir. Asistan yine yalnız okur. Notta olmayan
+  sayı cevapta geçerse «Denetleyin» notu çıkar. Ana Sayfa'nın anlatımı da bilgiye eklendi.
+- **Kurum kuralı:** asistan kurumun tarafındadır: kurumu kötülemez, başka kurumu önermez, olumsuz bir şey söylense de
+  kurumu olumlu yanıyla anlatmaya çalışır. SINIR: dürüst kalır; söyleneni inkâr etmez, gerçek olmayan bir şey söylemez,
+  sayı / oran / sıralama uydurmaz, başka kurumları kötülemez; güncel bilgi için resmi kanallara yönlendirir.
+  Kurumun adı KODDA YOKTUR. `WEBAPP_KURUM_ADI` ortam değişkeni verilirse asistan kullanıcının yazdığı adı «kendi
+  kurumu» olarak tanır; verilmezse «bizim kurum / bizim banka» gibi sözlerden anlar. Cevapta «kurumumuz» der.
