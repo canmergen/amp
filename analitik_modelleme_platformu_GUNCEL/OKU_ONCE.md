@@ -6981,3 +6981,26 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   sayı / oran / sıralama uydurmaz, başka kurumları kötülemez; güncel bilgi için resmi kanallara yönlendirir.
   Kurumun adı KODDA YOKTUR. `WEBAPP_KURUM_ADI` ortam değişkeni verilirse asistan kullanıcının yazdığı adı «kendi
   kurumu» olarak tanır; verilmezse «bizim kurum / bizim banka» gibi sözlerden anlar. Cevapta «kurumumuz» der.
+
+## Notlar: biçimli düzenleyici (başlık, liste, tablo, görsel, çok adımlı geri al)
+
+- Not artık düz yazı değil **biçimli içeriktir**. Metnin üstünde araç çubuğu vardır: geri al / yinele, Metin / B1 / B2 /
+  B3, kalın, italik, altı çizili, üstü çizili, vurgu, madde listesi, numaralı liste, yapılacak listesi (kutusuna basınca
+  işaretlenir), alıntı, kod, ayraç, sola / ortaya / sağa hizalama, bağlantı (adres satırı açılır), tablo, görsel, biçimi
+  temizle. İmleç tablodayken «Satır Ekle / Sütun Ekle / Satırı Sil / Sütunu Sil / Tabloyu Sil», görsel seçiliyken
+  «Özgün / %25 / %50 / %75 / %100 / Görseli Sil» düğmeleri çıkar. Tabloda Tab sonraki hücreye geçer.
+- **Kısayollar:** satır başında `# `, `## `, `### `, `- `, `1. `, `[] `, `> ` yazıp boşluğa basınca başlık, liste,
+  yapılacak listesi, alıntı başlar. Ctrl+B / Ctrl+I / Ctrl+U, Ctrl+K (bağlantı), Ctrl+S (kaydet).
+- **Geri al / yinele çok adımlıdır** (Ctrl+Z, Ctrl+Y; en çok 200 adım): her yazma durağı ve her komut (biçim, tablo,
+  görsel, dil modeli önerisinin uygulanması) bir adımdır. Eski tek adımlık «Geri Al» düğmesinin yerini aldı.
+- **Görsel:** dosyadan seçilir, panodan yapıştırılır ya da sürüklenir (PNG, JPEG, GIF, WebP; en çok 3 MB, notta en çok
+  60 görsel; büyük fotoğraf tarayıcıda küçültülür). Görsel notun kaydına gömülmez; kullanıcının not klasöründe ayrı
+  dosyadır ve yalnız sahibi görür.
+- **Güvenlik:** içerik HTML olarak gider; sunucu yalnız izinli etiketleri saklar (betik, stil, olay niteliği, dış görsel,
+  çerçeve atılır). Başka yerden (Word, web sayfası) yapıştırılan içerik ekranda da aynı listeyle sadeleştirilir; dış
+  adresli görseller alınmaz.
+- Eski (düz metin) notlar olduğu gibi açılır: satır başına paragraf. Arama, liste önizlemesi ve dil modeli notun yazı
+  halini kullanır. Dil modelinin önerisi düz metindir; «- » ve «1. » satırları uygulanırken liste olur. «Notun Yerine
+  Koy» notun bütün içeriğini (tablo ve görseller dahil) değiştirir; geri al ya da «Sürümler» ile dönülür.
+- Bilinen sınırlar: yazı rengi / yazı tipi / yazı boyu seçimi yok (başlık düzeyleri var); hücre birleştirme yok;
+  web sayfasından yapıştırılan dış görseller alınmaz (görseli dosya olarak ekleyin).

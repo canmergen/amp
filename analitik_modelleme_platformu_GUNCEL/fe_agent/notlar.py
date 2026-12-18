@@ -32,6 +32,7 @@ DIL MODELI (dm): notun (ya da secili bolumunun) OZETI, TOPARLANMIS hali, YAZIMI 
 import base64
 import binascii
 import re
+import threading
 import time
 
 from fe_agent import hafiza_duzeni
@@ -47,6 +48,10 @@ TALIMAT_EN_UZUN = 1000
 DM_METIN_EN_UZUN = 24000        # dil modeline bir kerede giden en cok karakter (uzun notta bolum secilir)
 ONIZLEME_EN_UZUN = 140
 VARSAYILAN_AD = "Adsız Not"
+
+# Notun kaydini OKUYUP DEGISTIREN isler (kaydet, gorsel_ekle, surum_don) ayni anda calismaz: gorsel eklenirken gelen
+# kendiliginden kayit, gorselin kayittaki satirini ezmesin.
+_KILIT = threading.RLock()
 
 GORSEL_EN_COK = 60              # bir notta saklanan en cok gorsel
 GORSEL_KLASORU = "gorseller"
@@ -184,6 +189,11 @@ def _surum_ekle(k, metin, zaman, icerik=None):
 
 
 def kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
+    with _KILIT:
+        return _kaydet(kullanici, kimlik, ad, metin, icerik)
+
+
+def _kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None):
     """Yalniz verilen alan degisir (ad ya da icerik). Hicbir sey degismediyse yazilmaz (zaman ilerlemez).
     icerik: ekrandan gelen bicimli icerik (HTML); TEMIZLENIR ve metni ondan turetilir. metin: duz metin (bicimsiz kayit)."""
     k = DEFTER.oku(kullanici, kimlik)
@@ -222,6 +232,11 @@ def surum(kullanici, kimlik, no):
 
 
 def surum_don(kullanici, kimlik, no):
+    with _KILIT:
+        return _surum_don(kullanici, kimlik, no)
+
+
+def _surum_don(kullanici, kimlik, no):
     """Notu bir onceki surume dondurur. O anki metin de surum olarak saklanir (donus de geri alinabilir)."""
     k = DEFTER.oku(kullanici, kimlik)
     surum(kullanici, kimlik, no)            # (gecerli mi: degilse AdimHatasi)
@@ -250,6 +265,11 @@ def geri_getir(kullanici, kimlik):
 
 
 def gorsel_ekle(kullanici, kimlik, veri):
+    with _KILIT:
+        return _gorsel_ekle(kullanici, kimlik, veri)
+
+
+def _gorsel_ekle(kullanici, kimlik, veri):
     """Nota gorsel ekler. veri: base64 (istenirse «data:...;base64,» onekiyle). Tur ILK BAYTLARDAN anlasilir.
     Doner: {"id", "uzanti", "boyut"}. Icerige ekran yerlestirir (<img data-gorsel="id">)."""
     k = DEFTER.oku(kullanici, kimlik)
