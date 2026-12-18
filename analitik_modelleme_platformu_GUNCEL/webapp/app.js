@@ -32655,8 +32655,9 @@ function ttTus(e) {
     if (ctrl && (k === "y" || k === "Y" || ((k === "z" || k === "Z") && e.shiftKey))) return ye(() => ttGeri(1));
     if (ctrl && (k === "a" || k === "A")) return ye(() => { TT.secili = TT.acik.ogeler.map(o => o.id); ttCiz(); });
     if (ctrl && (k === "d" || k === "D")) return ye(ttCogalt);
-    if (ctrl && (k === "c" || k === "C")) return ye(() => { TT.pano = JSON.stringify(TT.secili.map(ttOge).filter(Boolean)); });
-    if (ctrl && (k === "v" || k === "V")) return ye(() => { if (TT.pano) ttEkle(ttKopyalar(JSON.parse(TT.pano), 24, 24)); });
+    /* (tahtada seçili öğe yokken Ctrl+C, kopyalanmış öğe yokken Ctrl+V tarayıcıya bırakılır: sayfadaki yazı kopyalanabilsin) */
+    if (ctrl && (k === "c" || k === "C")) { if (!TT.secili.length || String(window.getSelection ? window.getSelection() : "")) return; return ye(() => { TT.pano = JSON.stringify(TT.secili.map(ttOge).filter(Boolean)); }); }
+    if (ctrl && (k === "v" || k === "V")) { if (!TT.pano) return; return ye(() => ttEkle(ttKopyalar(JSON.parse(TT.pano), 24, 24))); }
     if (k === "Escape") return ye(() => { TT.secili = []; TT.arac = "sec"; ttCiz(); });
     if (k === "Enter" && TT.secili.length === 1) return ye(() => ttYaziAc(TT.secili[0]));
     const ok = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
