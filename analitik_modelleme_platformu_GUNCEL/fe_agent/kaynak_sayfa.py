@@ -464,14 +464,15 @@ def roller_kaydet(durum, tablo, govde):
 
 
 # ---------------------------------------------------------------------------
-# BLOK ONAYLARI: sekme yukaridan asagi ADIM ADIM ilerler. Her blogun sonunda kullanici «Onayla» ya da «Reddet» der; bir blok
-# ONAYLANMADAN sonraki blok ACILMAZ (sayfa kapatir). Hicbir onay kendiliginden verilmez: kaydi olmayan tablo onaysizdir.
+# BLOK ONAYLARI: sekme yukaridan asagi ADIM ADIM ilerler. Her blogun sonunda kullanici «Onayla» der (yeniden basinca onay geri
+# alinir); bir blok ONAYLANMADAN sonraki blok ACILMAZ (sayfa kapatir). Hicbir onay kendiliginden verilmez: kaydi olmayan tablo
+# onaysizdir. («Reddet» KALDIRILDI: onaylamamakla ayni sonucu veriyordu. Eski kayitlardaki "red" karari «karar yok» sayilir.)
 #   yapi  (1 Yapilandirma): tekil kimlik / hedef / donem / segment secimi «boyle ilerlenecek» diye onaylanir. Kolonu secilmeyen
-#          rol «Yok»tur: onayda "yok" isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"] /
-#          t["rol_red"] = karar verilen secimin IMZASI (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim
+#          rol «Yok»tur: onayda "yok" isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"]
+#          = onaylanan secimin IMZASI (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim
 #          degisince imza tutmaz: karar kendiliginden duser (yeniden sorulur), eski secime donulurse geri gelir.
 #   genel, tanim, duzen (2 Genel Bakis, 3 Tanimlar, 4 Duzenleme): «bu adim tamam, sonrakine gec» karari; t["blok_onay"][blok].
-# Karar: "onay" | "red" | "" (henuz karar yok).
+# Karar: "onay" | "" (henuz onaylanmadi).
 # ---------------------------------------------------------------------------
 BLOK_ONAY = ("yapi", "genel", "tanim", "duzen")
 
@@ -484,12 +485,12 @@ def _rol_imza(t):
 
 
 def blok_onaylari(t):
-    """{blok: "onay" | "red" | ""} (bkz. yukaridaki aciklama)."""
+    """{blok: "onay" | ""} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner)."""
     imza = _rol_imza(t)
     b = t.get("blok_onay") if isinstance(t.get("blok_onay"), dict) else {}
-    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("red" if t.get("rol_red") == imza else "")}
+    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ""}
     for kod in BLOK_ONAY[1:]:
-        cikti[kod] = b.get(kod) if b.get(kod) in ("onay", "red") else ""
+        cikti[kod] = "onay" if b.get(kod) == "onay" else ""
     return cikti
 
 
@@ -499,9 +500,9 @@ def rol_onayli(t):
 
 
 def blok_onay_kaydet(durum, tablo, blok, karar):
-    """Bir blogun kararini kaydeder. karar: "onay" | "red" | "" (karari geri al)."""
+    """Bir blogun kararini kaydeder. karar: "onay" | "" (onayi geri al)."""
     blok, karar = str(blok or ""), str(karar or "")
-    if blok not in BLOK_ONAY or karar not in ("onay", "red", ""):
+    if blok not in BLOK_ONAY or karar not in ("onay", ""):
         raise AdimHatasi("Onay isteği geçersiz.")
 
     def islev(veri):
@@ -521,8 +522,6 @@ def blok_onay_kaydet(durum, tablo, blok, karar):
                 rl[kod]["yok"] = not rl[kod]["kolonlar"]
             t["roller"] = rl
             t["rol_onay"] = _rol_imza(t)
-        elif karar == "red":
-            t["rol_red"] = _rol_imza(t)
     _guncelle(_klasor(durum), islev)
 
 

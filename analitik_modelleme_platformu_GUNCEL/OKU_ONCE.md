@@ -6610,8 +6610,10 @@ açıkken rolün kolonu listeden seçilince form ekranda kalıyordu.
 - **Akış.** Adım adım ilerlemede onaylanmamış bloktan sonraki bloklar artık GİZLENMEZ: yalnız başlık şeridiyle, gri ve kesikli
   çerçeveli görünür (numara, ad, tek satır açıklama); içi ve onay çubuğu çizilmez. Başlığın sağındaki gri çip neyin onaylanınca
   açılacağını söyler («Yapılandırma» onaylanınca açılır …). `blokOnayCiz` (`.kts-blok-kapali`, `.kts-blok-kilit`).
-- **«Reddet» ne yapar.** Kararı «reddedildi» diye kaydeder ve çipi kırmızı yapar; başka etkisi yoktur: sonraki bloklar, hiç karar
-  verilmemiş gibi kapalı kalır (`blok_onay_kaydet`). Kullanıcıya soruldu; kaldırılması kararı bekliyor.
+- **«Reddet» kaldırıldı** (kullanıcının kararı). Kararı «reddedildi» diye kaydedip çipi kırmızı yapıyordu, başka etkisi yoktu:
+  sonraki bloklar, hiç onaylanmamış gibi kapalı kalıyordu. Onay çubuğunda artık tek çip var: «Onayla» (yeniden basınca onay
+  geri alınır). Sunucu «red» kararını kabul etmez (`blok_onay_kaydet`: "onay" | ""); eski kayıtlardaki «red» «onaylanmadı»
+  sayılır (`blok_onaylari`).
 - **Eşleşme ölçümü tablosu.** Aynı sayılar, daha az başlık: iki grup AYNI iki sütunla okunur («Karşılığı Olan» / «Karşılığı
   Olmayan»): «<bu tablo> Tablosunun Satırları» ve «<öteki tablo> Tablosunun Anahtarları»; ardından koşul sütunu «<öteki tablo>
   Tablosunda Her Anahtar Tek Satır mı». Başlıklar tabloları adıyla söyler. «Durum» sütunu ve satırlardaki «Bunu Seç» düğmeleri

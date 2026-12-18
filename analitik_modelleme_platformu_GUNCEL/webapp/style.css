@@ -6866,7 +6866,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas { background: var(--yuzey-alt); color: var(--metin-soluk); }
 .kts-tablo > .kts-blok.kts-blok-kapali > .kts-blok-bas > .kts-blok-no { background: var(--metin-soluk); color: var(--yuzey); }
 .kts-blok-bas > .kts-blok-kilit { flex: none; background: var(--yuzey); }
-/* ONAY ÇUBUĞU: bloğun sonunda, ORTADA «Onayla» / «Reddet» çipleri (işaretli olan karar: onay yeşil, red kırmızı) */
+/* ONAY ÇUBUĞU: bloğun sonunda, ORTADA «Onayla» çipi (işaretliyse onaylanmıştır: yeşil dolu) */
 .kts-blok-onay { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--b-2) var(--b-4); padding: var(--b-3) var(--b-4);
   border-top: 1px solid color-mix(in srgb, var(--blok) 30%, var(--kenar)); background: var(--yuzey); }
 .kts-blok-onay[hidden] { display: none; }
@@ -6875,7 +6875,6 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
 .kts-blok-onay .gl-cip-tik { min-width: 120px; height: var(--btn-h); padding: 0 var(--b-4); box-sizing: border-box; text-align: center; font-size: var(--fs-govde); font-weight: var(--fw-kalin);
   border: 1px solid var(--kenar-guclu); background: var(--yuzey); color: var(--metin); }
 .kts-blok-onay .kts-onay-evet.secili { color: #fff; background: var(--yesil); border-color: var(--yesil); }
-.kts-blok-onay .kts-onay-hayir.secili { color: #fff; background: var(--kirmizi-dolgu); border-color: var(--kirmizi-dolgu); }
 .kts-tablo-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); padding: var(--b-4) var(--b-5);
   background: var(--yuzey); border: 1px solid var(--kenar-guclu); border-left: 5px solid var(--metin); border-radius: var(--r); }
 .kts-tablo-ust { flex: 0 0 100%; font-size: var(--fs-ustbar); font-weight: var(--fw-kalin); letter-spacing: .08em; color: var(--metin-soluk); }
@@ -7716,4 +7715,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ornek-taraf select { font: inherit; height: var(--btn-h); padding: 0 var(--b-2); width: 100%; min-width: 0;   box-sizing: border-box; border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk); background: var(--yuzey); color: var(--metin); flex: 0 1 260px; width: auto; }
 .dg-tablo.kts-ornek-kimlik-tablo th { width: 20%; white-space: nowrap; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: scf2ea7d017; }
+:root { --amp-stil-surum: s49c25312f9; }

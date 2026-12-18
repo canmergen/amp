@@ -27796,8 +27796,8 @@ function kaynakSayfasiAc(alan, kart) {
     /* ROLDEN GELEN ANAHTAR: sağ kaynak seçilince sol kolonların karşısı dolar: sağ tablonun AYNI ROLDEKİ kolonu (dönem ↔
        dönem, segment ↔ segment, tekil kimlik ↔ tekil kimlik); yoksa aynı adlı kolonu; o da yoksa boş kalır (elle seçilir). */
     /* BLOK ONAYLARI (sunucu: kaynak_sayfa.blok_onaylari): sekme yukarıdan aşağı ADIM ADIM ilerler. Son blok dışında her bloğun
-       sonunda, ORTADA iki çip durur: «Onayla» ve «Reddet» (işaretli olan karardır; işaretli çipe yeniden basınca karar geri
-       alınır). Bir blok ONAYLANMADAN sonraki bloklar AÇILMAZ. Hiçbir onay kendiliğinden verilmez. Yapılandırma'nın onayı rol
+       sonunda, ORTADA tek çip durur: «Onayla» (işaretliyse onaylanmıştır; yeniden basınca onay geri alınır). «Reddet» yoktur:
+       onaylamamakla aynı sonucu veriyordu. Bir blok ONAYLANMADAN sonraki bloklar AÇILMAZ. Hiçbir onay kendiliğinden verilmez. Yapılandırma'nın onayı rol
        seçimine bağlıdır: bir rol değişince karar düşer. Tabloda geçerli olmayan (gizli) blok sırada sayılmaz.
        Onay bilgisi göndermeyen sunucuda (blok_onay yok) çubuklar görünmez ve bloklar kapatılmaz. */
     const blokOnayCiz = (t, k) => {
@@ -27826,8 +27826,7 @@ function kaynakSayfasiAc(alan, kart) {
                         const ad_ = blok.getAttribute("aria-label"), sn_ = sonraki ? sonraki.getAttribute("aria-label") : "";
                         bar.appendChild(elYap("b", "kts-blok-onay-ad", ad_ + " Onayı"));
                         const gr_ = elYap("div", "gl-cipler kts-blok-onay-cipler"); gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", ad_ + " onayı");
-                        [["onay", "Onayla", "kts-onay-evet", karar === "onay" ? "Onaylandı" + (sn_ ? ": «" + sn_ + "» açık" : "") + ". Tıklayın: onayı geri al" : (kod === "yapi" ? "Tekil kimlik, hedef, dönem ve segment seçimini onaylar (kolonu seçilmeyen rol «Yok» sayılır)" : "Bu adımı onaylar") + (sn_ ? "; «" + sn_ + "» açılır" : "")],
-                         ["red", "Reddet", "kts-onay-hayir", karar === "red" ? "Reddedildi: sonraki bloklar kapalı. Tıklayın: kararı geri al" : "Bu adımı onaylamaz; sonraki bloklar kapalı kalır"]].forEach(c => {
+                        [["onay", "Onayla", "kts-onay-evet", karar === "onay" ? "Onaylandı" + (sn_ ? ": «" + sn_ + "» açık" : "") + ". Tıklayın: onayı geri al" : (kod === "yapi" ? "Tekil kimlik, hedef, dönem ve segment seçimini onaylar (kolonu seçilmeyen rol «Yok» sayılır)" : "Bu adımı onaylar") + (sn_ ? "; «" + sn_ + "» açılır" : "")]].forEach(c => {
                             const sc_ = karar === c[0], b_ = elYap("button", "gl-cip gl-cip-tik " + c[2] + (sc_ ? " secili" : ""), c[1]);
                             b_.type = "button"; b_.disabled = !!k.onayMesgul; b_.setAttribute("aria-pressed", sc_ ? "true" : "false"); b_.title = c[3];
                             b_.onclick = () => {
@@ -28405,7 +28404,7 @@ function kaynakSayfasiAc(alan, kart) {
                 k.blokDuzen = k.duzenli ? blokYap("duzen", "4", "Düzenleme", "Kaynak tablodan sade veri seti. Kimlik içi profil neyin gerektiğini ölçer, dil modeli önerir, siz uygular ya da değiştirirsiniz; sonraki adımlar sade tabloyla yürür.", [k.profilBolum, k.oneriBolum, k.ozetlemeBolum, k.sadeBolum]) : null;
                 k.blokOrnek = blokYap("ornek", k.duzenli ? "5" : "4", "Örneklem", "Bu tablonun örneklemi: strateji, veri seti ve özeti.", [k.stratejiBolum, k.ornekBolum, k.ornekOzet]);
                 const bloklar_ = [k.blokYapi, k.blokGenel, k.blokTanim, k.blokDuzen, k.blokOrnek].filter(Boolean);
-                /* ONAY ÇUBUĞU: son blok dışında her bloğun SONUNDA, ortada «Onayla» / «Reddet» (blokOnayCiz) */
+                /* ONAY ÇUBUĞU: son blok dışında her bloğun SONUNDA, ortada «Onayla» (blokOnayCiz) */
                 k.blokSira = [["yapi", k.blokYapi], ["genel", k.blokGenel], ["tanim", k.blokTanim]].concat(k.blokDuzen ? [["duzen", k.blokDuzen]] : [], [["ornek", k.blokOrnek]]);
                 k.onayBar = {};
                 k.blokSira.slice(0, -1).forEach(x => { const c_ = elYap("div", "kts-blok-onay"); c_.hidden = true; x[1].appendChild(c_); k.onayBar[x[0]] = c_; });
@@ -31425,7 +31424,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "scf2ea7d017", html: "h698b656c94" };
+const AMP_DOSYA_SURUM = { stil: "s49c25312f9", html: "h698b656c94" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
