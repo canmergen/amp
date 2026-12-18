@@ -6901,3 +6901,11 @@ Kullanıcının isteği: yazdığının kaydedildiğinden emin olamıyor; elle k
   kaydet» penceresi açılmaz.
 - **Durum çipi:** «Kaydedildi · 14:32» (sunucunun döndürdüğü kayıt zamanı; tam tarih ipucunda).
 - **Test.** `tasarim_ui.js` (60).
+
+## Notlar ve Tasarım Tahtası'nın çizimleri: `notes.png`, `excalidraw.png`
+
+Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `excalidraw.png` (Tasarım Tahtası).
+`backend.GORSELLER`'de «notlar» → `notes.png`, «tasarim_tahtasi» → `excalidraw.png` yapıldı (önceki adlar `notlar.png` /
+`tasarim_tahtasi.png` idi; klasörde o adla dosya yoktu). Sol bardaki iki satırda ve Ana Sayfa'daki iki kartta artık bu
+çizimler görünür; dosya okunamazsa çizgi ikon kalır. Yalnız `backend.py` değişti.
+(`index.html`'deki bir yorumda eski ad `notlar.png` geçiyor; yalnız yorumdur, davranışı etkilemez.)

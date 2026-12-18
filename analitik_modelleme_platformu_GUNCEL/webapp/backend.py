@@ -42,9 +42,9 @@ GORSELLER = {
     "model_platformu": "model_platformu.png",
     "model_akisi":     "model_akisi.png",
     "gosterge_paneli": "gosterge_paneli.png",
-    # (klasorde yoksa sol barda cizgi ikon gorunur kalir; eklenirse cizim onun yerine gecer)
-    "notlar":          "notlar.png",
-    "tasarim_tahtasi": "tasarim_tahtasi.png",
+    # Notlar ve Tasarim Tahtasi: sol bardaki satirin ve Ana Sayfa'daki kartin cizimi (dosya klasorde yoksa cizgi ikon gorunur)
+    "notlar":          "notes.png",
+    "tasarim_tahtasi": "excalidraw.png",
     "degiskenler":     "degiskenler.png",
     "ozet":            "ozet.png",
     "model_sohbeti":   "model_sohbeti.png",
