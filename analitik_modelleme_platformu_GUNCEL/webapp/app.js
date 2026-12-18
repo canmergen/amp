@@ -31939,7 +31939,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s45556f20d9", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sd1aafb5119", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

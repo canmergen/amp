@@ -4735,6 +4735,42 @@ mark.dg-acik-yeni { background: transparent; color: inherit; text-decoration: un
   background: color-mix(in srgb, var(--kirmizi) 5%, var(--yuzey));
 }
 .as-kart:focus-visible { outline: 2px solid var(--murekkep); outline-offset: 2px; }
+/* ---- OLGUN GÖRÜNÜM (üst bölüm ve kartlar) ----
+   Platformun diğer sayfalarındaki dil: mürekkep siyahı 2 px kenar ve sert gölge. Üst bölüm hafif tonlu zeminde; başlığın
+   üstünde kısa kırmızı çizgi. Kart: çizim tonlu bir zeminde durur, başlığın üstünde kırmızı çizgi, sağ altta «Ayrıntı»
+   etiketi (karta basılabildiğini söyler; açıkken «Kapat»). Üstüne gelince kart hafifçe kalkar, basınca oturur. */
+.as-hero {
+  border: 2px solid var(--murekkep); border-radius: 18px; box-shadow: 6px 6px 0 var(--murekkep);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--murekkep) 5%, var(--yuzey)) 0%, var(--yuzey) 64%);
+}
+.as-hero-metin::before { content: ""; display: block; width: 5.2cqw; height: .42cqw; min-height: 4px; margin: 0 auto 1cqw; border-radius: 999px; background: var(--kirmizi); }
+.as-baslik { font-weight: 800; line-height: 1.24; letter-spacing: 0; }
+.as-bolum-baslik { font-size: 26px; font-weight: 800; }
+.as-bolum-baslik::before, .as-bolum-baslik::after { background: var(--murekkep); }
+.as-kartlar { gap: 22px; }
+.as-kart {
+  position: relative; grid-template-columns: 38% minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 20px; row-gap: 10px; padding: 18px;
+  border: 2px solid var(--murekkep); border-radius: 16px; box-shadow: 4px 4px 0 var(--murekkep);
+  transition: transform .12s, box-shadow .12s, background .12s, border-color .12s;
+}
+.as-kart:not(.secili):hover { background: var(--yuzey); transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--murekkep); }
+.as-kart:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--murekkep); }
+.as-kart.secili { border-color: var(--kirmizi); box-shadow: 4px 4px 0 var(--kirmizi); background: color-mix(in srgb, var(--kirmizi) 4%, var(--yuzey)); }
+/* Çizimin tonlu zemini kartın ::before'udur (çizimin kendisine zemin verilmez: kontur süzgeci çizimin şeklini izler,
+   zemin verilirse kareyi çerçeveler). Çizim aynı ızgara hücresinde, zeminin üstünde durur. */
+.as-kart::before { content: ""; grid-column: 1; grid-row: 1 / 4; align-self: center; width: 100%; aspect-ratio: 1; border-radius: 12px; background: color-mix(in srgb, var(--murekkep) 6%, var(--yuzey)); }
+.as-kart.secili::before { background: color-mix(in srgb, var(--kirmizi) 9%, var(--yuzey)); }
+.as-kart-ikon { grid-row: 1 / 4; margin: 0; box-sizing: border-box; padding: 7%; position: relative; }
+.as-kart h3 { position: relative; align-self: start; padding-top: 16px; font-size: clamp(18px, 6cqw, 24px); font-weight: 800; }
+.as-kart h3::before { content: ""; position: absolute; left: 0; top: 2px; width: 36px; height: 4px; border-radius: 999px; background: var(--kirmizi); }
+.as-kart p { font-size: 16px; line-height: 1.55; }
+.as-kart::after {
+  content: "Ayrıntı"; grid-column: 2; grid-row: 3; align-self: end; justify-self: end;
+  padding: 3px 14px; border: 2px solid var(--murekkep); border-radius: 999px; background: var(--yuzey); color: var(--murekkep);
+  font-size: 13px; font-weight: 800; line-height: 1.4;
+}
+.as-kart.secili::after { content: "Kapat"; border-color: var(--kirmizi); background: var(--kirmizi); color: #ffffff; }
+@media (prefers-reduced-motion: reduce) { .as-kart { transition: none; } .as-kart:not(.secili):hover, .as-kart:active { transform: none; } }
 .as-ayrinti {
   margin-top: 40px;
   display: flex; flex-direction: column; gap: 52px;
@@ -7989,4 +8025,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s45556f20d9; }
+:root { --amp-stil-surum: sd1aafb5119; }

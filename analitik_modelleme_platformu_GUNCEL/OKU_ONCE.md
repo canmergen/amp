@@ -7004,3 +7004,13 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   Koy» notun bütün içeriğini (tablo ve görseller dahil) değiştirir; geri al ya da «Sürümler» ile dönülür.
 - Bilinen sınırlar: yazı rengi / yazı tipi / yazı boyu seçimi yok (başlık düzeyleri var); hücre birleştirme yok;
   web sayfasından yapıştırılan dış görseller alınmaz (görseli dosya olarak ekleyin).
+
+## Ana Sayfa: olgun görünüm
+
+- Üst bölüm ve beş kart platformun diğer sayfalarındaki dile çekildi: mürekkep siyahı 2 px kenar, sert gölge (ince gri
+  çerçeveler kalktı). Üst bölüm hafif tonlu zeminde; başlığın üstünde kısa kırmızı çizgi.
+- Kart: çizim tonlu bir zeminde durur (zemin kartın `::before`'udur; çizimin kendisine zemin verilmez, yoksa kontur
+  süzgeci çizimi değil kareyi çerçeveler), başlığın üstünde kırmızı çizgi, başlık daha iri ve kalın, sağ altta
+  «Ayrıntı» etiketi (karta basılabildiğini söyler; kart açıkken «Kapat» olur ve kırmızıya döner).
+- Üstüne gelince kart hafifçe kalkar, basınca oturur; seçili kartın kenarı ve gölgesi kırmızıdır.
+- Davranış değişmedi: karta basınca altında o alanın açıklaması açılır; yerleşim (üç + ortada iki, eşit boy) aynıdır.
