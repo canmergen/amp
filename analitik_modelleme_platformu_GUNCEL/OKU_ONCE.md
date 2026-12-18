@@ -6909,3 +6909,20 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
 `tasarim_tahtasi.png` idi; klasörde o adla dosya yoktu). Sol bardaki iki satırda ve Ana Sayfa'daki iki kartta artık bu
 çizimler görünür; dosya okunamazsa çizgi ikon kalır. Yalnız `backend.py` değişti.
 (`index.html`'deki bir yorumda eski ad `notlar.png` geçiyor; yalnız yorumdur, davranışı etkilemez.)
+
+## Notlar: çeviri, yazım düzeltme, silinenler ve sürümler
+
+- **Çeviri hatası giderildi.** «Kendi isteğim» kutusuna yazılan istek (ör. «İngilizceye çevir») dil modeline VERİ bloğunun
+  içinde gidiyordu ve kural «yalnız Türkçe yaz» diyordu; model isteği talimat saymayıp yalnız yazımı düzeltiyordu. Artık
+  kullanıcının isteği `GÖREV:` satırında (veri bloğunun DIŞINDA) gider; notun metni yine veri bloğundadır. Dil kuralı:
+  istenen dilde yaz, istenmediyse notun dilinde.
+- **Yeni hazır istekler:** «Yazımı Düzelt» (yalnız yazım ve noktalama; cümle ve düzen değişmez) ve «Çevir» (metnin dilini
+  KOD tahmin eder: Türkçe ise İngilizceye, değilse Türkçeye; öneri başlığında yön yazar: «Çevir: İngilizceye»).
+- **Silinenler:** «Sil» notu yok etmez, silinenlere taşır (`not_listesi.json` içinde `silindi` zamanı; dosya yerinde
+  kalır). Silince üstte «silinenlere taşındı · Geri Getir» şeridi çıkar; sol alttaki «Silinenler · N» düğmesi listeyi
+  gösterir: «Geri Getir» ya da iki adımlı «Kalıcı Sil». Silinen not 30 gün saklanır (en çok 50 not); eskisi her silmede
+  temizlenir. Silmeden önce bekleyen yazı kaydedilir (geri gelen not son haliyle gelir).
+- **Sürümler:** sunucu notun önceki metnini saklar: son sürümden 2 dakika geçtiyse ya da metnin büyük kısmı silindiyse
+  (en az 200 karakter ya da %30). En çok 10 sürüm. Başlıktaki «Sürümler · N» listeyi açar; bir sürüme basınca metni
+  gösterilir, «Bu Sürüme Dön» notu o metne döndürür (o anki metin de sürüm olarak saklanır; dönüş geri alınabilir).
+- Uçlar (`/not_islem`): `kalici_sil`, `geri_getir`, `surum`, `surum_don`; her cevapta `silinenler`.

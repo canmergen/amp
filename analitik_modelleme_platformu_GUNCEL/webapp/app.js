@@ -31801,7 +31801,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s63fd0ea33d", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s79ac2adbe7", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -31843,9 +31843,14 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
    DİL MODELİ: «Özetle», «Toparla», «Maddelere Ayır» ya da kullanıcının kendi isteği. Notta SEÇİLİ bölüm varsa yalnız o,
             yoksa notun tamamı gider. Sonuç ÖNERİDİR: nota kendiliğinden yazılmaz; kullanıcı «Notun Sonuna Ekle» ya da
             «... Yerine Koy» der (bir adım «Geri Al» vardır) ya da vazgeçer. Cevapta notta olmayan sayı varsa sunucu
-            listeler; öneride sarı «Denetleyin» notu çıkar (dil modeli sayı üretmez). */
+            listeler; öneride sarı «Denetleyin» notu çıkar (dil modeli sayı üretmez).
+   KAYIP KORUMASI:
+            SİLİNENLER: silinen not yok edilmez; üstte «silindi · Geri Getir» şeridi çıkar, sol alttaki «Silinenler»den de
+            geri getirilir ya da kalıcı silinir (iki adımlı). SÜRÜMLER: sunucu notun önceki hallerini saklar (belirli
+            aralıkla ve metnin büyük kısmı silinince); «Sürümler» listesinden biri gösterilir ve o sürüme dönülür. */
 const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false,
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
+             silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
 function ntIstek(islem, ek) {
     const govde = JSON.stringify(Object.assign({ islem: islem }, ek || {}));
@@ -31853,6 +31858,7 @@ function ntIstek(islem, ek) {
         .then(r => r.json()).then(j => {
             j = j || {};
             if (j.notlar) NT.notlar = j.notlar;
+            if (j.silinenler) NT.silinenler = j.silinenler;
             if (j.sinir) NT.sinir = j.sinir;
             if (j.istekler) NT.istekler = j.istekler;
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
@@ -31876,9 +31882,83 @@ function ntAc(id) {
     return ntBirak().then(() => ntIstek("ac", { id: id })).then(j => {
         if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; }
         else { NT.hata = j.hata; if (NT.acik && NT.acik.id === id) NT.acik = null; }
-        NT.oneri = null; NT.dm = null; NT.dmHata = ""; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; NT.kayitHata = "";
+        NT.oneri = null; NT.dm = null; NT.dmHata = ""; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; NT.kayitHata = ""; NT.surumAcik = false; NT.surum = null;
         ntCiz();
     });
+}
+/* ---- silinenler ve sürümler ---- */
+function ntGeriGetir(id) {
+    return ntBirak().then(() => ntIstek("geri_getir", { id: id })).then(j => {
+        if (NT.sonSilinen && NT.sonSilinen.id === id) NT.sonSilinen = null;
+        NT.kaliciOnay = null;
+        if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; NT.copAcik = NT.copAcik && NT.silinenler.length > 0; NT.oneri = null; NT.dm = null; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; NT.surumAcik = false; NT.surum = null; }
+        else NT.hata = j.hata;
+        ntCiz();
+    });
+}
+function ntKaliciSil(id) {
+    return ntIstek("kalici_sil", { id: id }).then(j => {
+        NT.kaliciOnay = null;
+        if (NT.sonSilinen && NT.sonSilinen.id === id) NT.sonSilinen = null;
+        NT.hata = j.tamam ? "" : j.hata;
+        if (!NT.silinenler.length) NT.copAcik = false;
+        ntCiz();
+    });
+}
+function ntSurumGoster(no) {
+    if (!NT.acik) return;
+    const id = NT.acik.id;
+    ntIstek("surum", { id: id, no: no }).then(j => {
+        if (!NT.acik || NT.acik.id !== id) return;
+        if (j.tamam && j.surum) { NT.surum = j.surum; NT.hata = ""; } else { NT.surum = null; NT.hata = j.hata; }
+        ntSurumCiz();
+    });
+}
+function ntSurumDon(no) {
+    if (!NT.acik) return;
+    const id = NT.acik.id;
+    ntBirak().then(() => ntIstek("surum_don", { id: id, no: no })).then(j => {
+        if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; NT.surum = null; NT.surumAcik = false; NT.oneri = null; NT.geri = null; NT.kayit = "tamam"; }
+        else NT.hata = j.hata;
+        ntCiz();
+    });
+}
+/* «Sürümler · N» düğmesi: kayıttan sonra sayı güncellenir (not yeniden çizilmeden) */
+function ntSurumDugmeYaz() {
+    const b = ntEl(".nt-surum-dugme"), a = NT.acik;
+    if (!b || !a) return;
+    const n = (a.surumler || []).length;
+    b.textContent = "Sürümler" + (n ? " · " + ftBinlik(n) : "");
+    b.title = n ? "Notun önceki halleri: birini gösterip o sürüme dönebilirsiniz" : "Henüz önceki sürüm yok; not değiştikçe önceki halleri saklanır";
+    b.disabled = !n;
+    b.setAttribute("aria-pressed", NT.surumAcik ? "true" : "false");
+}
+function ntSurumCiz() {
+    const kap = ntEl(".nt-surum-panel"), a = NT.acik;
+    if (!kap) return;
+    kap.textContent = "";
+    kap.hidden = !NT.surumAcik;
+    if (!NT.surumAcik || !a) return;
+    const liste = elYap("div", "nt-surum-liste");
+    (a.surumler || []).forEach(x => {
+        const b = elYap("button", "nt-surum-oge" + (NT.surum && NT.surum.no === x.no ? " secili" : ""), "");
+        b.type = "button";
+        b.title = "Bu sürümün metnini göster";
+        b.append(elYap("b", "", gpTarih(x.zaman)), elYap("span", "nt-surum-on", x.onizleme || "Boş"), elYap("span", "nt-surum-uz", ftBinlik(x.uzunluk) + " karakter"));
+        b.onclick = () => ntSurumGoster(x.no);
+        liste.appendChild(b);
+    });
+    kap.appendChild(liste);
+    if (NT.surum) {
+        const kutu = elYap("div", "nt-oneri nt-surum-kutu");
+        const bas = elYap("div", "nt-oneri-bas");
+        bas.append(elYap("b", "", "Önceki sürüm: " + gpTarih(NT.surum.zaman)), elYap("span", "kts-cip gri", ftBinlik(NT.surum.metin.length) + " karakter"));
+        const dg = elYap("div", "nt-oneri-dugme");
+        dg.append(gpDugme("Bu Sürüme Dön", "nt-surum-don gp-ana-btn", () => ntSurumDon(NT.surum.no), "Not bu sürümdeki metne döner; şimdiki metin de sürüm olarak saklanır"),
+                  gpDugme("Kapat", "nt-surum-kapat", () => { NT.surum = null; ntSurumCiz(); }));
+        kutu.append(bas, elYap("div", "nt-oneri-metin", NT.surum.metin), dg);
+        kap.appendChild(kutu);
+    }
 }
 /* ---- kayıt ---- */
 function ntDegisti() {
@@ -31906,6 +31986,7 @@ function ntKaydet(zorla) {
         if (!NT.acik || NT.acik.id !== id) { ntListeCiz(); return; }
         if (j.tamam && j.acik) {
             NT.acik.metin = metin; NT.acik.ad = j.acik.ad; NT.acik.zaman = j.acik.zaman; NT.kayitHata = "";
+            if (j.acik.surumler) { NT.acik.surumler = j.acik.surumler; ntSurumDugmeYaz(); if (NT.surumAcik) ntSurumCiz(); }
             const me2 = ntEl(".nt-metin"), ae2 = ntEl(".nt-ad");
             if (ae2 && document.activeElement !== ae2) ae2.value = j.acik.ad;
             NT.kayit = (me2 && me2.value !== metin) || tekrar ? "bekliyor" : "tamam";
@@ -31952,6 +32033,25 @@ function ntListeCiz() {
     const ara = NT.ara.trim().toLocaleLowerCase("tr-TR");
     const uygun = NT.notlar.filter(n => !ara || (n.ad + " " + (n.onizleme || "")).toLocaleLowerCase("tr-TR").indexOf(ara) !== -1);
     if (say) say.textContent = ara ? ftBinlik(uygun.length) + " / " + ftBinlik(NT.notlar.length) + " not" : ftBinlik(NT.notlar.length) + " not";
+    /* SİLİNENLER düğmesi (sol altta): silinmiş not varsa görünür; basınca liste silinenleri gösterir */
+    const cop = ntEl(".nt-cop-dugme");
+    if (cop) { cop.hidden = !NT.silinenler.length && !NT.copAcik; cop.textContent = NT.copAcik ? "Notlara Dön" : "Silinenler · " + ftBinlik(NT.silinenler.length);
+        cop.title = NT.copAcik ? "Not listesine dön" : "Silinen notlar " + ftBinlik(NT.sinir.cop_gun || 30) + " gün saklanır; geri getirebilirsiniz"; cop.setAttribute("aria-pressed", NT.copAcik ? "true" : "false"); }
+    if (NT.copAcik) {
+        if (say) say.textContent = ftBinlik(NT.silinenler.length) + " silinen not";
+        if (!NT.silinenler.length) { l.appendChild(elYap("div", "nt-liste-bos", "Silinen not yok")); return; }
+        NT.silinenler.forEach(n => {
+            const k = elYap("div", "nt-oge nt-cop-oge", "");
+            k.append(elYap("b", "nt-oge-ad", n.ad), elYap("span", "nt-oge-on", n.onizleme || "Boş not"), elYap("span", "nt-oge-tarih", "Silindi: " + gpTarih(n.silindi)));
+            const dg = elYap("div", "nt-cop-dg");
+            if (NT.kaliciOnay === n.id) dg.append(elYap("b", "gp-sil-soru nt-kalici-soru", "Kalıcı silinsin mi? Geri alınamaz."), gpDugme("Evet, Sil", "nt-kalici-evet gp-ana-btn", () => ntKaliciSil(n.id), "«" + n.ad + "» notunu kalıcı olarak sil"),
+                gpDugme("Vazgeç", "nt-kalici-vazgec", () => { NT.kaliciOnay = null; ntListeCiz(); }));
+            else dg.append(gpDugme("Geri Getir", "nt-geri-getir", () => ntGeriGetir(n.id), "«" + n.ad + "» notunu geri getir"), gpDugme("Kalıcı Sil", "nt-kalici-sil", () => { NT.kaliciOnay = n.id; ntListeCiz(); }, "«" + n.ad + "» notunu kalıcı olarak sil"));
+            k.appendChild(dg);
+            l.appendChild(k);
+        });
+        return;
+    }
     if (!uygun.length) { l.appendChild(elYap("div", "nt-liste-bos", NT.notlar.length ? "Aramaya uyan not yok" : "Henüz not yok")); return; }
     uygun.forEach(n => {
         const b = elYap("button", "nt-oge" + (NT.acik && NT.acik.id === n.id ? " secili" : ""), "");
@@ -32014,8 +32114,11 @@ function ntDmCiz() {
     satir.appendChild(elYap("b", "nt-dm-ad", "Dil Modeli"));
     const kapsam = elYap("span", "kts-cip gri nt-kapsam", "");
     satir.appendChild(kapsam);
-    (NT.istekler.length ? NT.istekler : [["ozet", "Özetle"], ["toparla", "Toparla"], ["madde", "Maddelere Ayır"], ["serbest", "Kendi İsteğim"]]).filter(x => x[0] !== "serbest").forEach(x => {
-        const b = gpDugme(x[1], "nt-dm-btn nt-dm-" + x[0], () => ntDm(x[0]));
+    const DM_IPUCU = { ozet: "Notu kısa maddelerle özetler", toparla: "Yazımı ve düzeni düzeltir, dağınık satırları başlıklar altında toplar; içeriği değiştirmez",
+        duzelt: "Yalnız yazım ve noktalama hatalarını düzeltir; cümleleri ve düzeni değiştirmez", madde: "Kararlar, Yapılacaklar ve Açık Sorular başlıklarına ayırır",
+        cevir: "Türkçe metni İngilizceye, İngilizce metni Türkçeye çevirir" };
+    (NT.istekler.length ? NT.istekler : [["ozet", "Özetle"], ["toparla", "Toparla"], ["duzelt", "Yazımı Düzelt"], ["madde", "Maddelere Ayır"], ["cevir", "Çevir"], ["serbest", "Kendi İsteğim"]]).filter(x => x[0] !== "serbest").forEach(x => {
+        const b = gpDugme(x[1], "nt-dm-btn nt-dm-" + x[0], () => ntDm(x[0]), DM_IPUCU[x[0]]);
         b.disabled = !!NT.dm;
         satir.appendChild(b);
     });
@@ -32090,10 +32193,20 @@ function ntCiz() {
     ara.type = "search"; ara.className = "nt-ara"; ara.placeholder = "Notlarda ara"; ara.value = NT.ara;
     ara.setAttribute("aria-label", "Notların adında ve ilk satırlarında ara");
     ara.oninput = () => { NT.ara = ara.value; ntListeCiz(); };
-    sol.append(solUst, ara, elYap("div", "nt-liste"));
+    const cop = gpDugme("", "nt-cop-dugme", () => { NT.copAcik = !NT.copAcik; NT.kaliciOnay = null; ntListeCiz(); });
+    cop.hidden = true;
+    sol.append(solUst, ara, elYap("div", "nt-liste"), cop);
     /* SAĞ: açık not */
     const sag = elYap("div", "gp-kutu nt-sag");
     const a = NT.acik;
+    /* SİLİNDİ ŞERİDİ: az önce silinen not tek tıkla geri getirilir (yanlışlıkla silmeye karşı) */
+    if (NT.sonSilinen && NT.silinenler.some(x => x.id === NT.sonSilinen.id)) {
+        const sr = elYap("div", "nt-silindi-serit");
+        const sid = NT.sonSilinen.id;
+        sr.append(elYap("span", "kts-cip mavi nt-silindi-cip", "«" + NT.sonSilinen.ad + "» silinenlere taşındı"), gpDugme("Geri Getir", "nt-silindi-geri", () => ntGeriGetir(sid), "Silinen notu geri getir"),
+                  gpDugme("Kapat", "nt-silindi-kapat", () => { NT.sonSilinen = null; ntCiz(); }));
+        sag.appendChild(sr);
+    }
     if (!a) sag.appendChild(elYap("div", "nt-bos", !NT.yuklendi ? "Notlar yükleniyor" : NT.notlar.length ? "Soldan bir not seçin" : "Henüz not yok; «Yeni Not» ile başlayın"));
     else {
         const bas = elYap("div", "nt-bas");
@@ -32111,9 +32224,14 @@ function ntCiz() {
         geri.hidden = true;
         bas.append(yeniden, geri);
         /* «Sil» iki adımlıdır (native confirm() yok). */
-        if (NT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu not silinsin mi? Geri alınamaz."),
-            gpDugme("Evet, Sil", "nt-sil-evet gp-ana-btn", () => { NT.silOnay = false; clearTimeout(NT.zamanlayici); NT.zamanlayici = null; const id = a.id; NT.acik = null; NT.kayit = "tamam";
-                ntIstek("sil", { id: id }).then(j => { NT.hata = j.tamam ? "" : j.hata; if (NT.notlar.length) ntAc(NT.notlar[0].id); else ntCiz(); }); }, "«" + a.ad + "» notunu kalıcı olarak sil"),
+        /* SÜRÜMLER: notun sunucuda saklanan önceki halleri */
+        const sur = gpDugme("Sürümler", "nt-surum-dugme", () => { NT.surumAcik = !NT.surumAcik; if (!NT.surumAcik) NT.surum = null; ntSurumCiz(); ntSurumDugmeYaz(); });
+        bas.appendChild(sur);
+        if (NT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu not silinsin mi?"),
+            gpDugme("Evet, Sil", "nt-sil-evet gp-ana-btn", () => { NT.silOnay = false; const id = a.id, ad_ = a.ad;
+                /* (silmeden önce bekleyen değişiklik kaydedilir: geri getirilen not son haliyle gelsin) */
+                ntBirak().then(() => { NT.acik = null; NT.kayit = "tamam"; return ntIstek("sil", { id: id }); }).then(j => { NT.hata = j.tamam ? "" : j.hata; if (j.tamam) NT.sonSilinen = { id: id, ad: ad_ };
+                    if (NT.notlar.length) ntAc(NT.notlar[0].id); else ntCiz(); }); }, "«" + a.ad + "» notunu sil (silinenlerden geri getirilebilir)"),
             gpDugme("Vazgeç", "nt-sil-vazgec", () => { NT.silOnay = false; ntCiz(); }));
         else bas.appendChild(gpDugme("Sil", "nt-sil", () => { ntKaydet(); NT.silOnay = true; const m = ntEl(".nt-metin"); if (m) a.metin_taslak = m.value; ntCiz(); }, "«" + a.ad + "» notunu sil"));
         const metin = document.createElement("textarea");
@@ -32125,13 +32243,17 @@ function ntCiz() {
         ["select", "keyup", "mouseup", "focus"].forEach(olay => metin.addEventListener(olay, ntKapsamYaz));
         const alt = elYap("div", "nt-alt");
         alt.appendChild(elYap("span", "nt-sayac", ""));
-        sag.append(bas, metin, alt, elYap("div", "nt-dm"));
+        const surPanel = elYap("div", "nt-surum-panel");
+        surPanel.hidden = true;
+        sag.append(bas, surPanel, metin, alt, elYap("div", "nt-dm"));
     }
     govde.append(sol, sag);
     kok.appendChild(govde);
     ntListeCiz();
     ntDurumYaz();
     ntDmCiz();
+    ntSurumDugmeYaz();
+    ntSurumCiz();
     if (a && a.metin !== undefined && ntEl(".nt-metin") && ntEl(".nt-metin").value !== a.metin) ntDegisti();   /* (silme sorusundan dönüldü: taslak henüz kaydedilmedi) */
 }
 
