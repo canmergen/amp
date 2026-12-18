@@ -31837,7 +31837,9 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
    Kullanıcının kendi notları (fe_agent/notlar.py; uç: /not_islem). Notlar KULLANICIYA ÖZELDİR ve çalışmadan bağımsızdır.
    DÜZEN  : solda not listesi (arama, «Yeni Not»); sağda açık not (ad, metin).
    KAYIT  : yazdıkça KENDİLİĞİNDEN kaydedilir (son tuştan 0,9 saniye sonra; sayfadan / nottan çıkarken hemen). Durum çipi
-            «Kaydedildi / Kaydediliyor / Kaydedilemedi» der. Aynı anda tek kayıt isteği gider; o sürerken yazılan sonra gider.
+            «Kaydedildi · saat / Kaydediliyor / Kaydedilemedi» der. Aynı anda tek kayıt isteği gider; o sürerken yazılan sonra gider.
+            «Kaydet» düğmesi (ve Ctrl+S) beklemeden kaydeder; değişiklik yoksa da sunucuya sorar ve son kaydın saatini yazar
+            (kullanıcı yazdığının kaydedildiğinden emin olsun).
    DİL MODELİ: «Özetle», «Toparla», «Maddelere Ayır» ya da kullanıcının kendi isteği. Notta SEÇİLİ bölüm varsa yalnız o,
             yoksa notun tamamı gider. Sonuç ÖNERİDİR: nota kendiliğinden yazılmaz; kullanıcı «Notun Sonuna Ekle» ya da
             «... Yerine Koy» der (bir adım «Geri Al» vardır) ya da vazgeçer. Cevapta notta olmayan sayı varsa sunucu
@@ -31885,14 +31887,15 @@ function ntDegisti() {
     clearTimeout(NT.zamanlayici);
     NT.zamanlayici = setTimeout(ntKaydet, 900);
 }
-function ntKaydet() {
+/* zorla: «Kaydet» düğmesi / Ctrl+S. Değişiklik olmasa da istek gider: sunucu kaydın yerinde olduğunu doğrular. */
+function ntKaydet(zorla) {
     clearTimeout(NT.zamanlayici);
     NT.zamanlayici = null;
     const a = NT.acik, me = ntEl(".nt-metin"), ae = ntEl(".nt-ad");
     if (!a || !me || !ae) return Promise.resolve();
     if (NT.suruyor) { NT.sonra = true; return NT.suruyor; }
     const metin = me.value, ad = ae.value.replace(/\s+/g, " ").trim();
-    if (metin === a.metin && (ad === a.ad || !ad)) { if (NT.kayit !== "hata") NT.kayit = "tamam"; ntDurumYaz(); return Promise.resolve(); }
+    if (!zorla && metin === a.metin && (ad === a.ad || !ad)) { if (NT.kayit !== "hata") NT.kayit = "tamam"; ntDurumYaz(); return Promise.resolve(); }
     NT.kayit = "suruyor";
     ntDurumYaz();
     const id = a.id;
@@ -31923,13 +31926,19 @@ window.addEventListener("pagehide", () => { if (NT.acik) ntBirak(); });
 function ntDurumYaz() {
     const c = ntEl(".nt-durum");
     if (!c) return;
-    const d = { tamam: ["Kaydedildi", "yesil", NT.acik && NT.acik.zaman ? "Son kayıt: " + gpTarih(NT.acik.zaman) : ""], bekliyor: ["Kaydediliyor", "gri", ""], suruyor: ["Kaydediliyor", "gri", ""],
+    /* «Kaydedildi»nin yanında son kaydın SAATİ yazar (sunucunun döndürdüğü kayıt zamanı): kaydın gerçekten yapıldığı görülsün */
+    const zaman = NT.acik && NT.acik.zaman ? Number(NT.acik.zaman) : 0;
+    let saat = "";
+    try { saat = zaman ? new Date(zaman * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : ""; } catch (e) { saat = ""; }
+    const d = { tamam: ["Kaydedildi" + (saat ? " · " + saat : ""), "yesil", zaman ? "Son kayıt: " + gpTarih(zaman) : ""], bekliyor: ["Kaydediliyor", "gri", "Yazdıklarınız birazdan kaydedilecek"], suruyor: ["Kaydediliyor", "gri", ""],
                 hata: ["Kaydedilemedi", "kirmizi", NT.kayitHata] }[NT.kayit] || ["", "gri", ""];
     c.className = "kts-cip nt-durum " + d[1];
     c.textContent = d[0];
     c.title = d[2];
     const y = ntEl(".nt-yeniden");
     if (y) y.hidden = NT.kayit !== "hata";
+    const kd = ntEl(".nt-kaydet");
+    if (kd) kd.disabled = NT.kayit === "suruyor";
     const g = ntEl(".nt-geri");
     if (g) g.hidden = !NT.geri;
     const s = ntEl(".nt-sayac"), me = ntEl(".nt-metin");
@@ -32092,9 +32101,11 @@ function ntCiz() {
         ad.type = "text"; ad.className = "gp-ad-giris nt-ad"; ad.value = a.ad; ad.maxLength = NT.sinir.ad; ad.setAttribute("aria-label", "Notun adı");
         ad.oninput = ntDegisti;
         ad.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const m = ntEl(".nt-metin"); if (m) m.focus(); } };
+        /* Ctrl+S: notu şimdi kaydet (tarayıcının «sayfayı kaydet» penceresi açılmaz) */
+        sag.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); ntKaydet(true); } });
         ad.onblur = () => { if (!ad.value.trim()) ad.value = a.ad; };
-        bas.append(ad, elYap("span", "kts-cip nt-durum", ""));
-        const yeniden = gpDugme("Yeniden Dene", "nt-yeniden", () => ntKaydet(), "Kaydı yeniden dene");
+        bas.append(ad, elYap("span", "kts-cip nt-durum", ""), gpDugme("Kaydet", "nt-kaydet", () => ntKaydet(true), "Notu şimdi kaydet (Ctrl+S). Yazdıklarınız ayrıca kendiliğinden de kaydedilir"));
+        const yeniden = gpDugme("Yeniden Dene", "nt-yeniden", () => ntKaydet(true), "Kaydı yeniden dene");
         yeniden.hidden = true;
         const geri = gpDugme("Geri Al", "nt-geri", () => { const m = ntEl(".nt-metin"); if (m && NT.geri !== null) { m.value = NT.geri; NT.geri = null; ntKapsamYaz(); ntDegisti(); } }, "Dil modelinin önerisi uygulanmadan önceki metne dön");
         geri.hidden = true;

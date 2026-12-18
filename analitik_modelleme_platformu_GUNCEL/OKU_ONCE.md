@@ -6878,3 +6878,16 @@ Kullanıcının isteği: Ana Sayfa'daki «Çalışma Alanları»na iki yeni alan
   (`anaSayfaSigdir`; en az yüzde 30 genişlik).
 - **Test.** `anasayfa_ui.js` (12): sıra, simetri (alt sıra ortada, eşit boşluk, eşit boy), ikon türleri, açıklamalar,
   1280 × 720 ve 1920 × 1080, çizim eklenince.
+
+## Notlar: «Kaydet» düğmesi, Ctrl+S ve çipte son kaydın saati
+
+Kullanıcının isteği: yazdığının kaydedildiğinden emin olamıyor; elle kaydetme düğmesi olsun.
+
+- **«Kaydet»** (not başlığında, durum çipi ile «Sil» arasında) ve **Ctrl+S**: beklemeden hemen kaydeder
+  (`ntKaydet(true)`). Değişiklik yokken de istek gider: sunucu kaydın yerinde olduğunu doğrular (yeniden yazmaz) ve son
+  kaydın zamanını döndürür. Kayıt sürerken düğme kapalıdır.
+- **Durum çipi** artık saati de yazar: «Kaydedildi · 14:32» (sunucunun döndürdüğü kayıt zamanı; tam tarih ipucunda).
+- Kendiliğinden kayıt değişmedi (son tuştan 0,9 saniye sonra; nottan / sayfadan çıkarken hemen).
+- **Notlar düz metindir:** görsel, tablo ya da biçimli yazı (kalın, başlık) eklenemez. Görsel istenirse ayrı iş (dosyanın
+  kayıt klasöründe saklanması, boyut sınırı, notun içinde gösterimi).
+- **Test.** `notlar_ui.js` (49).
