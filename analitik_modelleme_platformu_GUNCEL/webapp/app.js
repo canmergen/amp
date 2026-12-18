@@ -27941,13 +27941,18 @@ function kaynakSayfasiAc(alan, kart) {
          toplu   : aramaya ve «Göster» seçimine uyan BÜTÜN kolonlar (yalnız ekrandaki sayfa değil) çıkarılır, geri alınır ya da
                    yalnız onlar bırakılır (ör. adında RSK geçen her kolon).
        Arama: adında geçen yazı; virgülle ayrılan parçalardan HERHANGİ biri (büyük / küçük harf ayırmaz; sunucuya gitmez).
+       KOLON LİSTESİ: kullanıcı kolon adlarının yazılı olduğu bir dosya verir (Excel .xlsx, CSV, metin). Dosyayı SUNUCU okur
+       (kolon_listesi_oku; dosya saklanmaz); adlar tablonun kolonlarıyla eşlenir (büyük / küçük harf ayırmaz; «TABLO.KOLON»
+       yazımında noktadan sonrası da denenir) ve yalnız EŞLEŞEN kolonlar listelenir. Sonra aynı «Toplu işlem» düğmeleri
+       kullanılır: «Listelenenleri Çıkar» (listedekiler çıkar) ya da «Yalnız Listelenenler Kalsın» (yalnız listedekiler
+       kalır). Tabloda olmayan adlar ayrıca sayılır ve gösterilir. Liste kaldırılana kadar süzgeç olarak durur.
        ROL KOLONLARI (tekil kimlik, hedef, dönem, segment) her zaman kalır: çipleri kilitlidir, toplu işlem onlara dokunmaz.
        Kayıt (kolon_secim_kaydet {mod, kolonlar}): yazım kendiliğinden seçilir, KISA olan liste gider («tut»: kalanlar;
        «cikar»: çıkarılanlar; hepsi kalıyorsa «hepsi»). Her işlem hemen uygulanır; kaynak veri değişmez. */
     const KONF_SAYFA = 100;
     const secimCiz = (t, k) => {
         const ks_ = t.kolon_secim || { mod: "hepsi", kolonlar: [], tum: [] }, tum = ks_.tum || [], dr_ = ks_.durum || [];
-        const imza = JSON.stringify([ks_, !!k.secimMesgul, k.secimHata || ""]);
+        const imza = JSON.stringify([ks_, !!k.secimMesgul, k.secimHata || "", k.secimListe ? [k.secimListe.dosya, k.secimListe.adlar.length] : 0, !!k.secimListeMesgul, k.secimListeHata || "", !!k.secimListeYokAcik]);
         if (k.secimImza === imza) return;
         k.secimImza = imza;
         /* kolonların durumu SUNUCUDAN (durum satırları); satır yoksa seçimden hesaplanır */
@@ -27994,12 +27999,68 @@ function kaynakSayfasiAc(alan, kart) {
         ozet_.title = ftBinlik(tum.length - kalan.length) + " kolon çıkarıldı";
         r1.append(ara_, araSayi, ozet_);
         if (k.secimHata) { const h_ = elYap("span", "kts-cip kirmizi kts-konf-hata", "Kaydedilemedi: " + k.secimHata); h_.title = k.secimHata; r1.appendChild(h_); }
+        /* 1b) KOLON LİSTESİ (dosyadan): eşleşen kolonlar listelenir; toplu işlem düğmeleri onlara uygulanır */
+        const rl = satir("Kolon listesi", "kts-konf-liste-satir"), liste_ = k.secimListe || null;
+        const lNorm = liste_ ? new Set() : null, tumNorm = new Set(tum.map(araSade));
+        const listeYok = [];
+        if (liste_) liste_.adlar.forEach(a => {
+            const n_ = araSade(a), son_ = n_.split(".").pop();
+            if (tumNorm.has(n_)) lNorm.add(n_); else if (son_ && tumNorm.has(son_)) lNorm.add(son_); else listeYok.push(a);
+        });
+        const yenile = () => { k.secimImza = ""; secimCiz(t, k); };
+        const dosyaGir = document.createElement("input");
+        dosyaGir.type = "file"; dosyaGir.className = "kts-konf-liste-dosya"; dosyaGir.accept = ".xlsx,.csv,.txt,.tsv"; dosyaGir.hidden = true;
+        dosyaGir.setAttribute("aria-label", "Kolon adlarının yazılı olduğu dosya");
+        dosyaGir.onchange = () => {
+            const f_ = dosyaGir.files && dosyaGir.files[0];
+            dosyaGir.value = "";
+            if (!f_) return;
+            if (f_.size > 5 * 1024 * 1024) { k.secimListeHata = "Dosya çok büyük (en çok 5 MB). Yalnız kolon adlarını içeren bir dosya verin."; yenile(); return; }
+            k.secimListeMesgul = true; k.secimListeHata = ""; yenile();
+            const bitir = (j) => {
+                k.secimListeMesgul = false;
+                if (j && j.tamam && Array.isArray(j.adlar)) { k.secimListe = { dosya: j.dosya || f_.name, adlar: j.adlar, kesildi: !!j.kesildi }; k.secimGoster = "hepsi"; k.secimSayfa = 0; k.secimListeYokAcik = false; }
+                else k.secimListeHata = (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi.";
+                yenile();
+            };
+            const oku_ = new FileReader();
+            oku_.onerror = () => bitir({ tamam: false, hata: "Dosya okunamadı." });
+            oku_.onload = () => fetch(getWebAppBackendUrl("kolon_listesi_oku"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ad: f_.name, veri: String(oku_.result || "") }) })
+                .then(r_ => r_.json()).then(bitir).catch(() => bitir({ tamam: false, hata: "Sunucuya ulaşılamadı; yeniden deneyin." }));
+            oku_.readAsDataURL(f_);
+        };
+        rl.appendChild(dosyaGir);
+        const yukleIpucu = "Kolon adlarının yazılı olduğu Excel (.xlsx), CSV ya da metin dosyası. Dosyadaki adlarla eşleşen kolonlar listelenir; sonra «Toplu işlem» düğmeleriyle topluca çıkarılır ya da yalnız onlar bırakılır. Dosya saklanmaz";
+        if (k.secimListeMesgul) rl.appendChild(elYap("span", "kts-cip mavi kts-konf-liste-is", "Dosya okunuyor"));
+        else if (!liste_) rl.appendChild(dugme("Dosyadan Liste Yükle", "kts-konf-liste-yukle", () => dosyaGir.click(), yukleIpucu));
+        else {
+            const d1 = elYap("span", "kts-cip mavi kts-konf-liste-dosya-cip", liste_.dosya + ": " + ftBinlik(liste_.adlar.length) + " ad");
+            d1.title = liste_.kesildi ? "Dosyada daha çok ad var; ilk " + ftBinlik(liste_.adlar.length) + " ad okundu" : "Dosyadan okunan ad sayısı (tekrarlar bir kez sayılır)";
+            const d2 = elYap("span", "kts-cip " + (lNorm.size ? "yesil" : "sari") + " kts-konf-liste-eslesen", lNorm.size ? ftBinlik(lNorm.size) + " kolon eşleşti" : "Eşleşen kolon yok");
+            d2.title = "Dosyadaki adlardan bu tabloda bulunan kolon sayısı; aşağıda yalnız bunlar listelenir";
+            rl.append(d1, d2);
+            if (listeYok.length) {
+                const d3 = elYap("button", "kts-cip sari kts-konf-liste-yok-cip", ftBinlik(listeYok.length) + " ad tabloda yok");
+                d3.type = "button"; d3.setAttribute("aria-expanded", k.secimListeYokAcik ? "true" : "false");
+                d3.title = "Dosyada yazan ama bu tabloda olmayan adlar; görmek için basın";
+                d3.onclick = () => { k.secimListeYokAcik = !k.secimListeYokAcik; yenile(); };
+                rl.appendChild(d3);
+            }
+            rl.append(dugme("Başka Dosya", "kts-konf-liste-baska", () => dosyaGir.click(), yukleIpucu),
+                      dugme("Listeyi Kaldır", "kts-konf-liste-kaldir", () => { k.secimListe = null; k.secimListeYokAcik = false; k.secimSayfa = 0; yenile(); }, "Liste süzgeci kalkar; kolon seçimi değişmez"));
+        }
+        if (k.secimListeHata) { const h_ = elYap("span", "kts-cip kirmizi kts-konf-liste-hata", "Liste okunamadı: " + k.secimListeHata); h_.title = k.secimListeHata; rl.appendChild(h_); }
+        if (liste_ && k.secimListeYokAcik && listeYok.length) {
+            const yk = elYap("div", "kts-ozet-kaynak kts-konf-liste-yok");
+            yk.append(elYap("b", "", "Tabloda olmayan adlar"), elYap("span", "kts-konf-liste-yok-adlar", listeYok.slice(0, 300).join(", ") + (listeYok.length > 300 ? " … ve " + ftBinlik(listeYok.length - 300) + " ad daha" : "")));
+            el.appendChild(yk);
+        }
         /* 2) GÖSTER, 3) TOPLU İŞLEM, 4) KOLONLAR (sayfalı tablo): arama ve «Göster» değişince yalnız bu üçü yeniden çizilir */
         const r2 = satir("Göster", "kts-konf-goster"), r3 = satir("Toplu işlem", "kts-konf-toplu"), govde = elYap("div", "kts-konf-liste");
         el.appendChild(govde);
         let listelenen = [];
         const listeCiz = () => {
-            const q = parcala(k.secimAra), uyan = c => !q.length || q.some(p => araSade(c).indexOf(p) >= 0);
+            const q = parcala(k.secimAra), uyan = c => (!q.length || q.some(p => araSade(c).indexOf(p) >= 0)) && (!lNorm || lNorm.has(araSade(c)));
             const goster = k.secimGoster || "hepsi", aranan = tum.filter(uyan);
             const L = listelenen = aranan.filter(c => goster === "hepsi" || (goster === "kalan") === kalanMi(c));
             araSayi.hidden = !q.length;
@@ -28019,7 +28080,8 @@ function kaynakSayfasiAc(alan, kart) {
             while (r3.childNodes.length > 1) r3.removeChild(r3.lastChild);
             const cikar_ = L.filter(c => kalanMi(c) && !rolu(c)), geri_ = L.filter(c => !kalanMi(c));
             const lKume = new Set(L), yalniz_ = tum.filter(c => lKume.has(c) || rolu(c)), suzulu = L.length < tum.length;
-            const nerede = q.length || goster !== "hepsi" ? "Aramaya ve «Göster» seçimine uyan bütün kolonlar (yalnız bu sayfadakiler değil): " : "Tablonun bütün kolonları: ";
+            const nerede = lNorm ? "Dosyadaki listeyle eşleşen" + (q.length || goster !== "hepsi" ? ", aramaya ve «Göster» seçimine de uyan" : "") + " bütün kolonlar (yalnız bu sayfadakiler değil): "
+                : q.length || goster !== "hepsi" ? "Aramaya ve «Göster» seçimine uyan bütün kolonlar (yalnız bu sayfadakiler değil): " : "Tablonun bütün kolonları: ";
             r3.append(
                 dugme("Listelenenleri Çıkar (" + ftBinlik(cikar_.length) + ")", "kts-konf-toplu-cikar", () => { const s_ = new Set(cikar_); kalaniKaydet(kalan.filter(c => !s_.has(c))); },
                       !cikar_.length ? "Listelenenler içinde çıkarılabilecek kolon yok" : kalan.length - cikar_.length < 1 ? "En az bir kolon kalmalı: aramayı daraltın" : nerede + ftBinlik(cikar_.length) + " kolon çıkarılır (rol kolonları kalır)",
@@ -28027,7 +28089,7 @@ function kaynakSayfasiAc(alan, kart) {
                 dugme("Listelenenleri Geri Al (" + ftBinlik(geri_.length) + ")", "kts-konf-toplu-geri", () => kalaniKaydet(kalan.concat(geri_)),
                       geri_.length ? nerede + "çıkarılmış " + ftBinlik(geri_.length) + " kolon yeniden kullanılır" : "Listelenenler içinde çıkarılmış kolon yok", !geri_.length),
                 dugme("Yalnız Listelenenler Kalsın (" + ftBinlik(L.length) + ")", "kts-konf-toplu-yalniz", () => kalaniKaydet(L),
-                      !suzulu ? "Önce arama yazın ya da «Göster»den seçin: listelenenler kalır, öteki bütün kolonlar çıkarılır" : !L.length ? "Listelenen kolon yok"
+                      !suzulu ? "Önce arama yazın, dosyadan liste yükleyin ya da «Göster»den seçin: listelenenler kalır, öteki bütün kolonlar çıkarılır" : !L.length ? "Listelenen kolon yok"
                           : nerede + "yalnız bu " + ftBinlik(L.length) + " kolon (ve rol kolonları) kalır; öteki " + ftBinlik(tum.length - yalniz_.length) + " kolon çıkarılır",
                       !suzulu || !L.length || (yalniz_.length === kalan.length && yalniz_.every(kalanMi))),
                 dugme("Bütün Kolonlar Kalsın", "kts-konf-toplu-hepsi", () => kaydet("hepsi", []), kalan.length < tum.length ? "Seçim kalkar: " + ftBinlik(tum.length) + " kolonun hepsi kullanılır" : "Bütün kolonlar zaten kullanılıyor", kalan.length === tum.length));
@@ -31939,7 +32001,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sd1aafb5119", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sccfc39ab13", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

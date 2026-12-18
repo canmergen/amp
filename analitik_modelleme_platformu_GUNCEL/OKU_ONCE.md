@@ -7027,3 +7027,18 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   (ör. başka kurumların adları; adlar KODDA YOKTUR), asistanın platform dışı («Genel bilgi») cevabında bu adlardan biri
   geçtiğinde dil modelinin metni GÖSTERİLMEZ, cevabı kod yazar. Büyük / küçük harf ve ek almış hali de yakalanır.
   Platformun verisine dayanan cevaplar denetlenmez (ad, tablonuzda bir değer olarak geçebilir).
+
+## 1.2 Çalışılacak Kolonlar: dosyadan kolon listesi
+
+- «Kolon ara» ile «Göster» arasına **«Kolon listesi»** satırı geldi: «Dosyadan Liste Yükle» ile kolon adlarının yazılı
+  olduğu bir dosya verilir (Excel `.xlsx`, CSV, metin). Dosyayı sunucu okur (`fe_agent/kolon_listesi.py`, uç
+  `/kolon_listesi_oku`); dosya saklanmaz, kaynak veri ve tablo değişmez.
+- Dosyadaki adlar tablonun kolonlarıyla eşlenir (büyük / küçük harf ayırmaz; «TABLO.KOLON» yazımında noktadan sonrası
+  da denenir). Satırda: dosyanın adı ve ad sayısı, «N kolon eşleşti», «M ad tabloda yok» (basınca o adlar görünür).
+- Liste yüklenince aşağıda yalnız eşleşen kolonlar listelenir; aynı «Toplu işlem» düğmeleri onlara uygulanır:
+  **«Listelenenleri Çıkar»** listedekileri topluca çıkarır, **«Yalnız Listelenenler Kalsın»** yalnız listedekileri
+  bırakır. Rol kolonları her zaman kalır. Liste aramayla birlikte çalışır; «Listeyi Kaldır» süzgeci kaldırır (seçim
+  değişmez). Dosya yüklemek kolon seçimini kendiliğinden değiştirmez.
+- Excel'de ilk sayfanın bütün dolu hücreleri okunur (adlar bir sütunda da bir satırda da olabilir; başlık hücresi varsa
+  «tabloda yok» sayılır). Eski `.xls` okunmaz (dosyayı `.xlsx` ya da `.csv` kaydedin). En çok 5 MB, 20.000 ad.
+- Notlar araç çubuğu: basılı düğmenin (ör. «Metin») üstüne gelince yazısının kaybolması düzeltildi.

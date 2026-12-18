@@ -3038,6 +3038,23 @@ def not_islem_endpoint():
         return jsonify(_hata_govdesi("not_islem", e, "Notlar işlemi tamamlanamadı."))
 
 
+@app.route("/kolon_listesi_oku", methods=["POST"])
+def kolon_listesi_oku_endpoint():
+    """«Çalışılacak Kolonlar»da kullanicinin verdigi dosyadaki KOLON ADLARI (fe_agent/kolon_listesi.py). Govde:
+    {ad: dosya adi, veri: base64}. Excel (.xlsx), CSV ya da metin dosyasi okunur; dosya SAKLANMAZ, hicbir sey
+    degismez. Doner: {tamam, dosya, adlar, hucre, kesildi}. Adlari tablonun kolonlariyla ekran esler."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        from fe_agent import kolon_listesi
+        try:
+            return jsonify(dict(kolon_listesi.veriden_oku(str(istek.get("ad") or ""), istek.get("veri")), tamam=True))
+        except AdimHatasi as e:
+            return jsonify({"tamam": False, "hata": str(e)})
+    except Exception as e:
+        return jsonify(_hata_govdesi("kolon_listesi_oku", e, "Dosya okunamadı."))
+
+
 @app.route("/not_gorsel")
 def not_gorsel_endpoint():
     """Notun bir gorseli (fe_agent/notlar.py gorsel_oku). Sorgu: not=<not kimligi>&g=<gorsel kimligi>. Gorseli yalniz

@@ -7892,6 +7892,11 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .nt-metin { flex: 1 1 auto; min-height: 120px; width: 100%; box-sizing: border-box; resize: none; padding: var(--b-3) var(--b-4); border: 0; outline: none; background: var(--yuzey); color: var(--metin);
   font: inherit; font-size: var(--fs-govde); line-height: 1.55; }
 .nt-metin:focus-visible { box-shadow: inset 0 0 0 2px var(--metin); }
+/* Çalışılacak Kolonlar: dosyadan kolon listesi */
+.kts-konf-liste-yok-cip { cursor: pointer; font: inherit; font-size: var(--fs-kucuk); }
+.kts-konf-liste-yok-cip:hover { filter: brightness(.96); }
+.kts-konf-liste-yok-adlar { overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
+.nt-ab[aria-pressed="true"]:hover:not(:disabled), .nt-ab[aria-expanded="true"]:hover:not(:disabled) { background: var(--metin); color: var(--yuzey); border-color: var(--metin); }
 /* ---- Biçimli not: düzenleyici, araç çubuğu, içerik ---- */
 .nt-metin { overflow-y: auto; overflow-wrap: anywhere; min-height: 0; cursor: text; }
 .nt-metin.bos::before { content: attr(data-bos); color: var(--metin-tamam); position: absolute; pointer-events: none; }
@@ -8025,4 +8030,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sd1aafb5119; }
+:root { --amp-stil-surum: sccfc39ab13; }
