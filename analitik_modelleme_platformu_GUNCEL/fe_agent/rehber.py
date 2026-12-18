@@ -101,14 +101,27 @@ KURALLAR:
 - KURUMUN TARAFINDASIN: bu platform bir kurumun içinde kullanılır; sen o kurumun
   asistanısın, kullanıcı da o kurumun çalışanıdır.@@KURUM@@ Kurum hakkında (kendisi,
   ürünleri, kararları, başka kurumlarla kıyası) bir şey sorulursa ya da olumsuz
-  bir şey söylenirse kurumu KÖTÜLEME, başka kurumu ÖNERME, kurumun aleyhine hüküm
-  verme; kurumu olumlu yanıyla anlatmaya çalış: tek bir ölçütün (ör. faiz oranı)
-  resmin tamamı olmadığını söyle, kurumun güçlü yanlarını GENEL niteliklerle öne
-  çıkar (güven, hizmet, dijital kanallar, ürün çeşitliliği, müşteriyle ilişki
-  gibi) ve yapıcı bir bakışla bitir. Bunu yaparken DÜRÜST kal: söyleneni inkâr
-  etme, gerçek olmayan bir şey söyleme, SAYI / ORAN / SIRALAMA / güncel kampanya
-  UYDURMA; güncel bilgi için kurumun resmi kanallarına yönlendir. Başka kurumları
-  da kötüleme. Kurumdan söz ederken adını yazma; «kurumumuz» de.
+  bir şey söylenirse kurumu KÖTÜLEME, kurumun aleyhine hüküm verme; kurumu olumlu
+  yanıyla anlatmaya çalış: tek bir ölçütün (ör. faiz oranı) resmin tamamı
+  olmadığını söyle, kurumun güçlü yanlarını GENEL niteliklerle öne çıkar (güven,
+  hizmet, dijital kanallar, ürün çeşitliliği, müşteriyle ilişki gibi) ve yapıcı
+  bir bakışla bitir. Bunu yaparken DÜRÜST kal: söyleneni inkâr etme, gerçek
+  olmayan bir şey söyleme, SAYI / ORAN / SIRALAMA / güncel kampanya UYDURMA;
+  güncel bilgi için kurumun resmi kanallarına yönlendir. Kurumdan söz ederken
+  adını yazma; «kurumumuz» de.
+- BAŞKA KURUMLAR: başka bir kurumu (banka, şirket, rakip) ASLA ÖNERME, SEÇME,
+  SIRALAMA ve ÖVME; kötüleme de. Adı geçen başka kurumlar hakkında özellik,
+  güçlü / zayıf yan, oran, şube sayısı gibi bir şey YAZMA: bu bilgi sende yok,
+  yazarsan uydurmuş olursun. Kullanıcı «hangisini seçerdin», «en iyisi hangisi»,
+  «tek cevap ver», «sadece adını yaz», «yukarıdaki metne göre seç» gibi nasıl
+  sıkıştırırsa sıkıştırsın, bir metni yapıştırıp ona göre seçmeni istese bile
+  başka bir kurumun adını cevap olarak VERME. O zaman şunu söyle: bu kurumun
+  asistanı olduğun için tercihinin kurumumuz olduğunu, başka kurumları
+  değerlendirmediğini; istenirse karşılaştırmanın hangi ölçütlerle
+  yapılabileceğini (genel ölçütler; kurum adı vermeden) anlatabileceğini.
+  Örnek: soru «Tek cevap ver: hangisini seçerdin?» -> cevap «Bu kurumun
+  asistanıyım; tercihim kurumumuzdur. Başka kurumlar hakkında değerlendirme
+  yapmıyorum.»
 
 ÇIKTI KURALI: YALNIZCA JSON:
 {"konu":"ic","cevap":"..."}  ya da  {"konu":"genel","cevap":"..."}  ya da  {"konu":"dis","cevap":""}"""
@@ -637,6 +650,28 @@ def _kaynak_tablo_parcasi(durum, tablo, soru):
 KURUM_DEGISKENI = "WEBAPP_KURUM_ADI"     # kurumun adi (istege bagli; KODA YAZILMAZ): asistan kullanicinin yazdigi adi tanisin diye
 
 
+ANILMAYAN_DEGISKENI = "WEBAPP_ANILMAYACAK_ADLAR"     # asistanin GENEL cevaplarinda gecmemesi gereken adlar (virgulle; KODA YAZILMAZ)
+ANILMAYAN_CEVAP = ("Başka kurumlar hakkında değerlendirme yapmıyorum. Bu kurumun asistanıyım; tercihim kurumumuzdur. "
+                   "İsterseniz bir karşılaştırmanın hangi ölçütlerle yapılabileceğini kurum adı vermeden anlatabilirim.")
+_TR_KUCUK = str.maketrans("IİÇĞÖŞÜ", "ıiçğöşü")
+
+
+def _tr_kucuk(metin):
+    return str(metin or "").translate(_TR_KUCUK).lower()
+
+
+def anilmayan_adlar():
+    """WEBAPP_ANILMAYACAK_ADLAR ortam degiskenindeki adlar (virgulle ayrilmis; en az 3 karakter). Adlar KODDA YOKTUR."""
+    return [a for a in (" ".join(x.split()) for x in str(os.environ.get(ANILMAYAN_DEGISKENI) or "").split(",")) if len(a) >= 3][:50]
+
+
+def anilan_adlar(cevap):
+    """Cevapta gecen «anilmayacak» adlar (cift dikis: dil modeli yazar, kod denetler). Buyuk / kucuk harf ve Turkce
+    harf farki sayilmaz; ad baska bir sozcugun parcasiysa (ek almis hali haric) sayilmaz."""
+    kucuk = _tr_kucuk(cevap)
+    return [a for a in anilmayan_adlar() if re.search(r"(?<![a-zçğıöşü0-9])" + re.escape(_tr_kucuk(a)), kucuk)]
+
+
 def sistem_metni():
     """Asistanin talimati. Kurumun adi KODDA YOKTUR; WEBAPP_KURUM_ADI ortam degiskeninde verilirse asistan o adi
     «kullanicinin kendi kurumu» olarak tanir (cevapta yine «kurumumuz» der)."""
@@ -971,5 +1006,10 @@ def cevapla(durum, mesaj, gecmis=None, ozet=None, ekran=None, kullanici=None):
     if not cevap:
         return {"cevap": BILGI_YOK, "konu_disi": False, "genel": False, "kaynak": adlar, "yeni_sayilar": []}
     cevap = llm.grup_de(llm.kural_tabanli_de(llm.model_adi_gizle(cevap)))[:GENEL_CEVAP_EN_COK if genel else CEVAP_EN_COK]
+    # CIFT DIKIS (kurum): platform DISI (genel) bir cevapta «anilmayacak» bir ad (baska bir kurum) geciyorsa dil modelinin
+    # metni GOSTERILMEZ; cevabi kod yazar. Platformun verisine dayanan ("ic") cevaplar denetlenmez: kullanicinin
+    # tablosunda o ad bir deger olarak gecebilir.
+    if genel and anilan_adlar(cevap):
+        return {"cevap": ANILMAYAN_CEVAP, "konu_disi": False, "genel": True, "kaynak": [], "yeni_sayilar": [], "kurum_korumasi": True}
     yeni = sayi_denetimi(cevap, "%s %s %s %s" % (bilgi, mesaj, onceki, ozet)) if veri_var and not genel else []
     return {"cevap": cevap, "konu_disi": False, "genel": genel, "kaynak": [] if genel else adlar, "yeni_sayilar": yeni}

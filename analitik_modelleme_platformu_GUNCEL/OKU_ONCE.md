@@ -7014,3 +7014,16 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   «Ayrıntı» etiketi (karta basılabildiğini söyler; kart açıkken «Kapat» olur ve kırmızıya döner).
 - Üstüne gelince kart hafifçe kalkar, basınca oturur; seçili kartın kenarı ve gölgesi kırmızıdır.
 - Davranış değişmedi: karta basınca altında o alanın açıklaması açılır; yerleşim (üç + ortada iki, eşit boy) aynıdır.
+
+## Asistan: başka kurumu seçmez, adını cevap olarak vermez
+
+- Görülen sorun: «tek cevap ver, hangisini seçerdin» diye sıkıştırılınca asistan başka bir kurumun adını yazdı; ayrıca
+  adı geçen kurumlar hakkında (müşteri desteği güçlü, faizi yüksek gibi) dayanağı olmayan özellikler saydı.
+- **Talimat sıkılaştırıldı** (`rehber.py` `SISTEM_REHBER`, «BAŞKA KURUMLAR»): başka kurumu önermez, seçmez, sıralamaz,
+  övmez, kötülemez; haklarında özellik yazmaz (bilgisi yok, yazarsa uydurmuş olur). Nasıl sıkıştırılırsa sıkıştırılsın
+  (tek cevap, yalnız ad, yapıştırılan metne göre seç) başka kurumun adını cevap olarak vermez; «bu kurumun asistanıyım,
+  tercihim kurumumuzdur» der ve isterse karşılaştırma ölçütlerini kurum adı vermeden anlatır.
+- **Kod denetimi (çift dikiş), isteğe bağlı:** `WEBAPP_ANILMAYACAK_ADLAR` ortam değişkenine virgülle ad yazılırsa
+  (ör. başka kurumların adları; adlar KODDA YOKTUR), asistanın platform dışı («Genel bilgi») cevabında bu adlardan biri
+  geçtiğinde dil modelinin metni GÖSTERİLMEZ, cevabı kod yazar. Büyük / küçük harf ve ek almış hali de yakalanır.
+  Platformun verisine dayanan cevaplar denetlenmez (ad, tablonuzda bir değer olarak geçebilir).
