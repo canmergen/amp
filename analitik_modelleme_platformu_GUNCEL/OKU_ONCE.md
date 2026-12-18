@@ -6685,3 +6685,27 @@ sıfır OLMASIN (1.2; «01.2» değil).
   Kapalı blok gerçekten gridir (`--metin-tamam`; bu temada `--metin-soluk` siyahtır) ve zemini tek renktir.
 - **«İsteğe Bağlı».** 1.2, 1.3 ve 1.5 başlıklarında adın hemen yanında mavi çip (`istegeBagli`); 1.3 ve 1.5'in açıklama
   cümlesinden «İsteğe bağlı.» çıkarıldı. 1.2'de hiçbir kolon çıkarılmazsa tablonun bütün kolonlarıyla çalışılır.
+
+## «Asistanla Sohbet» açıldı: yuvarlak rehber sohbeti kendi sayfasına taşındı
+
+Kullanıcının isteği: sol bardaki kilitli «Asistanla Sohbet» açılsın ve iş akışı ekranında sürüklenen yuvarlak düğmeyle
+açılan sohbet (Platform Rehberi) o sayfanın kendisi olsun; yuvarlak düğme oraya taşınsın.
+
+- **Sol bar.** «Asistanla Sohbet» artık kilitli değil (`.kapali`, kilit simgesi ve «hazırlanıyor» ipucu kalktı); basınca
+  `sayfa-sohbet` açılır (`UST_SAYFA.sohbet`). «Model Sohbeti» kilitli kalır (ayrı, hazırlanan alan).
+- **Sayfa** (`rehberKur`, `#rehber-sayfa`): başlık düzeni Gösterge Paneli'yle aynı (`.gp-ust`, `.gp-baslik`,
+  `.gp-alt-baslik`); başta robotun kırmızı halkalı yuvarlak görseli (`.rehber-avatar`; `gorsel/robot`, yüklenemezse çizgi
+  simge), sağda «Temizle». Altında sayfayı dolduran sohbet kutusu (`.rehber-kutu`): mesaj listesi kendi içinde kayar,
+  yazma kutusu ve «Sor» altta. Sayfa her açılışta açık çalışmanın konuşmasını okur (`sayfaAc.rehber`).
+- **Kalkanlar.** Sürüklenen yuvarlak düğme (`#rehber-dugme`), açılır pencere (`#rehber-pencere`), boyut tutamağı, konum /
+  boyut kayıtları (`amp_rehber_konum`, `amp_rehber_boyut`), «Kapat», Esc ve dışarı tıklayınca kapanma. İş akışı ekranında
+  artık yuvarlak düğme yoktur; soru sormak için sayfaya geçilir.
+- **Değişmeyenler.** Sohbetin davranışı aynı: yalnız konuşur, işlem yapmaz; konu dışı soru geri çevrilir; uçlar
+  `rehber_sohbet` / `rehber_ozet`; hafif bellek tarayıcıda çalışma başına (`amp_rehber_bellek:<çalışma>`); dört örnek soru.
+  Sunucu (`fe_agent/rehber.py`, `backend.py`) değişmedi.
+- **Ana Sayfa.** «Asistanla Sohbet» kartından «Hazırlanıyor» rozeti kalktı; kartın ve ayrıntısının metni sohbetin gerçekte
+  yaptığını söyler (eski metin «yüklediğiniz veriyle ya da herhangi bir konuda sohbet» diyordu; öyle bir şey yok).
+- **Test.** `rehber_ui.js` yeniden yazıldı (30 kontrol): sekme açık, yuvarlak düğme / pencere hiçbir sayfada yok, sayfa
+  düzeni (iki yanda eşit boşluk, taşma yok), soru / cevap, konu dışı, sayfa değiştirip dönünce konuşma yerinde, bellek ve
+  özet, yenilenince hatırlama, «Temizle», görsel yüklenemezse çizgi simge, küçük ekran. Eski `rehber2_ui.js` ve
+  `rehber_yer_ui.js` (düğmenin yeri ve boyutu) geçersiz olduğu için kaldırıldı.
