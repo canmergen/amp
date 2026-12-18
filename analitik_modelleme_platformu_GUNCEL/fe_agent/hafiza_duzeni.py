@@ -146,6 +146,7 @@ Bütün çalışmaların paylaştığı bilgiler.
 - `kontrol_gecmisi/`: daha önce onaylanmış kontrol sonuçları (aynı kontrol yeniden sorulmasın diye).
 - `veri_seti_gecmisi/`: son seçilen veri setleri ve veri setlerinin sahipleri.
 - `baz_tablo_tarifleri/`: saklanan baz tablo tarifleri (her tarif kendi adıyla) ve `tarif_listesi.json`.
+- `asistan_gorselleri.json`: asistan sohbetindeki yuvarlak görsellerin ayarı (yönetici kaydettiyse; yoksa varsayılan geçerlidir).
 
 ## kaynak_tablolar/
 Tablo başına bir klasör (klasörün adı tablonun adıdır). Çalışmalardan bağımsızdır: aynı tablo başka çalışmaya
@@ -167,6 +168,7 @@ eklendiğinde buradaki bilgi kullanılır.
 Kullanıcı başına bir klasör (klasörün adı kullanıcının adıdır). Çalışmalardan bağımsızdır; yalnız o kullanıcıya görünür.
 - `notlar/`: «Notlar» sayfasındaki notlar; her not kendi adıyla bir dosya, `not_listesi.json` notların listesi.
 - `tasarim_tahtalari/`: «Tasarım Tahtası» sayfasındaki tahtalar; her tahta kendi adıyla bir dosya, `tasarim_listesi.json` listesi.
+- `tercihler.json`: kullanıcının kendi seçimleri (asistan sohbetinde kullandığı görsel).
 
 ## sistem/
 Platformun kendi işleyişi için tuttuğu dosyalar.

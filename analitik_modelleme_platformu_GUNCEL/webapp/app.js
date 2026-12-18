@@ -30274,7 +30274,8 @@ calismaAc();
         h_.src = src;
     }, () => { /* çizgi simge kalır */ }, true, false);
     /* MESAJLARDAKİ YUVARLAK GÖRSELLER: asistanın mesajının SOLUNDA robotun görseli (düğmedekiyle aynı), kullanıcının
-       mesajının SAĞINDA «kisiler» görselinden (people.png: KISI_IZGARA sütun × satır yüz) bir yüz. Yüz sayfa HER
+       mesajının SAĞINDA «kisiler» görselinden (people.png: KISI_IZGARA sütun × satır yüz) bir yüz. Kullanıcı bir yüz
+       SEÇTİYSE («Görselimi Seç»; sunucuda kullanıcıya özel saklanır) hep o yüz gelir; seçmediyse yüz sayfa HER
        YÜKLENDİĞİNDE rastgele seçilir ve o yükleme boyunca aynı kalır. Görsel gelene kadar / gelmezse çizgi simge durur. */
     const KISI_IZGARA = [5, 3];
     const yuzSrc = { rehber: "", kullanici: "" };
@@ -30310,15 +30311,33 @@ calismaAc();
        Bir kesim üç sayıdır: [cx, cy, s]. Karenin MERKEZİ hücrenin genişliğinin / yüksekliğinin cx / cy katında, KENARI
        hücre genişliğinin s katıdır (hücre: ızgaradaki bir yüz; robotta görselin tamamı). Kendiliğinden kesim (otoKesim):
        hücredeki çizimin sınırı bulunur (beyaz / saydam kenar atılır), üstten başlayan kare alınır (baş ve omuzlar).
-       GÖRSEL AYARI (geçici araç; aşağıda): kullanıcı her yüzün ve robotun kesimini elle düzeltir; değerler tarayıcıda
-       saklanır (AYAR_ANAHTARI) ve koda işlenmek üzere kopyalanır. */
-    const AYAR_ANAHTARI = "amp_rehber_gorsel_ayar";
-    let ayar = {};
-    try { ayar = JSON.parse(localStorage.getItem(AYAR_ANAHTARI) || "{}") || {}; } catch (e) { ayar = {}; }
-    if (!ayar || typeof ayar !== "object") ayar = {};
-    if (!ayar.yuzler || typeof ayar.yuzler !== "object") ayar.yuzler = {};
+       VARSAYILAN_KESIM: görsellere elle oturtulmuş değerler (people.png 5 × 3 ızgara ve robot görseli için ölçüldü).
+       GÖRSEL AYARI (aşağıda; YALNIZ YÖNETİCİ): yönetici her yüzün ve robotun kesimini düzeltip «Herkes İçin Kaydet» der;
+       kayıt sunucuda durur (asistan_gorsel) ve herkese uygulanır. Kayıt yoksa VARSAYILAN_KESIM geçerlidir. */
+    const VARSAYILAN_KESIM = { izgara: [5, 3], robot: [0.5, 0.5, 1.181], yuzler: {
+        0: [0.635, 0.498, 0.952], 1: [0.564, 0.52, 1.087], 2: [0.505, 0.468, 0.985], 3: [0.478, 0.468, 1.03], 4: [0.403, 0.462, 0.979],
+        5: [0.619, 0.385, 0.952], 6: [0.559, 0.365, 1.079], 7: [0.506, 0.407, 0.998], 8: [0.466, 0.402, 1.03], 9: [0.402, 0.391, 1.005],
+        10: [0.622, 0.286, 1.005], 11: [0.569, 0.381, 1.181], 12: [0.516, 0.344, 0.906], 13: [0.435, 0.354, 0.978], 14: [0.409, 0.349, 1.023] } };
     const kesimMi = k => Array.isArray(k) && k.length === 3 && k.every(v => typeof v === "number" && isFinite(v)) && k[2] > 0.02;
-    let kisiHam = null, kisiNo = -1, robotHam = null, ayarPanel = null;
+    /* ayarKur: bir kaydı (sunucudan gelen ya da varsayılan) kullanılır hale getirir; ızgarası uymayan / bozuk kayıt alınmaz */
+    const ayarKur = k => {
+        const y = { robot: null, yuzler: {} };
+        if (!k || typeof k !== "object" || !Array.isArray(k.izgara) || k.izgara[0] !== KISI_IZGARA[0] || k.izgara[1] !== KISI_IZGARA[1]) return null;
+        if (kesimMi(k.robot)) y.robot = k.robot.slice();
+        Object.keys(k.yuzler || {}).forEach(n => { if (kesimMi(k.yuzler[n])) y.yuzler[Number(n)] = k.yuzler[n].slice(); });
+        return y;
+    };
+    let ayar = ayarKur(VARSAYILAN_KESIM);          /* geçerli kesimler (ekranda görünen) */
+    let kayitliAyar = ayarKur(VARSAYILAN_KESIM);   /* sunucudaki kayıt (yoksa varsayılan): kaydedilmeyen değişiklik buna döner */
+    try { localStorage.removeItem("amp_rehber_gorsel_ayar"); } catch (e) { /* (eski geçici aracın tarayıcı kaydı) */ }
+    /* SEÇİLEN YÜZ: null = seçim yok (rastgele). Sunucudan gelene kadar tarayıcıdaki son bilinen değer kullanılır. */
+    const YUZ_ANAHTARI = "amp_rehber_yuz";
+    const yuzAdet = KISI_IZGARA[0] * KISI_IZGARA[1];
+    const yuzGecerli = n => typeof n === "number" && Number.isInteger(n) && n >= 0 && n < yuzAdet;
+    let seciliYuz = null, yonetici = false, gorselHata = "";
+    try { const y0 = localStorage.getItem(YUZ_ANAHTARI); if (y0 !== null && y0 !== "" && yuzGecerli(Number(y0))) seciliYuz = Number(y0); } catch (e) { seciliYuz = null; }
+    const yuzSakla = () => { try { if (seciliYuz === null) localStorage.removeItem(YUZ_ANAHTARI); else localStorage.setItem(YUZ_ANAHTARI, String(seciliYuz)); } catch (e) { /* saklanamadı */ } };
+    let kisiHam = null, kisiNo = -1, robotHam = null, ayarPanel = null, ayarMod = "";
     const hucre = no => { const hw = Math.floor(kisiHam.naturalWidth / KISI_IZGARA[0]), hh = Math.floor(kisiHam.naturalHeight / KISI_IZGARA[1]);
         return [(no % KISI_IZGARA[0]) * hw, Math.floor(no / KISI_IZGARA[0]) * hh, hw, hh]; };
     const otoBellek = {};
@@ -30378,7 +30397,7 @@ calismaAc();
         ham.onload = () => {
             if (Math.floor(ham.naturalWidth / KISI_IZGARA[0]) < 4 || Math.floor(ham.naturalHeight / KISI_IZGARA[1]) < 4) return;
             kisiHam = ham;
-            kisiNo = rastgeleYuz();
+            kisiNo = seciliYuz !== null ? seciliYuz : rastgeleYuz();
             kisiYaz();
             if (ayarPanel) ayarCiz();
         };
@@ -30405,12 +30424,24 @@ calismaAc();
     bas.append(elYap("b", "", "Asistan"), temizle, buyut, kapat);
     const not = elYap("div", "rehber-not", "");
     not.appendChild(elYap("span", "rehber-not-metin", "Platformu, bulunduğunuz ekranı ve genel konuları sorabilirsiniz. İşlem yapmaz, hiçbir şeyi değiştirmez."));
-    /* GEÇİCİ ARAÇ: «Görsel Ayarı» (yüzlerin ve robotun yuvarlağa nasıl oturduğunu kullanıcı bir kez düzeltir; değerler
-       koda işlenince bu düğme ve panel KALDIRILACAK). */
-    const ayarDugme = elYap("button", "rehber-ayar-dugme", "Görsel Ayarı");
+    /* «Görselimi Seç» (herkes): kullanıcı sohbette kendi mesajlarının yanında duracak yüzü seçer; seçim sunucuda
+       kullanıcıya özel saklanır. «Görsel Ayarı» (YALNIZ YÖNETİCİ; diğerlerinde kilitli): yüzlerin ve asistanın görselinin
+       yuvarlağa nasıl oturduğu, herkes için. Yöneticinin kim olduğunu sunucu belirler. */
+    const secDugme = elYap("button", "rehber-ayar-dugme rehber-sec-dugme", "Görselimi Seç");
+    secDugme.type = "button";
+    secDugme.title = "Sohbette mesajlarınızın yanında duracak görseli seçin";
+    const ayarDugme = elYap("button", "rehber-ayar-dugme rehber-kesim-dugme", "");
     ayarDugme.type = "button";
-    ayarDugme.title = "Yüzlerin ve robotun yuvarlağa nasıl oturduğunu düzeltin (geçici araç)";
-    not.appendChild(ayarDugme);
+    const KILIT_SIMGE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    const yetkiYaz = () => {
+        ayarDugme.disabled = !yonetici;
+        ayarDugme.classList.toggle("kilitli", !yonetici);
+        ayarDugme.innerHTML = yonetici ? "" : KILIT_SIMGE;
+        ayarDugme.appendChild(document.createTextNode("Görsel Ayarı"));
+        ayarDugme.title = yonetici ? "Yüzlerin ve asistanın görselinin yuvarlağa nasıl oturduğunu herkes için düzeltin" : "Yalnız yönetici değiştirebilir";
+    };
+    yetkiYaz();
+    not.append(secDugme, ayarDugme);
     const liste = elYap("div", "rehber-liste");
     liste.setAttribute("role", "log");
     liste.setAttribute("aria-live", "polite");
@@ -30431,37 +30462,87 @@ calismaAc();
     pencere.append(bas, not, liste, giris, tut);
     document.body.append(dugme, pencere);
 
-    /* ---- GÖRSEL AYARI (geçici) ----
-       Panelde robot ve ızgaradaki BÜTÜN yüzler yuvarlak içinde, sohbette görünecekleri gibi durur. Her yuvarlakta:
-       sürükleyince görsel kayar, «+» / «−» (ya da fare tekeri) yakınlaştırır / uzaklaştırır, «Sıfırla» kendiliğinden
-       kesime döner. Bir yüzün adına basınca sohbette o yüz gösterilir. Değişiklik anında sohbete yansır ve tarayıcıda
-       saklanır. Alttaki kutudaki değerler koda işlenmek için kopyalanır. */
-    const ayarSakla = () => { try { localStorage.setItem(AYAR_ANAHTARI, JSON.stringify(ayar)); } catch (e) { /* saklanamadı */ } };
+    /* ---- GÖRSELİMİ SEÇ ve GÖRSEL AYARI ----
+       İkisi aynı paneli kullanır (ayarMod: "secim" / "ayar"); panel açıkken sohbet listesi ve yazma kutusu gizlenir.
+       SEÇİM (herkes): ızgaradaki yüzler yuvarlak içinde durur; birine basınca sohbetteki yüz o olur, HEMEN geçerlidir ve
+         sunucuda kullanıcıya özel saklanır (her açılışta o yüz gelir). «Rastgele» seçimi kaldırır.
+       AYAR (yalnız yönetici): robot ve bütün yüzler; her yuvarlakta sürükleyince görsel kayar, «+» / «−» (ya da fare
+         tekeri) yakınlaştırır / uzaklaştırır, «Sıfırla» varsayılan kesime döner. Değişiklik ekranda hemen görünür ama
+         «Herkes İçin Kaydet» denene kadar saklanmaz; kaydedilmeden kapatılırsa (iki adımlı sorudan sonra) atılır. */
     const yuvarla = k => k.map(v => Math.round(v * 1000) / 1000);
-    const ayarMetni = () => JSON.stringify({ izgara: KISI_IZGARA, robot: kesimMi(ayar.robot) ? yuvarla(ayar.robot) : null,
-        yuzler: Object.keys(ayar.yuzler).filter(n => kesimMi(ayar.yuzler[n])).sort((a, b) => a - b).reduce((o, n) => { o[n] = yuvarla(ayar.yuzler[n]); return o; }, {}) });
+    const ayarKopya = a => ({ robot: a.robot ? a.robot.slice() : null, yuzler: Object.keys(a.yuzler).reduce((o, n) => { o[n] = a.yuzler[n].slice(); return o; }, {}) });
+    const ayarGovde = a => ({ izgara: KISI_IZGARA, robot: kesimMi(a.robot) ? yuvarla(a.robot) : null,
+        yuzler: Object.keys(a.yuzler).filter(n => kesimMi(a.yuzler[n])).sort((x, y) => x - y).reduce((o, n) => { o[n] = yuvarla(a.yuzler[n]); return o; }, {}) });
+    const ayarKirli = () => JSON.stringify(ayarGovde(ayar)) !== JSON.stringify(ayarGovde(kayitliAyar));
+    let ayarIs = false, kapatHedef = null;          /* kapatHedef: kaydedilmemiş ayar varken istenen geçiş ("" kapat / "secim") */
+    const gorselIstek = (islem, ek) => fetch(getWebAppBackendUrl("asistan_gorsel"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ islem: islem }, ek || {})) })
+        .then(r => r.json()).then(j => { j = j || {}; if (!j.tamam && (!j.hata || j.hata === true)) j.hata = j.cevap || "İşlem tamamlanamadı."; return j; })
+        .catch(() => ({ tamam: false, hata: "Sunucuya ulaşılamadı; yeniden deneyin." }));
+    /* Sunucunun cevabını uygular: yetki, kayıtlı görsel ayarı, kullanıcının seçtiği yüz */
+    function gorselUygula(j) {
+        if (typeof j.yonetici === "boolean") { yonetici = j.yonetici; yetkiYaz(); }
+        if (!j.tamam) return;
+        kayitliAyar = ayarKur(j.kesim) || ayarKur(VARSAYILAN_KESIM);
+        if (!(ayarPanel && ayarMod === "ayar")) { ayar = ayarKopya(kayitliAyar); robotYaz(); }
+        const y = yuzGecerli(j.yuz) ? j.yuz : null;
+        if (y !== seciliYuz) { seciliYuz = y; yuzSakla(); if (y !== null) kisiNo = y; }
+        kisiYaz();
+    }
+    gorselIstek("oku").then(j => { gorselUygula(j); if (ayarPanel) ayarCiz(); });
+    function yuzSec(no) {
+        seciliYuz = no;
+        kisiNo = no === null ? rastgeleYuz() : no;
+        gorselHata = "";
+        yuzSakla();
+        kisiYaz();
+        ayarCiz();
+        gorselIstek("yuz_sec", { no: no }).then(j => { if (j.tamam) return; gorselHata = "Seçiminiz saklanamadı: " + j.hata; if (ayarPanel) ayarCiz(); });
+    }
     function ayarCiz() {
         if (!ayarPanel) return;
         ayarPanel.textContent = "";
+        ayarPanel.dataset.mod = ayarMod;
+        const dgm = (m, sinif, f, t) => { const b = elYap("button", sinif, m); b.type = "button"; if (t) b.title = t; b.onclick = f; return b; };
         const ust = elYap("div", "rehber-ayar-ust");
-        const kapatA = elYap("button", "rehber-ayar-kapat", "Ayarı Kapat");
-        kapatA.type = "button";
-        kapatA.onclick = () => ayarAc(false);
-        const yeniden = elYap("button", "rehber-ayar-yeniden", "Yeniden Seç");
-        yeniden.type = "button";
-        yeniden.title = "Sohbetteki yüzü yeniden rastgele seç";
-        yeniden.disabled = !kisiHam;
-        yeniden.onclick = () => { kisiNo = rastgeleYuz(); kisiYaz(); ayarCiz(); };
-        ust.append(elYap("b", "", "Görsel Ayarı"), elYap("span", "rehber-ayar-secili", kisiHam ? "Sohbetteki yüz: " + (kisiNo + 1) + ". yüz" : "Yüz görseli yüklenemedi"), yeniden, kapatA);
-        ayarPanel.appendChild(ust);
         const izgara = elYap("div", "rehber-ayar-izgara");
-        /* kutu(ad, al, koy, sifirla, ciz, sec): al() geçerli kesim; koy(k) yeni kesim; ciz(boy) görsel; sec: ada basınca */
-        const kutu = (ad, sinif, al, koy, sifirla, ciz, olcu, sec) => {
+        if (ayarMod === "secim") {
+            const rast = dgm("Rastgele", "rehber-sec-rastgele gl-cip gl-cip-tik" + (seciliYuz === null ? " secili" : ""), () => yuzSec(null), "Seçimi kaldır: her açılışta başka bir yüz gelir");
+            rast.setAttribute("aria-pressed", seciliYuz === null ? "true" : "false");
+            ust.append(elYap("b", "", "Görselim"), elYap("span", "rehber-ayar-secili", !kisiHam ? "Yüz görseli yüklenemedi" : seciliYuz === null ? "Sohbetteki görseliniz: rastgele" : "Sohbetteki görseliniz: " + (seciliYuz + 1) + ". yüz"),
+                rast, dgm("Kapat", "rehber-ayar-kapat", () => ayarAc("")));
+            ayarPanel.appendChild(ust);
+            if (kisiHam) for (let no = 0; no < yuzAdet; no++) {
+                const n = no, k = dgm("", "rehber-ayar-kutu rehber-sec-kutu" + (n === seciliYuz ? " secili" : ""), () => yuzSec(n), (n + 1) + ". yüzle sohbet et");
+                k.setAttribute("aria-pressed", n === seciliYuz ? "true" : "false");
+                const yuv = elYap("span", "rehber-ayar-yuv"), g = new Image();
+                g.alt = ""; g.draggable = false;
+                try { g.src = kisiGorsel(n, 192); } catch (e) { /* çizilemedi */ }
+                yuv.appendChild(g);
+                k.append(yuv, elYap("span", "rehber-ayar-ad", (n + 1) + ". yüz"));
+                izgara.appendChild(k);
+            }
+            ayarPanel.appendChild(izgara);
+            if (gorselHata) ayarPanel.appendChild(elYap("div", "rehber-ayar-hata", gorselHata));
+            return;
+        }
+        /* ---- AYAR (yönetici) ---- */
+        const kirli = ayarKirli();
+        ust.append(elYap("b", "", "Görsel Ayarı"), elYap("span", "rehber-ayar-durum kts-cip " + (kirli ? "sari" : "yesil"), kirli ? "Kaydedilmedi" : "Kaydedildi"));
+        const bosluk = elYap("span", "rehber-ayar-secili", "");
+        if (kapatHedef !== null) ust.append(elYap("b", "gp-sil-soru rehber-ayar-soru", "Kaydedilmeyen değişiklik var; kapatılsın mı?"), dgm("Evet, Kapat", "rehber-ayar-kapat-evet", () => { const h = kapatHedef; kapatHedef = null; ayarAc(h); }),
+            dgm("Vazgeç", "rehber-ayar-kapat-vazgec", () => { kapatHedef = null; ayarCiz(); }));
+        else ust.append(bosluk, dgm("Kapat", "rehber-ayar-kapat", () => ayarGec("")));
+        ayarPanel.appendChild(ust);
+        const durumYaz = () => { const c = ayarPanel && ayarPanel.querySelector(".rehber-ayar-durum"), kr = ayarKirli(); if (!c) return;
+            c.textContent = kr ? "Kaydedilmedi" : "Kaydedildi"; c.classList.toggle("sari", kr); c.classList.toggle("yesil", !kr);
+            const kb = ayarPanel.querySelector(".rehber-ayar-kaydet"); if (kb) kb.disabled = !kr || ayarIs; };
+        /* kutu(ad, sinif, al, koy, sifirla, ciz, olcu): al() geçerli kesim; koy(k) yeni kesim; ciz(boy) görsel */
+        const kutu = (ad, sinif, al, koy, sifirla, ciz, olcu) => {
             const k = elYap("div", "rehber-ayar-kutu " + sinif);
             const yuv = elYap("div", "rehber-ayar-yuv");
             const g = new Image();
             g.alt = ""; g.draggable = false;
-            const tazele = () => { try { g.src = ciz(192); } catch (e) { /* çizilemedi */ } alan.value = ayarMetni(); };
+            const tazele = () => { try { g.src = ciz(192); } catch (e) { /* çizilemedi */ } durumYaz(); };
             yuv.appendChild(g);
             let sur = null;
             yuv.addEventListener("pointerdown", e => { if (e.button !== undefined && e.button !== 0) return; e.preventDefault();
@@ -30469,61 +30550,69 @@ calismaAc();
             yuv.addEventListener("pointermove", e => { if (!sur) return;
                 const r = yuv.getBoundingClientRect(), o = olcu(), kenar = sur.k[2] * o[0];        /* kenar: kaynak piksel */
                 koy([sur.k[0] - (e.clientX - sur.x) * kenar / r.width / o[0], sur.k[1] - (e.clientY - sur.y) * kenar / r.height / o[1], sur.k[2]]); tazele(); });
-            const birak = e => { if (!sur) return; sur = null; try { yuv.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ } ayarSakla(); };
+            const birak = e => { if (!sur) return; sur = null; try { yuv.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ } };
             yuv.addEventListener("pointerup", birak);
             yuv.addEventListener("pointercancel", () => { sur = null; });
-            const yakin = kat => { const c = al(); koy([c[0], c[1], Math.max(0.1, Math.min(4, c[2] * kat))]); tazele(); ayarSakla(); };
+            const yakin = kat => { const c = al(); koy([c[0], c[1], Math.max(0.1, Math.min(4, c[2] * kat))]); tazele(); };
             yuv.addEventListener("wheel", e => { e.preventDefault(); yakin(e.deltaY < 0 ? 0.95 : 1 / 0.95); }, { passive: false });
             const dg = elYap("div", "rehber-ayar-dg");
-            const dgm = (m, t, f) => { const b = elYap("button", "", m); b.type = "button"; b.title = t; b.onclick = f; dg.appendChild(b); return b; };
-            dgm("−", "Uzaklaştır", () => yakin(1 / 0.92));
-            dgm("+", "Yakınlaştır", () => yakin(0.92));
-            dgm("Sıfırla", "Kendiliğinden kesime dön", () => { sifirla(); tazele(); ayarSakla(); });
-            const adB = elYap(sec ? "button" : "span", "rehber-ayar-ad", ad);
-            if (sec) { adB.type = "button"; adB.title = "Sohbette bu yüzü göster"; adB.onclick = sec; }
-            k.append(yuv, adB, dg);
+            dg.append(dgm("−", "", () => yakin(1 / 0.92), "Uzaklaştır"), dgm("+", "", () => yakin(0.92), "Yakınlaştır"), dgm("Sıfırla", "", () => { sifirla(); tazele(); }, "Varsayılan kesime dön"));
+            k.append(yuv, elYap("span", "rehber-ayar-ad", ad), dg);
             izgara.appendChild(k);
             return tazele;
         };
-        const alan = document.createElement("textarea");
-        alan.className = "rehber-ayar-deger"; alan.readOnly = true; alan.rows = 3;
-        alan.setAttribute("aria-label", "Görsel ayarının değerleri");
+        const vars = ayarKur(VARSAYILAN_KESIM);
         const tazeleler = [];
         if (robotHam) tazeleler.push(kutu("Asistan", "robot", () => kesimMi(ayar.robot) ? ayar.robot : robotOto(), k => { ayar.robot = k; robotYaz(); },
-            () => { delete ayar.robot; robotYaz(); }, boy => kes(robotHam, 0, 0, robotHam.naturalWidth, robotHam.naturalHeight, kesimMi(ayar.robot) ? ayar.robot : robotOto(), boy),
-            () => [robotHam.naturalWidth, robotHam.naturalHeight], null));
-        if (kisiHam) for (let no = 0; no < KISI_IZGARA[0] * KISI_IZGARA[1]; no++) {
+            () => { ayar.robot = vars.robot ? vars.robot.slice() : null; robotYaz(); }, boy => kes(robotHam, 0, 0, robotHam.naturalWidth, robotHam.naturalHeight, kesimMi(ayar.robot) ? ayar.robot : robotOto(), boy),
+            () => [robotHam.naturalWidth, robotHam.naturalHeight]));
+        if (kisiHam) for (let no = 0; no < yuzAdet; no++) {
             const n = no;
-            tazeleler.push(kutu((n + 1) + ". yüz", n === kisiNo ? "secili" : "", () => kisiKesim(n), k => { ayar.yuzler[n] = k; if (n === kisiNo) kisiYaz(); },
-                () => { delete ayar.yuzler[n]; if (n === kisiNo) kisiYaz(); }, boy => kisiGorsel(n, boy), () => { const h = hucre(n); return [h[2], h[3]]; },
-                () => { kisiNo = n; kisiYaz(); ayarCiz(); }));
+            tazeleler.push(kutu((n + 1) + ". yüz", "", () => kisiKesim(n), k => { ayar.yuzler[n] = k; if (n === kisiNo) kisiYaz(); },
+                () => { if (vars.yuzler[n]) ayar.yuzler[n] = vars.yuzler[n].slice(); else delete ayar.yuzler[n]; if (n === kisiNo) kisiYaz(); }, boy => kisiGorsel(n, boy), () => { const h = hucre(n); return [h[2], h[3]]; }));
         }
         ayarPanel.appendChild(izgara);
         const alt = elYap("div", "rehber-ayar-alt");
-        const kopya = elYap("button", "rehber-ayar-kopya", "Değerleri Kopyala");
-        kopya.type = "button";
-        kopya.onclick = () => { alan.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(alan.value).then(() => { kopya.textContent = "Kopyalandı"; }, () => { kopya.textContent = ok ? "Kopyalandı" : "Kutudan elle kopyalayın"; });
-            else kopya.textContent = ok ? "Kopyalandı" : "Kutudan elle kopyalayın"; };
-        const hepsi = elYap("button", "rehber-ayar-hepsi", "Hepsini Sıfırla");
-        hepsi.type = "button";
-        hepsi.onclick = () => { ayar = { yuzler: {} }; ayarSakla(); robotYaz(); kisiYaz(); ayarCiz(); };
-        alt.append(alan, kopya, hepsi);
+        const kaydet = dgm(ayarIs ? "Kaydediliyor" : "Herkes İçin Kaydet", "rehber-ayar-kaydet", () => {
+            if (ayarIs || !ayarKirli()) return;
+            ayarIs = true; gorselHata = ""; ayarCiz();
+            const govde = ayarGovde(ayar), varsayilan = JSON.stringify(govde) === JSON.stringify(ayarGovde(vars));
+            /* (varsayılan değerlere dönüldüyse kayıt kaldırılır: sunucuda ayrı bir kopya tutulmaz) */
+            gorselIstek(varsayilan ? "kesim_sil" : "kesim_kaydet", varsayilan ? {} : { kesim: govde }).then(j => {
+                ayarIs = false;
+                if (j.tamam) { kayitliAyar = ayarKur(j.kesim) || ayarKur(VARSAYILAN_KESIM); ayar = ayarKopya(kayitliAyar); robotYaz(); kisiYaz(); }
+                else { gorselHata = "Kaydedilemedi: " + j.hata; if (typeof j.yonetici === "boolean") { yonetici = j.yonetici; yetkiYaz(); } }
+                if (ayarPanel) ayarCiz();
+            });
+        }, "Bu kesimler herkesin sohbetinde geçerli olur");
+        kaydet.classList.add("gp-ana-btn");
+        kaydet.disabled = !kirli || ayarIs;
+        alt.append(kaydet, dgm("Varsayılana Dön", "rehber-ayar-hepsi", () => { ayar = ayarKur(VARSAYILAN_KESIM); robotYaz(); kisiYaz(); ayarCiz(); }, "Bütün kesimleri varsayılan değerlere döndür (kaydetmek için «Herkes İçin Kaydet»)"));
+        if (gorselHata) alt.appendChild(elYap("div", "rehber-ayar-hata", gorselHata));
         ayarPanel.appendChild(alt);
         tazeleler.forEach(f => f());
-        alan.value = ayarMetni();
     }
-    function ayarAc(durum) {
-        if (durum && !ayarPanel) { ayarPanel = elYap("div", "rehber-ayar"); pencere.insertBefore(ayarPanel, liste); }
+    /* ayarAc(mod): "secim" / "ayar" açar, "" kapatır. Ayardan çıkarken kaydedilmeyen değişiklik atılır. */
+    function ayarAc(mod) {
+        if (mod === "ayar" && !yonetici) return;
+        if (ayarPanel && ayarMod === "ayar" && mod !== "ayar") { ayar = ayarKopya(kayitliAyar); robotYaz(); kisiYaz(); }
+        if (mod && !ayarPanel) { ayarPanel = elYap("div", "rehber-ayar"); pencere.insertBefore(ayarPanel, liste); }
         if (!ayarPanel) return;
-        ayarPanel.hidden = !durum;
-        liste.hidden = !!durum;
-        giris.hidden = !!durum;
-        pencere.classList.toggle("ayarda", !!durum);
-        ayarDugme.setAttribute("aria-pressed", durum ? "true" : "false");
-        if (durum) ayarCiz(); else { ayarPanel.remove(); ayarPanel = null; asagi(); }
+        ayarMod = mod; kapatHedef = null; gorselHata = "";
+        liste.hidden = !!mod;
+        giris.hidden = !!mod;
+        pencere.classList.toggle("ayarda", !!mod);
+        secDugme.setAttribute("aria-pressed", mod === "secim" ? "true" : "false");
+        ayarDugme.setAttribute("aria-pressed", mod === "ayar" ? "true" : "false");
+        if (mod) ayarCiz(); else { ayarPanel.remove(); ayarPanel = null; asagi(); }
     }
-    ayarDugme.onclick = () => ayarAc(!ayarPanel);
+    /* ayarGec(mod): kaydedilmemiş ayar varken önce sorar (iki adım); yoksa doğrudan geçer */
+    function ayarGec(mod) {
+        if (ayarPanel && ayarMod === "ayar" && mod !== "ayar" && ayarKirli()) { kapatHedef = mod; ayarCiz(); return; }
+        ayarAc(mod);
+    }
+    secDugme.onclick = () => ayarGec(ayarMod === "secim" ? "" : "secim");
+    ayarDugme.onclick = () => ayarGec(ayarMod === "ayar" ? "" : "ayar");
 
     /* HAFİF BELLEK: konuşmanın özeti ve son mesajlar tarayıcıda, çalışma başına saklanır. Her soruda özet ve
        son mesajlar rehbere gider; konuşma uzayınca eski mesajlar sunucuda özete katılır (rehber_ozet). */
@@ -31801,7 +31890,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s79ac2adbe7", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s4ead6ae49d", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

@@ -6926,3 +6926,20 @@ Kullanıcı görsel klasörüne iki çizim ekledi: `notes.png` (Notlar) ve `exca
   (en az 200 karakter ya da %30). En çok 10 sürüm. Başlıktaki «Sürümler · N» listeyi açar; bir sürüme basınca metni
   gösterilir, «Bu Sürüme Dön» notu o metne döndürür (o anki metin de sürüm olarak saklanır; dönüş geri alınabilir).
 - Uçlar (`/not_islem`): `kalici_sil`, `geri_getir`, `surum`, `surum_don`; her cevapta `silinenler`.
+
+## Asistan: «Görselimi Seç» (herkes) ve «Görsel Ayarı» (yalnız yönetici)
+
+- **Kesim değerleri koda işlendi** (`app.js` `VARSAYILAN_KESIM`): kullanıcının «Görsel Ayarı» ile ölçtüğü değerler
+  (robot ve 15 yüz) artık varsayılandır; geçici aracın tarayıcı kaydı (`amp_rehber_gorsel_ayar`) kullanılmaz, silinir.
+- **«Görselimi Seç»** (asistan penceresinde, herkes): 15 yüz 5 × 3 durur; birine basınca sohbetteki yüz o olur, hemen
+  geçerlidir ve sunucuda kullanıcıya özel saklanır (`/kisisel_kayitlar/<kullanıcı>/tercihler.json`,
+  `asistan_yuzu`). Seçim yapan kullanıcı her açılışta (başka tarayıcıda da) o yüzle sohbet eder. «Rastgele» seçimi
+  kaldırır (yüz yine her açılışta değişir). Seçim yapılmadıysa davranış eskisi gibidir (rastgele).
+- **«Görsel Ayarı»** kaldırılmadı; yalnız yöneticiye açıktır, diğer kullanıcılarda kilitli görünür (kilit simgesi,
+  «Yalnız yönetici değiştirebilir»). Yönetici kesimleri düzeltip «Herkes İçin Kaydet» der; kayıt
+  `/ortak_bilgiler/asistan_gorselleri.json` dosyasına yazılır ve herkese uygulanır. Kaydedilmeden kapatılırsa iki
+  adımlı sorudan sonra değişiklik atılır. «Varsayılana Dön» + kaydet: sunucudaki kayıt kaldırılır.
+- **Yönetici kim?** Sunucu belirler (`backend.py` `_asistan_yoneticisi`; istemciden alınmaz): (1) `WEBAPP_YONETICILER`
+  ortam değişkeninde (virgülle ayrılmış kullanıcı adları) adı geçen, (2) webapp'in sahibi (backend'in kendi kimliği),
+  (3) Dataiku yöneticisi. Kullanıcı kimliği tarayıcı başlıklarından çözülemiyorsa kimse yönetici sayılmaz.
+- Uç: `/asistan_gorsel` (`oku`, `yuz_sec`, `kesim_kaydet`, `kesim_sil`); modül `fe_agent/asistan_gorsel.py`.

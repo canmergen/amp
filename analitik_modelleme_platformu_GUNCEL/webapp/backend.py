@@ -99,6 +99,10 @@ EK_PROJE_DEGISKENI = "WEBAPP_EK_PROJELER"
 KAPSAM_DEGISKENI = "WEBAPP_DATASET_KAPSAMI"
 VARSAYILAN_KAPSAM = "erisim"
 
+# Asistan sohbetindeki GORSEL AYARINI degistirebilen kullanicilar (virgulle ayrilmis Dataiku kullanici adlari).
+# Bos birakilirsa yalniz webapp'in sahibi ve Dataiku yoneticileri degistirebilir (bkz. _asistan_yoneticisi).
+YONETICI_DEGISKENI = "WEBAPP_YONETICILER"
+
 # Yetki bilgisi OKUNAMAYAN projeler ne olsun?
 #   "goster" (varsayilan) -> listelemeyi DENE; Dataiku kendi yetkilendirmesiyle
 #                            zaten reddeder. Kullanici erisebildigi tablolari
@@ -3031,6 +3035,46 @@ def not_islem_endpoint():
             return jsonify({"tamam": False, "hata": str(e), "notlar": liste})
     except Exception as e:
         return jsonify(_hata_govdesi("not_islem", e, "Notlar işlemi tamamlanamadı."))
+
+
+def _asistan_yoneticisi():
+    """Istegi yapan kisi GORSEL AYARINI degistirebilir mi (yonetici mi)? Sunucu belirler; istemciden alinmaz.
+    Yonetici: (1) WEBAPP_YONETICILER ortam degiskeninde (virgulle ayrilmis kullanici adlari) adi gecen kisi,
+    (2) webapp'in sahibi (backend'in kendi kimligi), (3) Dataiku yoneticisi. Kullanici kimligi TARAYICI basliklarindan
+    cozulemediyse (herkes backend kimligiyle gorunur) kimse yonetici sayilmaz."""
+    try:
+        login, kaynak = _kullanici_adi()
+        if not login or kaynak != "tarayici":
+            return False
+        adlar = set(x.strip().lower() for x in (os.environ.get(YONETICI_DEGISKENI) or "").split(",") if x.strip())
+        if str(login).lower() in adlar or str(login).split("@")[0].lower() in adlar:
+            return True
+        istemci = dataiku.api_client()
+        if _backend_kullanici_mi(istemci, login):
+            return True
+        return bool(_kullanici_gruplari(istemci, login)[1])
+    except Exception as e:
+        _hata_kaydet("asistan_yoneticisi", e)
+        return False
+
+
+@app.route("/asistan_gorsel", methods=["POST"])
+def asistan_gorsel_endpoint():
+    """ASISTAN SOHBETINDEKI YUVARLAK GORSELLER (fe_agent/asistan_gorsel.py). Govde: {islem, no, kesim}.
+    oku: kullanicinin sectigi yuz, gorsel ayari, yonetici mi. yuz_sec: kullanici kendi yuzunu secer (no; None: rastgele).
+    kesim_kaydet / kesim_sil: gorsel ayari; YALNIZ YONETICI (bkz. _asistan_yoneticisi). Kullanici ve yetki sunucuda
+    belirlenir; istemciden ALINMAZ."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        from fe_agent import asistan_gorsel
+        yonetici = _asistan_yoneticisi()
+        try:
+            return jsonify(dict(asistan_gorsel.islem(_kullanici_on_eki(), yonetici, str(istek.get("islem") or "oku"), istek), tamam=True))
+        except AdimHatasi as e:
+            return jsonify({"tamam": False, "hata": str(e), "yonetici": yonetici})
+    except Exception as e:
+        return jsonify(_hata_govdesi("asistan_gorsel", e, "Görsel işlemi tamamlanamadı."))
 
 
 @app.route("/tasarim_islem", methods=["POST"])
