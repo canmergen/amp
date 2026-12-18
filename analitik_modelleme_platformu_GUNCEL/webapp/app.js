@@ -30243,6 +30243,10 @@ calismaAc();
         g.src = src;
         yuzSrc.rehber = src;
         yuzleriYaz();
+        /* (görsel ayarı: kırpılmış ham görsel saklanır; ayar varsa ondan kesilir) */
+        const h_ = new Image();
+        h_.onload = () => { robotHam = h_; robotYaz(); if (ayarPanel) ayarCiz(); };
+        h_.src = src;
     }, () => { /* çizgi simge kalır */ }, true, false);
     /* MESAJLARDAKİ YUVARLAK GÖRSELLER: asistanın mesajının SOLUNDA robotun görseli (düğmedekiyle aynı), kullanıcının
        mesajının SAĞINDA «kisiler» görselinden (people.png: KISI_IZGARA sütun × satır yüz) bir yüz. Yüz sayfa HER
@@ -30253,17 +30257,22 @@ calismaAc();
         rehber: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>',
         kullanici: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>'
     };
-    const yuzYaz = el => {
+    /* yenile: görsel değiştiyse (görsel ayarı, yeniden seçim) var olan resmin kaynağı da güncellenir */
+    const yuzYaz = (el, yenile) => {
         const src = yuzSrc[el.dataset.rol];
-        if (!src || el.querySelector("img")) return;
+        if (!src) return;
+        const var_ = el.querySelector("img");
+        if (var_) { if (yenile && var_.src !== src) var_.src = src; el.classList.toggle("kesik", !!yuzKesik[el.dataset.rol]); return; }
         const g = new Image();
         g.alt = "";
         g.draggable = false;
         g.src = src;
         el.textContent = "";
         el.appendChild(g);
+        el.classList.toggle("kesik", !!yuzKesik[el.dataset.rol]);
     };
-    function yuzleriYaz() { try { liste.querySelectorAll(".rehber-yuz").forEach(yuzYaz); } catch (e) { /* liste henüz kurulmadı */ } }
+    const yuzKesik = { rehber: false, kullanici: true };     /* kesik: kare kesilmiş görsel (yuvarlağı doldurur) */
+    function yuzleriYaz(yenile) { try { liste.querySelectorAll(".rehber-yuz").forEach(y => yuzYaz(y, yenile)); } catch (e) { /* liste henüz kurulmadı */ } }
     const yuzYap = rol => {
         const y = elYap("span", "rehber-yuz", "");
         y.dataset.rol = rol;
@@ -30272,37 +30281,81 @@ calismaAc();
         yuzYaz(y);
         return y;
     };
-    /* Izgaradaki bir yüzü keser: hücrenin içindeki çizimin sınırı bulunur (beyaz / saydam kenar atılır), üstten
-       başlayan KARE alınır (baş ve omuzlar; yuvarlağa oturur). Kesilemezse yüz gösterilmez (çizgi simge kalır). */
+    /* ---- KESİM ----
+       Bir kesim üç sayıdır: [cx, cy, s]. Karenin MERKEZİ hücrenin genişliğinin / yüksekliğinin cx / cy katında, KENARI
+       hücre genişliğinin s katıdır (hücre: ızgaradaki bir yüz; robotta görselin tamamı). Kendiliğinden kesim (otoKesim):
+       hücredeki çizimin sınırı bulunur (beyaz / saydam kenar atılır), üstten başlayan kare alınır (baş ve omuzlar).
+       GÖRSEL AYARI (geçici araç; aşağıda): kullanıcı her yüzün ve robotun kesimini elle düzeltir; değerler tarayıcıda
+       saklanır (AYAR_ANAHTARI) ve koda işlenmek üzere kopyalanır. */
+    const AYAR_ANAHTARI = "amp_rehber_gorsel_ayar";
+    let ayar = {};
+    try { ayar = JSON.parse(localStorage.getItem(AYAR_ANAHTARI) || "{}") || {}; } catch (e) { ayar = {}; }
+    if (!ayar || typeof ayar !== "object") ayar = {};
+    if (!ayar.yuzler || typeof ayar.yuzler !== "object") ayar.yuzler = {};
+    const kesimMi = k => Array.isArray(k) && k.length === 3 && k.every(v => typeof v === "number" && isFinite(v)) && k[2] > 0.02;
+    let kisiHam = null, kisiNo = -1, robotHam = null, ayarPanel = null;
+    const hucre = no => { const hw = Math.floor(kisiHam.naturalWidth / KISI_IZGARA[0]), hh = Math.floor(kisiHam.naturalHeight / KISI_IZGARA[1]);
+        return [(no % KISI_IZGARA[0]) * hw, Math.floor(no / KISI_IZGARA[0]) * hh, hw, hh]; };
+    const otoBellek = {};
+    function otoKesim(img, sx, sy, sw, sh, anahtar) {
+        if (otoBellek[anahtar]) return otoBellek[anahtar];
+        let k = [0.5, 0.5 * Math.min(sw, sh) / sh, Math.min(sw, sh) / sw];
+        try {
+            const c = document.createElement("canvas");
+            c.width = sw; c.height = sh;
+            const g = c.getContext("2d");
+            g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+            const a = g.getImageData(0, 0, sw, sh).data;
+            let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+            for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+                const i = (y * sw + x) * 4;
+                if (a[i + 3] > 20 && !(a[i] > 235 && a[i + 1] > 235 && a[i + 2] > 235)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+            }
+            if (x1 >= x0 && y1 >= y0) { const bw = x1 - x0 + 1, bh = y1 - y0 + 1, kenar = Math.min(bw, bh); k = [(x0 + bw / 2) / sw, (y0 + kenar / 2) / sh, kenar / sw]; }
+        } catch (e) { /* okunamadı: hücrenin üst karesi */ }
+        otoBellek[anahtar] = k;
+        return k;
+    }
+    /* Kesimi boy x boy kareye çizer (beyaz zemin). Kare hücrenin dışına taşarsa taşan kısım beyaz kalır (komşu yüz girmez). */
+    function kes(img, sx, sy, sw, sh, k, boy) {
+        const kenar = k[2] * sw, x = sx + k[0] * sw - kenar / 2, y = sy + k[1] * sh - kenar / 2;
+        const c = document.createElement("canvas");
+        c.width = boy; c.height = boy;
+        const g = c.getContext("2d");
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, boy, boy);
+        const ax = Math.max(x, sx), ay = Math.max(y, sy), bx = Math.min(x + kenar, sx + sw), by = Math.min(y + kenar, sy + sh);
+        if (bx > ax && by > ay) { const o = boy / kenar; g.drawImage(img, ax, ay, bx - ax, by - ay, (ax - x) * o, (ay - y) * o, (bx - ax) * o, (by - ay) * o); }
+        return c.toDataURL("image/png");
+    }
+    const kisiKesim = no => { const h = hucre(no); return kesimMi(ayar.yuzler[no]) ? ayar.yuzler[no] : otoKesim(kisiHam, h[0], h[1], h[2], h[3], "y" + no); };
+    const kisiGorsel = (no, boy) => { const h = hucre(no); return kes(kisiHam, h[0], h[1], h[2], h[3], kisiKesim(no), boy); };
+    function kisiYaz() {
+        if (!kisiHam || kisiNo < 0) return;
+        try { yuzSrc.kullanici = kisiGorsel(kisiNo, 160); } catch (e) { return; }
+        dugme.dataset.kisi = String(kisiNo);          /* (hangi yüz seçildi: denetim için) */
+        yuzleriYaz(true);
+    }
+    const rastgeleYuz = () => { const adet = KISI_IZGARA[0] * KISI_IZGARA[1]; return Math.min(adet - 1, Math.floor(Math.random() * adet)); };
+    /* Robot: ayar yoksa görsel olduğu gibi (yuvarlağa sığdırılır); ayar varsa kare kesilir ve yuvarlağı doldurur. */
+    const robotOto = () => [0.5, 0.5, Math.max(robotHam.naturalWidth, robotHam.naturalHeight) / robotHam.naturalWidth];
+    function robotYaz() {
+        if (!robotHam) return;
+        const kesik = kesimMi(ayar.robot);
+        try { yuzSrc.rehber = kesik ? kes(robotHam, 0, 0, robotHam.naturalWidth, robotHam.naturalHeight, ayar.robot, 200) : robotHam.src; } catch (e) { return; }
+        yuzKesik.rehber = kesik;
+        const g = dugme.querySelector("img");
+        if (g) { g.src = yuzSrc.rehber; g.style.objectFit = kesik ? "cover" : "contain"; g.style.padding = kesik ? "0" : "3px"; }
+        yuzleriYaz(true);
+    }
     (function kisiSec() {
         const ham = new Image();
         ham.onload = () => {
-            try {
-                const adet = KISI_IZGARA[0] * KISI_IZGARA[1], no = Math.min(adet - 1, Math.floor(Math.random() * adet));
-                const hw = Math.floor(ham.naturalWidth / KISI_IZGARA[0]), hh = Math.floor(ham.naturalHeight / KISI_IZGARA[1]);
-                if (hw < 4 || hh < 4) return;
-                const c = document.createElement("canvas");
-                c.width = hw; c.height = hh;
-                const g = c.getContext("2d");
-                g.drawImage(ham, (no % KISI_IZGARA[0]) * hw, Math.floor(no / KISI_IZGARA[0]) * hh, hw, hh, 0, 0, hw, hh);
-                const a = g.getImageData(0, 0, hw, hh).data;
-                let x0 = hw, y0 = hh, x1 = -1, y1 = -1;
-                for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
-                    const i = (y * hw + x) * 4;
-                    if (a[i + 3] > 20 && !(a[i] > 235 && a[i + 1] > 235 && a[i + 2] > 235)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-                }
-                if (x1 < x0 || y1 < y0) return;
-                const bw = x1 - x0 + 1, bh = y1 - y0 + 1, kenar = Math.min(bw, bh), boy = Math.min(160, kenar);
-                const k = document.createElement("canvas");
-                k.width = boy; k.height = boy;
-                const kg = k.getContext("2d");
-                kg.fillStyle = "#ffffff";
-                kg.fillRect(0, 0, boy, boy);
-                kg.drawImage(c, x0 + Math.floor((bw - kenar) / 2), y0, kenar, kenar, 0, 0, boy, boy);
-                yuzSrc.kullanici = k.toDataURL("image/png");
-                dugme.dataset.kisi = String(no);          /* (hangi yüz seçildi: denetim için) */
-                yuzleriYaz();
-            } catch (e) { /* kesilemedi: çizgi simge kalır */ }
+            if (Math.floor(ham.naturalWidth / KISI_IZGARA[0]) < 4 || Math.floor(ham.naturalHeight / KISI_IZGARA[1]) < 4) return;
+            kisiHam = ham;
+            kisiNo = rastgeleYuz();
+            kisiYaz();
+            if (ayarPanel) ayarCiz();
         };
         ham.onerror = () => { /* görsel yok: çizgi simge kalır */ };
         ham.src = getWebAppBackendUrl("gorsel/kisiler");
@@ -30325,7 +30378,14 @@ calismaAc();
     const kapat = elYap("button", "", "Kapat");
     kapat.type = "button";
     bas.append(elYap("b", "", "Platform Rehberi"), temizle, buyut, kapat);
-    const not = elYap("div", "rehber-not", "Yalnız bu platformdaki iş akışını anlatır: adımlar, amaçları, analizler, hesaplar, ölçüler. İşlem yapmaz, hiçbir şeyi değiştirmez.");
+    const not = elYap("div", "rehber-not", "");
+    not.appendChild(elYap("span", "rehber-not-metin", "Yalnız bu platformdaki iş akışını anlatır: adımlar, amaçları, analizler, hesaplar, ölçüler. İşlem yapmaz, hiçbir şeyi değiştirmez."));
+    /* GEÇİCİ ARAÇ: «Görsel Ayarı» (yüzlerin ve robotun yuvarlağa nasıl oturduğunu kullanıcı bir kez düzeltir; değerler
+       koda işlenince bu düğme ve panel KALDIRILACAK). */
+    const ayarDugme = elYap("button", "rehber-ayar-dugme", "Görsel Ayarı");
+    ayarDugme.type = "button";
+    ayarDugme.title = "Yüzlerin ve robotun yuvarlağa nasıl oturduğunu düzeltin (geçici araç)";
+    not.appendChild(ayarDugme);
     const liste = elYap("div", "rehber-liste");
     liste.setAttribute("role", "log");
     liste.setAttribute("aria-live", "polite");
@@ -30345,6 +30405,100 @@ calismaAc();
     tut.style.cssText = "position:absolute;top:0;right:0;width:16px;height:16px;cursor:nesw-resize;touch-action:none;z-index:2;";
     pencere.append(bas, not, liste, giris, tut);
     document.body.append(dugme, pencere);
+
+    /* ---- GÖRSEL AYARI (geçici) ----
+       Panelde robot ve ızgaradaki BÜTÜN yüzler yuvarlak içinde, sohbette görünecekleri gibi durur. Her yuvarlakta:
+       sürükleyince görsel kayar, «+» / «−» (ya da fare tekeri) yakınlaştırır / uzaklaştırır, «Sıfırla» kendiliğinden
+       kesime döner. Bir yüzün adına basınca sohbette o yüz gösterilir. Değişiklik anında sohbete yansır ve tarayıcıda
+       saklanır. Alttaki kutudaki değerler koda işlenmek için kopyalanır. */
+    const ayarSakla = () => { try { localStorage.setItem(AYAR_ANAHTARI, JSON.stringify(ayar)); } catch (e) { /* saklanamadı */ } };
+    const yuvarla = k => k.map(v => Math.round(v * 1000) / 1000);
+    const ayarMetni = () => JSON.stringify({ izgara: KISI_IZGARA, robot: kesimMi(ayar.robot) ? yuvarla(ayar.robot) : null,
+        yuzler: Object.keys(ayar.yuzler).filter(n => kesimMi(ayar.yuzler[n])).sort((a, b) => a - b).reduce((o, n) => { o[n] = yuvarla(ayar.yuzler[n]); return o; }, {}) });
+    function ayarCiz() {
+        if (!ayarPanel) return;
+        ayarPanel.textContent = "";
+        const ust = elYap("div", "rehber-ayar-ust");
+        const kapatA = elYap("button", "rehber-ayar-kapat", "Ayarı Kapat");
+        kapatA.type = "button";
+        kapatA.onclick = () => ayarAc(false);
+        const yeniden = elYap("button", "rehber-ayar-yeniden", "Yeniden Seç");
+        yeniden.type = "button";
+        yeniden.title = "Sohbetteki yüzü yeniden rastgele seç";
+        yeniden.disabled = !kisiHam;
+        yeniden.onclick = () => { kisiNo = rastgeleYuz(); kisiYaz(); ayarCiz(); };
+        ust.append(elYap("b", "", "Görsel Ayarı"), elYap("span", "rehber-ayar-secili", kisiHam ? "Sohbetteki yüz: " + (kisiNo + 1) + ". yüz" : "Yüz görseli yüklenemedi"), yeniden, kapatA);
+        ayarPanel.appendChild(ust);
+        const izgara = elYap("div", "rehber-ayar-izgara");
+        /* kutu(ad, al, koy, sifirla, ciz, sec): al() geçerli kesim; koy(k) yeni kesim; ciz(boy) görsel; sec: ada basınca */
+        const kutu = (ad, sinif, al, koy, sifirla, ciz, olcu, sec) => {
+            const k = elYap("div", "rehber-ayar-kutu " + sinif);
+            const yuv = elYap("div", "rehber-ayar-yuv");
+            const g = new Image();
+            g.alt = ""; g.draggable = false;
+            const tazele = () => { try { g.src = ciz(192); } catch (e) { /* çizilemedi */ } alan.value = ayarMetni(); };
+            yuv.appendChild(g);
+            let sur = null;
+            yuv.addEventListener("pointerdown", e => { if (e.button !== undefined && e.button !== 0) return; e.preventDefault();
+                sur = { x: e.clientX, y: e.clientY, k: al().slice() }; try { yuv.setPointerCapture(e.pointerId); } catch (err) { /* eski tarayıcı */ } });
+            yuv.addEventListener("pointermove", e => { if (!sur) return;
+                const r = yuv.getBoundingClientRect(), o = olcu(), kenar = sur.k[2] * o[0];        /* kenar: kaynak piksel */
+                koy([sur.k[0] - (e.clientX - sur.x) * kenar / r.width / o[0], sur.k[1] - (e.clientY - sur.y) * kenar / r.height / o[1], sur.k[2]]); tazele(); });
+            const birak = e => { if (!sur) return; sur = null; try { yuv.releasePointerCapture(e.pointerId); } catch (err) { /* yakalanmamış */ } ayarSakla(); };
+            yuv.addEventListener("pointerup", birak);
+            yuv.addEventListener("pointercancel", () => { sur = null; });
+            const yakin = kat => { const c = al(); koy([c[0], c[1], Math.max(0.1, Math.min(4, c[2] * kat))]); tazele(); ayarSakla(); };
+            yuv.addEventListener("wheel", e => { e.preventDefault(); yakin(e.deltaY < 0 ? 0.95 : 1 / 0.95); }, { passive: false });
+            const dg = elYap("div", "rehber-ayar-dg");
+            const dgm = (m, t, f) => { const b = elYap("button", "", m); b.type = "button"; b.title = t; b.onclick = f; dg.appendChild(b); return b; };
+            dgm("−", "Uzaklaştır", () => yakin(1 / 0.92));
+            dgm("+", "Yakınlaştır", () => yakin(0.92));
+            dgm("Sıfırla", "Kendiliğinden kesime dön", () => { sifirla(); tazele(); ayarSakla(); });
+            const adB = elYap(sec ? "button" : "span", "rehber-ayar-ad", ad);
+            if (sec) { adB.type = "button"; adB.title = "Sohbette bu yüzü göster"; adB.onclick = sec; }
+            k.append(yuv, adB, dg);
+            izgara.appendChild(k);
+            return tazele;
+        };
+        const alan = document.createElement("textarea");
+        alan.className = "rehber-ayar-deger"; alan.readOnly = true; alan.rows = 3;
+        alan.setAttribute("aria-label", "Görsel ayarının değerleri");
+        const tazeleler = [];
+        if (robotHam) tazeleler.push(kutu("Asistan", "robot", () => kesimMi(ayar.robot) ? ayar.robot : robotOto(), k => { ayar.robot = k; robotYaz(); },
+            () => { delete ayar.robot; robotYaz(); }, boy => kes(robotHam, 0, 0, robotHam.naturalWidth, robotHam.naturalHeight, kesimMi(ayar.robot) ? ayar.robot : robotOto(), boy),
+            () => [robotHam.naturalWidth, robotHam.naturalHeight], null));
+        if (kisiHam) for (let no = 0; no < KISI_IZGARA[0] * KISI_IZGARA[1]; no++) {
+            const n = no;
+            tazeleler.push(kutu((n + 1) + ". yüz", n === kisiNo ? "secili" : "", () => kisiKesim(n), k => { ayar.yuzler[n] = k; if (n === kisiNo) kisiYaz(); },
+                () => { delete ayar.yuzler[n]; if (n === kisiNo) kisiYaz(); }, boy => kisiGorsel(n, boy), () => { const h = hucre(n); return [h[2], h[3]]; },
+                () => { kisiNo = n; kisiYaz(); ayarCiz(); }));
+        }
+        ayarPanel.appendChild(izgara);
+        const alt = elYap("div", "rehber-ayar-alt");
+        const kopya = elYap("button", "rehber-ayar-kopya", "Değerleri Kopyala");
+        kopya.type = "button";
+        kopya.onclick = () => { alan.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(alan.value).then(() => { kopya.textContent = "Kopyalandı"; }, () => { kopya.textContent = ok ? "Kopyalandı" : "Kutudan elle kopyalayın"; });
+            else kopya.textContent = ok ? "Kopyalandı" : "Kutudan elle kopyalayın"; };
+        const hepsi = elYap("button", "rehber-ayar-hepsi", "Hepsini Sıfırla");
+        hepsi.type = "button";
+        hepsi.onclick = () => { ayar = { yuzler: {} }; ayarSakla(); robotYaz(); kisiYaz(); ayarCiz(); };
+        alt.append(alan, kopya, hepsi);
+        ayarPanel.appendChild(alt);
+        tazeleler.forEach(f => f());
+        alan.value = ayarMetni();
+    }
+    function ayarAc(durum) {
+        if (durum && !ayarPanel) { ayarPanel = elYap("div", "rehber-ayar"); pencere.insertBefore(ayarPanel, liste); }
+        if (!ayarPanel) return;
+        ayarPanel.hidden = !durum;
+        liste.hidden = !!durum;
+        giris.hidden = !!durum;
+        pencere.classList.toggle("ayarda", !!durum);
+        ayarDugme.setAttribute("aria-pressed", durum ? "true" : "false");
+        if (durum) ayarCiz(); else { ayarPanel.remove(); ayarPanel = null; asagi(); }
+    }
+    ayarDugme.onclick = () => ayarAc(!ayarPanel);
 
     /* HAFİF BELLEK: konuşmanın özeti ve son mesajlar tarayıcıda, çalışma başına saklanır. Her soruda özet ve
        son mesajlar rehbere gider; konuşma uzayınca eski mesajlar sunucuda özete katılır (rehber_ozet). */
@@ -31579,7 +31733,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s20d49e88a2", html: "h0a30262d24" };
+const AMP_DOSYA_SURUM = { stil: "s9cf3ed6f18", html: "h0a30262d24" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

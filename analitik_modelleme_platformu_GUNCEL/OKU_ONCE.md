@@ -6743,3 +6743,22 @@ mesajında da bir kişi görseli olsun; kişi `people.png` içinden rastgele se�
 - **Görsel yoksa** yuvarlağın içinde çizgi simge durur (asistan: konuşma balonu, kullanıcı: kişi).
 - **Test.** `rehber2_ui.js` (29): görsellerin yeri, boyu, simetrisi; yüzün seçilen hücreden kesildiği (hücre renginden);
   büyük pencere; 8 yüklemede en az 2 ayrı yüz; görsel yokken çizgi simge.
+
+## Asistan: GEÇİCİ «Görsel Ayarı» aracı (yüzlerin ve robotun kesimi elle düzeltilir)
+
+Kullanıcının isteği: görsellerin yuvarlağa nasıl oturduğunu bir kereliğine kendisi düzeltsin; sonra araç kapatılsın.
+
+- **Nerede.** Asistan penceresinde açıklama satırının sağında «Görsel Ayarı». Panelde robot ve ızgaradaki 15 yüz, sohbette
+  görünecekleri gibi yuvarlak içinde durur (büyük pencerede 8 sütun, küçükte 4).
+- **Nasıl.** Yuvarlağı sürükleyince görsel kayar; «+» / «−» ya da fare tekeri yakınlaştırır / uzaklaştırır; «Sıfırla»
+  kendiliğinden kesime döner. Bir yüzün adına basınca sohbette o yüz gösterilir; «Yeniden Seç» yeniden rastgele seçer;
+  üstte «Sohbetteki yüz: N. yüz» yazar. Değişiklik anında sohbete yansır, tarayıcıda saklanır
+  (`amp_rehber_gorsel_ayar`). «Değerleri Kopyala» kutudaki değerleri kopyalar.
+- **Kesim modeli.** `[cx, cy, s]`: karenin merkezi hücrenin genişliğinin / yüksekliğinin `cx` / `cy` katında, kenarı hücre
+  genişliğinin `s` katı (`kes`, `otoKesim`). Kare hücrenin dışına taşarsa taşan kısım beyaz kalır (komşu yüz girmez).
+  Robotta ayar yoksa görsel eskisi gibi yuvarlağa sığdırılır; ayar varsa kare kesilir ve yuvarlağı doldurur.
+- **SONRA YAPILACAK.** Kullanıcı değerleri gönderince bunlar koda varsayılan olarak işlenecek; «Görsel Ayarı» düğmesi,
+  paneli (`ayarCiz`, `ayarAc`), stilleri (`.rehber-ayar*`) ve tarayıcı kaydı KALDIRILACAK.
+- **Rastgelelik.** Yüz sayfa her yüklendiğinde `Math.random` ile seçilir (kodda başka hiçbir yerde değiştirilmiyor); testte
+  8 yüklemede ayrı yüzler geldi. Yüz pencere kapatılıp açılınca DEĞİŞMEZ, yalnız sayfa yenilenince değişir.
+- **Test.** `rehber2_ui.js` (42).
