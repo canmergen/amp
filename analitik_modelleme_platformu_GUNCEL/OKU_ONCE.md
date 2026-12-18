@@ -6891,3 +6891,13 @@ Kullanıcının isteği: yazdığının kaydedildiğinden emin olamıyor; elle k
 - **Notlar düz metindir:** görsel, tablo ya da biçimli yazı (kalın, başlık) eklenemez. Görsel istenirse ayrı iş (dosyanın
   kayıt klasöründe saklanması, boyut sınırı, notun içinde gösterimi).
 - **Test.** `notlar_ui.js` (49).
+
+## Tasarım Tahtası: «Kaydet» düğmesi, Ctrl+S ve çipte son kaydın saati (Notlar'daki gibi)
+
+- **«Kaydet»** (tahta başlığında, durum çipinin hemen yanında) ve **Ctrl+S**: beklemeden hemen kaydeder
+  (`ttKaydet(true)`); açık bir yazı kutusu varsa önce o kapatılıp yazısı öğeye işlenir. Değişiklik yokken de istek gider
+  (sunucu yeniden yazmaz, kaydın yerinde olduğunu doğrular). Kayıt sürerken düğme kapalıdır.
+- Ctrl+S yakalama aşamasında dinlenir: ad, anlatım ve öğe yazısı kutularının içindeyken de çalışır; tarayıcının «sayfayı
+  kaydet» penceresi açılmaz.
+- **Durum çipi:** «Kaydedildi · 14:32» (sunucunun döndürdüğü kayıt zamanı; tam tarih ipucunda).
+- **Test.** `tasarim_ui.js` (60).

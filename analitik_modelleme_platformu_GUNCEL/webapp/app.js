@@ -32147,7 +32147,8 @@ function ntCiz() {
             yazısı düzenlenir. Renk / kalınlık / dolgu / yazı boyu seçili öğelere uygulanır ve yeni öğelerin ayarı olur.
    KLAVYE : Delete (sil), Ctrl+Z / Ctrl+Y (geri al / yinele), Ctrl+A, Ctrl+C / Ctrl+V, Ctrl+D (çoğalt), ok tuşları
             (kaydır; Shift ile 10), Esc (seçimi bırak). Fare tekeri kaydırır; Ctrl + teker yakınlaştırır.
-   KAYIT  : her değişiklik kendiliğinden kaydedilir (son değişiklikten 1,2 saniye sonra; çıkarken hemen).
+   KAYIT  : her değişiklik kendiliğinden kaydedilir (son değişiklikten 1,2 saniye sonra; çıkarken hemen). «Kaydet»
+            düğmesi ve Ctrl+S beklemeden kaydeder; değişiklik yokken de sunucuya sorar. Durum çipi son kaydın saatini yazar.
    DİL MODELİ: kullanıcı akışı yazıyla anlatır; dil modeli kutuları ve okları verir, YERLEŞİMİ SUNUCUDAKİ KOD hesaplar.
             Sonuç ÖNERİDİR: tahtada soluk ve kesik çizgili görünür; «Tahtaya Ekle» denince çizilir. */
 const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", renk: "siyah", kalin: 2, dolgu: false, boy: 18, secili: [], gecmis: [], ileri: [],
@@ -32338,14 +32339,15 @@ function ttGeri(yon) {
     ttCiz();
 }
 /* ---- kayıt ---- */
-function ttKaydet() {
+/* zorla: «Kaydet» düğmesi / Ctrl+S. Değişiklik olmasa da istek gider: sunucu kaydın yerinde olduğunu doğrular. */
+function ttKaydet(zorla) {
     clearTimeout(TT.zamanlayici);
     TT.zamanlayici = null;
     const a = TT.acik, ae = ttEl(".tt-ad");
     if (!a) return Promise.resolve();
     if (TT.suruyor) { TT.sonra = true; return TT.suruyor; }
     const ad = ae ? ae.value.replace(/\s+/g, " ").trim() : a.ad, id = a.id, gonderilen = ttAni(), gor = JSON.stringify(a.gorunum);
-    if (gonderilen === a.kayitliAni && gor === a.kayitliGor && (ad === a.ad || !ad)) { if (TT.kayit !== "hata") TT.kayit = "tamam"; ttDurumYaz(); return Promise.resolve(); }
+    if (!zorla && gonderilen === a.kayitliAni && gor === a.kayitliGor && (ad === a.ad || !ad)) { if (TT.kayit !== "hata") TT.kayit = "tamam"; ttDurumYaz(); return Promise.resolve(); }
     TT.kayit = "suruyor";
     ttDurumYaz();
     TT.suruyor = ttIstek("kaydet", { id: id, ad: ad || a.ad, ogeler: JSON.parse(gonderilen), gorunum: a.gorunum }).then(j => {
@@ -32375,13 +32377,19 @@ window.addEventListener("pagehide", () => { if (TT.acik) ttBirak(); });
 function ttDurumYaz() {
     const c = ttEl(".tt-durum");
     if (!c) return;
-    const d = { tamam: ["Kaydedildi", "yesil", TT.acik && TT.acik.zaman ? "Son kayıt: " + gpTarih(TT.acik.zaman) : ""], bekliyor: ["Kaydediliyor", "gri", ""], suruyor: ["Kaydediliyor", "gri", ""],
+    /* «Kaydedildi»nin yanında son kaydın SAATİ (sunucunun döndürdüğü kayıt zamanı; Notlar'daki gibi) */
+    const zaman = TT.acik && TT.acik.zaman ? Number(TT.acik.zaman) : 0;
+    let saat = "";
+    try { saat = zaman ? new Date(zaman * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : ""; } catch (e) { saat = ""; }
+    const d = { tamam: ["Kaydedildi" + (saat ? " · " + saat : ""), "yesil", zaman ? "Son kayıt: " + gpTarih(zaman) : ""], bekliyor: ["Kaydediliyor", "gri", "Çizdikleriniz birazdan kaydedilecek"], suruyor: ["Kaydediliyor", "gri", ""],
                 hata: ["Kaydedilemedi", "kirmizi", TT.kayitHata] }[TT.kayit] || ["", "gri", ""];
     c.className = "kts-cip tt-durum " + d[1];
     c.textContent = d[0];
     c.title = d[2];
     const y = ttEl(".tt-yeniden");
     if (y) y.hidden = TT.kayit !== "hata";
+    const kd = ttEl(".tt-kaydet");
+    if (kd) kd.disabled = TT.kayit === "suruyor";
 }
 /* ---- çubuk: araç ve biçim düğmelerinin seçili / kapalı durumu ---- */
 function ttCubukYaz() {
@@ -32659,6 +32667,16 @@ function ttBirakFare(e) {
 }
 /* Klavye: Tasarım Tahtası sayfası açıkken, yazı yazılan bir kutunun (ad, anlatım, asistan) DIŞINDAKİ her yerden çalışır;
    araç çubuğundaki bir düğmeye basıldıktan sonra da kısayollar sürer. */
+/* Ctrl+S: tahtayı şimdi kaydet. Yakalama aşamasında dinlenir: ad, anlatım ve öğe yazısı kutularının içindeyken de çalışır
+   (o kutular tuşları kendileri tüketir); tarayıcının «sayfayı kaydet» penceresi açılmaz. */
+document.addEventListener("keydown", e => {
+    if (!TT.acik || acikSayfa() !== "tasarim" || !(e.ctrlKey || e.metaKey) || (e.key !== "s" && e.key !== "S")) return;
+    if (e.target && e.target.closest && e.target.closest("#rehber-pencere")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    ttYaziKapat(true);
+    ttKaydet(true);
+}, true);
 document.addEventListener("keydown", e => {
     if (!TT.acik || acikSayfa() !== "tasarim") return;
     const t = e.target;
@@ -32838,9 +32856,10 @@ function ttSayfaCiz() {
         ad.oninput = () => ttDegisti(true);
         ad.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ad.blur(); } };
         ad.onblur = () => { if (!ad.value.trim()) ad.value = a.ad; };
-        const yeniden = gpDugme("Yeniden Dene", "tt-yeniden", () => ttKaydet(), "Kaydı yeniden dene");
+        const yeniden = gpDugme("Yeniden Dene", "tt-yeniden", () => ttKaydet(true), "Kaydı yeniden dene");
         yeniden.hidden = true;
-        bas.append(ad, elYap("span", "kts-cip tt-durum", ""), yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""),
+        bas.append(ad, elYap("span", "kts-cip tt-durum", ""), gpDugme("Kaydet", "tt-kaydet", () => { ttYaziKapat(true); ttKaydet(true); }, "Tahtayı şimdi kaydet (Ctrl+S). Çizdikleriniz ayrıca kendiliğinden de kaydedilir"),
+            yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""),
             gpDugme("PNG İndir", "tt-png", ttPng, "Tahtadaki çizimi resim olarak indir"));
         if (TT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu tahta silinsin mi? Geri alınamaz."),
             gpDugme("Evet, Sil", "tt-sil-evet gp-ana-btn", () => { TT.silOnay = false; clearTimeout(TT.zamanlayici); TT.zamanlayici = null; const id = a.id; ttAcikKoy(null);
