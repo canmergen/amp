@@ -3072,6 +3072,23 @@ def not_gorsel_endpoint():
         return Response("okuma hatasi (%s)" % kod, status=500)
 
 
+@app.route("/tasarim_gorsel")
+def tasarim_gorsel_endpoint():
+    """Tahtanin bir resmi (fe_agent/tasarim.py gorsel_oku). Sorgu: tahta=<tahta kimligi>&g=<gorsel kimligi>. Resmi
+    yalniz tahtanin SAHIBI okur: klasor istegi yapan kullanicidan turetilir (_kullanici_on_eki); istemciden ALINMAZ."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        from fe_agent import tasarim
+        try:
+            veri, mime = tasarim.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("tahta")), _temiz(request.args.get("g")))
+        except AdimHatasi:
+            return Response("gorsel bulunamadi", status=404)
+        return Response(veri, mimetype=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    except Exception as e:
+        kod = _hata_kaydet("tasarim_gorsel", e)
+        return Response("okuma hatasi (%s)" % kod, status=500)
+
+
 def _asistan_yoneticisi():
     """Istegi yapan kisi GORSEL AYARINI degistirebilir mi (yonetici mi)? Sunucu belirler; istemciden alinmaz.
     Yonetici: (1) WEBAPP_YONETICILER ortam degiskeninde (virgulle ayrilmis kullanici adlari) adi gecen kisi,
@@ -3115,8 +3132,8 @@ def asistan_gorsel_endpoint():
 @app.route("/tasarim_islem", methods=["POST"])
 def tasarim_islem_endpoint():
     """TASARIM TAHTASI sayfasi (fe_agent/tasarim.py): tahtalarin listesi, acilmasi, olusturulmasi, kaydi (ogeler ve
-    gorunum), silinmesi ve dil modelinin sema onerisi (oneri olarak doner; tahtaya yazilmaz). Govde: {islem, id, ad,
-    ogeler, gorunum, talimat}. Tahtalar calismadan bagimsiz ve KULLANICIYA OZELDIR (bkz. not_islem)."""
+    gorunum), silinmesi, resim yuklenmesi (gorsel_ekle) ve dil modelinin sema onerisi (oneri olarak doner; tahtaya
+    yazilmaz). Govde: {islem, id, ad, ogeler, gorunum, talimat, veri}. Tahtalar calismadan bagimsiz ve KULLANICIYA OZELDIR (bkz. not_islem)."""
     from fe_agent.akis_durum import AdimHatasi
     try:
         istek = request.get_json(force=True) or {}

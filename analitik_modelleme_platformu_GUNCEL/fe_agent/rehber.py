@@ -340,7 +340,8 @@ SAYFA_BILGISI = (
      "(yalnız okur): açık not hakkında soru cevaplar, onu özetler ya da çevirir; ama notu değiştiremez, cevabı nota "
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
     ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir "
-     "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman",
+     "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
+     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili",
      "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. Tahtalar yalnız o "
      "kullanıcıya görünür ve çizdikçe kendiliğinden kaydedilir. Araçlar tahtanın üstünde yüzer: üst ortada araç çubuğu "
      "(rakam kısayollu): El, Seç (1), Dikdörtgen (2), Karar (3), Elips (4), Ok (5), Çizgi (6), Kalem (7), Yazı (8), "
@@ -353,12 +354,19 @@ SAYFA_BILGISI = (
      "üstünde bırakılırsa o şekle bağlanır; şekil taşınınca ok da gelir. Bir öğeye iki kez tıklayınca yazısı düzenlenir; "
      "boş yere iki kez tıklayınca oraya yazı yazılır. Alt ile sürükleyince kopyası taşınır; taşırken hizalama kılavuzları "
      "öteki şekillerin hizasına oturtur. Sağ tık menüsü vardır (kopyala, yapıştır, katman, grupla, kilitle). Sol üstteki "
-     "menüde: Dosyadan Ekle, Dosyaya Kaydet, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgara, Izgaraya Yapış, "
-     "Hizalama Kılavuzları, Zemin, Kısayollar. Sol altta yakınlık, sığdır, geri al / yinele; sağ altta kısayol listesi (?). "
+     "menüde: Dosyadan Ekle, Dosyaya Kaydet, Resim Ekle, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgaraya Yapış, "
+     "Hizalama Kılavuzları, Zemin, Desen, Arka Plan Resmi, Kısayollar. Sol altta yakınlık, sığdır, geri al / yinele; sağ altta kısayol listesi (?). "
      "Fare tekeri tahtayı kaydırır, Ctrl ile yakınlaştırır; Boşluk basılıyken sürükleyince tahta kayar. Başlıktaki "
      "liste düğmesi tahta listesini gizler. Altta «Dil Modeli» satırı vardır: akış yazıyla anlatılır, «Şema Önerdir» "
      "denir; dil modeli kutuları ve okları verir, yerleşimi kod hesaplar. Öneri tahtada soluk ve kesik çizgili görünür; "
-     "«Tahtaya Ekle» denince çizilir. «Kaydet» düğmesi ve Ctrl+S beklemeden kaydeder. Tahtaya resim eklenemez. Bu sohbet "
+     "«Tahtaya Ekle» denince çizilir. «Kaydet» düğmesi ve Ctrl+S beklemeden kaydeder. RESİM: araç çubuğundaki «Resim ekle» "
+     "düğmesi (I) ile dosyadan, Ctrl+V ile panodan (ekran görüntüsü) ya da dosyayı tahtaya sürükleyip bırakarak eklenir "
+     "(PNG, JPEG, GIF, WebP; en çok 3 MB; bir tahtada en çok 40 resim); resim taşınır, boyutlanır (köşeden çekince oranı "
+     "korunur), döndürülür, oklar resme bağlanır. ÖZEL RENK: çizgi rengi ve zemin bölümlerinin sonundaki «Özel renk» "
+     "düğmesi bir form açar; renk seçiciyle, renk koduyla (#rrggbb) ya da R / G / B sayılarıyla (0 - 255) istenen her "
+     "renk verilir; son kullanılan özel renkler formda durur. TAHTANIN ZEMİNİ: menüde «Zemin» (beyaz, krem, gri, mavi ya "
+     "da özel renk), «Desen» (düz, noktalı, çizgili, kareli) ve «Arka Plan Resmi» (resim en arkaya, kilitli eklenir ve "
+     "görünen alanı kaplar; tek tıkla seçilip kilidi açılabilir); zemin ve desen tahtayla birlikte kaydedilir. Bu sohbet "
      "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),
     ("Ana Sayfa: ne işe yarar", "ana sayfa giris kartlar model platformu asistan gosterge paneli notlar tasarim tahtasi",
@@ -749,8 +757,9 @@ def _tasarim_parcasi(kullanici, ekran):
     sekiller = [o for o in ogeler if o.get("tur") in tasarim.SEKILLER]
     yazilar = [_temiz_satir(o.get("metin"), 80) for o in ogeler if o.get("tur") == "yazi" and str(o.get("metin") or "").strip()]
     oklar = [o for o in ogeler if o.get("tur") in ("ok", "cizgi")]
-    par.append("Açık tahta: «%s» (%d öğe: %d şekil, %d ok / çizgi, %d yazı, %d serbest çizim)." % (
-        _temiz_satir(a.get("ad"), 80), len(ogeler), len(sekiller), len(oklar), len([o for o in ogeler if o.get("tur") == "yazi"]), len([o for o in ogeler if o.get("tur") == "kalem"])))
+    par.append("Açık tahta: «%s» (%d öğe: %d şekil, %d ok / çizgi, %d yazı, %d serbest çizim, %d resim)." % (
+        _temiz_satir(a.get("ad"), 80), len(ogeler), len(sekiller), len(oklar), len([o for o in ogeler if o.get("tur") == "yazi"]), len([o for o in ogeler if o.get("tur") == "kalem"]),
+        len([o for o in ogeler if o.get("tur") == "resim"])))
     adli = [ad[o.get("id")] for o in sekiller if ad.get(o.get("id"))]
     if adli:
         par.append("Şekillerdeki yazılar: " + "; ".join("«%s»" % x for x in adli[:40]) + ".")

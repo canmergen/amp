@@ -168,6 +168,7 @@ eklendiğinde buradaki bilgi kullanılır.
 Kullanıcı başına bir klasör (klasörün adı kullanıcının adıdır). Çalışmalardan bağımsızdır; yalnız o kullanıcıya görünür.
 - `notlar/`: «Notlar» sayfasındaki notlar; her not kendi adıyla bir dosya, `not_listesi.json` notların listesi.
 - `tasarim_tahtalari/`: «Tasarım Tahtası» sayfasındaki tahtalar; her tahta kendi adıyla bir dosya, `tasarim_listesi.json` listesi.
+  Tahtalara eklenen resimler `tasarim_tahtalari/gorseller/<tahta kimliği>/` altındadır.
 - `tercihler.json`: kullanıcının kendi seçimleri (asistan sohbetinde kullandığı görsel).
 
 ## sistem/

@@ -13,6 +13,8 @@ OGE (dogrula): {"id", "tur", "renk", "kalin", ...}
   ok / cizgi          : x1, y1, x2, y2, bas, son, metin    (bas / son: ucun BAGLI oldugu sekillerin kimligi ya da "";
                                                             bagli uc sekille birlikte tasinir; on yuz cizerken hesaplar)
   kalem               : noktalar [[x, y], ...]             (serbest cizim)
+  resim               : x, y, g, h, gorsel                 (gorsel: tahtaya yuklenmis resmin kimligi; bkz. GORSELLER)
+  RENK: «renk» ve «zemin» ya listedeki bir ad (RENKLER) ya da serbest renktir ("#rrggbb").
   Taninmayan tur, bozuk sayi ya da sinir disi deger ATILMAZ: istek REDDEDILIR (kayit sessizce eksilmesin).
   BICIM (istege bagli; VARSAYILAN degerdeyse kayda YAZILMAZ, boylece eski tahtalar oldugu gibi kalir):
     aci (donme, radyan), opak (10-100), kilit, grup (ayni gruptaki ogeler birlikte secilir), tarz (0 duz, 1 el cizimi,
@@ -21,19 +23,33 @@ OGE (dogrula): {"id", "tur", "renk", "kalin", ...}
     yt (yazi tipi: el / kod), boy, hiza; ok / cizgide uc_bas, uc_son (ok ucu turu), egri (egri / dirsek), kavis.
     Bu alanlarda listede olmayan deger sessizce varsayilana doner (bicim, cizimin kendisi degildir).
 
+GORSELLER (gorsel_ekle / gorsel_oku): resim dosyasi tahtanin YANINDA saklanir
+  (/kisisel_kayitlar/<kullanici>/tasarim_tahtalari/gorseller/<tahta>/<kimlik>.<uzanti>); kayitta yalniz kimligi durur
+  ("gorseller": [{"id", "uzanti", "boyut", "zaman"}]). Tur ILK BAYTLARDAN anlasilir (PNG, JPEG, GIF, WebP); kimlik
+  icerigin ozetidir (ayni resim iki kez yazilmaz). Tahta silinince dosyalari da silinir; tahta ACILIRKEN hicbir ogenin
+  kullanmadigi, bir saatten eski gorseller temizlenir (geri alma gecmisi oturumla biter).
+
+TAHTANIN ZEMINI (gorunum): "zemin" (krem / gri / mavi ya da "#rrggbb"; yoksa beyaz), "desen" (nokta / cizgi / kare; yoksa
+  duz). Varsayilan deger kayda yazilmaz.
+
 DIL MODELI (dm): kullanici bir akisi / yapiyi yaziyla anlatir; dil modeli KUTULARI ve OKLARI JSON olarak verir
   ({"kutular": [{"no", "metin", "tur"}], "oklar": [{"kaynak", "hedef", "metin"}]}). Kod bunu dogrular (olmayan kutuya
   giden ok, kendine donen ok, tekrar atilir) ve YERLESIMI KOD hesaplar (yerlesim: katmanli, yukaridan asagi). Sonuc
   ONERIDIR: tahtaya kendiliginden cizilmez; ekranda sayilari gosterilir, kullanici «Tahtaya Ekle» der ya da vazgecer.
   Dil modeli sayi uretmez: kutu / ok yazilarinda kullanicinin yazisinda GECMEYEN sayi varsa kod listeler (yeni_sayilar).
 """
+import base64
+import binascii
 import json
 import re
+import threading
 import time
 import uuid
 
 from fe_agent import hafiza_duzeni
 from fe_agent import kisisel_kayit
+from fe_agent import kaynak_sayfa as ks
+from fe_agent import not_icerik
 from fe_agent.akis_durum import AdimHatasi
 
 TAHTA_EN_COK = 200
@@ -49,13 +65,22 @@ TALIMAT_EN_UZUN = 2000
 VARSAYILAN_AD = "Adsız Tahta"
 SEKILLER = ("kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not")
 CIZGILER = ("ok", "cizgi")
-TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem",)
+TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem", "resim")
+BAGLANIR = SEKILLER + ("resim",)        # okun ucunun baglanabildigi ogeler
 RENKLER = ("siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz")
 KALINLIKLAR = (1, 2, 4)
 YAZI_BOYLARI = (12, 14, 18, 24, 32, 48)
 UCLAR = ("yok", "ok", "acik", "nokta", "cubuk", "karo")      # ok: dolu ucgen; acik: iki cizgili (V) uc
 _BAG = re.compile(r"^https?://[^\s\"'<>`]{1,2000}$", re.I)
 _OGE_KIMLIK = re.compile(r"^[a-z0-9]{4,20}$")
+_SERBEST_RENK = re.compile(r"^#[0-9a-f]{6}$")
+_GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
+GORSEL_EN_COK = 40              # bir tahtada saklanan en cok gorsel
+GORSEL_KLASORU = "gorseller"
+GORSEL_BEKLEME = 3600           # kullanilmayan gorsel en az bu kadar (saniye) saklanir
+ZEMINLER = ("krem", "gri", "mavi")
+DESENLER = ("nokta", "cizgi", "kare")
+_KILIT = threading.RLock()      # kaydet / gorsel_ekle ayni kaydi okuyup yazar: sirayla calisir
 
 # dil modelinin semasi
 SEMA_KUTU_EN_COK = 24
@@ -87,7 +112,22 @@ def _ozet(kayit):
     return {"oge": len(kayit.get("ogeler") or [])}
 
 
-DEFTER = kisisel_kayit.Defter(hafiza_duzeni.TASARIM_BOLUMU, hafiza_duzeni.TASARIM_DIZINI, "Tahta", TAHTA_EN_COK, _ozet)
+def _gorsel_yolu(kullanici, kimlik, gorsel):
+    """Tahtanin bir gorselinin dosya yolu. gorsel: {"id", "uzanti"}."""
+    return "%s/%s/%s/%s.%s" % (DEFTER._klasor(kullanici), GORSEL_KLASORU, kimlik, gorsel["id"], gorsel["uzanti"])
+
+
+def _gorseller(k):
+    return [g for g in (k.get("gorseller") or []) if isinstance(g, dict) and _GORSEL_KIMLIK.match(str(g.get("id") or "")) and g.get("uzanti") in ("png", "jpg", "gif", "webp")]
+
+
+def _gorselleri_sil(kullanici, kayit):
+    """Tahta silinirken gorsel dosyalari da silinir."""
+    for g in _gorseller(kayit):
+        ks._hafiza_dosya_sil(_gorsel_yolu(kullanici, kayit["id"], g))
+
+
+DEFTER = kisisel_kayit.Defter(hafiza_duzeni.TASARIM_BOLUMU, hafiza_duzeni.TASARIM_DIZINI, "Tahta", TAHTA_EN_COK, _ozet, yok_edilirken=_gorselleri_sil)
 
 
 # ===========================================================================
@@ -103,6 +143,14 @@ def _sayi(v, ad, en_az=-KONUM_SINIRI, en_cok=KONUM_SINIRI):
 
 def _yazi(v, en_uzun):
     return str(v or "").replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")[:en_uzun]
+
+
+def _renk(v, varsayilan="siyah"):
+    """Listedeki bir ad ya da serbest renk ("#rrggbb"); degilse varsayilan."""
+    if v in RENKLER:
+        return v
+    v = str(v or "").lower()
+    return v if _SERBEST_RENK.match(v) else varsayilan
 
 
 def _bicim(o, t, tur):
@@ -130,7 +178,8 @@ def _bicim(o, t, tur):
     if _BAG.match(str(o.get("bag") or "")):
         t["bag"] = str(o["bag"])
     if tur in SEKILLER:
-        secim("zemin", RENKLER)
+        if _renk(o.get("zemin"), ""):
+            t["zemin"] = _renk(o.get("zemin"))
         secim("dolgu_tur", ("tarama", "capraz", "nokta"))
         secim("kose", ("keskin",))
     if tur in SEKILLER or tur == "yazi":
@@ -164,7 +213,7 @@ def dogrula(ogeler):
             raise AdimHatasi("Tahta kaydedilemedi: bir öğenin kimliği bozuk ya da yineleniyor.")
         gorulen.add(kimlik)
         tur = o["tur"]
-        t = {"id": kimlik, "tur": tur, "renk": o.get("renk") if o.get("renk") in RENKLER else "siyah",
+        t = {"id": kimlik, "tur": tur, "renk": _renk(o.get("renk")),
              "kalin": o.get("kalin") if o.get("kalin") in KALINLIKLAR else 2}
         if tur in SEKILLER:
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ),
@@ -172,6 +221,11 @@ def dogrula(ogeler):
         elif tur == "yazi":
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), metin=_yazi(o.get("metin"), METIN_EN_UZUN[tur]),
                      boy=o.get("boy") if o.get("boy") in YAZI_BOYLARI else 18)
+            t.pop("kalin")
+        elif tur == "resim":
+            if not _GORSEL_KIMLIK.match(str(o.get("gorsel") or "")):
+                raise AdimHatasi("Tahta kaydedilemedi: bir resmin kimliği bozuk.")
+            t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ), gorsel=str(o["gorsel"]))
             t.pop("kalin")
         elif tur in CIZGILER:
             t.update(x1=_sayi(o.get("x1"), "x1"), y1=_sayi(o.get("y1"), "y1"), x2=_sayi(o.get("x2"), "x2"), y2=_sayi(o.get("y2"), "y2"),
@@ -188,7 +242,7 @@ def dogrula(ogeler):
             t["noktalar"] = temiz
         _bicim(o, t, tur)
         cikti.append(t)
-    sekil = {t["id"] for t in cikti if t["tur"] in SEKILLER}
+    sekil = {t["id"] for t in cikti if t["tur"] in BAGLANIR}
     for t in cikti:
         if t["tur"] in CIZGILER:
             for uc in ("bas", "son"):
@@ -205,7 +259,13 @@ def _gorunum(g):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
             return varsayilan
         return round(max(en_az, min(en_cok, float(v))), 4)
-    return {"x": al("x", 0.0, -KONUM_SINIRI, KONUM_SINIRI), "y": al("y", 0.0, -KONUM_SINIRI, KONUM_SINIRI), "z": al("z", 1.0, 0.1, 4.0)}
+    c = {"x": al("x", 0.0, -KONUM_SINIRI, KONUM_SINIRI), "y": al("y", 0.0, -KONUM_SINIRI, KONUM_SINIRI), "z": al("z", 1.0, 0.1, 4.0)}
+    zemin = g.get("zemin") if g.get("zemin") in ZEMINLER else str(g.get("zemin") or "").lower()
+    if zemin in ZEMINLER or _SERBEST_RENK.match(zemin):
+        c["zemin"] = zemin
+    if g.get("desen") in DESENLER:
+        c["desen"] = g["desen"]
+    return c
 
 
 # ===========================================================================
@@ -227,6 +287,11 @@ def ac(kullanici, kimlik):
 
 
 def kaydet(kullanici, kimlik, ad=None, ogeler=None, gorunum=None):
+    with _KILIT:
+        return _kaydet(kullanici, kimlik, ad, ogeler, gorunum)
+
+
+def _kaydet(kullanici, kimlik, ad=None, ogeler=None, gorunum=None):
     """Yalniz verilen alanlar degisir. Hicbir sey degismediyse yazilmaz. gorunum tek basina degistiyse (kaydirma) de
     yazilir ama listedeki «son degisiklik» zamani ILERLEMEZ diye bir ayrim yapilmaz: tahta en son neredeyse orada acilir."""
     k = DEFTER.oku(kullanici, kimlik)
@@ -243,6 +308,83 @@ def kaydet(kullanici, kimlik, ad=None, ogeler=None, gorunum=None):
 
 def sil(kullanici, kimlik):
     DEFTER.sil(kullanici, kimlik)
+
+
+# ===========================================================================
+# GORSELLER
+# ===========================================================================
+def gorsel_ekle(kullanici, kimlik, veri):
+    with _KILIT:
+        return _gorsel_ekle(kullanici, kimlik, veri)
+
+
+def _gorsel_ekle(kullanici, kimlik, veri):
+    """Tahtaya gorsel yukler. veri: base64 (istenirse «data:...;base64,» onekiyle). Tur ILK BAYTLARDAN anlasilir.
+    Doner: {"id", "uzanti", "boyut"}. Ogeyi (tur: resim) ekran olusturur ve tahtayla birlikte kaydeder."""
+    k = DEFTER.oku(kullanici, kimlik)
+    ham = str(veri or "")
+    if ham.startswith("data:"):
+        ham = ham.split(",", 1)[1] if "," in ham else ""
+    mb = not_icerik.GORSEL_EN_BUYUK // (1024 * 1024)
+    if len(ham) > not_icerik.GORSEL_EN_BUYUK * 4 // 3 + 16:
+        raise AdimHatasi("Resim çok büyük (en çok %d MB)." % mb)
+    try:
+        bayt = base64.b64decode(ham, validate=True)
+    except (binascii.Error, ValueError):
+        raise AdimHatasi("Resim okunamadı.")
+    if not bayt:
+        raise AdimHatasi("Resim okunamadı.")
+    if len(bayt) > not_icerik.GORSEL_EN_BUYUK:
+        raise AdimHatasi("Resim çok büyük (en çok %d MB)." % mb)
+    tur = not_icerik.gorsel_turu(bayt)
+    if not tur:
+        raise AdimHatasi("Bu dosya resim değil ya da türü desteklenmiyor (PNG, JPEG, GIF, WebP eklenebilir).")
+    gorseller = _gorseller(k)
+    g = {"id": not_icerik.gorsel_kimligi(bayt), "uzanti": tur[0], "boyut": len(bayt), "zaman": time.time()}
+    if any(x["id"] == g["id"] for x in gorseller):
+        return {"id": g["id"], "uzanti": g["uzanti"], "boyut": g["boyut"]}       # ayni resim zaten var: yeniden yazilmaz
+    if len(gorseller) >= GORSEL_EN_COK:
+        raise AdimHatasi("Bir tahtaya en çok %d resim eklenir." % GORSEL_EN_COK)
+    if not kisisel_kayit._ikili_yaz(_gorsel_yolu(kullanici, k["id"], g), bayt):
+        raise AdimHatasi("Resim saklanamadı (kayıt klasörüne yazılamadı).")
+    k["gorseller"] = gorseller + [g]
+    DEFTER.yaz(kullanici, k)
+    return {"id": g["id"], "uzanti": g["uzanti"], "boyut": g["boyut"]}
+
+
+def gorsel_oku(kullanici, kimlik, gorsel_kimligi):
+    """Tahtanin bir gorseli: (baytlar, mime). Yalniz tahtanin SAHIBI okur (klasor kullanicidan turetilir); tahtada
+    kayitli olmayan kimlik bulunamaz sayilir."""
+    k = DEFTER.oku(kullanici, kimlik)
+    g = next((x for x in _gorseller(k) if x["id"] == str(gorsel_kimligi or "")), None)
+    if not g:
+        raise AdimHatasi("Resim bulunamadı.")
+    bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(kullanici, k["id"], g))
+    tur = not_icerik.gorsel_turu(bayt or b"")
+    if not bayt or not tur:
+        raise AdimHatasi("Resim bulunamadı.")
+    return bayt, tur[1]
+
+
+def gorsel_temizle(kullanici, kimlik, simdi=None):
+    """Hicbir ogenin kullanmadigi ve GORSEL_BEKLEME'den eski gorselleri siler (tahta acilirken). Doner: silinen sayisi.
+    Yeni yuklenen ama ogesi henuz kaydedilmemis gorsel beklemede oldugu icin silinmez."""
+    with _KILIT:
+        k = DEFTER.oku(kullanici, kimlik)
+        gorseller = _gorseller(k)
+        kullanilan = {o.get("gorsel") for o in (k.get("ogeler") or []) if isinstance(o, dict) and o.get("tur") == "resim"}
+        simdi = time.time() if simdi is None else simdi
+        kalan, giden = [], []
+        for g in gorseller:
+            eski = simdi - float(g.get("zaman") or 0) > GORSEL_BEKLEME
+            (giden if g["id"] not in kullanilan and eski else kalan).append(g)
+        if not giden:
+            return 0
+        for g in giden:
+            ks._hafiza_dosya_sil(_gorsel_yolu(kullanici, k["id"], g))
+        k["gorseller"] = kalan
+        DEFTER.yaz(kullanici, k)
+        return len(giden)
 
 
 # ===========================================================================
@@ -392,7 +534,7 @@ def dm(kullanici, kimlik, talimat):
 
 
 def islem(kullanici, ad, govde):
-    """Tasarim Tahtasi sayfasindan gelen tek istek. Doner: {"tahtalar", "acik"?, "oneri"?, "sinir"}."""
+    """Tasarim Tahtasi sayfasindan gelen tek istek. Doner: {"tahtalar", "acik"?, "oneri"?, "gorsel"?, "sinir"}."""
     govde = govde or {}
     kimlik = str(govde.get("id") or "")
     cikti = {}
@@ -405,15 +547,25 @@ def islem(kullanici, ad, govde):
         kimlik = ""
     elif ad == "dm":
         cikti["oneri"] = dm(kullanici, kimlik, govde.get("talimat"))
-    elif ad not in ("liste", "ac"):
+    elif ad == "gorsel_ekle":
+        cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
+    elif ad == "ac":
+        try:
+            gorsel_temizle(kullanici, kimlik)
+        except AdimHatasi:
+            pass                                    # (tahta yoksa asagidaki «ac» nedenini soyler)
+    elif ad != "liste":
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["tahtalar"] = liste(kullanici)
-    if kimlik and ad != "kaydet":
+    if kimlik and ad == "gorsel_ekle":
+        pass                                        # (yukleme cevabinda tahta geri GONDERILMEZ)
+    elif kimlik and ad != "kaydet":
         cikti["acik"] = ac(kullanici, kimlik)       # (kaydette tahta geri GONDERILMEZ: buyuk olabilir, ekrandaki hali gecerlidir)
     elif kimlik:
         k = next((x for x in cikti["tahtalar"] if x["id"] == kimlik), {})
         cikti["kayit"] = {"id": kimlik, "ad": k.get("ad"), "zaman": k.get("zaman")}
     cikti["sinir"] = {"ad": AD_EN_UZUN, "oge": OGE_EN_COK, "nokta": NOKTA_EN_COK, "talimat": TALIMAT_EN_UZUN, "tahta": TAHTA_EN_COK,
                       "metin": METIN_EN_UZUN, "renkler": list(RENKLER), "kalinliklar": list(KALINLIKLAR), "yazi_boylari": list(YAZI_BOYLARI),
-                      "sekiller": list(SEKILLER), "uclar": list(UCLAR)}
+                      "sekiller": list(SEKILLER), "uclar": list(UCLAR),
+                      "gorsel": GORSEL_EN_COK, "gorsel_boyut": not_icerik.GORSEL_EN_BUYUK}
     return cikti

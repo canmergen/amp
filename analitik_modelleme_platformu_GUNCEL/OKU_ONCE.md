@@ -7082,9 +7082,9 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
   ortada kavis tutamağı. Çoklu seçim, kalem: bütününe ölçek + döndürme. Alt ile sürükleme kopyalar; Boşluk ile kaydırma;
   boş yere çift tıklama yazı açar; sağ tık bağlam menüsü. Taşırken hizalama kılavuzları (Ctrl basılıyken yapışmaz);
   «Izgaraya Yapış» açıksa 20'lik ızgara. Grup birlikte seçilir; kilitli öğe taşınmaz, silinmez, tek tıkla seçilip açılır.
-- **Menü.** Dosyadan Ekle / Dosyaya Kaydet (`.tahta.json`: kendi biçimimiz; eklenen çizim açık tahtaya katılır), PNG
-  İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle (iki adımlı), Izgara, Izgaraya Yapış, Hizalama Kılavuzları, Zemin (beyaz,
-  krem, gri, mavi), Kısayollar. Izgara / zemin kişisel tercihtir (`amp_tt_ayar`), tahtanın kaydına girmez.
+- **Menü.** Dosyadan Ekle / Dosyaya Kaydet (`.tahta.json`: kendi biçimimiz; eklenen çizim açık tahtaya katılır), Resim
+  Ekle, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle (iki adımlı), Izgaraya Yapış, Hizalama Kılavuzları, Zemin,
+  Desen, Arka Plan Resmi, Kısayollar. Yapışma / kılavuz kişisel tercihtir (`amp_tt_ayar`); zemin ve desen tahtanındır.
 - **Sunucu** (`fe_agent/tasarim.py`). Yeni türler: `ucgen`, `silindir`, `paralel`, `altigen`, `not`; yeni renkler;
   isteğe bağlı biçim alanları (`_bicim`): `aci, opak, tarz, tohum, kilit, grup, cizgi, bag, zemin, dolgu_tur, kose, yt,
   boy, hiza, uc_bas, uc_son, egri, kavis`. Varsayılan değer kayda yazılmaz; listede olmayan değer varsayılana döner.
@@ -7092,6 +7092,32 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
   (önceden kehribar tonuydu: eski tahtalardaki sarı öğeler yeni sarıyla görünür); yapışkan notun zemini canlı sarıdır.
 - **El yazısı** bilgisayarda kurulu yazı tipleriyle gösterilir (Segoe Print, Ink Free, ...; yazı tipi indirilmez);
   kurulu değilse benzeri kullanılır.
-- **Bu aşamada yok** (sonraki aşama): resim ekleme, hazır şekil kitaplığı / şablonlar, çok noktalı (kırık) çizgi,
-  çerçeve, serbest renk seçimi, birlikte (aynı anda çok kişi) çizim.
+- **Yok:** hazır şekil kitaplığı / şablonlar, çok noktalı (kırık) çizgi, çerçeve, birlikte (aynı anda çok kişi) çizim.
+  (Resim ekleme ve serbest renk sonradan eklendi: aşağıdaki bölüm.)
 - Testler: `tasarim_ui` (61), `tasarim2_ui` (80: yeni özellikler), `tasarim_test` (42).
+
+## Tasarım Tahtası: resim ekleme, özel renk (RGB), tahtanın zemini / deseni / arka plan resmi
+
+- **Resim.** Araç çubuğunda «Resim ekle» (I), menüde «Resim Ekle»; panodaki resim Ctrl+V ile, dosya tahtaya sürüklenip
+  bırakılarak da eklenir (PNG, JPEG, GIF, WebP; en çok 3 MB; bir tahtada en çok 40 resim). Öğe türü `resim`
+  (`x, y, g, h, gorsel`): taşınır, 8 tutamakla boyutlanır (köşeden çekince oran korunur; Shift serbest bırakır),
+  döndürülür, saydamlaştırılır, kilitlenir; oklar resme bağlanır. Büyük resim en çok 480 x 360'a sığacak boyda gelir.
+- **Resmin saklanması.** Dosya tahtanın yanında durur
+  (`/kisisel_kayitlar/<kullanıcı>/tasarim_tahtalari/gorseller/<tahta>/<kimlik>.<uzantı>`); kayıtta yalnız kimliği vardır.
+  Tür ilk baytlardan anlaşılır; kimlik içeriğin özetidir (aynı resim iki kez yazılmaz). Uç: `/tasarim_gorsel?tahta=&g=`
+  (yalnız tahtanın sahibi okur). Tahta silinince resimleri de silinir; tahta açılırken hiçbir öğenin kullanmadığı, bir
+  saatten eski resimler temizlenir. Ekran resmin verisini bir kez alır ve bellekte tutar: PNG / SVG / dosya çıktıları
+  resmi verisiyle içerir (`.tahta.json` içinde `gorseller`); dosyadan ekleme ve başka tahtadan yapıştırma resmi önce
+  o tahtaya yükler (`ttResimleriAktar`).
+- **Özel renk.** «Çizgi Rengi» ve «Zemin» bölümlerinin sonundaki «Özel renk» düğmesi form açar: renk seçici, renk kodu
+  (`#rrggbb`), R / G / B (0 – 255), son kullanılan özel renkler (7; tarayıcıda: `amp_tt_renkler`). Yazdıkça uygulanır
+  (tek geri alma adımı). Kayıtta `renk` / `zemin` ya hazır ad ya da `#rrggbb`'dir (`tasarim._renk`). Hazır renkte düz
+  dolgu rengin açık tonudur (temanın yüzey rengine göre); özel renkte dolgu tam o renktir.
+- **Tahtanın zemini.** Menüde «Zemin»: beyaz, krem, gri, mavi ya da özel renk (seçici + renk kodu); «Desen»: düz,
+  noktalı, çizgili, kareli (G tuşu deseni kapatır / son deseni açar). Tahtayla kaydedilir (`gorunum.zemin`,
+  `gorunum.desen`; varsayılan kayda yazılmaz). Desen koyu zeminde açık, açık zeminde koyu çizilir; PNG / SVG çıktısına
+  zemin rengi ve desen de girer. (Önceki sürümde ızgara ve zemin tarayıcıda saklanan kişisel tercihti.)
+- **Arka plan resmi.** Menüde «Arka Plan Resmi»: resim görünen alanı kaplayacak boyda, en arkaya ve kilitli eklenir
+  (tek tıkla seçilip «Kilidi aç» denebilir). Seçili resimde «Arka plan yap» aynı işi yapar (en arkaya + kilit).
+- Düzeltme: el çiziminde elipsin (ve silindirin kapağının) çizgisi bazı tohumlarda yarım çiziliyordu (`ttElipsNokta`).
+- Testler: `tasarim3_ui` (44), `tasarim_test` (52); `tasarim_ui` (61), `tasarim2_ui` (80).
