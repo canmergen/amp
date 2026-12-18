@@ -6803,3 +6803,63 @@ Paneli'ndeki analizler. Pencerenin adı «Asistan» oldu.
   işaretlenmez. (3) Model Akışı'ndaki kartların içeriği (ör. 02.1 bulguları) ekran bilgisine yalnız başlık olarak girer.
   (4) Gerçek dil modeliyle denenmedi; yorum kalitesi ortamda görülmeli.
 - **Test.** `asistan_test.py` (38), `rehber_test.py` (21), `asistan_ui.js` (17), `rehber_ui.js` (26), `kaynak_ui.js` (+1).
+
+## Kişisel kayıtlar: «Notlar» ve «Tasarım Tahtası» sayfaları (sol barda Gösterge Paneli'nin altında)
+
+Kullanıcının isteği: sol bara, Gösterge Paneli'nin hemen altına iki sayfa: birinde not alınsın, öbüründe (Excalidraw
+benzeri) tasarım yapılsın; dil modeli desteği de olsun.
+
+### Ortak
+- **Kullanıcıya özel.** Notlar ve tahtalar çalışmadan bağımsızdır ve YALNIZ sahibine görünür. Klasör, isteği yapan
+  kullanıcının adından sunucuda türetilir (`backend._kullanici_on_eki`); istemciden kullanıcı bilgisi alınmaz.
+  (Gösterge panoları ortaktır; notlar bilerek kişisel yapıldı. Paylaşım istenirse ayrı iş.)
+- **Kayıt düzeni** (`fe_agent/kisisel_kayit.py`, `hafiza_duzeni.kisisel_klasor`):
+  `/kisisel_kayitlar/<kullanıcı>/notlar/<NOT ADI>.json` + `not_listesi.json`;
+  `/kisisel_kayitlar/<kullanıcı>/tasarim_tahtalari/<TAHTA ADI>.json` + `tasarim_listesi.json`. Dosyanın adı kaydın adıdır
+  (panolardaki gibi); ad değişince dosya yeni adıyla yazılır, eskisi silinir. Kayıt klasörünün tanıtım yazısına
+  (`OKU_BENI_METNI`) «kisisel_kayitlar/» bölümü eklendi.
+- **Kendiliğinden kayıt.** Son değişiklikten kısa süre sonra (not 0,9 sn; tahta 1,2 sn; yalnız kaydırma 2,5 sn); başka
+  kayda / sayfaya geçerken hemen. Aynı anda tek kayıt isteği gider. Durum çipi: «Kaydedildi» (yeşil), «Kaydediliyor»
+  (gri), «Kaydedilemedi» (kırmızı; «Yeniden Dene»). «Sil» iki adımlıdır.
+- **Sol bar.** «Notlar» ve «Tasarım Tahtası» satırları. Bu satırların çizimi (PNG) klasörde yok; o yüzden çizgi ikon
+  görünür kalır (`svg.ikon.yedekli.gorselsiz`). `backend.GORSELLER`'e `notlar.png` ve `tasarim_tahtasi.png` adları
+  eklendi: bu adlarla çizim klasöre konursa öteki satırlardaki gibi çizim gelir.
+- **Asistan** bu sayfalarda da açıktır ve sayfaların nasıl kullanıldığını anlatır (`rehber.SAYFA_BILGISI`); notun metnini
+  ve tahtadaki çizimi GÖRMEZ.
+
+### Notlar (`fe_agent/notlar.py`, uç `/not_islem`, `app.js` NOTLAR)
+- Solda liste (ad, ilk satırlar, tarih; arama adda ve ilk 140 harfte), sağda açık not (ad + düz metin). En çok 500 not,
+  not başına 200.000 karakter (aşan kayıt KIRPILMAZ, reddedilir).
+- **Dil modeli:** «Özetle», «Toparla» (yazım ve düzen; içerik değişmez), «Maddelere Ayır» (Kararlar / Yapılacaklar / Açık
+  Sorular) ve kendi isteği. Notta SEÇİLİ bölüm varsa yalnız o, yoksa notun tamamı gider (en çok 24.000 karakter; kapsam
+  çipinde yazar). Sonuç ÖNERİDİR, nota yazılmaz: «Notun Sonuna Ekle», «Notun Yerine Koy» / «Seçili Bölümün Yerine Koy»,
+  «Vazgeç»; uygulandıktan sonra bir adım «Geri Al». Süren istekte «İptal».
+- **Çift dikiş:** cevapta notta (ve istekte) geçmeyen sayı varsa sunucu listeler (`notlar.yeni_sayilar`); öneride sarı
+  «Denetleyin: şu sayılar notta yok» çıkar. Not ve kendi isteği dil modeline VERİ BLOĞUNDA gider.
+
+### Tasarım Tahtası (`fe_agent/tasarim.py`, uç `/tasarim_islem`, `app.js` TASARIM TAHTASI)
+- **Dış kütüphane yok** (ortamda internet yok; Excalidraw gömülemez): çizim kendi SVG kodumuzla.
+- **Öğeler:** kutu, elips, karo (karar), yazı, ok, çizgi, kalem. Sunucu her kaydı doğrular (`tasarim.dogrula`): bozuk öğe
+  atılmaz, istek reddedilir. En çok 200 tahta, tahtada 1.500 öğe, serbest çizimde 2.000 nokta.
+- **Bağlı oklar:** okun / çizginin ucu bir şeklin üstünde bırakılırsa o şekle bağlanır (`bas` / `son`); şekil taşınınca
+  ya da boyutlanınca ok da gelir; uç şeklin kenarında hesaplanır (`ttKenar`: dikdörtgen, elips, eşkenar dörtgen). Şekil
+  silinince bağ kopar, ok yerinde kalır.
+- **Araçlar:** Seç (taşı, köşeden boyutla, boş yerde sürükleyerek alan seç, Shift ile çoklu), El, Dikdörtgen, Elips,
+  Karar, Ok, Çizgi, Kalem, Yazı. Bir öğeye iki kez tıklayınca yazısı düzenlenir (Ctrl+Enter kaydeder, Esc bırakır). Renk
+  (6), kalınlık (3), dolgu, yazı boyu (4): seçili öğelere uygulanır, yeni öğelerin ayarı olur. Renkler tema
+  belirteçlerinden çizim anında gerçek renge çevrilir (koyu görünümde de okunur; PNG'de aynı).
+- **İşlemler / kısayollar:** Geri Al (Ctrl+Z), Yinele (Ctrl+Y), Çoğalt (Ctrl+D), Öne Getir, Arkaya Gönder, Sil (Delete),
+  Ctrl+A, Ctrl+C / Ctrl+V, ok tuşları (Shift ile 10). Fare tekeri kaydırır, Ctrl + teker yakınlaştırır; «−», «+»,
+  «Sığdır». «PNG İndir» çizimi resim olarak indirir (dosya adı tahtanın adı, sade harflerle).
+- **Dil modeli («Şema Önerdir»):** kullanıcı akışı yazıyla anlatır; dil modeli YALNIZ kutuları ve okları verir
+  (`{"kutular", "oklar"}`). Kod doğrular (`sema_dogrula`: olmayan kutuya giden, kendine dönen, tekrarlanan ok atılır; en
+  çok 24 kutu, 48 ok) ve YERLEŞİMİ KOD hesaplar (`yerlesim`: katmanlı, yukarıdan aşağı; döngü yapan ok katmanı bozmaz;
+  her katman yatayda ortalı; alt katman üstteki komşusunun hizasına göre dizilir). Öneri tahtada SOLUK ve kesik çizgili
+  görünür, çizimin sağına konur; «Tahtaya Ekle» denince öğe olur (tek adımda geri alınır). Kutu / ok yazısında
+  anlatımda geçmeyen sayı varsa sarı «Denetleyin» notu çıkar.
+- **Bilinen sınırlar.** (1) Ok düz çizgidir (dirsekli / eğri ok yok). (2) Gruplama, hizalama yardımcıları, resim ekleme,
+  birlikte (eş zamanlı) düzenleme yok. (3) PNG'de yazı tipi genel bir yazı tipidir (uygulamanın yazı tipi resme gömülmez).
+  (4) Aynı tahta iki sekmede açılırsa son kaydeden kazanır. (5) Dil modeli gerçek ortamda denenmedi.
+
+### Testler
+`notlar_test.py` (34), `tasarim_test.py` (36), `notlar_ui.js` (42), `tasarim_ui.js` (53), `asistan_test.py` (+2).

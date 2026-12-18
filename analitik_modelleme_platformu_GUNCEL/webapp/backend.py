@@ -42,6 +42,9 @@ GORSELLER = {
     "model_platformu": "model_platformu.png",
     "model_akisi":     "model_akisi.png",
     "gosterge_paneli": "gosterge_paneli.png",
+    # (klasorde yoksa sol barda cizgi ikon gorunur kalir; eklenirse cizim onun yerine gecer)
+    "notlar":          "notlar.png",
+    "tasarim_tahtasi": "tasarim_tahtasi.png",
     "degiskenler":     "degiskenler.png",
     "ozet":            "ozet.png",
     "model_sohbeti":   "model_sohbeti.png",
@@ -3005,6 +3008,51 @@ def gosterge_islem_endpoint():
             return jsonify({"tamam": False, "hata": str(e), "panolar": gosterge.liste()})
     except Exception as e:
         return jsonify(_hata_govdesi("gosterge_islem", e, "Gösterge paneli işlemi tamamlanamadı."))
+
+
+@app.route("/not_islem", methods=["POST"])
+def not_islem_endpoint():
+    """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi ve dil modeli
+    yardimi (oneri olarak doner; kayda yazilmaz). Govde: {islem, id, ad, metin, istek, talimat, kaynak}. Notlar
+    calismadan bagimsiz ve KULLANICIYA OZELDIR: klasor, istegi yapan kullanicinin adindan turetilir (_kullanici_on_eki);
+    istemciden kullanici bilgisi ALINMAZ."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        from fe_agent import notlar
+        kullanici = _kullanici_on_eki()
+        try:
+            return jsonify(dict(notlar.islem(kullanici, str(istek.get("islem") or "liste"), istek), tamam=True))
+        except AdimHatasi as e:
+            try:
+                liste = notlar.liste(kullanici)
+            except AdimHatasi:
+                liste = []
+            return jsonify({"tamam": False, "hata": str(e), "notlar": liste})
+    except Exception as e:
+        return jsonify(_hata_govdesi("not_islem", e, "Notlar işlemi tamamlanamadı."))
+
+
+@app.route("/tasarim_islem", methods=["POST"])
+def tasarim_islem_endpoint():
+    """TASARIM TAHTASI sayfasi (fe_agent/tasarim.py): tahtalarin listesi, acilmasi, olusturulmasi, kaydi (ogeler ve
+    gorunum), silinmesi ve dil modelinin sema onerisi (oneri olarak doner; tahtaya yazilmaz). Govde: {islem, id, ad,
+    ogeler, gorunum, talimat}. Tahtalar calismadan bagimsiz ve KULLANICIYA OZELDIR (bkz. not_islem)."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        from fe_agent import tasarim
+        kullanici = _kullanici_on_eki()
+        try:
+            return jsonify(dict(tasarim.islem(kullanici, str(istek.get("islem") or "liste"), istek), tamam=True))
+        except AdimHatasi as e:
+            try:
+                liste = tasarim.liste(kullanici)
+            except AdimHatasi:
+                liste = []
+            return jsonify({"tamam": False, "hata": str(e), "tahtalar": liste})
+    except Exception as e:
+        return jsonify(_hata_govdesi("tasarim_islem", e, "Tasarım tahtası işlemi tamamlanamadı."))
 
 
 @app.route("/geleneksel_dilim_kolonlari", methods=["POST"])

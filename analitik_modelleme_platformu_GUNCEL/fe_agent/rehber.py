@@ -276,7 +276,28 @@ KURAL_URETIM = (
 # SAYFALARIN BILGISI: akistaki adimlarin disinda kalan sayfalar (Kaynak Tablolar'in tablo sekmesi, Gosterge Paneli).
 # Kullanici o sayfadayken ilgili parca one alinir (bilgi_kur: one).
 # ---------------------------------------------------------------------------
+# (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
+    ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir dil modeli oneri",
+     "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
+     "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar. Yazılan her şey kendiliğinden "
+     "kaydedilir; durum çipi «Kaydedildi», «Kaydediliyor» ya da «Kaydedilemedi» der. Altta «Dil Modeli» satırı vardır: "
+     "«Özetle», «Toparla» (yazımı ve düzeni düzeltir, içeriği değiştirmez), «Maddelere Ayır» (kararlar, yapılacaklar, açık "
+     "sorular) ya da kullanıcının kendi isteği. Notta bir bölüm seçiliyse yalnız o bölüm, değilse notun tamamı dil "
+     "modeline gider. Sonuç öneridir, nota kendiliğinden yazılmaz: «Notun Sonuna Ekle» ya da «Notun Yerine Koy» / "
+     "«Seçili Bölümün Yerine Koy» denir; uygulandıktan sonra «Geri Al» ile dönülür. Dil modelinin cevabında notta "
+     "olmayan bir sayı varsa sarı «Denetleyin» notu çıkar. «Sil» iki adımlıdır. Bu sohbet notların içeriğini görmez.", "notlar"),
+    ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png sema onerdir",
+     "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı kutu, ok ve yazıyla şema çizer. Tahtalar yalnız o "
+     "kullanıcıya görünür ve çizdikçe kendiliğinden kaydedilir. Araçlar: Seç (taşı, köşeden boyutla, boş yerde "
+     "sürükleyerek alan seç), El (tahtayı kaydır), Dikdörtgen, Elips, Karar (eşkenar dörtgen), Ok, Çizgi, Kalem (serbest "
+     "çizim), Yazı. Bir okun ucu bir şeklin üstünde bırakılırsa o şekle bağlanır; şekil taşınınca ok da gelir. Bir öğeye "
+     "iki kez tıklayınca yazısı düzenlenir. Renk, kalınlık, dolgu ve yazı boyu seçili öğelere uygulanır. «Geri Al», "
+     "«Yinele», «Çoğalt», «Öne Getir», «Arkaya Gönder», «Sil» düğmeleri ve kısayolları vardır (Ctrl+Z, Ctrl+Y, Ctrl+D, "
+     "Delete, Ctrl+A, ok tuşları). Fare tekeri tahtayı kaydırır, Ctrl ile birlikte yakınlaştırır; «Sığdır» bütün çizimi "
+     "gösterir. «PNG İndir» çizimi resim olarak indirir. Altta «Dil Modeli» satırı vardır: akış yazıyla anlatılır, "
+     "«Şema Önerdir» denir; dil modeli kutuları ve okları verir, yerleşimi kod hesaplar. Öneri tahtada soluk ve kesik "
+     "çizgili görünür; «Tahtaya Ekle» denince çizilir. Bu sohbet tahtadaki çizimi görmez.", "tasarim"),
     ("Kaynak Tablolar sayfası: tablo sekmesi, bloklar ve bölümler", "kaynak tablolar sekme blok bolum yapilandirma genel bakis tanimlar duzenleme orneklem onayla simdilik gec",
      "Kaynak Tablolar sayfasında her tablo ayrı bir sekmededir; sonda «Birleştirme» sekmesi vardır. Tablo sekmesi "
      "yukarıdan aşağı BLOKLARA ayrılır ve bloklar sırayla açılır: bir blok onaylanmadan sonraki açılmaz (kapalı "
@@ -294,7 +315,7 @@ SAYFA_BILGISI = (
      "(tablo tekil kimlik başına tek satıra indirilir); 4.4 Sade Veri Seti (kolon seçimi, hazırlık adımları ve "
      "özetleme uygulanmış tablo yeni bir veri seti olarak yazılır). Blok 5 Örneklem: 5.1 Strateji, 5.2 Veri Seti, "
      "5.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
-     "saklanır. Tablolar «Birleştirme» sekmesinde adım adım birleştirilir."),
+     "saklanır. Tablolar «Birleştirme» sekmesinde adım adım birleştirilir.", "calisma"),
 )
 
 
@@ -449,7 +470,7 @@ def bilgi_kur(durum, soru, sinir=BILGI_SINIRI, ekran_metni="", sayfa=None):
     ozet, adimlar, aktif_metin = _akis_parcalari(durum)
     parcalar = list(adimlar)
     parcalar += [{"baslik": b, "anahtar": a, "metin": m} for b, a, m in KAVRAMLAR + KURAL_URETIM]
-    parcalar += [{"baslik": b, "anahtar": a, "metin": m, "sayfa": "calisma"} for b, a, m in SAYFA_BILGISI]
+    parcalar += [{"baslik": b, "anahtar": a, "metin": m, "sayfa": sf} for b, a, m, sf in SAYFA_BILGISI]
     parcalar += _gosterge_parcalari() + _katalog_parcalari() + _profil_parcalari()
     soru_s = set(_sozcukler(soru))
     on_ek = {s[:5] for s in soru_s if len(s) >= 5}

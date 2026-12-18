@@ -163,6 +163,11 @@ eklendiğinde buradaki bilgi kullanılır.
   - `korelasyon.json`: sayısal kolonların korelasyon toplamları.
   - `kolon_karsilastirmalari.json`: iki kolonun eşit / farklı satır sayımları.
 
+## kisisel_kayitlar/
+Kullanıcı başına bir klasör (klasörün adı kullanıcının adıdır). Çalışmalardan bağımsızdır; yalnız o kullanıcıya görünür.
+- `notlar/`: «Notlar» sayfasındaki notlar; her not kendi adıyla bir dosya, `not_listesi.json` notların listesi.
+- `tasarim_tahtalari/`: «Tasarım Tahtası» sayfasındaki tahtalar; her tahta kendi adıyla bir dosya, `tasarim_listesi.json` listesi.
+
 ## sistem/
 Platformun kendi işleyişi için tuttuğu dosyalar.
 - `klasor_duzeni.json`: eski klasörden (PROJE_HAFIZASI) hangi dosyaların aktarıldığı, hangilerinin neden aktarılmadığı.
@@ -308,6 +313,16 @@ PANO_KLASORU = "/gosterge_paneli/panolar"
 PANO_DIZINI = "pano_listesi.json"
 TARIF_KLASORU = "/ortak_bilgiler/baz_tablo_tarifleri"
 TARIF_DIZINI = "tarif_listesi.json"
+# KISISEL KAYITLAR (fe_agent/kisisel_kayit.py): kullanicinin notlari ve tasarim tahtalari. Calismadan bagimsizdir;
+# her kullanicinin kendi klasoru vardir: /kisisel_kayitlar/<kullanici>/notlar/<NOT ADI>.json ve not_listesi.json.
+KISISEL_KLASOR = "/kisisel_kayitlar"
+NOT_BOLUMU, NOT_DIZINI = "notlar", "not_listesi.json"
+TASARIM_BOLUMU, TASARIM_DIZINI = "tasarim_tahtalari", "tasarim_listesi.json"
+
+
+def kisisel_klasor(kullanici, bolum):
+    """Kullanicinin kisisel kayit klasoru: /kisisel_kayitlar/<kullanici>/<bolum>."""
+    return "%s/%s/%s" % (KISISEL_KLASOR, kullanici, bolum)
 
 
 def dizin_dosyasi(dizin, kimlik, ad, ayrilan=()):

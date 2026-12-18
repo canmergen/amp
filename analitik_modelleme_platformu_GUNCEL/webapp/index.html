@@ -94,6 +94,15 @@
       <div class="ust-kume tekli">
         <button class="ust-sekme" data-ust="dashboard" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli</button>
       </div>
+      <!-- NOTLAR: kullanıcının kendi notları (app.js: NOTLAR; fe_agent/notlar.py). Çizim (notlar.png) klasörde yoksa
+           çizgi ikon görünür kalır (.yedekli). -->
+      <div class="ust-kume tekli">
+        <button class="ust-sekme" data-ust="notlar" type="button"><svg class="ikon yedekli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"></path><path d="M15 3v4h4M8.5 11h7M8.5 15h7M8.5 19h4"></path></svg>Notlar</button>
+      </div>
+      <!-- TASARIM TAHTASI: serbest çizim tahtaları (app.js: TASARIM TAHTASI; fe_agent/tasarim.py). -->
+      <div class="ust-kume tekli">
+        <button class="ust-sekme" data-ust="tasarim" type="button"><svg class="ikon yedekli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"></rect><rect x="13" y="14" width="8" height="6" rx="1.5"></rect><path d="M7 10v4a3 3 0 0 0 3 3h3"></path><path d="M11 15l2 2-2 2"></path></svg>Tasarım Tahtası</button>
+      </div>
       <!-- Sayfa satırlarının sonunda ince çizgi. -->
       <div class="sol-cizgi" role="separator"></div>
     </nav>
@@ -612,6 +621,14 @@
   <div id="sayfa-dashboard" class="sayfa gizli">
     <div id="gp-kok" class="gp-kok"></div>
   </div>
+  <!-- NOTLAR: kullanıcının kendi notları; yazdıkça kendiliğinden kaydedilir; istenirse dil modeli yardımı (öneri olarak). -->
+  <div id="sayfa-notlar" class="sayfa gizli">
+    <div id="not-kok" class="nt-kok"></div>
+  </div>
+  <!-- TASARIM TAHTASI: kutu, ok, yazı ve serbest çizimle şema; istenirse dil modeli şema önerir (yerleşimi kod hesaplar). -->
+  <div id="sayfa-tasarim" class="sayfa gizli">
+    <div id="tt-kok" class="nt-kok tt-kok"></div>
+  </div>
 
   <!-- ===================== SAYFA 2: MODEL GELİŞTİRME DOKÜMANI =====
        Model Risk'e giden doküman: künye + 20 numaralı bölüm + ek,
@@ -651,4 +668,4 @@
 
 </div>
 <!-- DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) -->
-<span id="amp-html-surum" data-surum="h4dd4ef5415" hidden></span>
+<span id="amp-html-surum" data-surum="hc4c30ebac8" hidden></span>
