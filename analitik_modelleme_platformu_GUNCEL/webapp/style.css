@@ -8865,5 +8865,12 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 #not-kok .nt-govde.tt-genis { grid-template-columns: minmax(0, 1fr); }
 #not-kok .nt-govde.tt-genis > .nt-sol { display: none; }
 .nt-bas .nt-liste-btn { flex: 0 0 auto; width: 30px; height: 30px; border: 2px solid var(--metin); }
+/* Tahta: hızlı bağla tutamakları («+»), yorum rozeti */
+.tt-hb circle { cursor: pointer; opacity: 0.6; }
+.tt-hb path { opacity: 0.7; }
+.tt-hb:hover circle { fill: var(--kirmizi); stroke: var(--kirmizi); opacity: 1; }
+.tt-hb:hover path { stroke: #fff; opacity: 1; }
+.tt-yorum-rozet { cursor: pointer; }
+.tt-yorum-rozet text { font-family: inherit; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s2dd4478f86; }
+:root { --amp-stil-surum: sf42011fdf9; }
