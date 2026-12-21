@@ -8077,6 +8077,9 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .nt-oneri-uyari b { font-weight: 800; }
 .nt-oneri-metin { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; padding: var(--b-2) var(--b-3); border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); border-radius: 6px;
   background: var(--yuzey-alt); line-height: 1.5; }
+.nt-eylem-liste { display: flex; flex-direction: column; gap: var(--b-1, 4px); max-height: 240px; overflow-y: auto; }
+.nt-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.nt-eylem-sec { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .nt-oneri-dugme { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 /* Silinenler (sol alttaki düğme ve silinmiş notların listesi), «silindi» şeridi, sürümler */
 .nt-sol > .nt-cop-dugme { flex: 0 0 auto; margin: var(--b-2) var(--b-3) var(--b-3); }
@@ -8259,4 +8262,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s2c59ddd529; }
+:root { --amp-stil-surum: s00efd850cf; }

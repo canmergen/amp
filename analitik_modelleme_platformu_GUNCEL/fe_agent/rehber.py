@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). NOTLARIMA SOR: "
@@ -357,7 +357,9 @@ SAYFA_BILGISI = (
      "kaydedilir; «Kaydet» düğmesi ve Ctrl+S beklemeden kaydeder; durum çipi «Kaydedildi» (son kaydın saatiyle), "
      "«Kaydediliyor» ya da «Kaydedilemedi» der. Altta «Dil Modeli» satırı vardır: «Özetle», «Toparla» (yazımı ve düzeni "
      "düzeltir, içeriği değiştirmez), «Yazımı Düzelt» (yalnız yazım ve noktalama), «Maddelere Ayır» (kararlar, "
-     "yapılacaklar, açık sorular), «Çevir» (Türkçe metni İngilizceye, başka dildeki metni Türkçeye) ya da kullanıcının "
+     "yapılacaklar, açık sorular), «Eylem Maddeleri» (nottaki yapılacak işleri çıkarır; her iş tıklanır bir çiptir, "
+     "sorumlusu ve zamanı notta yazıyorsa yanında görünür; notta dayanağı zayıf olan iş «Denetleyin» diye işaretlenir ve "
+     "seçili gelmez; «Seçilenleri Nota Ekle» seçili işleri notun sonuna onay kutulu liste olarak ekler), «Çevir» (Türkçe metni İngilizceye, başka dildeki metni Türkçeye) ya da kullanıcının "
      "kendi isteği. Notta bir bölüm seçiliyse yalnız o bölüm, değilse notun tamamı dil modeline gider. Sonuç öneridir, "
      "nota kendiliğinden yazılmaz: «Notun Sonuna Ekle» ya da «Notun Yerine Koy» / «Seçili Bölümün Yerine Koy» denir. Dil "
      "modelinin cevabında notta olmayan bir sayı varsa sarı «Denetleyin» notu çıkar. SİLİNEN NOT yok olmaz: «Sil» (iki "

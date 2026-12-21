@@ -78,6 +78,10 @@ ISTEKLER = (
                                 "metni aynen yaz."),
     ("madde", "Maddelere Ayır", "Notu üç başlık altında maddelere ayır: «Kararlar», «Yapılacaklar», «Açık Sorular». Bir başlığa "
                                 "girecek bir şey yoksa altına «Yok» yaz. Yalnız notta yazanı kullan; yeni madde uydurma."),
+    ("eylem", "Eylem Maddeleri", "Nottaki YAPILACAK İŞLERİ (eylem maddelerini) çıkar. Her işi ayrı bir satıra tam şu biçimde yaz: "
+                                 "«- iş | sorumlu | zaman». Sorumlu ya da zaman notta yazmıyorsa yerine Yok yaz. Yalnız notta "
+                                 "yazan işleri al; yeni iş, kişi ya da tarih uydurma; yapılmış, bitmiş işleri alma. Yapılacak "
+                                 "iş yoksa yalnız Yok yaz. Başlık ya da açıklama ekleme."),
     ("cevir", "Çevir", ""),
     ("serbest", "Kendi İsteğim", ""),
 )
@@ -705,6 +709,52 @@ def _duz_metin(cevap):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(satirlar)).strip()
 
 
+EYLEM_EN_COK = 20               # bir notta gosterilen en cok eylem maddesi
+EYLEM_UZUN = 200
+_EYLEM_BOS = ("", "yok", "-", "—", "belirsiz", "bilinmiyor", "belirtilmemiş", "none", "n/a")
+
+
+def eylem_maddeleri(cevap, kaynak):
+    """Dil modelinin «- iş | sorumlu | zaman» satirlarini ayiklar ve NOTA KARSI denetler (kod). Doner: [{"is", "kim",
+    "zaman", "dayanak", "yeni_sayilar"}].
+      kim / zaman : notta (harfi harfine, buyuk / kucuk ayirmadan) GECMIYORSA atilir (bos kalir): dil modeli kisi ya da
+                    tarih uyduramaz.
+      dayanak     : isin anlam tasiyan sozcuklerinin en az yarisi notta geciyorsa True; degilse madde durur ama ekranda
+                    «Denetleyin» diye isaretlenir ve secili gelmez.
+      yeni_sayilar: maddede gecen ama notta olmayan sayilar."""
+    kucuk = re.sub(r"\s+", " ", _kucuk(kaynak))
+    sozcukler = frozenset(_SOR_SOZCUK.findall(kucuk))
+    cikti, gorulen = [], set()
+    for s in str(cevap or "").split("\n"):
+        m = re.match(r"^\s*(?:-|\d{1,2}[.)])\s+(.*)$", s)
+        if not m:
+            continue
+        parca = [re.sub(r"\s+", " ", x).strip(" «»\"'") for x in m.group(1).split("|")]
+        parca += [""] * (3 - len(parca))
+        isi = re.sub(r"^\[[ xX]?\]\s*", "", parca[0])[:EYLEM_UZUN].strip()
+        if _kucuk(isi) in _EYLEM_BOS or len(isi) < 3 or _kucuk(isi) in gorulen:
+            continue
+        gorulen.add(_kucuk(isi))
+        kim, zaman = parca[1][:60], parca[2][:60]
+        if _kucuk(kim) in _EYLEM_BOS or _kucuk(kim) not in kucuk:
+            kim = ""
+        if _kucuk(zaman) in _EYLEM_BOS or _kucuk(zaman) not in kucuk:
+            zaman = ""
+        kokler = _sor_kokler(isi)
+        gecen = sum(1 for k in kokler if _kok_var(k, sozcukler))
+        cikti.append({"is": isi, "kim": kim, "zaman": zaman, "dayanak": bool(kokler) and gecen * 2 >= len(kokler),
+                      "yeni_sayilar": yeni_sayilar(isi, kaynak)})
+        if len(cikti) >= EYLEM_EN_COK:
+            break
+    return cikti
+
+
+def eylem_satiri(m):
+    """Maddenin nota yazilan satiri (yapilacak listesi ogesi): «[ ] iş (sorumlu · zaman)»."""
+    ek = " · ".join(x for x in (m.get("kim"), m.get("zaman")) if x)
+    return "[ ] %s%s" % (m["is"], " (%s)" % ek if ek else "")
+
+
 def dm(kullanici, kimlik, istek, talimat="", metin=None):
     """Dil modeli yardimi. metin: ekrandaki (belki henuz kaydedilmemis) not ya da notun SECILI bolumu; verilmezse kayitli
     not. Doner: {"istek", "ad", "metin", "yeni_sayilar", "kaynak_uzunluk", "zaman"}. Kayda yazmaz."""
@@ -738,6 +788,11 @@ def dm(kullanici, kimlik, istek, talimat="", metin=None):
     cevap = _duz_metin(llm_mod.model_adi_gizle(llm_mod._think_temizle(ham)))
     if not cevap:
         raise AdimHatasi("Dil modeli boş cevap verdi; yeniden deneyin.")
+    if istek == "eylem":
+        # (maddeleri kod ayiklar ve nota karsi denetler; nota yazilacak satirlari da kod kurar)
+        maddeler = eylem_maddeleri(cevap, kaynak)
+        return {"istek": istek, "ad": ad, "metin": "\n".join(eylem_satiri(m) for m in maddeler), "maddeler": maddeler,
+                "yeni_sayilar": [], "kaynak_uzunluk": len(kaynak), "hedef_dil": None, "zaman": time.time()}
     return {"istek": istek, "ad": ad, "metin": cevap[:METIN_EN_UZUN], "yeni_sayilar": yeni_sayilar(cevap, kaynak, talimat),
             "kaynak_uzunluk": len(kaynak), "hedef_dil": hedef_dil, "zaman": time.time()}
 

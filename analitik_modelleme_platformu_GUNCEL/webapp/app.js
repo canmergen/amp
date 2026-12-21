@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s2c59ddd529", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s00efd850cf", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33164,7 +33164,9 @@ function ntDm(istek, talimat) {
     ntIstek("dm", { id: NT.acik.id, istek: istek, talimat: talimat || "", kaynak: s.metin }).then(j => {
         if (!NT.dm || NT.dm.no !== no) return;          /* iptal edildi ya da başka nota geçildi: sonuç kullanılmaz */
         NT.dm = null;
-        if (j.tamam && j.oneri) NT.oneri = Object.assign({ secim: s.secili, aralik: s.aralik ? s.aralik.cloneRange() : null, kaynakMetin: s.metin }, j.oneri);
+        if (j.tamam && j.oneri) { NT.oneri = Object.assign({ secim: s.secili, aralik: s.aralik ? s.aralik.cloneRange() : null, kaynakMetin: s.metin }, j.oneri);
+            /* (eylem maddeleri: notta dayanağı olanlar seçili gelir; denetlenecekleri kullanıcı kendisi seçer) */
+            if (NT.oneri.maddeler) NT.oneri.maddeler.forEach(m => { m.secili = !!m.dayanak && !(m.yeni_sayilar || []).length; }); }
         else NT.dmHata = j.hata || "Dil modeli cevap veremedi.";
         ntDmCiz();
     });
@@ -33174,6 +33176,9 @@ function ntDm(istek, talimat) {
 function ntUygula(tur) {
     const el = ntMetinEl(), o = NT.oneri;
     if (!el || !o) return;
+    /* (eylem maddeleri: yalnız SEÇİLİ maddeler onay kutulu liste olarak eklenir) */
+    if (o.maddeler) { const sec = o.maddeler.filter(m => m.secili); if (!sec.length) return;
+        o.metin = sec.map(m => { const ek = [m.kim, m.zaman].filter(Boolean).join(" · "); return "[ ] " + m.is + (ek ? " (" + ek + ")" : ""); }).join("\n"); tur = "ekle"; }
     ntGecmisIsle();
     if (tur === "ekle") { if (ntBosMu(el)) el.textContent = ""; const d = document.createElement("div"); d.innerHTML = ntMetindenHtml(o.metin); while (d.firstChild) el.appendChild(d.firstChild); }
     else if (tur === "secim" && o.aralik) {
@@ -33200,8 +33205,9 @@ function ntDmCiz() {
     satir.appendChild(kapsam);
     const DM_IPUCU = { ozet: "Notu kısa maddelerle özetler", toparla: "Yazımı ve düzeni düzeltir, dağınık satırları başlıklar altında toplar; içeriği değiştirmez",
         duzelt: "Yalnız yazım ve noktalama hatalarını düzeltir; cümleleri ve düzeni değiştirmez", madde: "Kararlar, Yapılacaklar ve Açık Sorular başlıklarına ayırır",
+        eylem: "Nottaki yapılacak işleri çıkarır; seçtikleriniz nota onay kutulu liste olarak eklenir",
         cevir: "Türkçe metni İngilizceye, İngilizce metni Türkçeye çevirir" };
-    (NT.istekler.length ? NT.istekler : [["ozet", "Özetle"], ["toparla", "Toparla"], ["duzelt", "Yazımı Düzelt"], ["madde", "Maddelere Ayır"], ["cevir", "Çevir"], ["serbest", "Kendi İsteğim"]]).filter(x => x[0] !== "serbest").forEach(x => {
+    (NT.istekler.length ? NT.istekler : [["ozet", "Özetle"], ["toparla", "Toparla"], ["duzelt", "Yazımı Düzelt"], ["madde", "Maddelere Ayır"], ["eylem", "Eylem Maddeleri"], ["cevir", "Çevir"], ["serbest", "Kendi İsteğim"]]).filter(x => x[0] !== "serbest").forEach(x => {
         const b = gpDugme(x[1], "nt-dm-btn nt-dm-" + x[0], () => ntDm(x[0]), DM_IPUCU[x[0]]);
         b.disabled = !!NT.dm;
         satir.appendChild(b);
@@ -33233,10 +33239,32 @@ function ntDmCiz() {
             u.title = "Dil modeli sayı üretmez; bu sayıları kendisi hesaplamış ya da tahmin etmiş olabilir.";
             kutu.appendChild(u);
         }
-        kutu.appendChild(elYap("div", "nt-oneri-metin", o.metin));
+        if (o.maddeler) {
+            /* EYLEM MADDELERİ: her madde tıklanır çiptir (seçili olanlar eklenir). Notta dayanağı zayıf ya da notta olmayan
+               sayı taşıyan madde sarı «Denetleyin» ile gelir ve seçili DEĞİLDİR. */
+            if (!o.maddeler.length) kutu.appendChild(elYap("div", "nt-sor-yok nt-eylem-yok", "Bu notta yapılacak bir iş bulunamadı"));
+            const liste = elYap("div", "nt-eylem-liste");
+            liste.setAttribute("role", "group"); liste.setAttribute("aria-label", "Eylem maddeleri");
+            o.maddeler.forEach(m => {
+                const st = elYap("div", "nt-eylem"), b = elYap("button", "gl-cip gl-cip-tik nt-eylem-sec" + (m.secili ? " secili" : ""), m.is);
+                b.type = "button"; b.setAttribute("aria-pressed", m.secili ? "true" : "false"); b.title = m.secili ? "Nota eklenecek; çıkarmak için basın" : "Nota eklenmeyecek; eklemek için basın";
+                b.onclick = () => { m.secili = !m.secili; ntDmCiz(); };
+                st.appendChild(b);
+                if (m.kim) st.appendChild(elYap("span", "kts-cip gri nt-eylem-kim", m.kim));
+                if (m.zaman) st.appendChild(elYap("span", "kts-cip gri nt-eylem-zaman", m.zaman));
+                const sy = m.yeni_sayilar || [];
+                if (!m.dayanak || sy.length) { const u = elYap("span", "kts-cip sari nt-eylem-uyari", "Denetleyin");
+                    u.title = sy.length ? "Şu sayılar notta yok: " + sy.join(" · ") : "Bu işin sözcükleri notta geçmiyor; dil modeli kendisi eklemiş olabilir"; st.appendChild(u); }
+                liste.appendChild(st);
+            });
+            if (o.maddeler.length) kutu.appendChild(liste);
+        } else kutu.appendChild(elYap("div", "nt-oneri-metin", o.metin));
         const dg = elYap("div", "nt-oneri-dugme");
-        dg.appendChild(gpDugme("Notun Sonuna Ekle", "nt-oneri-ekle", () => ntUygula("ekle")));
-        if (o.secim) {
+        const ekle = gpDugme(o.maddeler ? "Seçilenleri Nota Ekle" : "Notun Sonuna Ekle", "nt-oneri-ekle", () => ntUygula("ekle"), o.maddeler ? "Seçili maddeler notun sonuna onay kutulu liste olarak eklenir" : "");
+        if (o.maddeler) { const adet = o.maddeler.filter(m => m.secili).length; ekle.disabled = !adet; if (o.maddeler.length) dg.appendChild(elYap("span", "kts-cip gri nt-eylem-sayi", ftBinlik(adet) + " / " + ftBinlik(o.maddeler.length) + " seçili")); }
+        if (!o.maddeler || o.maddeler.length) dg.appendChild(ekle);
+        if (o.maddeler) { /* (eylem maddeleri notun yerine konmaz; yalnız eklenir) */ }
+        else if (o.secim) {
             const gecerli = !!(me && o.aralik && !o.aralik.collapsed && me.contains(o.aralik.commonAncestorContainer) && o.aralik.toString() === o.kaynakMetin);
             const b = gpDugme("Seçili Bölümün Yerine Koy", "nt-oneri-yerine", () => ntUygula("secim"), gecerli ? "Seçtiğiniz bölüm silinir, yerine öneri yazılır" : "Seçtiğiniz bölüm bu arada değişti; öneri yerine konamaz");
             b.disabled = !gecerli;

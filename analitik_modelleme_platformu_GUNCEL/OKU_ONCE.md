@@ -7237,3 +7237,16 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   vermediyse satırın adı «Bakılan Bölümler» olur. «Kapat» cevabı kapatır. Cevap hiçbir nota yazılmaz.
 - Yalnız soran kullanıcının notları aranır; silinenlerdeki notlar aranmaz.
 - Sınır: arama sözcük eşleşmesine dayanır (anlamca yakın ama farklı sözcükle yazılmış bölümü bulamaz).
+
+## Notlar: «Eylem Maddeleri» (nottaki yapılacak işler çıkarılır, seçilenler onay kutulu liste olur)
+
+- Notun altındaki «Dil Modeli» satırında «Eylem Maddeleri» düğmesi vardır (bölüm seçiliyse yalnız o bölüm gider).
+- Dil modeli işleri «- iş | sorumlu | zaman» satırlarıyla yazar; KOD ayıklar ve nota karşı denetler
+  (`fe_agent/notlar.py` → `eylem_maddeleri`):
+  - Sorumlu ya da zaman notta harfi harfine geçmiyorsa ATILIR (dil modeli kişi / tarih uyduramaz).
+  - İşin anlam taşıyan sözcüklerinin en az yarısı notta geçmiyorsa ya da maddede notta olmayan bir sayı varsa madde
+    sarı «Denetleyin» ile gelir ve seçili DEĞİLDİR; kullanıcı isterse kendisi seçer.
+  - Tekrar eden madde ve «Yok» satırı atılır; en çok 20 madde gösterilir.
+- Ekranda her madde tıklanır çiptir (seçili / değil). «Seçilenleri Nota Ekle» yalnız seçili maddeleri notun SONUNA onay
+  kutulu liste olarak ekler: «iş (sorumlu · zaman)». Nota yazılan satırı kod kurar. «Geri al» (Ctrl+Z) ile dönülür.
+- Yapılacak iş yoksa «Bu notta yapılacak bir iş bulunamadı» denir.
