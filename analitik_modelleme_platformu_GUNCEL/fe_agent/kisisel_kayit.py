@@ -7,6 +7,7 @@ NE
 
 ORTAK ALAN: uygulamayi kullanan herkes baskalarinin kayitlarini da GORUR (salt okunur; kopyasini kendi kayitlarina alir).
   Sahibi bir kaydi «Yalnız Ben» yaparsa ("ozel": True, listede) baskasi onu goremez, acamaz, gorselini okuyamaz.
+  ESKI KAYITLAR (ortak alandan once yazilmis; listede "pay" isareti yok) «Yalnız Ben» baslar: sahibi kaldirana kadar gizlidir.
   "sablon": True isaretli kayit herkesin «Şablon» menusunde cikar. Kullanicilar /kisisel_kayitlar/kullanicilar.json
   dosyasinda tutulur ({"tarandi", "kullanicilar": [{"k": klasor adi, "ad": gorunen ad}]}); ozellikten ONCE kayit yazmis
   kullanicilar ilk okumada klasor taranarak eklenir (bir kez).
@@ -41,7 +42,7 @@ KLASOR_DOSYASI = "klasorler.json"
 KLASOR_EN_COK = 60              # bir kullanicinin bir bolumdeki en cok klasoru
 KLASOR_AD_UZUN = 40
 KULLANICI_DOSYASI = hafiza_duzeni.KISISEL_KLASOR + "/kullanicilar.json"
-LISTE_ISARETLERI = ("klasor", "ust", "ozel", "sablon", "yorum", "yorum_son", "yorum_k")    # yalniz LISTEDE (dizin satirinda) duran alanlar: kayit yazilirken korunur
+LISTE_ISARETLERI = ("klasor", "ust", "ozel", "sablon", "yorum", "yorum_son", "yorum_k", "pay")    # yalniz LISTEDE (dizin satirinda) duran alanlar: kayit yazilirken korunur
 YORUM_EN_COK = 200              # bir kayitta saklanan en cok yorum
 YORUM_UZUN = 1000               # bir yorumun en cok harfi
 YORUM_ALINTI_UZUN = 300         # yorumun baglandigi (secili) yazinin saklanan en cok harfi
@@ -173,15 +174,24 @@ class Defter(object):
 
     def _dizin(self, kullanici):
         d = ks._hafiza_dosya_oku("%s/%s" % (self._klasor(kullanici), self.dizin_adi))
-        return [x for x in d if isinstance(x, dict) and x.get("id")] if isinstance(d, list) else []
+        satirlar = [x for x in d if isinstance(x, dict) and x.get("id")] if isinstance(d, list) else []
+        # ESKI KAYITLAR «Yalnız Ben» BASLAR: ortak alan ozelliginden ONCE yazilmis kayitta paylasim karari yoktur ("pay" yok);
+        # boyle bir kayit, sahibi «Yalnız Ben»i KENDISI kaldirana kadar baskasina gorunmez. Karar burada, OKURKEN verilir
+        # (ayri bir gecis adimi yoktur; sahibi hic girmemis olsa da eski kayitlari gizli kalir); listenin ilk yazilisinda
+        # kalici olur. Yeni kayit "pay" ile yazilir ve varsayilan olarak ortak alandadir.
+        for x in satirlar:
+            if not x.get("pay"):
+                x["ozel"] = True
+                x["pay"] = 1
+        return satirlar
 
     def liste(self, kullanici):
         """Kayitlar (silinmemisler), son degisen ustte."""
-        return [_yorum_alani(dict((k, v) for k, v in x.items() if k != "dosya"), kullanici) for x in sorted(self._dizin(kullanici), key=lambda x: -(x.get("zaman") or 0)) if not x.get("silindi")]
+        return [_yorum_alani(dict((k, v) for k, v in x.items() if k not in ("dosya", "pay")), kullanici) for x in sorted(self._dizin(kullanici), key=lambda x: -(x.get("zaman") or 0)) if not x.get("silindi")]
 
     def silinenler(self, kullanici):
         """Silinmis (cop kutusundaki) kayitlar, son silinen ustte: [{"id", "ad", "zaman", "silindi", ...}]."""
-        return [dict((k, v) for k, v in x.items() if k != "dosya") for x in sorted(self._dizin(kullanici), key=lambda x: -(x.get("silindi") or 0)) if x.get("silindi")]
+        return [dict((k, v) for k, v in x.items() if k not in ("dosya", "pay")) for x in sorted(self._dizin(kullanici), key=lambda x: -(x.get("silindi") or 0)) if x.get("silindi")]
 
     def _yol(self, kullanici, kimlik, dizin=None, silinen=False):
         """Kaydin dosya yolu. Silinmis kayit yalniz silinen=True ile bulunur (ana listede acilamaz)."""
@@ -225,6 +235,7 @@ class Defter(object):
             for alan in LISTE_ISARETLERI:           # (klasor, ust kayit, ozel, sablon yalniz listede durur: yazarken KORUNUR)
                 if onceki.get(alan):
                     satir[alan] = onceki[alan]
+            satir["pay"] = 1                        # (paylasim karari bilinen kayit: yeni kayit ortak alanda baslar)
             dizin.append(satir)
             ks._hafiza_dosya_yaz("%s/%s" % (klasor, self.dizin_adi), json.dumps(dizin, ensure_ascii=False))
             if eski and eski.lower() != dosya.lower() and "/" not in eski:
@@ -391,7 +402,7 @@ class Defter(object):
             for x in satirlar:
                 if x.get("silindi") or x.get("ozel"):
                     continue
-                y = dict((k, v) for k, v in x.items() if k not in ("dosya", "klasor", "ust", "ozel"))
+                y = dict((k, v) for k, v in x.items() if k not in ("dosya", "klasor", "ust", "ozel", "pay"))
                 y["sahip"], y["sahip_ad"] = u["k"], u["ad"]
                 cikti.append(_yorum_alani(y, kullanici))
         return sorted(cikti, key=lambda x: -(x.get("zaman") or 0))
