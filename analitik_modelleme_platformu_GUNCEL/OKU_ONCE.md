@@ -7363,3 +7363,21 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   - Panoda yalnız düz metin varsa ve en az iki satırı sekmeyle ayrılmışsa tablo olur (`ntSekmedenTablo`; en çok 500
     satır, 50 sütun; eksik hücre boş kalır). Tek satır ya da sekmesiz metin olduğu gibi yapışır.
   - Yalnız resim varsa eskisi gibi görsel olarak yüklenir.
+
+## Notlar: bul / değiştir
+
+- Araç çubuğundaki büyüteç düğmesi ya da notta Ctrl+F (Ctrl+H) çubuğu açar (`app.js` → `ntBulAc`, `ntBulCiz`). Seçili
+  yazı arama kutusuna gelir.
+- Eşleşmeler notun içeriğine DOKUNULMADAN işaretlenir (tarayıcının özel işaretleme özelliği; `::highlight(nt-bul)`):
+  bulunulan eşleşme kurumun kırmızısıyla, ötekiler sarıyla. Sayaç «2 / 5» ya da «Sonuç yok».
+- Enter / «Sonraki» ve Shift+Enter / «Önceki» ile gezilir (sondan başa sarar; eşleşme görünen alana kaydırılır).
+- «Değiştir» bulunulan eşleşmeyi değiştirir ve ardındaki eşleşmeye geçer; «Tümünü Değiştir» hepsini tek adımda
+  değiştirir. Biçim korunur; «Geri al» (Ctrl+Z) ile dönülür.
+- «Büyük / küçük harf» çipi kapalıyken harf ayrımı yapılmaz (Türkçe kurallarıyla: I - ı, İ - i).
+- Sınır: eşleşme tek bir yazı parçasının içinde aranır; bir sözcüğün yarısı kalın yarısı değilse o sözcük bulunmaz.
+  En çok 2.000 eşleşme işaretlenir.
+
+## Düzeltme: uzun notta alttaki «Dil Modeli» satırı sıkışıyordu
+
+- Not uzadıkça yazı alanı, altındaki «Dil Modeli» satırını sıkıştırıyor, satırın altı kesiliyordu (Notlar sayfasından
+  beri vardı). Yazı alanı artık yalnız kalan yeri alır ve kendi içinde kayar (`style.css` → `.nt-metin { flex-basis: 0 }`).

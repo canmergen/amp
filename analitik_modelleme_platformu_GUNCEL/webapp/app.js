@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s298ffa6a6e", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s47d4f1854d", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32105,6 +32105,7 @@ const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: 
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
              soru: "", sor: null, sorNo: 0, yanit: null, sorHata: "", disariAcik: false, disariIs: false,
+             bul: { acik: false, aranan: "", yeni: "", harf: false, esler: [], no: -1, zaman: null },
              araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
@@ -32487,6 +32488,7 @@ function ntListeYap(tur) {
 function ntIcerikDegisti(gecmissiz) {
     const el = ntMetinEl();
     if (!el) return;
+    if (NT.bul.acik) { clearTimeout(NT.bul.zaman); NT.bul.zaman = setTimeout(() => ntBulTara(true), 200); }      /* (yazı değişti: eşleşmeler yeniden bulunur) */
     ntBlokDuzelt(el);
     ntYapNormalle(el);
     el.classList.toggle("bos", ntBosMu(el));
@@ -32750,6 +32752,7 @@ function ntKomut(k) {
     if (!el) return;
     if (k === "geri" || k === "ileri") { ntGeriAl(k === "geri" ? -1 : 1); return; }
     if (k === "gorsel") { const d = ntEl(".nt-dosya"); if (d) d.click(); return; }
+    if (k === "bul") { if (NT.bul.acik) ntBulKapat(); else ntBulAc(); return; }
     if (k === "renk" || k === "vurgu") { NT.palet = NT.palet === k ? "" : k; ntPaletCiz(); return; }
     if (k === "bag") {
         const s0 = window.getSelection();
@@ -32829,6 +32832,7 @@ const NT_SIMGE = {
     gorsel: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-8 8"/>',
     temizle: '<path d="M5 6h11M10.5 6v12M8 18h5"/><path d="m15.5 13.5 5 5m0-5-5 5"/>',
     iki: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+    bul: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
     girintiart: '<path d="M11 6h9M11 12h9M11 18h9M4 9l3 3-3 3"/>', girintiaz: '<path d="M11 6h9M11 12h9M11 18h9M7 9l-3 3 3 3"/>'
 };
 /* Açılır listeler: [komut, seçenekler, ipucu] */
@@ -32844,7 +32848,7 @@ const NT_ARAC = [["geri", "geri", "Geri al (Ctrl+Z)", 1], ["ileri", "ileri", "Yi
     ["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], ["iki", "iki", "İki yana yasla", 1], null,
     ["sec:aralik"], ["girintiaz", "girintiaz", "Girintiyi azalt", 1], ["girintiart", "girintiart", "Girintiyi artır", 1], null,
     ["bag", "bag", "Bağlantı (Ctrl+K)", 1], ["tablo", "tablo", "Tablo ekle", 1], ["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1], null,
-    ["temizle", "temizle", "Biçimi temizle", 1], null, ["sec:en"]];
+    ["temizle", "temizle", "Biçimi temizle", 1], ["bul", "bul", "Bul / değiştir (Ctrl+F)", 1], null, ["sec:en"]];
 /* Açılır liste: seçince yazıdaki son seçime uygulanır (sayfa eni notun kendisine) */
 function ntAracSecim(k) {
     const e = document.createElement("select"), tanim = NT_SEC[k];
@@ -32927,6 +32931,113 @@ function ntGorselSec(g) {
     ntAracDurum();
 }
 /* Düzenleyicinin olayları */
+/* ---- BUL / DEĞİŞTİR: açık notun yazısında arama. Eşleşmeler notun içeriğine DOKUNULMADAN işaretlenir (tarayıcının
+   «özel işaretleme» özelliği; desteklenmiyorsa yalnız bulunulan eşleşme seçilir). Eşleşme tek bir yazı parçasının içinde
+   aranır: bir sözcüğün yarısı kalın yarısı değilse o sözcük bulunmaz. Büyük / küçük harf ayrımı isteğe bağlıdır
+   (ayrım yokken Türkçe kurallarıyla: I - ı, İ - i). Değiştirme biçimi korur ve «Geri al» ile geri alınır. ---- */
+const ntBulKucuk = t => NT.bul.harf ? t : t.toLocaleLowerCase("tr-TR");
+function ntBulTara(yeriKoru) {
+    const el = ntMetinEl(), b = NT.bul;
+    b.esler = [];
+    if (el && b.acik && b.aranan) {
+        const aranan = ntBulKucuk(b.aranan), gez = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let d;
+        while ((d = gez.nextNode()) && b.esler.length < 2000) {
+            const yazi = ntBulKucuk(d.nodeValue);
+            if (yazi.length !== d.nodeValue.length) continue;      /* (küçültme uzunluğu değiştirdiyse yerler kayar: o parça atlanır) */
+            for (let i = yazi.indexOf(aranan); i !== -1 && b.esler.length < 2000; i = yazi.indexOf(aranan, i + aranan.length)) b.esler.push({ dugum: d, bas: i, son: i + aranan.length });
+        }
+    }
+    b.no = !b.esler.length ? -1 : yeriKoru && b.no >= 0 ? Math.min(b.no, b.esler.length - 1) : 0;
+    ntBulIsaretle();
+    ntBulDurum();
+}
+const ntBulAralik = e => { const r = document.createRange(); r.setStart(e.dugum, e.bas); r.setEnd(e.dugum, e.son); return r; };
+function ntBulIsaretle() {
+    const b = NT.bul;
+    try {
+        if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+        CSS.highlights.delete("nt-bul"); CSS.highlights.delete("nt-bul-secili");
+        if (!b.acik || !b.esler.length) return;
+        const hepsi = new Highlight();
+        b.esler.forEach((e, i) => { if (i !== b.no) hepsi.add(ntBulAralik(e)); });
+        CSS.highlights.set("nt-bul", hepsi);
+        if (b.no >= 0) CSS.highlights.set("nt-bul-secili", new Highlight(ntBulAralik(b.esler[b.no])));
+    } catch (e) { /* (işaretleme desteklenmiyor) */ }
+}
+function ntBulDurum() {
+    const b = NT.bul, say = ntEl(".nt-bul-sayi");
+    if (say) { say.textContent = !b.aranan ? "" : b.esler.length ? ftBinlik(b.no + 1) + " / " + ftBinlik(b.esler.length) : "Sonuç yok"; say.hidden = !b.aranan; say.classList.toggle("sari", !!b.aranan && !b.esler.length); say.classList.toggle("gri", !b.aranan || !!b.esler.length); }
+    [".nt-bul-onceki", ".nt-bul-sonraki", ".nt-bul-degistir", ".nt-bul-tumu"].forEach(sn => { const d = ntEl(sn); if (d) d.disabled = !b.esler.length; });
+}
+/* Bulunulan eşleşme görünen alana getirilir (odak arama kutusunda kalır). */
+function ntBulGit(yon) {
+    const b = NT.bul;
+    if (!b.esler.length) return;
+    b.no = (b.no + yon + b.esler.length) % b.esler.length;
+    const ust = b.esler[b.no].dugum.parentElement;
+    if (ust && ust.scrollIntoView) ust.scrollIntoView({ block: "nearest" });
+    ntBulIsaretle(); ntBulDurum();
+}
+function ntBulDegistir(tumu) {
+    const el = ntMetinEl(), b = NT.bul;
+    if (!el || !b.esler.length || b.no < 0) return 0;
+    ntGecmisIsle();
+    let adet = 0, sonra = null;
+    if (tumu) {                                          /* her yazı parçasında SONDAN başa: önceki eşleşmelerin yeri kaymaz */
+        for (let i = b.esler.length - 1; i >= 0; i--) { const e = b.esler[i]; e.dugum.nodeValue = e.dugum.nodeValue.slice(0, e.bas) + b.yeni + e.dugum.nodeValue.slice(e.son); adet++; }
+    } else { const e = b.esler[b.no]; e.dugum.nodeValue = e.dugum.nodeValue.slice(0, e.bas) + b.yeni + e.dugum.nodeValue.slice(e.son); adet = 1; sonra = { dugum: e.dugum, konum: e.bas + b.yeni.length }; }
+    clearTimeout(b.zaman);
+    ntIcerikDegisti(true);
+    clearTimeout(b.zaman);
+    ntGecmisIsle();
+    ntBulTara(true);
+    /* (tek değiştirmeden sonra, yazılan yeni yazının ARDINDAKİ ilk eşleşmeye geçilir: yeni yazı aranan sözcüğü içerse de aynı yerde dönülmez) */
+    if (sonra && b.esler.length) { const i = b.esler.findIndex(x => (x.dugum === sonra.dugum && x.bas >= sonra.konum) || (x.dugum !== sonra.dugum && (sonra.dugum.compareDocumentPosition(x.dugum) & Node.DOCUMENT_POSITION_FOLLOWING)));
+        b.no = i === -1 ? 0 : i; ntBulIsaretle(); ntBulDurum(); }
+    ntAracDurum();
+    return adet;
+}
+function ntBulCiz() {
+    const kap = ntEl(".nt-bul"), b = NT.bul, dugme = ntEl(".nt-ab-bul");
+    if (dugme) dugme.setAttribute("aria-pressed", b.acik ? "true" : "false");
+    if (!kap) return;
+    kap.hidden = !b.acik;
+    kap.textContent = "";
+    if (!b.acik) { ntBulIsaretle(); return; }
+    const giris = (sinif, deger, yer, etiket) => { const g = document.createElement("input"); g.type = "text"; g.className = "nt-bul-kutu " + sinif; g.value = deger; g.placeholder = yer; g.maxLength = 200; g.spellcheck = false; g.setAttribute("aria-label", etiket); return g; };
+    const ara = giris("nt-bul-aranan", b.aranan, "Bul", "Notta aranacak yazı"), yeni = giris("nt-bul-yeni", b.yeni, "Yerine", "Yerine yazılacak yazı");
+    ara.oninput = () => { b.aranan = ara.value; ntBulTara(false); };
+    ara.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ntBulGit(e.shiftKey ? -1 : 1); } else if (e.key === "Escape") { e.preventDefault(); ntBulKapat(); } };
+    yeni.oninput = () => { b.yeni = yeni.value; };
+    yeni.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ntBulDegistir(false); } else if (e.key === "Escape") { e.preventDefault(); ntBulKapat(); } };
+    const harf = elYap("button", "gl-cip gl-cip-tik nt-bul-harf" + (b.harf ? " secili" : ""), "Büyük / küçük harf");
+    harf.type = "button"; harf.title = "Açıkken büyük ve küçük harf ayrı sayılır"; harf.setAttribute("aria-pressed", b.harf ? "true" : "false");
+    harf.onclick = () => { b.harf = !b.harf; harf.classList.toggle("secili", b.harf); harf.setAttribute("aria-pressed", b.harf ? "true" : "false"); ntBulTara(false); };
+    kap.append(elYap("b", "nt-bul-ad", "Bul"), ara, elYap("span", "kts-cip gri nt-bul-sayi", ""),
+        gpDugme("Önceki", "nt-bul-onceki", () => ntBulGit(-1), "Önceki eşleşme (Shift+Enter)"), gpDugme("Sonraki", "nt-bul-sonraki", () => ntBulGit(1), "Sonraki eşleşme (Enter)"), harf,
+        yeni, gpDugme("Değiştir", "nt-bul-degistir", () => ntBulDegistir(false), "Bulunulan eşleşmeyi değiştir"), gpDugme("Tümünü Değiştir", "nt-bul-tumu", () => ntBulDegistir(true), "Bütün eşleşmeleri değiştir; «Geri al» (Ctrl+Z) ile dönülür"),
+        gpDugme("Kapat", "nt-bul-kapat", ntBulKapat, "Bul / değiştir çubuğunu kapat (Esc)"));
+    ntBulTara(true);
+}
+function ntBulAc() {
+    const el = ntMetinEl(), b = NT.bul;
+    if (!el || !NT.acik) return;
+    const s = window.getSelection(), secili = s.rangeCount && el.contains(s.anchorNode) && !s.isCollapsed ? s.toString() : "";
+    if (secili && secili.length <= 200 && secili.indexOf("\n") === -1) b.aranan = secili;       /* (seçili yazı arama kutusuna gelir) */
+    b.acik = true;
+    ntBulCiz();
+    const g = ntEl(".nt-bul-aranan");
+    if (g) { g.focus(); g.select(); }
+}
+function ntBulKapat() {
+    const b = NT.bul;
+    clearTimeout(b.zaman);
+    b.acik = false; b.esler = []; b.no = -1;
+    ntBulCiz();
+    const el = ntMetinEl();
+    if (el) el.focus({ preventScroll: true });
+}
 /* Sekmeyle ayrılmış düz metin (Excel, sorgu aracı ya da metin dosyasından kopyalanan satırlar) -> tablo. En az iki satır
    ve her satırda en az bir sekme gerekir; değilse "" döner (yazı olduğu gibi yapıştırılır). Eksik hücreler boş bırakılır. */
 function ntSekmedenTablo(duz) {
@@ -33062,6 +33173,7 @@ function ntDuzenleyiciKur(el) {
         if (ctrl && t === "z") { e.preventDefault(); ntGeriAl(e.shiftKey ? 1 : -1); return; }
         if (ctrl && t === "y") { e.preventDefault(); ntGeriAl(1); return; }
         if (ctrl && t === "k") { e.preventDefault(); ntKomut("bag"); return; }
+        if (ctrl && (t === "f" || t === "h")) { e.preventDefault(); ntBulAc(); if (t === "h") { const y_ = ntEl(".nt-bul-yeni"); if (y_ && NT.bul.aranan) y_.focus(); } return; }
         if ((e.key === "Delete" || e.key === "Backspace") && NT.seciliGorsel && el.contains(NT.seciliGorsel)) { e.preventDefault(); ntGecmisIsle(); NT.seciliGorsel.remove(); NT.seciliGorsel = null; ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); return; }
         if (e.key === "Tab" && !ctrl && !e.altKey) {
             const h = ntYakin("td, th");
@@ -33608,7 +33720,8 @@ function ntCiz() {
         arac.setAttribute("role", "toolbar");
         arac.setAttribute("aria-label", "Biçim araçları");
         ntAracCiz(arac);
-        const bagForm = elYap("div", "nt-bag-form"), aracBilgi = elYap("div", "nt-arac-bilgi"), renkForm = elYap("div", "nt-renk-form");
+        const bagForm = elYap("div", "nt-bag-form"), aracBilgi = elYap("div", "nt-arac-bilgi"), renkForm = elYap("div", "nt-renk-form"), bulForm = elYap("div", "nt-bul");
+        bulForm.hidden = true; bulForm.setAttribute("role", "search"); bulForm.setAttribute("aria-label", "Notta bul ve değiştir");
         bagForm.hidden = true; aracBilgi.hidden = true; renkForm.hidden = true;
         const dosya = document.createElement("input");
         dosya.type = "file"; dosya.className = "nt-dosya"; dosya.accept = "image/png,image/jpeg,image/gif,image/webp"; dosya.multiple = true; dosya.hidden = true;
@@ -33635,7 +33748,7 @@ function ntCiz() {
         etiketSatir.setAttribute("role", "group"); etiketSatir.setAttribute("aria-label", "Notun etiketleri");
         const disariSatir = elYap("div", "nt-disari-satir");
         disariSatir.hidden = true; disariSatir.setAttribute("role", "group"); disariSatir.setAttribute("aria-label", "Dışa aktarma biçimi");
-        sag.append(bas, disariSatir, etiketSatir, surPanel, arac, bagForm, renkForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
+        sag.append(bas, disariSatir, etiketSatir, surPanel, arac, bagForm, renkForm, bulForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
         sag.dataset.taslak = taslak !== undefined ? "1" : "";
     }
     govde.append(sol, sag);
@@ -33645,6 +33758,7 @@ function ntCiz() {
     ntDmCiz();
     ntSorCiz();
     ntDisariCiz();
+    ntBulCiz();
     ntSurumDugmeYaz();
     ntEtiketCiz();
     ntSurumCiz();
