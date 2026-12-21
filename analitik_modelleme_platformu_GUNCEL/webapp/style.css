@@ -8901,5 +8901,18 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
   background-size: calc(var(--tt-iz, 20px) * 5) calc(var(--tt-iz, 20px) * 5), calc(var(--tt-iz, 20px) * 5) calc(var(--tt-iz, 20px) * 5), var(--tt-iz, 20px) var(--tt-iz, 20px), var(--tt-iz, 20px) var(--tt-iz, 20px); }
 .tt-alan[data-desen="izo"] { background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34.641 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10L17.3205 0L34.641 10L17.3205 20ZM17.3205 0V20M0 0V20' fill='none' stroke='%23808080' stroke-opacity='.45' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   background-size: calc(var(--tt-iz, 20px) * 1.7320508) var(--tt-iz, 20px); }
+/* FORMÜL: yazının içinde çizilen formül ve düzenleme kutusu */
+#kabuk .nt-icerik span[data-formul] { display: inline-block; padding: 0 2px; border-radius: 4px; cursor: pointer; line-height: normal; vertical-align: middle; }
+#kabuk .nt-metin[contenteditable="true"] span[data-formul]:hover { background: var(--yuzey-alt); box-shadow: 0 0 0 1px var(--cizgi, rgba(0, 0, 0, 0.3)); }
+#kabuk .nt-icerik span[data-formul][data-formul-hata] { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; text-decoration: underline wavy var(--kirmizi); }
+#kabuk .nt-icerik span[data-formul] math, #kabuk .nt-icerik span[data-formul] math *, #kabuk .nt-formul-onizleme math, #kabuk .nt-formul-onizleme math *, #nt-yazdir math, #nt-yazdir math * { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", math, serif !important; }
+#kabuk .nt-icerik span[data-formul] math { font-size: 1.12em; }
+.nt-formul-kutu { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 8px; width: 440px; max-width: calc(100% - 16px); box-sizing: border-box; padding: 10px 12px; border: 2px solid var(--metin); border-radius: 8px; background: var(--yuzey); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.nt-formul-giris { height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 6px; background: var(--yuzey); color: var(--metin); font: inherit; font-family: Consolas, "Courier New", monospace; font-size: var(--fs-kucuk); }
+.nt-formul-giris:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: 1px; }
+.nt-formul-onizleme { min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 6px 8px; border-radius: 6px; background: var(--yuzey-alt); overflow-x: auto; font-size: 1.25em; }
+.nt-formul-hata { color: var(--kirmizi); font-size: var(--fs-kucuk); }
+.nt-formul-hata[hidden] { display: none; }
+.nt-formul-dugmeler { display: flex; gap: 6px; justify-content: flex-end; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s21e0b7aaf9; }
+:root { --amp-stil-surum: sb1bac09dd6; }

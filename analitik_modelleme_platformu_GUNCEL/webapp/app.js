@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s21e0b7aaf9", html: "hf881bf0e11" };
+const AMP_DOSYA_SURUM = { stil: "sb1bac09dd6", html: "hf881bf0e11" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32665,6 +32665,10 @@ function ntTemizDugum(kaynak, hedef, derinlik) {
             if (["orta", "sag", "iki"].includes(al("data-hiza"))) y.setAttribute("data-hiza", al("data-hiza"));
             if (ntKodlar(NT_ARALIK).includes(al("data-aralik"))) y.setAttribute("data-aralik", al("data-aralik"));
             if (/^[1-6]$/.test(al("data-girinti"))) y.setAttribute("data-girinti", al("data-girinti"));
+        } else if (t === "SPAN" && n.hasAttribute("data-formul")) {      /* (FORMÜL: yalnız kaynağı saklanır; çizimi her açılışta yeniden kurulur) */
+            const fk = ntFormulTemiz(al("data-formul"));
+            if (fk) { y.setAttribute("data-formul", fk); y.textContent = fk; hedef.appendChild(y); }
+            return;
         } else if (t === "SPAN") {
             [["data-yt", NT_YT], ["data-boy", NT_BOY], ["data-renk", NT_RENK]].forEach(x => { if (al(x[0]) === "varsayilan" || ntKodlar(x[1]).includes(al(x[0]))) y.setAttribute(x[0], al(x[0])); });
             if (!y.attributes.length) { ntTemizDugum(n, hedef, derinlik + 1); return; }             /* (biçimsiz span: açılır, yazısı kalır) */
@@ -32707,6 +32711,8 @@ function ntSerile(el) {
     if (ntBosMu(el)) return "";
     const k = el.cloneNode(true);
     k.querySelectorAll("img").forEach(g => ["src", "class", "alt", "title", "draggable", "style"].forEach(n => g.removeAttribute(n)));
+    /* (formül: yalnız kaynağı yazılır; ekrandaki çizimi ve çalışma anı nitelikleri kayda girmez) */
+    k.querySelectorAll("span[data-formul]").forEach(sp => { const v = ntFormulTemiz(sp.getAttribute("data-formul")); [...sp.attributes].forEach(n => { if (n.name !== "data-formul") sp.removeAttribute(n.name); }); sp.textContent = v; });
     return k.innerHTML;
 }
 function ntGorselBagla(kok, notId, sahip) {
@@ -33195,6 +33201,7 @@ function ntIcerikDegisti(gecmissiz) {
     if (NT.bul.acik) { clearTimeout(NT.bul.zaman); NT.bul.zaman = setTimeout(() => ntBulTara(true), 200); }      /* (yazı değişti: eşleşmeler yeniden bulunur) */
     if (NT.icAcik) { clearTimeout(NT.icZaman); NT.icZaman = setTimeout(ntIcCiz, 250); }                          /* (başlıklar değişmiş olabilir) */
     ntSinirBak(el);
+    ntFormulCiz(el);
     ntBlokDuzelt(el);
     ntYapNormalle(el);
     el.classList.toggle("bos", ntBosMu(el));
@@ -33629,6 +33636,7 @@ function ntKomut(k) {
     if (k === "calisma") { ntCalismaOzeti(); return; }
     if (k === "yapiskan") { ntYapiskanEkle(); return; }
     if (k === "sayfasonu") { ntSayfaSonu(); return; }
+    if (k === "formul") { ntFormulAc(null); return; }
     if (k === "bul") { if (NT.bul.acik) ntBulKapat(); else ntBulAc(); return; }
     if (k === "renk" || k === "vurgu") { NT.palet = NT.palet === k ? "" : k; ntPaletCiz(); return; }
     if (k === "bag") {
@@ -33716,6 +33724,7 @@ const NT_SIMGE = {
     iki: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
     bul: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
     tahta: '<rect x="3" y="4" width="8" height="6" rx="1"/><rect x="13" y="14" width="8" height="6" rx="1"/><path d="M7 10v5a2 2 0 0 0 2 2h4"/>',
+    formul: '<path d="M4 12h2.5l3 7 4-15H20"/><path d="m14 11 5 6m0-6-5 6"/>',
     sayfasonu: '<path d="M6 3h12v6M6 3v6M18 15v6H6v-6"/><path d="M3 12h3M9 12h2M13 12h2M18 12h3"/>',
     altsayfa: '<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5M12 12v6M9 15h6"/>', sayfabag: '<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M9 16h6m-2.5-2.5L15 16l-2.5 2.5"/>',
     zoomaz: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6"/>', zoomart: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/>',
@@ -33747,7 +33756,7 @@ const NT_SERIT = [
         ["Çizimler", [[["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1, "Görsel"], ["tahta", "tahta", "Tasarım Tahtası ekle (tahtanın güncel çizimi notta görünür)", 1, "Tasarım Tahtası"]]]],
         ["Bağlantılar", [[["bag", "bag", "Bağlantı (Ctrl+K)", 1, "Bağlantı"]]]],
         ["Çalışma", [[["calisma", "calisma", "Çalışma özeti ekle (açık çalışmanın adımları ve her adımda yapılanlar; kayıttan okunur)", 1, "Çalışma Özeti"]]]],
-        ["Metin", [[["yapiskan", "yapiskan", "Yapışkan not ekle (renkli not; satırda, sağda ya da solda durur)", 1, "Yapışkan Not"], ["ayrac", "ayrac", "Ayraç çizgisi", 1, "Ayraç Çizgisi"]]]],
+        ["Metin", [[["yapiskan", "yapiskan", "Yapışkan not ekle (renkli not; satırda, sağda ya da solda durur)", 1, "Yapışkan Not"], ["ayrac", "ayrac", "Ayraç çizgisi", 1, "Ayraç Çizgisi"], ["formul", "formul", "Formül ekle (LaTeX yazılır; yazının içinde «$ ... $» yazmak da formüle çevirir)", 1, "Formül"]]]],
         ["Sayfalar", [[["altsayfa", "altsayfa", "Bu notun altında yeni bir sayfa (not) aç; bağlantısı imlecin olduğu yere konur", 1, "Alt Sayfa"], ["sayfabag", "sayfabag", "Başka bir nota giden sayfa bağlantısı ekle (basınca o not açılır)", 1, "Sayfa Bağlantısı"],
             ["sayfasonu", "sayfasonu", "İmlecin olduğu yerden sonra yeni sayfa başlat (Ctrl+Enter)", 1, "Sayfa Sonu"]]]]]],
     ["duzen", "Düzen", null]];
@@ -34766,7 +34775,7 @@ function ntKodKopyala(pr, dugme) {
 /* ---- «/» HIZLI EKLEME MENÜSÜ: boş satırın başında «/» yazınca blok türleri listelenir; yazdıkça süzülür. Ok tuşlarıyla
    gezilir, Enter (ya da tıklama) seçileni uygular ve «/…» yazısını siler; Esc menüyü kapatır (yazı kalır). ---- */
 const NT_EGIK = [["b1", "Başlık 1", "baslik h1"], ["b2", "Başlık 2", "baslik h2"], ["b3", "Başlık 3", "baslik h3"], ["madde", "Madde listesi", "liste madde"], ["numara", "Numaralı liste", "liste numara sirali"],
-    ["yap", "Yapılacak listesi", "liste yapilacak onay kutusu gorev"], ["tablo", "Tablo", "tablo"], ["kod", "Kod bloğu", "kod sql python"], ["alinti", "Alıntı", "alinti"], ["ayrac", "Ayraç çizgisi", "ayrac cizgi"], ["gorsel", "Görsel", "gorsel resim"], ["tahta", "Tasarım Tahtası", "tahta cizim sema"], ["calisma", "Çalışma özeti", "calisma ozet adim akis"], ["yapiskan", "Yapışkan not", "yapiskan not renkli kutu"], ["sayfasonu", "Sayfa sonu", "sayfa sonu kesme yeni sayfa"], ["tarih", "Bugünün tarihi", "tarih bugun gun"], ["saat", "Tarih ve saat", "saat zaman simdi tarih"]];
+    ["yap", "Yapılacak listesi", "liste yapilacak onay kutusu gorev"], ["tablo", "Tablo", "tablo"], ["kod", "Kod bloğu", "kod sql python"], ["alinti", "Alıntı", "alinti"], ["ayrac", "Ayraç çizgisi", "ayrac cizgi"], ["gorsel", "Görsel", "gorsel resim"], ["tahta", "Tasarım Tahtası", "tahta cizim sema"], ["calisma", "Çalışma özeti", "calisma ozet adim akis"], ["yapiskan", "Yapışkan not", "yapiskan not renkli kutu"], ["sayfasonu", "Sayfa sonu", "sayfa sonu kesme yeni sayfa"], ["tarih", "Bugünün tarihi", "tarih bugun gun"], ["saat", "Tarih ve saat", "saat zaman simdi tarih"], ["formul", "Formül", "formul denklem latex matematik kesir"]];
 const ntEgikSade = t => String(t || "").toLocaleLowerCase("tr-TR").replace(/[çğıöşü]/g, h => ({ "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u" })[h]);
 function ntEgikKapat() { NT.egik = null; const m = ntEl(".nt-egik"); if (m) m.remove(); }
 /* İmleç, doğrudan notun içindeki bir paragrafın BAŞINDAKİ «/sözcük» yazısının sonundaysa menü açılır / süzülür; değilse kapanır. */
@@ -34980,6 +34989,7 @@ function ntDisariDom() {
     const gorseller = [];
     k.querySelectorAll("img[data-gorsel], img[data-tahta]").forEach(g => { const canli = [...el.querySelectorAll("img")].find(x => g.dataset.tahta ? x.dataset.tahta === g.dataset.tahta : x.dataset.gorsel === g.dataset.gorsel);
         gorseller.push({ el: g, adres: canli ? canli.src : "", en: +(g.dataset.en || 100) }); ekle(g, "max-width:100%"); g.setAttribute("alt", "Görsel"); });
+    k.querySelectorAll("span[data-formul]").forEach(e => { e.setAttribute("class", "ntf"); ekle(e, "font-family:'Cambria Math',Cambria,serif"); });      /* (formül: Word'de kaynak yazısı, PDF'te çizimi) */
     k.querySelectorAll("*").forEach(e => { [...e.attributes].forEach(n => { if (/^data-/.test(n.name)) e.removeAttribute(n.name); }); });
     return { kok: k, gorseller: gorseller };
 }
@@ -35035,6 +35045,7 @@ function ntYazdirHazirla() {
     kap.id = "nt-yazdir"; kap.setAttribute("style", NT_DISARI_GOVDE + ";" + ntDisariStil("normal", NT.acik.duzen));
     bas.textContent = ad; bas.setAttribute("style", "font-size:20pt;margin:0 0 10pt;" + ntDisariStil("b1", NT.acik.duzen));
     d.gorseller.forEach(g => { if (g.adres) { g.el.setAttribute("src", g.adres); g.el.style.width = Math.max(25, Math.min(100, g.en)) + "%"; } else g.el.remove(); });
+    d.kok.querySelectorAll("span.ntf").forEach(e => { const r = ntLatexMathml(e.textContent); if (r.dugum) { e.textContent = ""; e.appendChild(r.dugum); } });      /* (PDF: formüller çizilir) */
     kap.append(bas, d.kok);
     document.body.appendChild(kap);
     /* SAYFA GÖRÜNÜMÜ: sayfa yönü, kenar boşluğu, üst / alt bilgi ve sayfa numarası yazdırma kurallarına yazılır (kenar
@@ -35082,6 +35093,213 @@ function ntDisariCiz() {
     cip("Markdown (.md)", "nt-disari-md", "Notu düz yazı (Markdown) dosyası olarak indir: başlık, liste, tablo, kod bloğu ve bağlantılar korunur; görseller dosyaya girmez", ntMarkdownIndir);
     if (NT.disariIs) st.appendChild(elYap("span", "kts-cip mavi nt-disari-is", "Belge hazırlanıyor"));
 }
+/* ==================== FORMÜL (LaTeX yazılır, formül görünür) ====================
+   Yazının içine «$ ... $» arasında LaTeX yazılıp ikinci «$» basılınca yazı KENDİLİĞİNDEN formüle döner; «Ekle» > «Formül»
+   ve «/formül» boş kutuyla açar. Formüle tıklayınca kaynağı düzenlenir (canlı ön izleme). Çeviriyi KENDİ kodumuz yapar
+   (ntLatexMathml: LaTeX'in sık kullanılan bölümü → MathML); çizimi tarayıcı yapar; dış kitaplık YOKTUR. Notta formül
+   <span data-formul="kaynak">kaynak</span> olarak saklanır (çizim saklanmaz, her açılışta kaynaktan kurulur); Word çıktısında
+   kaynak yazı olarak, PDF'te formül olarak, Markdown'da «$kaynak$» olarak çıkar. Desteklenmeyen komutta formül çizilmez:
+   kaynak yazı kırmızı altı çizili gösterilir ve neden ipucunda yazar. */
+const NT_FORMUL_UZUN = 400, NT_MATHML = "http://www.w3.org/1998/Math/MathML";
+const NT_LATEX_HARF = { alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ϵ", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", upsilon: "υ", phi: "ϕ", varphi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+    Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", infty: "∞", partial: "∂", nabla: "∇", ell: "ℓ", emptyset: "∅", hbar: "ℏ" };
+const NT_LATEX_ISLEC = { times: "×", cdot: "⋅", div: "÷", pm: "±", mp: "∓", leq: "≤", le: "≤", geq: "≥", ge: "≥", neq: "≠", ne: "≠", approx: "≈", equiv: "≡", sim: "∼", propto: "∝", rightarrow: "→", to: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", leftrightarrow: "↔", Leftrightarrow: "⇔", mapsto: "↦",
+    "in": "∈", notin: "∉", subset: "⊂", subseteq: "⊆", supset: "⊃", cup: "∪", cap: "∩", forall: "∀", exists: "∃", neg: "¬", land: "∧", lor: "∨", ldots: "…", dots: "…", cdots: "⋯", mid: "∣", perp: "⊥", parallel: "∥", angle: "∠", circ: "∘", ast: "∗", star: "⋆", oplus: "⊕", otimes: "⊗", ll: "≪", gg: "≫",
+    langle: "⟨", rangle: "⟩", lfloor: "⌊", rfloor: "⌋", lceil: "⌈", rceil: "⌉", prime: "′", int: "∫", oint: "∮", lbrace: "{", rbrace: "}", vert: "|" };
+const NT_LATEX_BUYUK = { sum: "∑", prod: "∏", bigcup: "⋃", bigcap: "⋂" };                 /* (sınırları altına / üstüne alan işleçler) */
+const NT_LATEX_ISLEV = new Set("sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh log ln lg exp det dim ker deg gcd arg Pr".split(" ")), NT_LATEX_SINIRLI = new Set("lim max min sup inf argmax argmin".split(" "));
+const NT_LATEX_VURGU = { hat: "^", widehat: "^", bar: "¯", overline: "¯", tilde: "~", widetilde: "~", vec: "→", dot: "˙", ddot: "¨" };
+const NT_LATEX_CIFT = { R: "ℝ", N: "ℕ", Z: "ℤ", Q: "ℚ", C: "ℂ", E: "𝔼", P: "ℙ", H: "ℍ", I: "𝕀" };
+const NT_LATEX_BOSLUK = { ",": "0.17em", ":": "0.22em", ";": "0.28em", " ": "0.33em", quad: "1em", qquad: "2em", "!": "0em" };
+/* LaTeX → MathML. Döner: { dugum: <math> } ya da { hata: "neden" }. Düğümler createElementNS + textContent ile kurulur (yazıdan etiket çıkmaz). */
+function ntLatexMathml(kaynak) {
+    const s = String(kaynak || "");
+    let i = 0, derinlik = 0;
+    const el = (t, ic, oz) => { const e = document.createElementNS(NT_MATHML, t); if (typeof ic === "string") e.textContent = ic; else (ic || []).forEach(x => e.appendChild(x)); if (oz) Object.keys(oz).forEach(k => e.setAttribute(k, oz[k])); return e; };
+    const hata = m => { throw new Error(m); };
+    const bosluk = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+    const komutAdi = () => { let j = i; if (/[a-zA-Z]/.test(s[j] || "")) { while (j < s.length && /[a-zA-Z]/.test(s[j])) j++; } else j++; const ad = s.slice(i, j); i = j; return ad; };
+    const hamGrup = () => { bosluk(); if (s[i] !== "{") hata("«{» bekleniyordu"); let j = i + 1, d = 1; while (j < s.length && d) { if (s[j] === "{") d++; else if (s[j] === "}") d--; j++; } if (d) hata("Kapanmamış «{»"); const v = s.slice(i + 1, j - 1); i = j; return v; };
+    const ayrac = () => { bosluk(); let c = s[i]; if (c === undefined) hata("Ayraç eksik"); i++; if (c === "\\") { const ad = komutAdi(); c = ad === "{" || ad === "}" || ad === "|" ? (ad === "|" ? "‖" : ad) : NT_LATEX_ISLEC[ad] || hata("Bilinmeyen ayraç: \\" + ad); } return c === "." ? "" : c; };
+    function satir(bitis) {
+        if (++derinlik > 60) hata("Formül çok iç içe");
+        const parcalar = [];
+        for (;;) { bosluk();
+            if (i >= s.length) { if (bitis) hata(bitis === "\\right" ? "\\left kapanmamış (\\right eksik)" : "Kapanmamış «" + (bitis === "}" ? "{" : "[") + "»"); break; }
+            if (bitis && bitis !== "\\right" && s[i] === bitis) break;
+            if (bitis === "\\right" && s.startsWith("\\right", i) && !/[a-zA-Z]/.test(s[i + 6] || "")) break;
+            if (s[i] === "}") hata("Fazladan «}»");
+            parcalar.push(oge()); }
+        derinlik--;
+        return parcalar.length === 1 ? parcalar[0] : el("mrow", parcalar);
+    }
+    const grup = () => { bosluk(); if (s[i] === "{") { i++; const r = satir("}"); i++; return r; } if (i >= s.length) hata("Eksik bölüm"); return atom(); };
+    function oge() {
+        const taban = atom(), buyuk = taban.getAttribute("data-sinir") === "1";
+        if (buyuk) taban.removeAttribute("data-sinir");
+        let alt = null, ust = null;
+        for (;;) { bosluk();
+            if (s[i] === "_" && !alt) { i++; alt = grup(); }
+            else if (s[i] === "^" && !ust) { i++; ust = grup(); }
+            else if (s[i] === "'" && !ust) { let n = 0; while (s[i] === "'") { n++; i++; } ust = el("mo", "′".repeat(n)); }
+            else break; }
+        if (alt && ust) return el(buyuk ? "munderover" : "msubsup", [taban, alt, ust]);
+        if (alt) return el(buyuk ? "munder" : "msub", [taban, alt]);
+        if (ust) return el(buyuk ? "mover" : "msup", [taban, ust]);
+        return taban;
+    }
+    function atom() {
+        bosluk();
+        const c = s[i];
+        if (c === undefined) hata("Eksik bölüm");
+        if (c === "{") { i++; const r = satir("}"); i++; return r; }
+        if (c === "\\") { i++; if (i >= s.length) hata("Yarım komut"); return komut(komutAdi()); }
+        if (c === "^" || c === "_") hata("«" + c + "» işaretinden önce bir şey olmalı");
+        if (c === "&") hata("«&» desteklenmiyor");
+        const sayi = /^\d+(?:[.,]\d+)*/.exec(s.slice(i));
+        if (sayi) { i += sayi[0].length; return el("mn", sayi[0]); }
+        i++;
+        if (/[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(c)) return el("mi", c);
+        if (c === "~") return el("mspace", null, { width: "0.33em" });
+        return el("mo", c === "-" ? "−" : c);
+    }
+    function komut(ad) {
+        if (NT_LATEX_HARF[ad]) return el("mi", NT_LATEX_HARF[ad]);
+        if (NT_LATEX_ISLEC[ad]) return el("mo", NT_LATEX_ISLEC[ad]);
+        if (NT_LATEX_BUYUK[ad]) return el("mo", NT_LATEX_BUYUK[ad], { "data-sinir": "1" });
+        if (NT_LATEX_ISLEV.has(ad)) return el("mi", ad, { mathvariant: "normal" });
+        if (NT_LATEX_SINIRLI.has(ad)) return el("mi", ad === "argmax" ? "arg max" : ad === "argmin" ? "arg min" : ad, { mathvariant: "normal", "data-sinir": "1" });
+        if (NT_LATEX_BOSLUK[ad]) return el("mspace", null, { width: NT_LATEX_BOSLUK[ad] });
+        if (ad === "frac" || ad === "dfrac" || ad === "tfrac") { const a = grup(), b = grup(); return el("mfrac", [a, b]); }
+        if (ad === "binom") { const a = grup(), b = grup(); return el("mrow", [el("mo", "("), el("mfrac", [a, b], { linethickness: "0" }), el("mo", ")")]); }
+        if (ad === "sqrt") { bosluk(); if (s[i] === "[") { i++; const n = satir("]"); i++; return el("mroot", [grup(), n]); } return el("msqrt", [grup()]); }
+        if (NT_LATEX_VURGU[ad]) return el("mover", [grup(), el("mo", NT_LATEX_VURGU[ad], { stretchy: ad === "overline" || ad.slice(0, 4) === "wide" ? "true" : "false" })], { accent: "true" });
+        if (ad === "underline") return el("munder", [grup(), el("mo", "_", { stretchy: "true" })], { accentunder: "true" });
+        if (ad === "text" || ad === "textrm" || ad === "mbox") return el("mtext", hamGrup());
+        if (ad === "mathrm" || ad === "operatorname") return el("mi", hamGrup(), { mathvariant: "normal" });
+        if (ad === "mathbf" || ad === "boldsymbol" || ad === "bm") return el("mi", hamGrup().replace(/\\([a-zA-Z]+)/g, (t, a) => NT_LATEX_HARF[a] || t), { mathvariant: "bold" });
+        if (ad === "mathit") return el("mi", hamGrup(), { mathvariant: "italic" });
+        if (ad === "mathbb") { const v = hamGrup(); return el("mi", [...v].map(h => NT_LATEX_CIFT[h] || h).join(""), { mathvariant: "normal" }); }
+        if (ad === "mathcal") return el("mi", hamGrup(), { mathvariant: "script" });
+        if (ad === "left") { const ac = ayrac(), ic = satir("\\right"); i += 6; const kp = ayrac(); return el("mrow", [el("mo", ac, { fence: "true", stretchy: "true" }), ic, el("mo", kp, { fence: "true", stretchy: "true" })]); }
+        if (ad === "right") hata("\\right, \\left olmadan kullanılamaz");
+        if (ad === "{" || ad === "}" || ad === "%" || ad === "$" || ad === "#" || ad === "&" || ad === "_") return el("mo", ad);
+        if (ad === "|") return el("mo", "‖");
+        if (ad === "\\") hata("Satır atlama (\\\\) desteklenmiyor");
+        if (ad === "begin" || ad === "end") hata("\\" + ad + " ortamları (matris, cases) desteklenmiyor");
+        return hata("Bilinmeyen komut: \\" + ad);
+    }
+    try {
+        if (!s.trim()) return { hata: "Formül boş" };
+        if (s.length > NT_FORMUL_UZUN) return { hata: "Formül en çok " + NT_FORMUL_UZUN + " harf olabilir" };
+        const govde = satir(null);
+        return { dugum: el("math", [govde]) };
+    } catch (e) { return { hata: e.message || "Formül çözülemedi" }; }
+}
+const ntFormulTemiz = v => String(v || "").replace(/\s+/g, " ").trim().slice(0, NT_FORMUL_UZUN);
+/* Nottaki formülleri KAYNAĞINDAN çizer (yalnız kaynağı değişmiş ya da henüz çizilmemiş olanları). Çizim nota YAZILMAZ. */
+function ntFormulCiz(kok, yazilir) {
+    if (!kok) return;
+    kok.querySelectorAll("span[data-formul]").forEach(sp => {
+        const kaynak = ntFormulTemiz(sp.getAttribute("data-formul"));
+        if (!kaynak) { sp.remove(); return; }
+        const tek = (() => { const b = sp.parentNode; return !!b && /^(P|H1|H2|H3)$/.test(b.tagName) && [...b.childNodes].every(n => n === sp || (n.nodeType === 3 && !n.nodeValue.trim()) || n.tagName === "BR"); })();
+        const iz = kaynak + (tek ? "|tek" : "");
+        if (sp.getAttribute("data-cizili") === iz && sp.firstChild) return;
+        const r = ntLatexMathml(kaynak);
+        sp.textContent = "";
+        if (r.dugum) { if (tek) r.dugum.setAttribute("displaystyle", "true"); sp.appendChild(r.dugum); sp.removeAttribute("data-formul-hata"); sp.title = (yazilir === false ? "" : "Düzenlemek için tıklayın: ") + kaynak; }
+        else { sp.textContent = kaynak; sp.setAttribute("data-formul-hata", "1"); sp.title = "Formül çizilemedi: " + r.hata; }
+        sp.setAttribute("data-cizili", iz);
+        sp.setAttribute("contenteditable", "false");
+    });
+}
+/* «$ ... $»: ikinci «$» yazılınca aradaki yazı çözülebiliyorsa formüle döner (başında / sonunda boşluk olan yazı dönmez). */
+function ntFormulOto(el) {
+    const s = window.getSelection();
+    if (!s.rangeCount || !s.isCollapsed) return false;
+    const n = s.anchorNode;
+    if (!n || n.nodeType !== 3 || !el.contains(n) || ntYakin("pre, code, a, span[data-formul]")) return false;
+    const on = n.nodeValue.slice(0, s.anchorOffset), m = /\$([^\s$](?:[^$\n]{0,398}[^\s$])?)\$$/.exec(on);
+    if (!m || ntLatexMathml(m[1]).hata) return false;
+    ntGecmisIsle();
+    const r = document.createRange(); r.setStart(n, on.length - m[0].length); r.setEnd(n, on.length); r.deleteContents();
+    ntFormulKoy(r, m[1]);
+    return true;
+}
+/* Formülü verilen aralığa koyar; imleç formülün ARKASINA gelir (arkasında yazı yoksa bir boşluk açılır ki yazmaya devam edilsin). */
+function ntFormulKoy(r, kaynak) {
+    const el = ntMetinEl(), sp = document.createElement("span");
+    sp.setAttribute("data-formul", ntFormulTemiz(kaynak));
+    r.insertNode(sp);
+    if (sp.parentNode) sp.parentNode.normalize();               /* (aralığın böldüğü boş yazı parçaları kalmasın) */
+    let sonra = sp.nextSibling;
+    if (!sonra || sonra.nodeType !== 3 || !sonra.nodeValue) { sonra = document.createTextNode("\u00a0"); sp.parentNode.insertBefore(sonra, sp.nextSibling); }
+    ntFormulCiz(el);
+    const r2 = document.createRange(); r2.setStart(sonra, sonra.nodeValue[0] === "\u00a0" || sonra.nodeValue[0] === " " ? 1 : 0); r2.collapse(true);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r2);
+    return sp;
+}
+/* Formül kutusu: kaynak (LaTeX) yazılır, altında canlı ön izleme. span verilirse o formül düzenlenir; verilmezse imlecin yerine yenisi eklenir. */
+function ntFormulAc(span) {
+    const sag = ntEl(".nt-sag"), el = ntMetinEl();
+    if (!sag || !el || !NT.acik) return;
+    ntFormulKapat();
+    const s0 = window.getSelection(), aralik = !span && s0.rangeCount && el.contains(s0.anchorNode) ? s0.getRangeAt(0).cloneRange() : null;
+    if (!span && !aralik) { el.focus(); const s1 = window.getSelection(); if (!s1.rangeCount) return; }
+    const kutu = elYap("div", "nt-formul-kutu"), giris = document.createElement("input"), on = elYap("div", "nt-formul-onizleme"), ht = elYap("span", "nt-formul-hata", "");
+    kutu.setAttribute("role", "dialog"); kutu.setAttribute("aria-label", span ? "Formülü düzenle" : "Formül ekle");
+    giris.type = "text"; giris.className = "nt-formul-giris"; giris.maxLength = NT_FORMUL_UZUN; giris.spellcheck = false; giris.placeholder = "LaTeX yazın: \\frac{a}{b}, x^2, \\sqrt{x}, \\sum_{i=1}^{n} x_i";
+    giris.setAttribute("aria-label", "Formülün LaTeX kaynağı"); giris.value = span ? ntFormulTemiz(span.getAttribute("data-formul")) : "";
+    const uygula = gpDugme(span ? "Uygula" : "Ekle", "nt-formul-uygula gp-ana-btn", () => ntFormulUygula(), "Formülü nota yaz (Enter)");
+    const ciz = () => { const v = ntFormulTemiz(giris.value), r = v ? ntLatexMathml(v) : { hata: "" }; on.textContent = ""; if (r.dugum) { r.dugum.setAttribute("displaystyle", "true"); on.appendChild(r.dugum); } ht.textContent = r.hata || ""; ht.hidden = !r.hata; uygula.disabled = !!v && !!r.hata; };
+    giris.oninput = ciz;
+    giris.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); if (!uygula.disabled) ntFormulUygula(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ntFormulKapat(true); } };
+    const dugmeler = elYap("div", "nt-formul-dugmeler");
+    dugmeler.appendChild(uygula);
+    if (span) dugmeler.appendChild(gpDugme("Sil", "nt-formul-sil", () => { giris.value = ""; ntFormulUygula(); }, "Formülü nottan kaldır"));
+    dugmeler.appendChild(gpDugme("Vazgeç", "nt-formul-vazgec", () => ntFormulKapat(true)));
+    kutu.append(elYap("b", "nt-formul-ad", "Formül"), giris, on, ht, dugmeler);
+    kutu.addEventListener("mousedown", e => { if (e.target !== giris) e.preventDefault(); });
+    sag.appendChild(kutu);
+    NT.formul = { span: span || null, aralik: aralik, kutu: kutu, giris: giris };
+    /* yer: formülün / imlecin hemen altında; alta sığmazsa üstünde; yazı alanının içinde kalır */
+    const o = ekranOlcegi(), sr = sag.getBoundingClientRect(), mr = el.getBoundingClientRect();
+    let hr = span ? span.getBoundingClientRect() : null;
+    if (!hr && aralik) { const l = aralik.getClientRects(); hr = l.length ? l[0] : (aralik.startContainer.nodeType === 1 ? aralik.startContainer : aralik.startContainer.parentNode).getBoundingClientRect(); }
+    hr = hr || mr;
+    const kg = kutu.offsetWidth * o, ky = kutu.offsetHeight * o;
+    const x = Math.max(mr.left + 6, Math.min(hr.left, mr.right - kg - 8)), y = hr.bottom + 6 + ky > mr.bottom ? Math.max(mr.top + 4, hr.top - ky - 6) : hr.bottom + 6;
+    kutu.style.left = ((x - sr.left) / o) + "px"; kutu.style.top = ((y - sr.top) / o) + "px";
+    ciz(); giris.focus(); giris.select();
+}
+function ntFormulKapat(odakGeri) {
+    const f = NT.formul;
+    NT.formul = null;
+    if (f && f.kutu) f.kutu.remove();
+    document.querySelectorAll("#not-kok .nt-formul-kutu").forEach(k => k.remove());
+    if (f && odakGeri) { const el = ntMetinEl(); if (el) { el.focus({ preventScroll: true }); if (f.aralik) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(f.aralik); } } }
+}
+function ntFormulUygula() {
+    const f = NT.formul, el = ntMetinEl();
+    if (!f || !el) return;
+    const v = ntFormulTemiz(f.giris.value);
+    if (v && ntLatexMathml(v).hata) return;
+    ntFormulKapat();
+    el.focus({ preventScroll: true });
+    ntGecmisIsle();
+    if (f.span && f.span.isConnected) {
+        if (!v) { const r = document.createRange(); r.setStartBefore(f.span); r.collapse(true); f.span.remove(); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+        else { f.span.setAttribute("data-formul", v); f.span.removeAttribute("data-cizili"); ntFormulCiz(el); const r = document.createRange(); r.setStartAfter(f.span); r.collapse(true); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+    } else if (v) {
+        const s = window.getSelection();
+        let r = f.aralik && el.contains(f.aralik.startContainer) ? f.aralik : s.rangeCount && el.contains(s.anchorNode) ? s.getRangeAt(0) : null;
+        if (!r) { r = document.createRange(); r.selectNodeContents(el.lastElementChild || el); r.collapse(false); }
+        r.deleteContents();
+        ntFormulKoy(r, v);
+    }
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+}
 /* MARKDOWN: notun içeriği düz yazı (Markdown) olarak. Başlık (#), kalın / italik / üstü çizili, liste (iç içe, yapılacak
    listesi «- [x]»), numaralı liste, alıntı (>), kod bloğu (```dil), tablo (| … |), ayraç (---), bağlantı korunur. Görsel ve
    gömülü tahta dosyaya girmez (yerine «[Görsel]» yazılır); renk, yazı tipi, hizalama Markdown'da yoktur. */
@@ -35098,6 +35316,7 @@ function ntMarkdown(kok) {
             else if (t === "CODE") c += sar("`", ic());
             else if (t === "A") { const h = x.getAttribute("href") || "", y = ic().trim(); c += !y ? "" : /^https?:|^mailto:/i.test(h) ? "[" + y + "](" + h + ")" : "«" + y + "»"; }
             else if (t === "IMG") c += "[Görsel]";
+            else if (t === "SPAN" && x.hasAttribute("data-formul")) c += "$" + ntFormulTemiz(x.getAttribute("data-formul")) + "$";
             else if (t === "UL" || t === "OL" || t === "TABLE" || t === "PRE" || t === "BLOCKQUOTE") c += "\n" + blok(x, "").replace(/\n+$/, "") + "\n";
             else c += ic();
         });
@@ -35140,6 +35359,7 @@ function ntDuzenleyiciKur(el) {
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* eski tarayıcı */ }
     el.addEventListener("input", e => {
         if (e.inputType === "insertText" && e.data === " ") ntKisayol(el);
+        if (e.inputType === "insertText" && e.data === "$") ntFormulOto(el);
         ntEgikBak(el);
         if (NT.seciliGorsel && !el.contains(NT.seciliGorsel)) NT.seciliGorsel = null;
         ntIcerikDegisti();
@@ -35198,7 +35418,10 @@ function ntDuzenleyiciKur(el) {
     el.addEventListener("click", e => {
         const t = e.target;
         if (t === el) ntBosTikla(e, false);                          /* (boş yere tıklama: orada yazılabilsin) */
+        if (NT.formul) ntFormulKapat();                              /* (açık formül kutusu: yazıya tıklanınca uygulanmadan kapanır) */
         if (t && t.tagName === "IMG") { ntGorselSec(t); return; }
+        const fm = t && t.closest ? t.closest("span[data-formul]") : null;
+        if (fm && el.contains(fm)) { e.preventDefault(); ntFormulAc(fm); return; }
         if (NT.seciliGorsel) ntGorselSec(null);
         const a = t && t.closest ? t.closest("a") : null;
         if (a && a.getAttribute("data-sayfa") === "1") { e.preventDefault(); ntBagAc(a.getAttribute("href")); return; }      /* (sayfa çipi: tek tıkla o nota gidilir) */
@@ -35815,6 +36038,7 @@ function ntOkuCiz(sag, oa) {
     metin.innerHTML = ntTemizHtml(oa.icerik !== undefined && oa.icerik !== null ? oa.icerik : ntMetindenHtml(oa.metin || ""));
     ntGorselBagla(metin, oa.id, oa.sahip);
     ntCipleriGuncelle(metin);
+    ntFormulCiz(metin, false);
     metin.addEventListener("click", e => { const a_ = e.target && e.target.closest ? e.target.closest("a") : null; if (!a_) return; e.preventDefault(); const h_ = a_.getAttribute("href") || ""; if (NT_BAG.test(h_)) ntBagAc(h_); });
     sag.append(bas, metin, ntAltKur(metin));
     ntYorumKatKur(sag, metin);
@@ -35975,6 +36199,7 @@ function ntCiz() {
         if (ntBosMu(metin)) metin.innerHTML = "<p><br></p>";
         ntGorselBagla(metin, a.id);
         ntCipleriGuncelle(metin);
+        ntFormulCiz(metin);
         ntDuzenleyiciKur(metin);
         ntTkKur(sag, metin);
         ntBtKur(sag, metin);

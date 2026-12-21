@@ -16,7 +16,8 @@ NE
            blockquote[data-not (YAPISKAN NOT: sari, yesil, mavi, pembe, turuncu), data-yer (sag, sol, genis)];
            hr[data-sayfa="1"] (SAYFA SONU: Word / PDF'te yeni sayfa baslatir);
            p, h1-h3[data-hiza (orta, sag, iki), data-aralik (satir araligi), data-girinti (1-6)];
-           span[data-yt (yazi tipi), data-boy (yazi boyu), data-renk (yazi rengi)]; mark[data-vurgu (vurgu rengi)].
+           span[data-yt (yazi tipi), data-boy (yazi boyu), data-renk (yazi rengi)]; mark[data-vurgu (vurgu rengi)];
+           span[data-formul (FORMUL: LaTeX kaynagi, en cok FORMUL_UZUN harf; icindeki yazi da kaynaktir)].
            Degerler SABIT listelerden secilir (YAZI_TIPLERI, YAZI_BOYLARI, ...); listede olmayan deger ve baska her
            nitelik (style, class, on...) atilir. Hicbir niteligi kalmayan span acilir (yazisi kalir).
 
@@ -50,6 +51,7 @@ BOS = frozenset(("br", "hr", "img"))
 NOT_RENKLERI = frozenset("sari yesil mavi pembe turuncu".split())     # yapiskan notun rengi (blockquote[data-not])
 NOT_YERLERI = frozenset(("sag", "sol", "genis"))                       # yapiskan notun yeri (nitelik yoksa satirda, dar)
 KOD_DILLERI = frozenset(("sql", "python", "r", "json", "kabuk"))    # kod blogunun dil etiketi (pre[data-dil])
+FORMUL_UZUN = 400                # bir formulun LaTeX kaynagi (span[data-formul])
 BIRLESIM_EN_COK = 50            # bir tablo hucresinin kaplayabildigi en cok satir / sutun (colspan / rowspan)
 ATILAN = frozenset("script style iframe object embed noscript template svg math head title meta link form select textarea button canvas audio video".split())
 BLOK = frozenset("p h1 h2 h3 pre blockquote ul ol li table thead tbody tr th td hr".split())
@@ -126,6 +128,9 @@ class _Temizleyici(HTMLParser):
             for ad, izinli in (("data-yt", YAZI_TIPLERI), ("data-boy", YAZI_BOYLARI), ("data-renk", YAZI_RENKLERI)):
                 if a.get(ad) in izinli:
                     nitelik += ' %s="%s"' % (ad, a[ad])
+            formul = re.sub(r"\s+", " ", a["data-formul"]).strip()[:FORMUL_UZUN] if isinstance(a.get("data-formul"), str) else ""
+            if formul:                      # FORMUL: yalniz LaTeX kaynagi saklanir (cizimi ekranda, her acilista kaynaktan kurulur)
+                nitelik = ' data-formul="%s"' % html_mod.escape(formul, quote=True)
             self.span_yigin.append(bool(nitelik))
             if not nitelik:
                 return                      # bicimi olmayan span: etiket atilir, yazisi kalir
