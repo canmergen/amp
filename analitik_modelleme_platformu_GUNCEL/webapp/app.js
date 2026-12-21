@@ -35805,6 +35805,7 @@ const TT_EL_YAZI = "\"Segoe Print\", \"Ink Free\", \"Bradley Hand\", \"Comic San
 const TT_IKON = {
     sunum: "M3 4h14v9H3zM10 13v3M6.5 17h7M8.5 6.8v3.6l3.2-1.8z", onceki: "M12 5l-5 5 5 5", sonraki: "M8 5l5 5-5 5",
     duzasagi: "M8 3h4v3H8zM3 14h4v3H3zM13 14h4v3h-4zM10 6v4M5 14v-4h10v4",
+    toparla: "M3 4h6v5H3zM11 4h6v5h-6zM3 11h6v5H3zM11 11h6v5h-6z", komsuhiza: "M10 2v16M5 4h10v4H5zM6.5 12h7v4h-7z", ayniboy: "M3 5h6v10H3zM11 5h6v10h-6zM6 2.5v1M14 2.5v1",
     duzsaga: "M3 8h3v4H3zM14 3h3v4h-3zM14 13h3v4h-3zM6 10h4M14 5h-4v10h4",
     cerceve: "M3 7h14v10H3zM3 4h7",
     menu: "M3 5.5h14M3 10h14M3 14.5h14", kilit: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 5 0V9", kilitacik: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 4.8-1",
@@ -36796,10 +36797,16 @@ function ttPanelCiz(zorla) {
     if (!sec.length) return;
     const ks = bolum("Katman");
     [["enarkaya", "En arkaya gönder (Ctrl+Shift+[)"], ["arkaya", "Bir arkaya gönder (Ctrl+[)"], ["one", "Bir öne getir (Ctrl+])"], ["enone", "En öne getir (Ctrl+Shift+])"]].forEach(x => dugme(ks, ttIkon(x[0]), "tt-kat-" + x[0], x[1], null, () => ttSira(x[0])));
+    if (ttSecimParcalari().length === 1 && sec.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length === 1 && TT.acik.ogeler.filter(o => ttSekilMi(o) || o.tur === "resim").length > 1) {
+        const kb = bolum("Komşuya Uydur");
+        dugme(kb, ttIkon("komsuhiza"), "tt-komsu-hiza", "En yakın şekille aynı hizaya getir (üstünde / altındaysa aynı sütuna, yanındaysa aynı satıra)", null, () => ttKomsuyaUydur("hiza"));
+        dugme(kb, ttIkon("ayniboy"), "tt-komsu-boyut", "En yakın şekille aynı boyuta getir", null, () => ttKomsuyaUydur("boyut"));
+    }
     if (ttSecimParcalari().length > 1) {
         const hs = bolum("Hizala");
         [["hsol", "Sola hizala"], ["hyorta", "Yatayda ortala"], ["hsag", "Sağa hizala"], ["hust", "Üste hizala"], ["hdorta", "Dikeyde ortala"], ["halt", "Alta hizala"]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-hizala-" + x[0], x[1], null, () => ttHizala(x[0])));
         if (ttSecimParcalari().length > 2) [["dyatay", "Yatayda eşit aralıkla dağıt"], ["ddikey", "Dikeyde eşit aralıkla dağıt"]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-dagit-" + x[0], x[1], null, () => ttDagit(x[0] === "dyatay")));
+        if (sec.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length > 1) { dugme(hs, ttIkon("ayniboy"), "tt-ayni-boyut", "Aynı boyut: hepsini İLK seçilen şeklin boyuna getir", null, ttAyniBoyut); dugme(hs, ttIkon("toparla"), "tt-toparla-secim", "Toparla: seçili şekillerde yakın boyları, hizaları ve aralıkları eşitle", null, ttToparla); }
         if (sec.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length > 1) [["duzasagi", "Otomatik düzen: okları izleyerek yukarıdan aşağı yerleştir", false], ["duzsaga", "Otomatik düzen: okları izleyerek soldan sağa yerleştir", true]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-duzen-" + x[0], x[1], null, () => ttOtomatikDuzen(x[2])));
     }
     const is_ = bolum("İşlemler"), gruplu = sec.some(o => o.grup);
@@ -36985,6 +36992,74 @@ function ttCevir(yatay) {
             if (a) o.aci = a; else delete o.aci; }
     });
     ttDegisti(); ttCiz();
+}
+/* ==================== HİZALAMA KOLAYLIĞI ====================
+   TOPARLA (tek tık; hesap kodla, dil modeli yok): neredeyse aynı boyda olan şekiller AYNI boya, neredeyse aynı hizada
+   olanlar AYNI hizaya, neredeyse eşit aralıklı olanlar EŞİT aralığa getirilir. Kapsam: seçimde en az iki şekil varsa
+   onlar; yoksa tahtadaki bütün şekiller (kilitli, döndürülmüş ve gruplu şekiller hariç). Bilerek farklı çizilmiş olan
+   (boyu / yeri belirgin farklı) şekle dokunulmaz. Tek adımda geri alınır. Döner: değişen şekil sayısı.
+   KOMŞUYA UYDUR (tek şekil seçiliyken): en yakın şekille aynı hizaya / aynı boya getirir.
+   AYNI BOYUT (birden çok şekil seçiliyken): hepsi İLK seçilen şeklin boyuna gelir.
+   BOYUTLANDIRIRKEN YAKALAMA: çekilen kenar öteki şekillerin kenarına / ortasına, boy öteki şekillerin boyuna oturur. */
+const ttToparlanir = o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit && !o.aci && !o.grup;
+function ttToparla() {
+    if (!TT.acik || TT.surum) return 0;
+    let dg = ttSecililer().filter(ttToparlanir);
+    if (dg.length < 2) dg = TT.acik.ogeler.filter(ttToparlanir);
+    if (dg.length < 2) { (TT.bilgi = "Toparlanacak en az iki şekil yok", ttBilgiYaz()); return 0; }
+    const ani = o => [o.x, o.y, o.g, o.h].join(","), once = new Map(dg.map(o => [o.id, ani(o)])), ort = l => l.reduce((t, v) => t + v, 0) / l.length;
+    /* küme: değere göre sıralı şekillerde, bir öncekine «tol»den yakın olanlar aynı kümededir (tek başına kalan küme sayılmaz) */
+    const kumele = (deger, tol) => { const k = []; dg.slice().sort((a, b) => deger(a) - deger(b)).forEach(o => { const son = k[k.length - 1]; if (son && deger(o) - deger(son[son.length - 1]) <= tol(o, son[son.length - 1])) son.push(o); else k.push([o]); }); return k.filter(x => x.length > 1); };
+    const ani0 = ttAni();                                  /* (bir şey değişirse geri alma noktası olur) */
+    /* 1) BOY: genişliği / yüksekliği %15 içinde olanlar kümenin en büyüğüne gelir (ortası yerinde kalır) */
+    kumele(o => o.g, (a, b) => Math.max(a.g, b.g) * 0.15).forEach(k => { const g = ttYuvarla(Math.max.apply(null, k.map(o => o.g))); k.forEach(o => { o.x = ttYuvarla(o.x + (o.g - g) / 2); o.g = g; }); });
+    kumele(o => o.h, (a, b) => Math.max(a.h, b.h) * 0.15).forEach(k => { const h = ttYuvarla(Math.max.apply(null, k.map(o => o.h))); k.forEach(o => { o.y = ttYuvarla(o.y + (o.h - h) / 2); o.h = h; }); });
+    /* 2) HİZA: ortaları (küçük olanın boyunun %35'i içinde) yakın olanlar aynı sütuna / satıra oturur */
+    const sutunlar = kumele(o => o.x + o.g / 2, (a, b) => Math.min(a.g, b.g) * 0.35), satirlar = kumele(o => o.y + o.h / 2, (a, b) => Math.min(a.h, b.h) * 0.35);
+    sutunlar.forEach(k => { const m = ort(k.map(o => o.x + o.g / 2)); k.forEach(o => { o.x = ttYuvarla(m - o.g / 2); }); });
+    satirlar.forEach(k => { const m = ort(k.map(o => o.y + o.h / 2)); k.forEach(o => { o.y = ttYuvarla(m - o.h / 2); }); });
+    /* 3) ARALIK: aynı sütundaki / satırdaki en az üç şeklin aralıkları birbirine yakınsa eşitlenir (ilk ve son yerinde kalır) */
+    const esitle = (k, yer, boy) => { if (k.length < 3) return; const s_ = k.slice().sort((a, b) => a[yer] - b[yer]), ar = s_.slice(1).map((o, i) => o[yer] - s_[i][yer] - s_[i][boy]);
+        if (Math.min.apply(null, ar) < 0 || Math.max.apply(null, ar) - Math.min.apply(null, ar) > Math.max(12, ort(ar) * 0.5)) return;
+        const bosluk = ort(ar); let v = s_[0][yer] + s_[0][boy] + bosluk;
+        for (let i = 1; i < s_.length - 1; i++) { s_[i][yer] = ttYuvarla(v); v += s_[i][boy] + bosluk; } };
+    sutunlar.forEach(k => esitle(k, "y", "h")); satirlar.forEach(k => esitle(k, "x", "g"));
+    dg.forEach(o => { if (ttSekilMi(o)) ttMetneSigdir(o); });
+    const degisen = dg.filter(o => once.get(o.id) !== ani(o)).length;
+    if (!degisen) { (TT.bilgi = "Şekiller zaten hizalı", ttBilgiYaz()); return 0; }
+    ttGecmiseYaz(ani0);
+    ttOklariGuncelle(); ttDegisti(); ttCiz();
+    TT.bilgi = ftBinlik(degisen) + " şekil toparlandı"; ttBilgiYaz();
+    return degisen;
+}
+/* Bir şekle en yakın öteki şekil (kutuların arasındaki boşluğa göre; eşitse ortalarının uzaklığına göre). */
+function ttKomsu(o) {
+    let en = null, enUz = Infinity;
+    TT.acik.ogeler.forEach(k => { if (k === o || !(ttSekilMi(k) || k.tur === "resim")) return;
+        const bx = Math.max(0, Math.max(k.x - (o.x + o.g), o.x - (k.x + k.g))), by = Math.max(0, Math.max(k.y - (o.y + o.h), o.y - (k.y + k.h)));
+        const uz = Math.hypot(bx, by) + Math.hypot(k.x + k.g / 2 - o.x - o.g / 2, k.y + k.h / 2 - o.y - o.h / 2) / 1000;
+        if (uz < enUz) { enUz = uz; en = k; } });
+    return en;
+}
+function ttKomsuyaUydur(mod) {
+    const sec = ttSecililer().filter(x => (ttSekilMi(x) || x.tur === "resim") && !x.kilit);
+    if (sec.length !== 1 || TT.surum) return;
+    const o = sec[0], k = ttKomsu(o);
+    if (!k) { (TT.bilgi = "Tahtada başka şekil yok", ttBilgiYaz()); return; }
+    ttIslemBas();
+    const cx = o.x + o.g / 2, cy = o.y + o.h / 2, kx = k.x + k.g / 2, ky = k.y + k.h / 2;
+    if (mod === "boyut") { o.g = k.g; o.h = k.h; o.x = ttYuvarla(cx - o.g / 2); o.y = ttYuvarla(cy - o.h / 2); if (ttSekilMi(o)) ttMetneSigdir(o); }
+    else if (Math.abs(ky - cy) >= Math.abs(kx - cx)) o.x = ttYuvarla(kx - o.g / 2);       /* komşu üstte / altta: aynı sütuna */
+    else o.y = ttYuvarla(ky - o.h / 2);                                                     /* komşu yanda: aynı satıra */
+    ttOklariGuncelle(); ttDegisti(); ttCiz();
+}
+function ttAyniBoyut() {
+    const sec = ttSecililer().filter(x => (ttSekilMi(x) || x.tur === "resim") && !x.kilit);
+    if (sec.length < 2 || TT.surum) return;
+    ttIslemBas();
+    const ilk = sec[0];
+    sec.slice(1).forEach(o => { const cx = o.x + o.g / 2, cy = o.y + o.h / 2; o.g = ilk.g; o.h = ilk.h; o.x = ttYuvarla(cx - o.g / 2); o.y = ttYuvarla(cy - o.h / 2); if (ttSekilMi(o)) ttMetneSigdir(o); });
+    ttOklariGuncelle(); ttDegisti(); ttCiz();
 }
 function ttHizala(mod) {
     const parcalar = ttSecimParcalari();
@@ -37356,6 +37431,22 @@ function ttOyna(e) {
             if (t.indexOf("k") !== -1) y0 = Math.max(f[1], Math.min(y1 - enAzK, e0.y + dl[1])); else if (t.indexOf("g") !== -1) y1 = Math.min(f[1] + f[3], Math.max(y0 + enAzK, e0.y + e0.h + dl[1])); else { y0 = e0.y; y1 = e0.y + e0.h; }
             const yk = [(x0 - f[0]) / f[2], (y0 - f[1]) / f[3], (f[0] + f[2] - x1) / f[2], (f[1] + f[3] - y1) / f[3]].map(v => Math.max(0, Math.round(v * 10000) / 10000));
             if (yk.some(v => v > 0.0005)) o.kirp = yk; else delete o.kirp;
+        }
+        /* YAKALAMA: çekilen kenar öteki şekillerin kenarına / ortasına, boy öteki şekillerin boyuna oturur (kılavuz çizgisi
+           gösterilir). Ctrl basılıyken, ızgaraya yapışma açıkken, döndürülmüş şekilde, oran kilidinde ve kırpmada yok. */
+        TT.kilavuz = [];
+        if (TT.ayar.kilavuz && !TT.ayar.yapis && !aci && !e.ctrlKey && !e.metaKey && TT.kirpMod !== o.id && !(e.shiftKey !== (o.tur === "resim") && t.length === 2)) {
+            if (!is_.adayB) { const xs = [], ys = [], gs = [], hs = [];
+                TT.acik.ogeler.slice(-400).forEach(q => { if (q.id === o.id || !(ttSekilMi(q) || q.tur === "resim" || q.tur === "cerceve")) return; const b = ttDisKutu(q); xs.push(b[0], b[0] + b[2] / 2, b[0] + b[2]); ys.push(b[1], b[1] + b[3] / 2, b[1] + b[3]); if (q.tur !== "cerceve") { gs.push(q.g); hs.push(q.h); } });
+                is_.adayB = [xs, ys, gs, hs]; }
+            const tol = 6 / g.z, yakin = (v, l) => { let en = null; l.forEach(a => { const f = a - v; if (Math.abs(f) < tol && (en === null || Math.abs(f) < Math.abs(en))) en = f; }); return en; };
+            const sag = t.indexOf("d") !== -1, sol = t.indexOf("b") !== -1, ust = t.indexOf("k") !== -1, alt_ = t.indexOf("g") !== -1;
+            if (sag || sol) { let f = yakin(x1 - x0, is_.adayB[2]);
+                if (f !== null) { if (sag) x1 += f; else x0 -= f; TT.kilavuz.push({ x: x0 }, { x: x1 }); }
+                else { f = yakin(sag ? x1 : x0, is_.adayB[0]); if (f !== null) { if (sag) x1 += f; else x0 += f; TT.kilavuz.push({ x: sag ? x1 : x0 }); } } }
+            if (ust || alt_) { let f = yakin(y1 - y0, is_.adayB[3]);
+                if (f !== null) { if (alt_) y1 += f; else y0 -= f; TT.kilavuz.push({ y: y0 }, { y: y1 }); }
+                else { f = yakin(alt_ ? y1 : y0, is_.adayB[1]); if (f !== null) { if (alt_) y1 += f; else y0 += f; TT.kilavuz.push({ y: alt_ ? y1 : y0 }); } } }
         }
         const mm = ttDon([(x0 + x1) / 2, (y0 + y1) / 2], m0, aci);
         o.g = ttYuvarla(x1 - x0); o.h = ttYuvarla(y1 - y0); o.x = ttYuvarla(mm[0] - o.g / 2); o.y = ttYuvarla(mm[1] - o.h / 2);
@@ -38650,7 +38741,8 @@ function ttSayfaCiz() {
         yuzde.onclick = () => ttYakinlastir(1 / TT.acik.gorunum.z);
         alt.append(dg("eksi", "tt-uzak", "Uzaklaştır (Ctrl + teker)", () => ttYakinlastir(1 / 1.2), "Uzaklaştır"), yuzde, dg("arti", "tt-yakinlas", "Yakınlaştır (Ctrl + teker)", () => ttYakinlastir(1.2), "Yakınlaştır"),
             dg("sigdir", "tt-sigdir", "Bütün çizimi görünen alana sığdır (Shift+1)", () => ttSigdir(), "Sığdır"), elYap("span", "tt-ada-ayrac"),
-            dg("geri", "tt-geri-al", "Geri al (Ctrl+Z)", () => ttGeri(-1), "Geri al"), dg("ileri", "tt-yinele", "Yinele (Ctrl+Y)", () => ttGeri(1), "Yinele"));
+            dg("geri", "tt-geri-al", "Geri al (Ctrl+Z)", () => ttGeri(-1), "Geri al"), dg("ileri", "tt-yinele", "Yinele (Ctrl+Y)", () => ttGeri(1), "Yinele"), elYap("span", "tt-ada-ayrac"),
+            dg("toparla", "tt-toparla", "Toparla: neredeyse aynı boydaki şekilleri aynı boya, neredeyse aynı hizadakileri aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız seçililer). Geri alınabilir", ttToparla, "Toparla"));
         /* sağ alt: kısayol listesi */
         const yardim = dg("yardim", "tt-yardim", "Kısayollar (?)", () => ttMenuAc("kisayol"), "Kısayollar");
         yardim.setAttribute("aria-haspopup", "dialog");
