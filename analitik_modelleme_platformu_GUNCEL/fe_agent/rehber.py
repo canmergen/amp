@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen secili yaziya yorum yanitla cozuldu zincir secim cubugu tutamac surukle satir tasi blok tasi cogalt bos yere tikla istedigim yere yaz liste gizle genis son degisen cizgili defter kareli defter noktali milimetrik kagit rengi sayfa zemini arka plan arkaplan filigran taslak markdown md indir tarih ekle bugunun tarihi saat arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen secili yaziya yorum yanitla cozuldu zincir secim cubugu tutamac surukle satir tasi blok tasi cogalt bos yere tikla istedigim yere yaz liste gizle genis son degisen kagit rengi sayfa zemini arka plan arkaplan filigran taslak formul latex denklem matematik kesir karekok toplam dolar isareti bolumu daralt ac katla katlanir baslik gizle ucgen markdown md indir tarih ekle bugunun tarihi saat arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
      "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
      "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
@@ -374,10 +374,17 @@ SAYFA_BILGISI = (
      "gösterilir), TIKLANINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», "
      "«Sil». Alt+Shift+yukarı / aşağı ok imlecin olduğu satırı taşır. Liste bütün olarak taşınır; her işlem tek adımda "
      "geri alınır. "
-     "SAYFA ZEMİNİ: alt satırdaki «Mod» penceresinde «Sayfa Zemini» (Düz, Çizgili, Kareli, Noktalı, Milimetrik) yazı alanını "
-     "deftere çevirir; çizgili defterde satır çizgileri ve kenar çizgisi vardır. Desenli zeminde yazı HER ZAMAN çizgiye oturur "
-     "(Not ve Word modunda): her satır tam bir satır aralığıdır, tablo / kod bloğu / görselden sonraki satır bir sonraki çizgiye "
-     "itilir, çizgi aralığı yakınlaştırmayı ve «Normal» stilin boyunu izler; paragraf arası boşluk kalkar. "
+     "FORMÜL: yazının içinde iki «$» arasına LaTeX yazılıp ikinci «$» basılınca yazı KENDİLİĞİNDEN formüle döner (kesir "
+     "\\frac, üs ^, alt simge _, karekök \\sqrt, toplam \\sum, integral \\int, Yunan harfleri, karşılaştırma ve ok "
+     "işaretleri). «Ekle» > «Formül» ve «/formül» boş kutuyla açar; formüle tıklayınca kaynağı düzenlenir, altında ön izleme "
+     "görünür, «Uygula» kaydeder, «Sil» formülü kaldırır. Çeviriyi platformun kendi kodu yapar (dil modeli değil); "
+     "tanınmayan komutta formül çizilmez, nedeni yazar, yazılan kaybolmaz. Matris ve çok satırlı denklem YOKTUR; formül en "
+     "çok 400 harftir. Word çıktısında kaynak yazı, PDF'te formül, Markdown'da «$kaynak$» çıkar. "
+     "BÖLÜMÜ DARALTMA: fare bir başlığın üstündeyken solunda çıkan küçük üçgen başlığın altını (aynı ya da daha üst "
+     "düzeydeki bir sonraki başlığa kadar) gizler, başlığın sonunda «⋯» görünür; yeniden tıklayınca açılır. Satır "
+     "tutamacının menüsünde «Bölümü Daralt» / «Bölümü Aç» olarak da vardır. Yalnız görünümdür: içerik değişmez, çıktılara "
+     "bölümün tamamı girer, kapalı başlıklar o tarayıcıda hatırlanır; «İçindekiler»den gizli bir başlığa gidilince bölüm açılır. "
+     "SAYFA ZEMİNİ: defter deseni (çizgili, kareli) YOKTUR; alt satırdaki «Mod» penceresinde yalnız kâğıt rengi ve filigran vardır. "
      "ESKİ KAYITLAR: ortak alan özelliğinden önce yazılmış notlar ve tahtalar «Yalnız Ben» olarak gelir (başkası görmez); sahibi "
      "«Yalnız Ben» çipini kaldırınca ortak alana çıkar. Yeni açılan not ve tahta ortak alanda başlar. "
      "«Kâğıt Rengi» (Beyaz, Krem, Sarı, Mavi, Yeşil, Pembe, Gri) kâğıdın rengini değiştirir. Word modunda ayrıca «Filigran» "
@@ -488,7 +495,7 @@ SAYFA_BILGISI = (
      "(yalnız okur): açık not hakkında soru cevaplar, onu özetler ya da çevirir; ama notu değiştiremez, cevabı nota "
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
     ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon kucuk resim "
-     "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
+     "ucgen silindir paralelkenar altigen yildiz konusma balonu bulut yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
      "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci hizli bagla arti bagli sekil ekle esit aralik kilavuz yakala hiza hizalama toparla komsuya uydur ayni boyut yorum rozeti sekle yorum oneriyi degistir konusarak duzelt semayi duzelt tasarimi duzelt milimetrik izometrik kareli zemin desen arka plan arkaplan tab klavyeyle sekil ekle",
      "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. ORTAK ALAN: "
      "tahtalar çalışmaya ya da kişiye kapalı değildir; uygulamayı kullanan herkes başkalarının tahtalarını soldaki «Ortak "
@@ -500,7 +507,7 @@ SAYFA_BILGISI = (
      "adının altındaki klasör adına basıp açılan çiplerden biri seçilerek ya da listede klasör başlığına sürüklenerek taşınır. "
      "Tahtalar çizdikçe kendiliğinden kaydedilir. Araçlar tahtanın üstünde yüzer: üst ortada araç çubuğu "
      "(rakam kısayollu): El, Seç (1), Dikdörtgen (2), Karar (3), Elips (4), Ok (5), Çizgi (6), Kalem (7), Yazı (8), "
-     "Yapışkan Not (9), Silgi (0) ve «Öteki şekiller» (üçgen, silindir, paralelkenar, altıgen); baştaki kilit düğmesi (Q) "
+     "Yapışkan Not (9), Silgi (0) ve «Öteki şekiller» (üçgen, silindir, paralelkenar, altıgen, yıldız, konuşma balonu, bulut); baştaki kilit düğmesi (Q) "
      "aracı seçili tutar. Bir çizim aracı ya da öğe seçiliyken solda biçim paneli açılır: çizgi rengi, zemin rengi, dolgu "
      "türü (düz, tarama, çapraz, nokta), kalınlık, çizgi türü (düz, kesik, noktalı), tarz (düz, el çizimi, karalama), köşe, "
      "ok uçları, ok biçimi (düz, eğri, dirsekli), yazı tipi / boyu / hizası, saydamlık; seçim varken katman sırası, "

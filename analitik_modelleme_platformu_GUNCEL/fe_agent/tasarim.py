@@ -7,7 +7,7 @@ NE
   (app.js: TASARIM TAHTASI; dis kutuphane yok); burasi yalniz DOGRULAR ve SAKLAR.
 
 OGE (dogrula): {"id", "tur", "renk", "kalin", ...}
-  SEKILLER            : x, y, g, h, metin, dolgu          (kutu, elips, karo, ucgen, silindir, paralel, altigen, not;
+  SEKILLER            : x, y, g, h, metin, dolgu          (kutu, elips, karo, ucgen, silindir, paralel, altigen, yildiz, balon, bulut, not;
                                                             metin ortada)
   yazi                : x, y, metin, boy                   (serbest yazi; boy: punto)
   ok / cizgi          : x1, y1, x2, y2, bas, son, metin    (bas / son: ucun BAGLI oldugu sekillerin kimligi ya da "";
@@ -65,14 +65,15 @@ OGE_EN_COK = 1500
 NOKTA_EN_COK = 2000             # serbest cizimde bir ogedeki en cok nokta
 KIRP_EN_COK = 0.95              # resmin bir yonde kesilebilen en buyuk bolumu (oran)
 ARA_EN_COK = 12                 # kirik cizginin (ok / cizgi) en cok kosesi
-METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "ucgen": 500, "silindir": 500, "paralel": 500, "altigen": 500, "not": 1000,
+METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "ucgen": 500, "silindir": 500, "paralel": 500, "altigen": 500, "yildiz": 500, "balon": 500,
+                 "bulut": 500, "not": 1000,
                  "yazi": 2000, "ok": 200, "cizgi": 200}
 KONUM_SINIRI = 200000.0         # koordinatlarin mutlak sinir degeri
 BOYUT_EN_AZ = 4.0
 KAYIT_EN_BUYUK = 3000000        # bir tahtanin JSON'u (harf)
 TALIMAT_EN_UZUN = 2000
 VARSAYILAN_AD = "Adsız Tahta"
-SEKILLER = ("kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not")
+SEKILLER = ("kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "yildiz", "balon", "bulut", "not")
 CIZGILER = ("ok", "cizgi")
 TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem", "resim", "cerceve")
 CERCEVE_AD_UZUN = 80            # cercevenin (adli bolum) adi
@@ -946,7 +947,8 @@ def dm(kullanici, kimlik, talimat):
 # hesaplar (sema_bulgulari: baslangic, bitis, baglantisiz kutu, tek cikisli karar, dongu, yazisiz sekil). Dil modeli
 # yalniz ANLATIR (acikla) ya da yeni bir kutu / ok listesi ONERIR (duzelt; yerlesimi yine kod hesaplar). Sayi uretmez.
 # ---------------------------------------------------------------------------------------------------------------------
-SEKIL_TURU = {"kutu": "kutu", "karo": "karar", "elips": "kutu", "silindir": "veri", "paralel": "girdi", "altigen": "hazirlik", "not": "kutu", "ucgen": "kutu"}
+SEKIL_TURU = {"kutu": "kutu", "karo": "karar", "elips": "kutu", "silindir": "veri", "paralel": "girdi", "altigen": "hazirlik", "not": "kutu", "ucgen": "kutu",
+              "yildiz": "kutu", "balon": "kutu", "bulut": "kutu"}
 ACIKLAMA_EN_UZUN = 2000
 DUZELT_VARSAYILAN = ("Şemayı daha okunur hale getir: kutu yazılarını kısalt ve netleştir, akış sırasını düzelt, karar "
                      "kutularının çıkışlarını adlandır. Yeni adım UYDURMA; var olan adımları SİLME.")

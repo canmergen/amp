@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s79f65b98ad", html: "hf881bf0e11" };
+const AMP_DOSYA_SURUM = { stil: "s79f65b98ad", html: "h6004131467" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -36338,7 +36338,7 @@ function ntCiz() {
    DÜZEN  : tahta bütün alanı kaplar; araçlar tahtanın ÜSTÜNDE yüzen adalardadır. Üst ortada ARAÇ ÇUBUĞU (rakam
             kısayollu), solda BİÇİM PANELİ (yalnız çizim aracı ya da seçim varken), sol üstte MENÜ, sol altta yakınlık ve
             geri al / yinele, sağ altta kısayol listesi. Sağ tık: bağlam menüsü.
-   ÖĞELER : şekiller (kutu, elips, karo, üçgen, silindir, paralelkenar, altıgen, yapışkan not), yazı, ok, çizgi, kalem.
+   ÖĞELER : şekiller (kutu, elips, karo, üçgen, silindir, paralelkenar, altıgen, yıldız, konuşma balonu, bulut, yapışkan not), yazı, ok, çizgi, kalem.
             Biçimleri sunucudaki tasarim.dogrula ile aynıdır. Okun / çizginin ucu bir şeklin üstünde bırakılırsa o şekle
             BAĞLANIR (bas / son): şekil taşınınca ok da gelir; ucun yeri şeklin kenarında hesaplanır (ttOkUclari).
    BİÇİM  : çizgi rengi, zemin rengi, dolgu türü (düz, tarama, çapraz, nokta), kalınlık, çizgi türü, TARZ (0 düz, 1 el
@@ -36361,10 +36361,10 @@ const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", s
              is: null, yazi: null, pano: null, panoTahta: "", cizimBekliyor: false, menu: null, kilavuz: [], bosluk: false, panelAni: "", sonTik: null,
              resim: {}, ozelAcik: "", ozelRenkler: [], silinenler: [], copAcik: false, kaliciOnay: null, surumAcik: false, surum: null, sablonlar: [], sablonAcik: false,
              bicim: Object.assign({}, TT_BICIM), ayar: Object.assign({}, TT_AYAR),
-             sinir: { ad: 80, oge: 1500, nokta: 2000, talimat: 2000, tahta: 200, metin: { kutu: 500, elips: 500, karo: 500, ucgen: 500, silindir: 500, paralel: 500, altigen: 500, not: 1000, yazi: 2000, ok: 200, cizgi: 200 },
+             sinir: { ad: 80, oge: 1500, nokta: 2000, talimat: 2000, tahta: 200, metin: { kutu: 500, elips: 500, karo: 500, ucgen: 500, silindir: 500, paralel: 500, altigen: 500, yildiz: 500, balon: 500, bulut: 500, not: 1000, yazi: 2000, ok: 200, cizgi: 200 },
                       renkler: ["siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz"], kalinliklar: [1, 2, 4], yazi_boylari: [12, 14, 18, 24, 32, 48],
-                      sekiller: ["kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not"], uclar: ["yok", "ok", "acik", "nokta", "cubuk", "karo"], gorsel: 40, gorsel_boyut: 3145728 } };
-const TT_SEKIL = ["kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not"], TT_CIZGI = ["ok", "cizgi"], TT_NS = "http://www.w3.org/2000/svg", TT_YAZI_BOY = 16, TT_IZGARA = 20;
+                      sekiller: ["kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "yildiz", "balon", "bulut", "not"], uclar: ["yok", "ok", "acik", "nokta", "cubuk", "karo"], gorsel: 40, gorsel_boyut: 3145728 } };
+const TT_SEKIL = ["kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "yildiz", "balon", "bulut", "not"], TT_CIZGI = ["ok", "cizgi"], TT_NS = "http://www.w3.org/2000/svg", TT_YAZI_BOY = 16, TT_IZGARA = 20;
 const ttSekilMi = o => TT_SEKIL.indexOf(o.tur) !== -1, ttCizgiMi = o => TT_CIZGI.indexOf(o.tur) !== -1, ttKutuluMu = o => ttSekilMi(o) || o.tur === "resim" || o.tur === "cerceve";
 const TT_HEX = /^#[0-9a-f]{6}$/, TT_RESIM_TUR = /^image\/(png|jpeg|gif|webp)$/, TT_RESIM_VERI = /^data:image\/(png|jpeg|gif|webp);base64,/;
 /* ARAÇLAR: [kimlik, ad, rakam kısayolu, harf kısayolu, ipucu] */
@@ -36372,7 +36372,7 @@ const TT_ARACLAR = [["el", "El", "", "H", "Tahtayı sürükleyerek kaydır (Boş
     ["kutu", "Dikdörtgen", "2", "R", "Sürükleyerek dikdörtgen çiz"], ["karo", "Karar", "3", "D", "Sürükleyerek eşkenar dörtgen (karar kutusu) çiz"], ["elips", "Elips", "4", "O", "Sürükleyerek elips çiz"],
     ["ok", "Ok", "5", "A", "Sürükleyerek ok çiz; ucu bir şeklin üstünde bırakılırsa o şekle bağlanır"], ["cizgi", "Çizgi", "6", "L", "Sürükleyerek çizgi çiz"], ["kalem", "Kalem", "7", "P", "Serbest çiz"],
     ["yazi", "Yazı", "8", "T", "Tıkladığınız yere yazı yaz"], ["not", "Yapışkan Not", "9", "N", "Sürükleyerek yapışkan not çiz"], ["silgi", "Silgi", "0", "E", "Üstünden geçtiğiniz öğeleri sil"]];
-const TT_EK_SEKIL = [["ucgen", "Üçgen"], ["silindir", "Silindir (veri kaynağı)"], ["paralel", "Paralelkenar (girdi / çıktı)"], ["altigen", "Altıgen (hazırlık)"]];
+const TT_EK_SEKIL = [["ucgen", "Üçgen"], ["silindir", "Silindir (veri kaynağı)"], ["paralel", "Paralelkenar (girdi / çıktı)"], ["altigen", "Altıgen (hazırlık)"], ["yildiz", "Yıldız (önemli)"], ["balon", "Konuşma Balonu (açıklama)"], ["bulut", "Bulut (dış sistem)"]];
 const TT_RENK_AD = { siyah: "Siyah", gri: "Gri", kirmizi: "Kırmızı", mavi: "Mavi", yesil: "Yeşil", sari: "Sarı", turuncu: "Turuncu", mor: "Mor", pembe: "Pembe", kahve: "Kahverengi", turkuaz: "Turkuaz", beyaz: "Beyaz" };
 const TT_RENK_TOKEN = { siyah: "--metin", gri: "--metin-tamam", kirmizi: "--kirmizi", mavi: "--mavi", yesil: "--yesil", sari: "--tt-sari", turuncu: "--tt-turuncu", mor: "--tt-mor", pembe: "--tt-pembe", kahve: "--tt-kahve",
                         turkuaz: "--tt-turkuaz", beyaz: "--yuzey" };
@@ -36393,6 +36393,7 @@ const TT_IKON = {
     kalem: "M4 16l1-4 9-9 3 3-9 9zM12.5 4.5l3 3", yazi: "M5 5h10M10 5v11M8 16h4", not: "M4 4h12v8l-4 4H4zM16 12h-4v4", silgi: "M8 16l-4-4 8-8 5 5-7 7zM8 16h8M7.5 8.5l5 5",
     sekiller: "M6 3.5l3 5H3zM11.5 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M3.5 11.5h5v5h-5zM14 11l3 3-3 3-3-3z", ucgen: "M10 4l7 12H3z",
     silindir: "M4 6c0-1.4 2.7-2.5 6-2.5s6 1.1 6 2.5v8c0 1.4-2.7 2.5-6 2.5S4 15.4 4 14zM4 6c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5", paralel: "M6.5 5H17l-3.5 10H3z", altigen: "M6.5 4h7l4 6-4 6h-7l-4-6z",
+    yildiz: "M10 2.6l2.2 4.8 5.2.6-3.9 3.6 1.1 5.2L10 14.2l-4.6 2.6 1.1-5.2L2.6 8l5.2-.6z", balon: "M3.5 4h13v8.5H9L5.5 16v-3.5h-2z", bulut: "M6 15.5a3.4 3.4 0 0 1-.7-6.7 4.6 4.6 0 0 1 8.8-1.2 3.9 3.9 0 0 1 .4 7.9z",
     eksi: "M5 10h10", arti: "M5 10h10M10 5v10", sigdir: "M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13", geri: "M7.5 5.5L4 9l3.5 3.5M4 9h8a4 4 0 0 1 0 8H9", ileri: "M12.5 5.5L16 9l-3.5 3.5M16 9H8a4 4 0 0 0 0 8h3",
     yardim: "M10 2.8a7.2 7.2 0 1 0 .01 0M7.7 7.8a2.4 2.4 0 1 1 3.4 2.2c-.7.4-1.1.9-1.1 1.7M10 14.4v.3", cop: "M4.5 6h11M8 6V4h4v2M6 6l.7 10.5h6.6L14 6M8.6 8.5v5M11.4 8.5v5",
     cogalt: "M7 7h9.5v9.5H7zM4 13V3.5h9", grupla: "M3.5 3.5h5v5h-5zM11.5 11.5h5v5h-5zM6 10.5V14h3.5M14 9.5V6h-3.5", coz: "M3.5 3.5h5v5h-5zM11.5 11.5h5v5h-5zM12 4l4 4M16 4l-4 4",
@@ -36556,8 +36557,30 @@ function ttSekilKose(o) {
     if (o.tur === "paralel") { const e = Math.min(g * 0.22, h * 0.6); return [[x + e, y], [x + g, y], [x + g - e, y + h], [x, y + h]]; }
     if (o.tur === "altigen") { const e = Math.min(g * 0.25, h * 0.5); return [[x + e, y], [x + g - e, y], [x + g, y + h / 2], [x + g - e, y + h], [x + e, y + h], [x, y + h / 2]]; }
     if (o.tur === "not") { const k = Math.min(18, g * 0.3, h * 0.3); return [[x, y], [x + g - k, y], [x + g, y + k], [x + g, y + h], [x, y + h]]; }
+    if (o.tur === "yildiz") return TT_YILDIZ.map(p => [x + p[0] * g, y + p[1] * h]);
+    if (o.tur === "balon") { const k = ttBalonKuyruk(o), a = Math.min(g * 0.2, 34), e = Math.min(g * 0.16, 26);      /* gövde + sol altta kuyruk */
+        return [[x, y], [x + g, y], [x + g, y + h - k], [x + a + e, y + h - k], [x + a * 0.6, y + h], [x + a, y + h - k], [x, y + h - k]]; }
     return null;
 }
+const ttBalonKuyruk = o => Math.min(o.h * 0.22, 26);
+/* YILDIZ: beş köşeli düzgün yıldızın on köşesi, birim kareye TAM oturacak biçimde (tepe yukarıda). */
+const TT_YILDIZ = (() => { const l = [];
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.382 : 1; l.push([r * Math.cos(a), r * Math.sin(a)]); }
+    const xs = l.map(p => p[0]), ys = l.map(p => p[1]), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), en = Math.max.apply(null, xs) - x0, boy = Math.max.apply(null, ys) - y0;
+    return l.map(p => [(p[0] - x0) / en, (p[1] - y0) / boy]); })();
+const ttKubik = (s, t) => { const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return [0, 1].map(e => k[0] * s[0][e] + k[1] * s[1][e] + k[2] * s[2][e] + k[3] * s[3][e]); };
+/* BULUT: saat yönünde dizili sekiz kabarcık; her biri bir kübik eğri [baş, denetim, denetim, son]. Kabarcıklar DIŞA doğru şişer;
+   ölçek, dış çizgi birim kareye TAM otursun diye örnek noktalardan hesaplanır. */
+const TT_BULUT = (() => {
+    const p = [[0.08, 0.62], [0.2, 0.3], [0.46, 0.15], [0.76, 0.25], [0.92, 0.58], [0.76, 0.83], [0.5, 0.87], [0.25, 0.85]], m = [0.5, 0.56];
+    const kab = p.map((a, i) => { const b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], boy = Math.hypot(dx, dy), d = boy * 0.62;
+        let nx = dy / boy, ny = -dx / boy;
+        if (((a[0] + b[0]) / 2 - m[0]) * nx + ((a[1] + b[1]) / 2 - m[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        return [a, [a[0] + nx * d, a[1] + ny * d], [b[0] + nx * d, b[1] + ny * d], b]; });
+    const or = []; kab.forEach(s => { for (let t = 0; t <= 24; t++) or.push(ttKubik(s, t / 24)); });
+    const xs = or.map(q => q[0]), ys = or.map(q => q[1]), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys), en = Math.max.apply(null, xs) - x0, boy = Math.max.apply(null, ys) - y0;
+    return kab.map(s => s.map(q => [(q[0] - x0) / en, (q[1] - y0) / boy])); })();
+const TT_BULUT_ORNEK = 8;        /* her kabarcıktan alınan nokta (dolgu taraması, ok ucunun kenarı ve el çizimi bununla) */
 /* Köşesi yuvarlatılacak çokgenin her köşesi için: giriş noktası, köşe, çıkış noktası (yari 0 ise köşe sivridir). */
 function ttKoseler(nk, yari) {
     const n = nk.length;
@@ -36569,7 +36592,7 @@ function ttKoseler(nk, yari) {
 const ttN = v => Math.round(v * 10) / 10, ttP = p => ttN(p[0]) + " " + ttN(p[1]);
 const ttElipsNokta = (cx, cy, rx, ry, n, bas, son) => { const l = [], a0 = bas || 0, a1 = son === undefined ? a0 + 2 * Math.PI : son, kapali = son === undefined;      /* son verilmezse TAM tur (bas neresi olursa olsun) */
     for (let i = 0; i < (kapali ? n : n + 1); i++) { const a = a0 + (a1 - a0) * i / n; l.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } return l; };
-const ttKoseYari = o => o.kose === "keskin" ? 0 : o.tur === "kutu" ? (o.tarz ? Math.min(12, o.g / 4, o.h / 4) : 8) : o.tarz && o.tur !== "not" ? Math.min(7, o.g / 6, o.h / 6) : 0;
+const ttKoseYari = o => o.kose === "keskin" ? 0 : o.tur === "kutu" || o.tur === "balon" ? (o.tarz ? Math.min(12, o.g / 4, o.h / 4) : 8) : o.tarz && o.tur !== "not" ? Math.min(7, o.g / 6, o.h / 6) : 0;
 /* Şeklin DÜZ (titremesiz) geometrisi: { yol: kapalı dış çizgi, ek: içteki çizgi (silindirin kapağı, notun kıvrımı), cokgen: dış çizginin
    nokta listesi (dolgu taraması ve kenar kesişimi bununla hesaplanır) }. */
 function ttSekilGeo(o) {
@@ -36579,6 +36602,10 @@ function ttSekilGeo(o) {
     if (o.tur === "silindir") { const rx = g / 2, ry = Math.min(h * 0.16, g * 0.22, 26), a = ttN(rx) + " " + ttN(ry);
         return { yol: "M" + ttP([x, y + ry]) + "A" + a + " 0 0 1 " + ttP([x + g, y + ry]) + "V" + ttN(y + h - ry) + "A" + a + " 0 0 1 " + ttP([x, y + h - ry]) + "Z", ek: "M" + ttP([x, y + ry]) + "A" + a + " 0 0 0 " + ttP([x + g, y + ry]),
                  cokgen: ttElipsNokta(x + rx, y + ry, rx, ry, 14, Math.PI, 2 * Math.PI).concat(ttElipsNokta(x + rx, y + h - ry, rx, ry, 14, 0, Math.PI)), ry: ry }; }
+    if (o.tur === "bulut") { const cokgen = []; let yol = "";
+        TT_BULUT.forEach((s, i) => { const k = s.map(q => [x + q[0] * g, y + q[1] * h]); yol += (i ? "" : "M" + ttP(k[0])) + "C" + ttP(k[1]) + " " + ttP(k[2]) + " " + ttP(k[3]);
+            for (let t = 0; t < TT_BULUT_ORNEK; t++) cokgen.push(ttKubik(k, t / TT_BULUT_ORNEK)); });
+        return { yol: yol + "Z", ek: "", cokgen: cokgen }; }
     const nk = ttSekilKose(o), ks = ttKoseler(nk, ttKoseYari(o)), cokgen = [];
     let yol = "M" + ttP(ks[0].cik);
     ks.forEach((k, i) => { const s = ks[(i + 1) % ks.length]; yol += "L" + ttP(s.gir); if (!s.sivri) yol += "Q" + ttP(s.v) + " " + ttP(s.cik); });
@@ -36597,7 +36624,7 @@ function ttKenar(o, px, py) {
     if (o.tur === "elips") k = 1 / Math.sqrt(dx * dx / (a * a) + dy * dy / (b * b));
     else if (o.tur === "kutu" || o.tur === "silindir" || o.tur === "not" || o.tur === "resim") k = Math.min(dx ? a / Math.abs(dx) : Infinity, dy ? b / Math.abs(dy) : Infinity);
     else { k = Infinity;                                 /* çokgen: ışının kestiği en yakın kenar */
-        const nk = ttSekilKose(o);
+        const nk = ttSekilKose(o) || ttSekilGeo(o).cokgen;       /* (bulut: dış çizgisinin örnek noktaları) */
         nk.forEach((p, i) => { const q = nk[(i + 1) % nk.length], ex = q[0] - p[0], ey = q[1] - p[1], payda = dx * ey - dy * ex;
             if (Math.abs(payda) < 1e-9) return;
             const t = ((p[0] - m[0]) * ey - (p[1] - m[1]) * ex) / payda, u = ((p[0] - m[0]) * dy - (p[1] - m[1]) * dx) / payda;
@@ -36672,7 +36699,8 @@ function ttMetinYuk(o, metin) {
     const boy = ttYaziBoy(o), satirlar = ttSar(metin === undefined ? o.metin : metin, boy, Math.max(20, ttIcKutu(o)[2]), o.yt), yuk = satirlar.length * boy * 1.3;
     const oran = Math.min(0.9, (Math.max.apply(null, satirlar.map(t => ttGenislik(t, boy, o.yt))) + 10) / Math.max(o.g, 1));
     return o.tur === "elips" ? yuk / Math.sqrt(1 - oran * oran) + 6 : o.tur === "karo" ? yuk / (1 - oran) + 6 : o.tur === "ucgen" ? Math.max(yuk / (2 * Math.max(0.08, 0.66 - oran)), (yuk / 2 + 8) / 0.34)
-        : o.tur === "silindir" ? yuk + 16 + 2 * Math.min(26, o.g * 0.22) : yuk + 16;
+        : o.tur === "silindir" ? yuk + 16 + 2 * Math.min(26, o.g * 0.22) : o.tur === "yildiz" ? yuk / 0.36 + 6 : o.tur === "bulut" ? yuk / 0.5 + 8
+        : o.tur === "balon" ? yuk + 16 + Math.min(26, (yuk + 16) * 0.282) : yuk + 16;
 }
 /* Yazı şekle sığmıyorsa şekil AŞAĞI DOĞRU uzar (genişliği ve üst kenarı değişmez). Şekil hiç küçültülmez. */
 function ttMetneSigdir(o) {
@@ -36877,6 +36905,9 @@ function ttIcKutu(o) {
     if (o.tur === "elips" || o.tur === "karo") return [cx, cy, o.g * 0.68];
     if (o.tur === "ucgen") return [cx, o.y + o.h * 0.66, o.g * 0.5];
     if (o.tur === "altigen") return [cx, cy, o.g * 0.72];
+    if (o.tur === "yildiz") return [cx, o.y + o.h * 0.553, o.g * 0.36];              /* yıldızın GÖVDESİ (iç beşgen); merkezi kutunun ortasının biraz altındadır */
+    if (o.tur === "balon") return [cx, o.y + (o.h - ttBalonKuyruk(o)) / 2, o.g - 16];
+    if (o.tur === "bulut") return [cx, cy + o.h * 0.03, o.g * 0.6];
     if (o.tur === "paralel") return [cx, cy, o.g * 0.66];
     if (o.tur === "silindir") return [cx, cy + Math.min(o.h * 0.16, o.g * 0.22, 26) / 2, o.g - 16];
     return [cx, cy, o.g - (o.tur === "not" ? 22 : 16)];
@@ -36953,6 +36984,8 @@ function ttOgeCiz(o, C, soluk) {
         else if (o.tur === "silindir") { const ry = geo.ry, rx = o.g / 2;
             d = ttElEgri(r, ttElipsNokta(cx, o.y + ry, rx, ry, 12, r() * 6.28), sert * 0.7, true, gecis) + ttElCizgi(r, [o.x, o.y + ry], [o.x, o.y + o.h - ry], sert, gecis) + ttElCizgi(r, [o.x + o.g, o.y + ry], [o.x + o.g, o.y + o.h - ry], sert, gecis)
               + ttElEgri(r, ttElipsNokta(cx, o.y + o.h - ry, rx, ry, 8, 0, Math.PI), sert * 0.7, false, gecis); }
+        else if (o.tur === "bulut") { d = "";                 /* her kabarcık ayrı bir yay: aradaki girintiler keskin kalır */
+            for (let i = 0; i < geo.cokgen.length; i += TT_BULUT_ORNEK) d += ttElEgri(r, [0, 2, 4, 6, 8].map(j => geo.cokgen[(i + j) % geo.cokgen.length]), sert * 0.6, false, gecis); }
         else { d = ttElCokgen(r, geo.nk, sert, ttKoseYari(o), gecis);
             if (o.tur === "not") { const k = Math.min(18, o.g * 0.3, o.h * 0.3); d += ttElCizgi(r, [o.x + o.g - k, o.y], [o.x + o.g - k, o.y + k], sert * 0.6, 1) + ttElCizgi(r, [o.x + o.g - k, o.y + k], [o.x + o.g, o.y + k], sert * 0.6, 1); } }
         g.appendChild(ttSvg("path", Object.assign({ d: d, "class": "tt-kenar" }, ttCizgiOz(o, renk))));
@@ -37373,7 +37406,7 @@ function ttPanelCiz(zorla) {
         [2, "Karalama", ttOrnek([["path", { d: "M3.5 12.6c2-4.8 3.6.8 5.6-2.4s2.6 2.4 4.4-1.6 1.6-.4 3-1.6M3.8 13.4c2.2-3.4 3.8.2 6-2.6s3 .6 6.6-3.6", "stroke-width": 1.2 }]])]]);
     if (sec.length && sec.every(ttSekilMi)) { const ss = bolum("Şekil"), tek = sec.every(o => o.tur === sec[0].tur) ? sec[0].tur : "";       /* ŞEKLİ DEĞİŞTİR (yalnız seçim varken) */
         [["kutu", "Dikdörtgen"], ["karo", "Karar"], ["elips", "Elips"]].concat(TT_EK_SEKIL, [["not", "Yapışkan not"]]).forEach(x => { dugme(ss, ttIkon(x[0]), "tt-sekil-degis", "Şekli değiştir: " + x[1].split(" (")[0], tek === x[0], () => ttSekilDegistir(x[0])).dataset.deger = x[0]; }); }
-    if (varMi(o => ttSekilMi(o) && o.tur !== "elips" && o.tur !== "silindir")) secenek("Köşe", "kose", "tt-kose", [["", "Yuvarlak köşe", ttOrnek([["path", { d: "M4 16V9a5 5 0 0 1 5-5h7" }]])], ["keskin", "Keskin köşe", ttOrnek([["path", { d: "M4 16V4h12" }]])]]);
+    if (varMi(o => ttSekilMi(o) && o.tur !== "elips" && o.tur !== "silindir" && o.tur !== "bulut")) secenek("Köşe", "kose", "tt-kose", [["", "Yuvarlak köşe", ttOrnek([["path", { d: "M4 16V9a5 5 0 0 1 5-5h7" }]])], ["keskin", "Keskin köşe", ttOrnek([["path", { d: "M4 16V4h12" }]])]]);
     if (cizgi) {
         const ucAd = { yok: "Uç yok", ok: "Dolu ok ucu", acik: "Açık ok ucu", nokta: "Nokta uç", cubuk: "Çubuk uç", karo: "Karo uç" };
         [["Başlangıç Ucu", "uc_bas", "tt-uc-bas", true], ["Bitiş Ucu", "uc_son", "tt-uc-son", false]].forEach(u => { const s = bolum(u[0]), v = deger(u[1]);
@@ -37919,7 +37952,7 @@ function ttHizliBagla(o, yon) {
     const y = ttKopya(o), dx = yon === "d" ? 1 : yon === "b" ? -1 : 0, dy = yon === "g" ? 1 : yon === "k" ? -1 : 0;
     y.id = ttKimlik(); y.metin = ""; y.tohum = ttTohum();
     ["grup", "bag", "aci", "kilit", "kirp"].forEach(a => delete y[a]);
-    if (o.tur === "elips" || o.tur === "karo") { y.tur = "kutu"; y.g = Math.max(o.g, TT_ILK_BOYUT.kutu[0]); y.h = TT_ILK_BOYUT.kutu[1]; }
+    if (["elips", "karo", "yildiz", "balon", "bulut"].indexOf(o.tur) !== -1) { y.tur = "kutu"; y.g = Math.max(o.g, TT_ILK_BOYUT.kutu[0]); y.h = TT_ILK_BOYUT.kutu[1]; }
     y.x = ttYuvarla(dx ? o.x + dx * ((dx > 0 ? o.g : y.g) + TT_HB_ARA) : o.x + (o.g - y.g) / 2);
     y.y = ttYuvarla(dy ? o.y + dy * ((dy > 0 ? o.h : y.h) + TT_HB_ARA) : o.y + (o.h - y.h) / 2);
     const carpar = () => TT.acik.ogeler.some(q => ttKutuluMu(q) && q.tur !== "cerceve" && q.x < y.x + y.g + 8 && q.x + q.g > y.x - 8 && q.y < y.y + y.h + 8 && q.y + q.h > y.y - 8);
@@ -38180,7 +38213,7 @@ function ttOyna(e) {
     ttOklariGuncelle();
     ttCizIste();
 }
-const TT_ILK_BOYUT = { cerceve: [420, 280], kutu: [180, 70], elips: [180, 70], karo: [180, 100], ucgen: [150, 120], silindir: [120, 140], paralel: [190, 80], altigen: [190, 100], not: [150, 150] };
+const TT_ILK_BOYUT = { cerceve: [420, 280], kutu: [180, 70], elips: [180, 70], karo: [180, 100], ucgen: [150, 120], silindir: [120, 140], paralel: [190, 80], altigen: [190, 100], yildiz: [160, 150], balon: [190, 110], bulut: [200, 120], not: [150, 150] };
 function ttBirakFare(e) {
     const is_ = TT.is, alan = ttEl(".tt-alan");
     if (!is_ || !TT.acik) return;
@@ -38527,7 +38560,7 @@ function ttSekilDegistir(tur) {
     const sec = ttSecililer().filter(o => ttSekilMi(o) && !o.kilit && o.tur !== tur);
     if (!sec.length || TT_SEKIL.indexOf(tur) === -1) return;
     ttIslemBas();
-    sec.forEach(o => { o.tur = tur; if (tur === "elips" || tur === "silindir") delete o.kose; ttMetneSigdir(o); });
+    sec.forEach(o => { o.tur = tur; if (tur === "elips" || tur === "silindir" || tur === "bulut") delete o.kose; ttMetneSigdir(o); });
     ttOklariGuncelle(); ttDegisti(); ttCiz();
 }
 /* Tahta dosyası: öğeler, zemin / desen ve kullanılan resimlerin verisi (dosya tek başına taşınabilsin). */
@@ -39441,7 +39474,7 @@ function ttSayfaCiz() {
         resimGiris.onchange = () => { const f = resimGiris.files && resimGiris.files[0]; resimGiris.value = ""; ttResimEkle(f); };
         araclar.append(dg("resim", "tt-resim-btn", "Resim ekle (I). Panodaki resim Ctrl+V ile, dosya sürükleyip bırakarak da eklenir", () => resimGiris.click(), "Resim ekle"), resimGiris);
         araclar.appendChild(elYap("span", "tt-ada-ayrac"));
-        const diger = dg("sekiller", "tt-arac tt-arac-diger", "Öteki şekiller (üçgen, silindir, paralelkenar, altıgen), çerçeve ve şekil kitaplığınız", () => ttMenuAc("sekil"), "Öteki şekiller ve kitaplık");
+        const diger = dg("sekiller", "tt-arac tt-arac-diger", "Öteki şekiller (üçgen, silindir, paralelkenar, altıgen, yıldız, konuşma balonu, bulut), çerçeve ve şekil kitaplığınız", () => ttMenuAc("sekil"), "Öteki şekiller ve kitaplık");
         diger.dataset.arac = "diger"; diger.dataset.ikon = "sekiller"; diger.setAttribute("aria-haspopup", "menu");
         araclar.appendChild(diger);
         /* sol: biçim paneli (ttPanelCiz doldurur) */
@@ -39587,6 +39620,8 @@ const AS_KL = (() => {
                 [[Y("⋮⋮")], "Satır tutamacı", "Fare bir satırın (paragraf, başlık, liste, kod bloğu, alıntı) üstündeyken SOLUNDA, tabloda sol üst köşenin dışında çıkar. SÜRÜKLEYİNCE satır başka yere taşınır; bırakılacak yer kırmızı çizgiyle gösterilir. TIKLAYINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», «Sil». Liste bütün olarak taşınır."],
                 [[T("Alt", "Shift", "↑ / ↓")], "Satırı klavyeyle taşıma", "İmlecin olduğu satırı / bloğu bir yukarı ya da bir aşağı taşır; imleç yerinde kalır."],
                 [[T("Alt", "Shift", "D")], "Tarih ekleme", "İmlecin olduğu yere bugünün tarihini (gün.ay.yıl) yazar; Alt+Shift+T tarihle birlikte saati de yazar. «/» menüsünde «Bugünün tarihi» ve «Tarih ve saat» olarak da vardır."],
+                [[T("$"), Y("x^2"), T("$")], "Formül (LaTeX)", "Yazının içinde iki «$» arasına LaTeX yazıp ikinci «$» işaretine basınca yazı KENDİLİĞİNDEN formüle döner (ör. $\\frac{a}{b}$, $x_i^2$, $\\sqrt{n}$, $\\sum_{i=1}^{n} x_i$, Yunan harfleri). «Ekle» > «Formül» ve «/formül» boş kutuyla açar. Formüle tıklayınca kaynağı düzenlenir; altında ön izleme görünür, «Uygula» kaydeder, «Sil» formülü kaldırır. Tanınmayan komutta formül çizilmez, nedeni kutuda yazar ve yazdığınız kaybolmaz. Matris ve çok satırlı denklem yoktur. Word çıktısında formülün kaynak yazısı, PDF'te formülün kendisi, Markdown'da «$kaynak$» çıkar."],
+                [[Y("▾ Başlık")], "Bölümü daraltma", "Fare bir başlığın üstündeyken solunda küçük üçgen çıkar: tıklayınca başlığın ALTI (aynı ya da daha üst düzeydeki bir sonraki başlığa kadar) gizlenir, başlığın sonunda «⋯» görünür; yeniden tıklayınca açılır. Satır tutamacının menüsünde «Bölümü Daralt» / «Bölümü Aç» olarak da vardır. Yalnız GÖRÜNÜMDÜR: notun içeriği değişmez, Word / PDF / Markdown çıktısına bölümün tamamı girer; hangi başlıkların kapalı olduğu bu tarayıcıda hatırlanır. Daraltılmış başlık taşınınca, çoğaltılınca ya da silinince bölümü de onunla gider."],
                 [[T("/")], "Hızlı ekleme menüsü", "Boş satırın başında «/» yazınca blok türleri listelenir: Başlık 1 – 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç çizgisi, görsel, Tasarım Tahtası, çalışma özeti, yapışkan not, sayfa sonu. Yazmaya devam ederek süzün, ok tuşlarıyla seçin, Enter ile ekleyin, Esc ile kapatın."],
                 [[TK("alt"), TK("sag")], "Tablonun «+» çubukları", "Fare tablonun üstündeyken (ya da imleç tablodayken) tablonun ALTINDA ve SAĞINDA çıkar. Tıklayınca sona bir satır / sütun ekler. SÜRÜKLEYİNCE birden çok ekler; geri sürükleyince yalnız sondaki BOŞ satır / sütunlar kalkar (dolu olan silinmez). Sürüklerken tablonun boyutu yazar."],
                 [[TK("kose")], "Tablonun köşe tutamağı", "Çapraz sürükleyince satır ve sütun BİRLİKTE eklenir ya da boş olanlar kalkar; tıklayınca birer tane ekler."],
@@ -39667,7 +39702,7 @@ const AS_KL = (() => {
             { no: "5", ad: "Araç Çubuğu", araclar: true, satirlar: [
                 [[I("kilit")], "Aracı seçili tut (Q)", "Basılı değilken bir şekil çizince araç «Seç»e döner. Basınca seçtiğiniz araç seçili kalır; art arda şekil çizersiniz."],
                 [[I("resim")], "Resim (I)", "Dosyadan resim seçtirir; resim tahtaya şekil gibi girer: taşınır, boyutlanır, kırpılır."],
-                [[I("sekiller")], "Öteki şekiller ve kitaplık", "Üçgen, silindir (veri kaynağı), paralelkenar (girdi / çıktı), altıgen (hazırlık) şekillerini ve ŞEKİL KİTAPLIĞINIZI açar. Kitaplıktaki bir kayda basınca o şekil grubu tahtaya eklenir."] ] },
+                [[I("sekiller")], "Öteki şekiller ve kitaplık", "Üçgen, silindir (veri kaynağı), paralelkenar (girdi / çıktı), altıgen (hazırlık), yıldız (önemli), konuşma balonu (açıklama) ve bulut (dış sistem) şekillerini ve ŞEKİL KİTAPLIĞINIZI açar. Yeni şekiller de ötekiler gibi yazı alır, boyanır, döner ve oklara bağlanır. Kitaplıktaki bir kayda basınca o şekil grubu tahtaya eklenir."] ] },
             { no: "6", ad: "Biçim Paneli", satirlar: [
                 [[Y("Çizgi Rengi"), Y("Zemin")], "Renkler", "Seçili şeklin çizgi ve dolgu rengini değiştirir; «+» ile kendi renginizi (RGB) eklersiniz. Dolgu türü (düz, taralı, çapraz), çizgi kalınlığı ve türü (düz, kesik, noktalı), el çizimi tarzı ve köşe yuvarlaklığı da buradadır."],
                 [[Y("Şekil")], "Şekil", "Seçili şeklin türünü değiştirir (dikdörtgen ↔ elips ↔ karar ...); yazısı ve okları korunur."],
