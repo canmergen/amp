@@ -33773,6 +33773,67 @@ function ntSeritSec(panel, zorla) {
 /* (pencerenin ve düğmesinin dışına basınca / Esc ile kapanır) */
 document.addEventListener("mousedown", e => { if (!NT.serit) return; const t = e.target; if (t && t.closest && (t.closest("#not-kok .nt-sp:not(.nt-sp-giris)") || t.closest("#not-kok .nt-panel-dugme"))) return; ntSeritSec(""); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && NT.serit && acikSayfa() === "notlar") ntSeritSec(""); });
+/* ==================== BOŞ YERE TIKLAYIP YAZMA ====================
+   Yazı alanında boş bir yere tıklanınca ORADA yazılabilir. Kod bloğu, tablo, ayraç, liste, alıntı ve yapışkan notun
+   dışına imleç konamıyordu: not bunlardan biriyle başlıyorsa üstüne, bitiyorsa altına yazı yazılamıyordu.
+   - Son bloğun ALTINA tıklama: son blok boş paragraf değilse ve yazı da değilse altına boş paragraf açılır.
+   - İlk bloğun ÜSTÜNE tıklama: ilk blok yazı değilse üstüne boş paragraf açılır.
+   - İki yazısız bloğun ARASINA tıklama: araya boş paragraf açılır.
+   - ÇİFT tıklama (Not modu): tıklanan satıra kadar boş satır açılır; yazı tam tıklanan yerde başlar.
+   - OK TUŞLARI: notun ilk bloğu yazısızsa ve imleç ilk satırındaysa «yukarı», son bloğu yazısızsa ve imleç son
+     satırındaysa «aşağı» ok dışarıda boş paragraf açar.
+   Paragraf yalnız GEREKTİĞİNDE açılır (var olan boş paragraf kullanılır); tek adımda geri alınır. */
+const ntYaziBlokMu = b => !!b && /^(P|H1|H2|H3)$/.test(b.tagName), ntBosBlokMu = b => !!b && b.tagName === "P" && !b.textContent.trim() && !b.querySelector("img, a[data-sayfa]");
+function ntParagrafAc(el, once) {
+    ntGecmisIsle();
+    const y = document.createElement("p");
+    y.appendChild(document.createElement("br"));
+    el.insertBefore(y, once || null);
+    return y;
+}
+function ntImlecKoy(blok, sonda) { const r = document.createRange(), s = window.getSelection(); r.selectNodeContents(blok); r.collapse(!sonda); s.removeAllRanges(); s.addRange(r); }
+function ntBosTikla(e, cift) {
+    const el = ntMetinEl();
+    if (!el || e.target !== el || el.getAttribute("contenteditable") !== "true" || e.button) return;
+    const y = e.clientY, bloklar = [...el.children];
+    let once = null, sonra = null;
+    for (const b of bloklar) { const r = b.getBoundingClientRect(); if (!r.height && b.tagName !== "HR") continue; if (r.bottom <= y) once = b; else if (r.top >= y) { if (!sonra) sonra = b; } else return; }      /* (bir bloğun yan boşluğu: tarayıcının davranışı kalır) */
+    if (!once && !sonra) return;
+    let hedef = null, eklendi = false, sonda = false;
+    if (!sonra) { if (ntBosBlokMu(once)) hedef = once; else if (!ntYaziBlokMu(once) || cift) { hedef = ntParagrafAc(el, null); eklendi = true; } else { hedef = once; sonda = true; } }
+    else if (!once) { if (ntBosBlokMu(sonra)) hedef = sonra; else if (!ntYaziBlokMu(sonra)) { hedef = ntParagrafAc(el, sonra); eklendi = true; } else hedef = sonra; }
+    else if (ntBosBlokMu(once)) hedef = once;
+    else if (ntBosBlokMu(sonra)) hedef = sonra;
+    else if (!ntYaziBlokMu(once) && !ntYaziBlokMu(sonra)) { hedef = ntParagrafAc(el, sonra); eklendi = true; }
+    else if (ntYaziBlokMu(sonra)) hedef = sonra; else { hedef = once; sonda = true; }
+    /* ÇİFT TIKLAMA (Not modu): tıklanan satıra kadar boş satır açılır */
+    if (cift && !sonra && el.dataset.en !== "a4" && !sonda) { let n = 0;
+        while (n++ < 80 && hedef.getBoundingClientRect().bottom < y) { if (!eklendi) { ntGecmisIsle(); eklendi = true; } const p_ = document.createElement("p"); p_.appendChild(document.createElement("br")); el.appendChild(p_); hedef = p_; } }
+    el.focus({ preventScroll: true });
+    ntImlecKoy(hedef, sonda);
+    if (eklendi) { ntIcerikDegisti(true); ntGecmisIsle(); }
+    ntAracDurum();
+}
+/* Ok tuşlarıyla notun başındaki / sonundaki yazısız bloktan çıkma. Döner: işlendi mi. */
+function ntKenarTus(e) {
+    if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const el = ntMetinEl(), s = window.getSelection();
+    if (!el || !s.rangeCount || !s.isCollapsed || !el.contains(s.anchorNode)) return false;
+    let blok = s.anchorNode;
+    while (blok && blok.parentNode !== el) blok = blok.parentNode;
+    if (!blok || blok.nodeType !== 1 || ntYaziBlokMu(blok)) return false;
+    const yukari = e.key === "ArrowUp";
+    if (yukari ? blok.previousElementSibling : blok.nextElementSibling) return false;
+    /* imleç bloğun İLK (yukarı) / SON (aşağı) satırında mı: imlecin yeri bloğun kenarına bir satırdan yakınsa */
+    const br = blok.getBoundingClientRect(), rr = s.getRangeAt(0).getClientRects(), ir = rr.length ? rr[0] : (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentNode).getBoundingClientRect();
+    const satir = parseFloat(getComputedStyle(blok).lineHeight) * (br.height / (blok.offsetHeight || 1)) || 24;
+    if (yukari ? ir.top - br.top > satir * 1.6 : br.bottom - ir.bottom > satir * 1.6) return false;
+    e.preventDefault();
+    const y = ntParagrafAc(el, yukari ? blok : null);
+    ntImlecKoy(y);
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+    return true;
+}
 /* ==================== EKİP: YORUMLAR ve ORTAK ALANDA YENİLİKLER (Notlar ve Tasarım Tahtası) ====================
    YORUMLAR: bir kayda (kendi notuma / tahtama ya da başkasının ORTAK kaydına) herkes yorum yazabilir; ortak kayıt salt
    okunur kalır (içeriği değişmez), ama paylaşım tek yönlü olmaz. Yorumlar kaydın sahibinin klasöründe saklanır (sunucu:
@@ -34709,6 +34770,7 @@ function ntDuzenleyiciKur(el) {
     el.addEventListener("keydown", e => {
         const ctrl = e.ctrlKey || e.metaKey, t = String(e.key || "").toLowerCase();
         if (NT.egik && ntEgikTus(e)) return;                         /* «/» menüsü açıkken oklar, Enter, Esc menünündür */
+        if (ntKenarTus(e)) return;                                   /* (ok tuşuyla notun başındaki / sonundaki kod bloğundan, tablodan çıkma) */
         if (ctrl && e.key === "Enter" && !e.altKey) {                 /* Ctrl+Enter: yapışkan nottan çıkar; düz yazıda SAYFA SONU ekler (Word'deki gibi); kod bloğunda aşağıdaki kural */
             const yn = ntYakin("blockquote[data-not]");
             if (yn) { e.preventDefault(); ntKodCik(yn); return; }
@@ -34746,8 +34808,10 @@ function ntDuzenleyiciKur(el) {
             ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
         }
     });
+    el.addEventListener("dblclick", e => ntBosTikla(e, true));
     el.addEventListener("click", e => {
         const t = e.target;
+        if (t === el) ntBosTikla(e, false);                          /* (boş yere tıklama: orada yazılabilsin) */
         if (t && t.tagName === "IMG") { ntGorselSec(t); return; }
         if (NT.seciliGorsel) ntGorselSec(null);
         const a = t && t.closest ? t.closest("a") : null;
