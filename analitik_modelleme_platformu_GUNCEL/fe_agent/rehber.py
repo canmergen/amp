@@ -331,10 +331,15 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
-     "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). ARAMA: «Notlarda ara» kutusu "
+     "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). NOTLARIMA SOR: "
+     "başlık satırının sağındaki kutuya soru yazılıp «Notlarıma Sor» denir (Enter da olur); soru BÜTÜN notlarda aranır, "
+     "ilgili bölümleri kod seçer, dil modeli yalnız o bölümlerden cevap yazar. Cevaptaki numaralar ve alttaki «Kaynak» "
+     "çipleri cevabın dayandığı notu gösterir; basınca o not açılır ve bölüm işaretlenir. Cevapta bakılan bölümlerde "
+     "olmayan bir sayı varsa «Denetleyin» diye işaretlenir; ilgili bölüm yoksa bulunamadığı söylenir. Cevap hiçbir nota "
+     "yazılmaz. ARAMA: «Notlarda ara» kutusu "
      "notların adında, etiketlerinde ve METNİNİN TAMAMINDA arar (birden çok sözcük yazılırsa hepsi geçmeli); sonuçta "
      "eşleşmenin geçtiği yer gösterilir. ETİKET: açık notun adının altındaki «Etiket ekle» kutusuna yazıp Enter'a "
      "basılır (bir notta en çok 8 etiket; «×» kaldırır); listenin üstündeki etiket çiplerine basınca yalnız o etiketli "

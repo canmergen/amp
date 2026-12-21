@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s3d367d1267", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s2c59ddd529", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32104,6 +32104,7 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
 const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false,
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
+             soru: "", sor: null, sorNo: 0, yanit: null, sorHata: "",
              araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
@@ -33247,6 +33248,111 @@ function ntDmCiz() {
     }
     ntKapsamYaz();
 }
+/* ---- NOTLARIMA SOR ----
+   Soru BÜTÜN notlarda aranır (sunucu: notlar.sor). İlgili bölümleri kod seçer; dil modeli yalnız o bölümlerden cevap yazar ve
+   dayandığı bölümün numarasını verir ([1], [2]). Cevaptaki numaraya ya da alttaki kaynağa basınca o not açılır ve bölüm
+   gösterilir. Cevap hiçbir nota yazılmaz. */
+function ntSor() {
+    const soru = NT.soru.trim();
+    if (NT.sor) return;
+    if (soru.length < 3) { const g = ntEl(".nt-sor-giris"); if (g) g.focus(); return; }
+    const no = ++NT.sorNo;
+    NT.sor = { no: no, soru: soru }; NT.yanit = null; NT.sorHata = "";
+    ntSorCiz();
+    ntIstek("sor", { soru: soru }).then(j => {
+        if (!NT.sor || NT.sor.no !== no) return;          /* iptal edildi: sonuç kullanılmaz */
+        NT.sor = null;
+        if (j.tamam && j.yanit) NT.yanit = j.yanit;
+        else NT.sorHata = j.hata || "Dil modeli cevap veremedi.";
+        ntSorCiz();
+        ntListeCiz();
+    });
+}
+/* Kaynak bölümü notun içinde bulur ve gösterir: bölümün ilk satırının başı metin düğümlerinde aranır; bulunursa oraya
+   kaydırılır ve (tarayıcı destekliyorsa) kısa süre işaretlenir. Notun içeriğine DOKUNULMAZ. */
+function ntKaynakGoster(parca) {
+    const el = ntMetinEl();
+    if (!el) return false;
+    const satir = String(parca || "").split("\n")[0].trim();
+    let bulunan = null;
+    [60, 30, 15].some(uz => {
+        const ara = satir.slice(0, uz).trim();
+        if (ara.length < 4) return false;
+        const gez = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let d;
+        while ((d = gez.nextNode())) {
+            const yer = d.nodeValue.replace(/\u00a0/g, " ").indexOf(ara);
+            if (yer !== -1) { bulunan = { dugum: d, bas: yer, son: Math.min(d.nodeValue.length, yer + satir.length) }; return true; }
+        }
+        return false;
+    });
+    if (!bulunan) return false;
+    const r = document.createRange();
+    r.setStart(bulunan.dugum, bulunan.bas); r.setEnd(bulunan.dugum, bulunan.son);
+    const ust = bulunan.dugum.parentElement;
+    if (ust && ust.scrollIntoView) ust.scrollIntoView({ block: "center" });
+    try {
+        if (window.CSS && CSS.highlights && window.Highlight) {
+            CSS.highlights.set("nt-kaynak", new Highlight(r));
+            clearTimeout(NT.kaynakZaman);
+            NT.kaynakZaman = setTimeout(() => { try { CSS.highlights.delete("nt-kaynak"); } catch (e) { /* yok */ } }, 4000);
+        }
+    } catch (e) { /* (işaretleme desteklenmiyorsa yalnız kaydırılır) */ }
+    return true;
+}
+function ntKaynakAc(k) {
+    NT.copAcik = false;
+    if (NT.acik && NT.acik.id === k.id) { ntKaynakGoster(k.parca); return Promise.resolve(); }
+    return ntAc(k.id).then(() => { ntKaynakGoster(k.parca); });
+}
+function ntSorCiz() {
+    const kap = ntEl(".nt-sor-kutu"), giris = ntEl(".nt-sor-giris"), dugme = ntEl(".nt-sor-btn");
+    if (giris) giris.disabled = !!NT.sor;
+    if (dugme) dugme.disabled = !!NT.sor || !NT.yuklendi;
+    if (!kap) return;
+    kap.textContent = "";
+    const y = NT.yanit;
+    kap.hidden = !NT.sor && !NT.sorHata && !y;
+    if (kap.hidden) return;
+    const bas = elYap("div", "nt-sor-bas");
+    bas.append(elYap("b", "nt-sor-ad", "Notlarıma Sor"), elYap("span", "nt-sor-soru", (NT.sor ? NT.sor.soru : y ? y.soru : NT.soru.trim())));
+    if (NT.sor) bas.append(elYap("span", "kts-cip mavi nt-sor-is", "Notlar taranıyor"), gpDugme("İptal", "nt-sor-iptal", () => { NT.sor = null; ntSorCiz(); }, "Cevabı bekleme"));
+    else {
+        if (y) bas.appendChild(elYap("span", "kts-cip gri nt-sor-sayi", (y.bulunamadi ? "" : ftBinlik(y.kaynaklar.length) + " kaynak · ") + ftBinlik(y.not_sayisi) + " not tarandı"));
+        bas.appendChild(gpDugme("Kapat", "nt-sor-kapat", () => { NT.yanit = null; NT.sorHata = ""; ntSorCiz(); }, "Cevabı kapat"));
+    }
+    kap.appendChild(bas);
+    if (NT.sorHata) { const h = elYap("div", "gl-olcum-uyari nt-sor-hata"); h.append(elYap("b", "", "Cevap alınamadı"), elYap("span", "", NT.sorHata)); kap.appendChild(h); }
+    if (!y || NT.sor) return;
+    if (y.bulunamadi) { kap.appendChild(elYap("div", "nt-sor-yok", y.parca_sayisi ? "Bakılan bölümlerde bu sorunun cevabı yok" : "Notlarınızda bu soruyla ilgili bir bölüm bulunamadı")); return; }
+    if (y.yeni_sayilar && y.yeni_sayilar.length) {
+        const u = elYap("div", "nt-oneri-uyari nt-sor-uyari");
+        u.append(elYap("b", "", "Denetleyin"), elYap("span", "", "Şu sayılar bakılan bölümlerde yok: " + y.yeni_sayilar.join(" · ")));
+        u.title = "Dil modeli sayı üretmez; bu sayıları kendisi hesaplamış ya da tahmin etmiş olabilir.";
+        kap.appendChild(u);
+    }
+    /* cevap: [n] göndermeleri tıklanır (kaynağı açar) */
+    const metin = elYap("div", "nt-oneri-metin nt-sor-metin"), atifli = y.kaynaklar.length && y.kaynaklar[0].atif;
+    String(y.cevap || "").split(/(\[\d{1,2}\])/).forEach(p_ => {
+        const m = /^\[(\d{1,2})\]$/.exec(p_), k = m && atifli ? y.kaynaklar.find(x => x.no === +m[1]) : null;
+        if (!k) { if (p_) metin.appendChild(document.createTextNode(p_)); return; }
+        const b = elYap("button", "nt-atif", String(k.no));
+        b.type = "button"; b.title = "Kaynak: «" + k.ad + "»"; b.setAttribute("aria-label", "Kaynak " + k.no + ": " + k.ad);
+        b.onclick = () => ntKaynakAc(k);
+        metin.appendChild(b);
+    });
+    kap.appendChild(metin);
+    const ks = elYap("div", "nt-kaynak-satir");
+    ks.setAttribute("role", "group"); ks.setAttribute("aria-label", atifli ? "Cevabın kaynakları" : "Bakılan bölümler");
+    ks.appendChild(elYap("b", "nt-kaynak-ad", atifli ? "Kaynak" : "Bakılan Bölümler"));
+    y.kaynaklar.forEach(k => {
+        const b = elYap("button", "gl-cip gl-cip-tik nt-kaynak" + (NT.acik && NT.acik.id === k.id ? " secili" : ""), k.no + " · " + k.ad);
+        b.type = "button"; b.title = k.parca.length > 400 ? k.parca.slice(0, 400) + " …" : k.parca;
+        b.onclick = () => ntKaynakAc(k).then(ntSorCiz);
+        ks.appendChild(b);
+    });
+    kap.appendChild(ks);
+}
 /* ---- sayfa ---- */
 function ntCiz() {
     const kok = document.getElementById("not-kok");
@@ -33258,7 +33364,18 @@ function ntCiz() {
     if (NT.hata) { const h = elYap("div", "gl-olcum-uyari nt-hata"); h.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", NT.hata)); kok.appendChild(h); }
     const ust = elYap("div", "gp-ust");
     ust.append(elYap("h2", "gp-baslik", "Notlar"), elYap("span", "gp-alt-baslik", "Notlarınız yalnız size görünür; yazdıkça kendiliğinden kaydedilir."));
+    /* NOTLARIMA SOR: soru kutusu başlık satırının sağında; cevap başlığın altında, bütün genişlikte açılır */
+    const sorKap = elYap("div", "nt-sor"), sorGiris = document.createElement("input");
+    sorGiris.type = "text"; sorGiris.className = "nt-sor-giris"; sorGiris.maxLength = NT.sinir.soru || 400; sorGiris.placeholder = "Notlarınıza sorun"; sorGiris.value = NT.soru;
+    sorGiris.setAttribute("aria-label", "Bütün notlarınıza sorulacak soru");
+    sorGiris.oninput = () => { NT.soru = sorGiris.value; };
+    sorGiris.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ntSor(); } };
+    sorKap.append(sorGiris, gpDugme("Notlarıma Sor", "nt-sor-btn", ntSor, "Soru bütün notlarınızda aranır; cevap, bulunan bölümlere dayanılarak yazılır ve kaynağı gösterilir"));
+    ust.appendChild(sorKap);
     kok.appendChild(ust);
+    const sorKutu = elYap("div", "gp-kutu nt-sor-kutu");
+    sorKutu.hidden = true;
+    kok.appendChild(sorKutu);
     const govde = elYap("div", "nt-govde");
     /* SOL: liste */
     const sol = elYap("div", "gp-kutu nt-sol");
@@ -33365,6 +33482,7 @@ function ntCiz() {
     ntListeCiz();
     ntDurumYaz();
     ntDmCiz();
+    ntSorCiz();
     ntSurumDugmeYaz();
     ntEtiketCiz();
     ntSurumCiz();

@@ -7220,3 +7220,20 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Güvenlik: çalışmanın durumu istemciden alınmaz. `backend.py` → `/tasarim_islem`, `calisma_sema` işleminde çalışmayı
   sunucuda açar (sahiplik denetimi `_oturum_anahtari` ile); başkasının çalışması çizilemez.
 - Şema çizildiği andaki durumu gösterir; çalışma ilerledikçe kendiliğinden güncellenmez (yeniden «Çalışmadan Çiz» denir).
+
+## Notlar: «Notlarıma Sor» (soru bütün notlarda aranır, cevap kaynağıyla gelir)
+
+- Notlar sayfasının başlık satırının sağında soru kutusu ve «Notlarıma Sor» düğmesi vardır (Enter da sorar).
+- İş bölümü (çift dikiş): `fe_agent/notlar.py`
+  - İlgili bölümleri KOD seçer (`sor_sec`): sorudaki anlam taşıyan sözcüklerin kökleri (`_sor_kokler`; işlev ve soru
+    sözcükleri atılır, Türkçe ekler için sözcüğün başı alınır) notların bölümlerinde aranır; ender geçen sözcük daha
+    ağır sayılır. Dil modeline en çok 8 bölüm, toplam 9.000 karakter gider; notların tamamı gitmez.
+  - Dil modeli yalnız o bölümlerden cevap yazar ve dayandığı bölümün numarasını verir ([1], [2]).
+  - Kod numaraları denetler (`_atif_duzelt`): verilmeyen numara silinir, kalanlar sırayla yeniden numaralanır.
+    Cevapta bakılan bölümlerde geçmeyen bir sayı varsa «Denetleyin» uyarısıyla gösterilir (`yeni_sayilar`).
+  - İlgili bölüm yoksa dil modeli hiç çağrılmaz; «bulunamadı» denir.
+- Ekranda: cevap başlığın altında bütün genişlikte açılır. Cevaptaki numaraya ya da «Kaynak» çipine basınca o not
+  açılır, bölüm görünen alana kaydırılır ve kısa süre işaretlenir (notun içeriğine dokunulmaz). Dil modeli numara
+  vermediyse satırın adı «Bakılan Bölümler» olur. «Kapat» cevabı kapatır. Cevap hiçbir nota yazılmaz.
+- Yalnız soran kullanıcının notları aranır; silinenlerdeki notlar aranmaz.
+- Sınır: arama sözcük eşleşmesine dayanır (anlamca yakın ama farklı sözcükle yazılmış bölümü bulamaz).
