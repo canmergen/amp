@@ -7206,3 +7206,17 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Kapsam: akıştaki ADIM düzeyi. Kaynak Tablolar sayfasının içindeki numaralı bölümlere ayrı not düğmesi konmadı (o
   bölümler sık yeniden çizilir); o sayfanın adımı («Kaynak Tablolar») için not, adımın akıştaki başlığından alınır.
 - Testler: `adimnot_ui` (14), `notlar_test` (119).
+
+## Tasarım Tahtası: «Çalışmadan Çiz» (açık çalışmanın iş akışı şemaya çevrilir)
+
+- Tahtanın altındaki «Dil Modeli» satırında, «Şema Önerdir» düğmesinin yanında «Çalışmadan Çiz» düğmesi vardır.
+  Dil modeli KULLANILMAZ: şemayı kod üretir (`fe_agent/tasarim.py` → `calisma_semasi`).
+- Kaynak: açık çalışmanın akış durumu (`akis_kayit.faz_agaci`). Her aşama bir sütundur: üstte aşama başlığı (altıgen),
+  altında adımlar (kutu), aralarında bağlı oklar. Başlıkta çalışmanın adı ve bir renk açıklaması (gösterge) bulunur.
+- Renkler adımın durumunu gösterir: tamamlanan adım yeşil, şu anki adım sarı ve kalın çerçeveli, sıradaki adım gri ve
+  kesik çizgili.
+- Şema ÖNERİ olarak gelir (tahtada soluk); «Tahtaya Ekle» denince çizilir, tek adımda geri alınır. Tahtada önceden
+  çizilenlere dokunulmaz; öneri boş bir yere yerleşir.
+- Güvenlik: çalışmanın durumu istemciden alınmaz. `backend.py` → `/tasarim_islem`, `calisma_sema` işleminde çalışmayı
+  sunucuda açar (sahiplik denetimi `_oturum_anahtari` ile); başkasının çalışması çizilemez.
+- Şema çizildiği andaki durumu gösterir; çalışma ilerledikçe kendiliğinden güncellenmez (yeniden «Çalışmadan Çiz» denir).

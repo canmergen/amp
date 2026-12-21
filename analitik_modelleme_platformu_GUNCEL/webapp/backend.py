@@ -3151,6 +3151,17 @@ def tasarim_islem_endpoint():
         istek = request.get_json(force=True) or {}
         from fe_agent import tasarim
         kullanici = _kullanici_on_eki()
+        # «Çalışmadan Çiz»: calismayi SUNUCU dogrular (kullanicinin kendi calismasi mi) ve durumunu ekler; istemciden
+        # gelen "_durum" / "_calisma" alanlari kullanilmaz.
+        istek.pop("_durum", None)
+        istek.pop("_calisma", None)
+        if str(istek.get("islem") or "") == "calisma_sema":
+            try:
+                cid = _temiz(istek.get("calisma"))
+                istek["_durum"] = _durum_al(_oturum_anahtari(cid))
+                istek["_calisma"] = cid
+            except Exception:                           # pylint: disable=broad-except
+                pass                                    # (baskasinin / silinmis calisma: islem «okunamadi» der)
         try:
             return jsonify(dict(tasarim.islem(kullanici, str(istek.get("islem") or "liste"), istek), tamam=True))
         except AdimHatasi as e:

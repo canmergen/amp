@@ -632,6 +632,53 @@ def sablon_ogeleri(kod):
     return dogrula(ogeler)
 
 
+def calisma_semasi(durum, calisma=""):
+    """ACIK CALISMANIN IS AKISI, tahtaya cizilecek sema olarak (dil modeli YOK: adimlar ve durumlari calismanin
+    kaydindan okunur). Her faz bir sutundur: ustte fazin basligi, altinda adimlari (sirayla, oklarla bagli); fazlar
+    soldan saga oklarla baglanir. Adimin durumu renkle gosterilir: tamamlanan yesil dolgulu, su anki adim sari dolgulu
+    ve kalin cerceveli, siradaki gri ve kesik cizgili; ustte uc kutuluk aciklama (lejant) durur.
+    Doner: dm ile ayni bicim ({"ogeler", "kutu", "ok", "genislik", "yukseklik", "yeni_sayilar", "zaman"}) + "kaynak",
+    "ad". ONERIDIR: tahtaya kendiliginden cizilmez."""
+    from fe_agent import akis_kayit as K
+    durum = durum if isinstance(durum, dict) else {}
+    mod = durum.get("mod")
+    try:
+        aktif = int(durum.get("i") or 0)
+    except (TypeError, ValueError):
+        aktif = 0
+    ad = re.sub(r"^v(\d{1,6})$", r"Çalışma \1", str(calisma or "")) or "Çalışma"
+    G, H, BAS_H, BX, BY, UST = 240.0, 70.0, 70.0, 70.0, 30.0, 130.0
+    kim = lambda: uuid.uuid4().hex[:10]     # noqa: E731
+    bicim = {"tamam": {"renk": "yesil", "dolgu": True, "zemin": "yesil"}, "aktif": {"renk": "siyah", "kalin": 4, "dolgu": True, "zemin": "sari"}, "sirada": {"renk": "gri", "dolgu": False, "cizgi": "kesik"}}
+    ogeler = [{"id": kim(), "tur": "yazi", "renk": "siyah", "x": 0, "y": 0, "metin": "%s · İş Akışı" % ad, "boy": 32}]
+    for n, (kod, etiket) in enumerate((("tamam", "Tamamlandı"), ("aktif", "Şu anki adım"), ("sirada", "Sırada"))):
+        ogeler.append(dict({"id": kim(), "tur": "kutu", "kalin": 2, "x": n * 190.0, "y": 60.0, "g": 170.0, "h": 40.0, "metin": etiket}, **bicim[kod]))
+    oklar, onceki_faz, sekil = [], None, 0
+
+    def ok(a, b):
+        oklar.append({"id": kim(), "tur": "ok", "renk": "siyah", "kalin": 2, "x1": 0, "y1": 0, "x2": 1, "y2": 1, "bas": a, "son": b, "metin": ""})
+    for fi, f in enumerate(K.faz_agaci(mod, durum)):
+        x = fi * (G + BX)
+        faz_id = kim()
+        ogeler.append({"id": faz_id, "tur": "altigen", "renk": "siyah", "kalin": 2, "x": x, "y": UST, "g": G, "h": BAS_H, "metin": "%s %s" % (f["no"], f["baslik"]), "dolgu": True, "zemin": "gri"})
+        sekil += 1
+        if onceki_faz:
+            ok(onceki_faz, faz_id)
+        onceki_faz, onceki = faz_id, faz_id
+        for ai, a in enumerate(f["adimlar"]):
+            hal = "tamam" if a["sira"] < aktif else "aktif" if a["sira"] == aktif else "sirada"
+            kod = K.adim_kodu(a["anahtar"], mod) or a["no"]
+            adim_id = kim()
+            ogeler.append(dict({"id": adim_id, "tur": "kutu", "kalin": 2, "x": x, "y": UST + BAS_H + BY + ai * (H + BY), "g": G, "h": H, "metin": "%s %s" % (kod, a["baslik"])}, **bicim[hal]))
+            sekil += 1
+            ok(onceki, adim_id)
+            onceki = adim_id
+    ogeler = dogrula(ogeler + oklar)
+    sekiller = [o for o in ogeler if o["tur"] in SEKILLER]
+    return {"ogeler": ogeler, "kutu": sekil, "ok": len(oklar), "genislik": max(o["x"] + o["g"] for o in sekiller), "yukseklik": max(o["y"] + o["h"] for o in sekiller),
+            "yeni_sayilar": [], "zaman": time.time(), "kaynak": "calisma", "ad": ad}
+
+
 def dm(kullanici, kimlik, talimat):
     """Dil modeli sema onerir. Doner: {"ogeler", "kutu", "ok", "genislik", "yukseklik", "yeni_sayilar", "zaman"}.
     Kayda yazmaz."""
@@ -682,6 +729,11 @@ def islem(kullanici, ad, govde):
         surum_don(kullanici, kimlik, govde.get("no"))
     elif ad == "dm":
         cikti["oneri"] = dm(kullanici, kimlik, govde.get("talimat"))
+    elif ad == "calisma_sema":
+        DEFTER.oku(kullanici, kimlik)                   # (tahta kullanicinin mi)
+        if not isinstance(govde.get("_durum"), dict):   # (calismayi backend dogrular ve durumunu ekler)
+            raise AdimHatasi("Açık çalışma okunamadı; önce Model Platformu'nda bir çalışma açın.")
+        cikti["oneri"] = calisma_semasi(govde["_durum"], govde.get("_calisma"))
     elif ad == "gorsel_ekle":
         cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
     elif ad == "ac":
@@ -693,7 +745,7 @@ def islem(kullanici, ad, govde):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["tahtalar"] = liste(kullanici)
     cikti["silinenler"] = silinenler(kullanici)
-    if kimlik and ad == "gorsel_ekle":
+    if kimlik and ad in ("gorsel_ekle", "calisma_sema"):
         pass                                        # (yukleme cevabinda tahta geri GONDERILMEZ)
     elif kimlik and ad != "kaydet":
         cikti["acik"] = ac(kullanici, kimlik)       # (kaydette tahta geri GONDERILMEZ: buyuk olabilir, ekrandaki hali gecerlidir)
