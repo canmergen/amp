@@ -8923,5 +8923,42 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .nt-bt-kat.kapali { opacity: 1; color: var(--kirmizi); }
 .nt-bt-kat.kapali svg { transform: rotate(-90deg); }
 .nt-bt-kat[hidden] { display: none; }
+/* ---------------------------------------------------------------------------
+   SAYFA KAYMASIN: hata / bilgi mesajları, bağlama göre çıkan araçlar ve küçük formlar içeriğin ÜSTÜNE biner (yer kaplamaz);
+   çıkınca ya da kalkınca sayfa aşağı yukarı OYNAMAZ.
+   .yz-bildirim : yüzen mesaj (Notlar, Tasarım Tahtası: sağ kutunun alt ortasında; .yz-sabit: ekranın alt ortasında)
+   .nt-yuzen    : Notlar'da yazı alanının üst kenarında yüzen araçlar (.nt-yuzen-alt: alt kenarda)
+   --------------------------------------------------------------------------- */
+.yz-bildirim { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); z-index: 60; margin: 0; box-sizing: border-box; width: max-content; max-width: min(640px, calc(100% - 32px));
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 2px solid var(--metin); border-left: 6px solid var(--kirmizi, #c0392b); border-radius: 10px; background: var(--yuzey); color: var(--metin);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22); text-align: left; line-height: 1.4; }
+.yz-bildirim[hidden] { display: none; }
+.yz-bildirim b { display: inline; margin: 0; white-space: nowrap; }
+.yz-bildirim.yz-bilgi { border-left-color: var(--metin); background: var(--yuzey); }
+.yz-bildirim.yz-sabit { position: fixed; bottom: 28px; }
+#not-kok .yz-bildirim { bottom: 92px; }
+.yz-kapat { position: relative; flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 6px; background: transparent; cursor: pointer; }
+.yz-kapat:hover { background: var(--yuzey-alt); }
+.yz-kapat::before, .yz-kapat::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; background: var(--metin); transform: translate(-50%, -50%) rotate(45deg); }
+.yz-kapat::after { transform: translate(-50%, -50%) rotate(-45deg); }
+/* (katman sırası: tablo / satır tutamaçları 4 < yüzen araçlar 5 < araç çubuğu ve açılır pencereleri 6 < seçim çubuğu 7 < «/» menüsü 8 < formül kutusu 9) */
+.nt-yuzen { position: relative; flex: 0 0 0; height: 0; min-height: 0; z-index: 5; }
+.nt-yuzen-ic { position: absolute; left: 12px; right: 12px; top: 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.nt-yuzen-ic > * { pointer-events: auto; max-width: 100%; box-sizing: border-box; }
+#not-kok .nt-yuzen-ic > .nt-arac-ek, #not-kok .nt-yuzen-ic > .nt-bag-form, #not-kok .nt-yuzen-ic > .nt-renk-form, #not-kok .nt-yuzen-ic > .nt-tahta-form, #not-kok .nt-yuzen-ic > .nt-sayfa-form, #not-kok .nt-yuzen-ic > .nt-arac-bilgi,
+#not-kok .nt-yuzen-sag > .nt-disari-satir { padding: 6px 10px; border: 2px solid var(--metin); border-radius: 10px; background: var(--yuzey); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18); }
+#not-kok .nt-yuzen-sag { z-index: 10; }
+#not-kok .nt-sag.yrm-acik .nt-yuzen-ic { right: 342px; }      /* (yorum paneli açıkken araçlar panelin altına girmez) */
+/* (yazının üstündeki boşluk yüzen araç satırı kadardır: araçlar çıkınca notun ilk satırını kapatmaz) */
+#not-kok .nt-metin:not([data-en="a4"]) { padding-top: 50px; }
+#not-kok .nt-yuzen-ic > .nt-arac-ek { padding: 4px 8px; }
+#not-kok .nt-yuzen-sag > .nt-disari-satir { position: absolute; right: 12px; top: 2px; margin: 0; flex-wrap: nowrap; }
+#not-kok .nt-yuzen-sag > .nt-ic-panel { position: absolute; right: 12px; top: 2px; width: 340px; max-width: calc(100% - 24px); max-height: 380px; box-sizing: border-box; border: 2px solid var(--metin); border-radius: 10px; background: var(--yuzey); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18); }
+#not-kok .nt-yuzen-sag > .nt-ic-panel { top: 6px; }
+.nt-ic-dugme[aria-pressed="true"]:hover { background: var(--metin); color: var(--yuzey); }      /* (açıkken üstüne gelince yazısı kaybolmasın) */
+.yrm-panel.yrm-yan .gl-cip, .yrm-panel.yrm-yan .kts-cip { white-space: nowrap; }
+#not-kok .nt-metin + .nt-bul { border-bottom: 0; border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); }
+/* Tasarım Tahtası: yorum paneli çizimin SAĞINDA, üstüne binerek açılır (çizim aşağı kaymaz) */
+#tt-kok .tt-sag > .yrm-panel.yrm-yan { position: absolute; right: 0; width: 330px; max-width: 80%; max-height: none; z-index: 8; box-sizing: border-box; border-left: 2px solid var(--metin); border-bottom: 0; box-shadow: -8px 0 20px rgba(0, 0, 0, 0.12); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sbe32cded5c; }
+:root { --amp-stil-surum: sa469896ba5; }

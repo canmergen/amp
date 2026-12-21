@@ -31829,7 +31829,7 @@ function gpCiz() {
     const kok = document.getElementById("gp-kok");
     if (!kok) return;
     kok.textContent = "";
-    if (GP.hata) { const h = elYap("div", "gl-olcum-uyari gp-hata"); h.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", GP.hata)); kok.appendChild(h); }
+    if (GP.hata) { const h = elYap("div", "gl-olcum-uyari yz-bildirim yz-sabit gp-hata"); h.setAttribute("role", "status"); yzBildirim(h, GP.hata, false, () => { GP.hata = ""; h.hidden = true; }); kok.appendChild(h); }
     if (GP.acik) { gpPanoCiz(kok); return; }
     const ust = elYap("div", "gp-ust");
     ust.append(elYap("h2", "gp-baslik", "Gösterge Paneli"), elYap("span", "gp-alt-baslik", "Kendi panolarınızı kurun; analizleri sürükleyip bırakın, yerini ve boyutunu değiştirin."));
@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sbe32cded5c", html: "h6004131467" };
+const AMP_DOSYA_SURUM = { stil: "sa469896ba5", html: "h6004131467" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32209,6 +32209,16 @@ function ntIstek(islem, ek) {
         }).catch(() => ({ tamam: false, hata: "Sunucuya ulaşılamadı; yeniden deneyin." }));
 }
 const ntEl = sinif => document.querySelector("#not-kok " + sinif);
+/* YÜZEN BİLDİRİM: hata ve kısa bilgi mesajları sayfada YER KAPLAMAZ (içeriğin üstüne biner): çıkınca / kalkınca sayfa
+   AŞAĞI YUKARI KAYMAZ. Bilgi kendiliğinden kalkar; hata, kapatma düğmesine basılana ya da sonraki başarılı işleme kadar durur. */
+function yzBildirim(h, metin, bilgi, kapat) {
+    if (!h) return;
+    h.textContent = ""; h.hidden = !metin; h.classList.toggle("yz-bilgi", !!bilgi);
+    if (!metin) return;
+    if (!bilgi) h.appendChild(elYap("b", "", "İşlem yapılamadı"));
+    h.appendChild(elYap("span", "", metin));
+    if (!bilgi && kapat) { const b = elYap("button", "yz-kapat"); b.type = "button"; b.title = "Mesajı kapat"; b.setAttribute("aria-label", "Mesajı kapat"); b.onclick = kapat; h.appendChild(b); }
+}
 function notlarAc() {
     NT.tahtaOn = {};                                      /* (gömülü tahtaların resmi her gelişte yeniden üretilir: tahta bu arada değişmiş olabilir) */
     const acikEl = ntMetinEl();
@@ -32745,7 +32755,7 @@ function ntTahtaResmi(g, sahip) {
     }) };
     return NT.tahtaOn[id].bekleyen.then(v => { if (g.isConnected) koy(v); });
 }
-/* Tahta seçme satırı (araç çubuğunun altında): kullanıcının tahtaları çip olarak listelenir; basınca imlecin olduğu yere eklenir. */
+/* Tahta seçme satırı (yazının üstünde yüzer): kullanıcının tahtaları çip olarak listelenir; basınca imlecin olduğu yere eklenir. */
 function ntTahtaFormCiz() {
     const kap = ntEl(".nt-tahta-form"), dg = ntEl(".nt-ab-tahta");
     if (dg) dg.setAttribute("aria-expanded", NT.tahtaForm ? "true" : "false");
@@ -33309,7 +33319,7 @@ function ntGirinti(yon) {
         if (g) b.setAttribute("data-girinti", String(g)); else b.removeAttribute("data-girinti");
     });
 }
-/* Renk seçenekleri: araç çubuğunun altındaki satır (yazı rengi / vurgu rengi); seçince hemen uygulanır */
+/* Renk seçenekleri: yazının üstünde yüzen satır (yazı rengi / vurgu rengi); seçince hemen uygulanır */
 function ntPaletCiz() {
     const kap = ntEl(".nt-renk-form");
     if (!kap) return;
@@ -33507,7 +33517,7 @@ function ntSayiOku(t) {
     const s_ = String(t || "").replace(/\u00a0/g, " ").trim().replace(/^%\s*|\s*%$/g, ""), m = /^([+-]?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(s_);
     return m ? { deger: parseFloat(m[1] + m[2].replace(/\./g, "") + (m[3] ? "." + m[3] : "")), basamak: m[3] ? m[3].length : 0 } : null;
 }
-/* Bağlantı: adres araç çubuğunun altındaki satırda yazılır (tarayıcının sorma penceresi kullanılmaz) */
+/* Bağlantı: adres yazının üstünde yüzen satırda yazılır (tarayıcının sorma penceresi kullanılmaz) */
 /* Bağlantıyı aç: web adresi yeni sekmede; İÇ BAĞLANTI (amp:not / amp:tahta) uygulamanın içinde o notu / tahtayı açar. */
 function ntBagAc(adres) {
     const m = NT_IC_BAG.exec(adres || "");
@@ -33621,7 +33631,7 @@ function ntGorselYukle(dosya) {
         ntIcerikDegisti(true); ntGecmisIsle(); ntAracBilgi(); ntAracDurum();
     }).catch(() => { NT.gorselIs--; NT.aracHata = "Görsel okunamadı."; ntAracBilgi(); });
 }
-/* Yükleme durumu ve hata (araç çubuğunun altında) */
+/* Yükleme durumu ve hata (yazının üstünde yüzer) */
 function ntAracBilgi() {
     const kap = ntEl(".nt-arac-bilgi");
     if (!kap) return;
@@ -33959,7 +33969,7 @@ function yrmAlintiyaGit(tur, y) {
     if (a && m) { const r = a.aralik.getBoundingClientRect(), mr = m.getBoundingClientRect(); if (r.top < mr.top + 20 || r.bottom > mr.bottom - 20) m.scrollTop += (r.top - mr.top - mr.height / 3) / (mr.height / (m.offsetHeight || 1)); }
     yrmCiz(tur, true);
 }
-/* Düğmenin yazısı ve panel. Notlarda panel yazının SAĞINDA durur (yazı ve yorum birlikte görünür); tahtada başlığın altında.
+/* Düğmenin yazısı ve panel. Notlarda panel yazının SAĞINDA durur (yazı ve yorum birlikte görünür); tahtada çizimin sağında, ÜSTÜNE binerek (tahta kaymaz).
    zorla değilse ve kullanıcı yorum yazıyorsa panel yeniden çizilmez (kendiliğinden kayıt listeyi yenilerken odak kaybolmasın).
    Yorumlar ZİNCİRDİR: baş yorum + yanıtları; zincir «Çözüldü» yapılınca gizlenir («Çözülenler» çipi gösterir). */
 function yrmCiz(tur, zorla) {
@@ -33976,8 +33986,8 @@ function yrmCiz(tur, zorla) {
     if (!p) { if (tur === "not") ntYorumIsaretle(); return; }
     if (!zorla && acik && !p.hidden && p.dataset.anahtar === anahtar && p.contains(document.activeElement)) return;
     p.hidden = !acik; p.dataset.anahtar = anahtar; p.textContent = "";
-    p.classList.toggle("yrm-yan", tur === "not");
-    if (tur === "not") { yrmYerlestir(); ntYorumIsaretle(); }
+    p.classList.toggle("yrm-yan", tur === "not" || !!yrmTahtaAlan());
+    if (tur === "not") { yrmYerlestir(); ntYorumIsaretle(); } else yrmTahtaYer();
     if (!acik) return;
     const zincirler = (liste || []).filter(y => !y.ust).map(b => ({ bas: b, yanitlar: liste.filter(y => y.ust === b.id) })), cozulen = zincirler.filter(z => z.bas.cozuldu).length;
     const ust = elYap("div", "yrm-ust");
@@ -34037,7 +34047,16 @@ function yrmYerlestir() {
     if (sag.classList.contains("yrm-acik") !== acik) { sag.classList.toggle("yrm-acik", acik); ntSayfalaBekle(); ntTkYerlestir(); }
     if (acik) { p.style.top = m.offsetTop + "px"; p.style.height = m.offsetHeight + "px"; }
 }
-window.addEventListener("resize", () => { if (acikSayfa() === "notlar") yrmYerlestir(); });
+window.addEventListener("resize", () => { if (acikSayfa() === "notlar") yrmYerlestir(); else if (acikSayfa() === "tasarim") yrmTahtaYer(); });
+/* Tahtada yorum paneli çizimin SAĞINDA, çizimin ÜSTÜNE binerek açılır (çizim alanının boyunda): açılınca tahta aşağı kaymaz. */
+const yrmTahtaAlan = () => document.querySelector("#tt-kok .tt-sag > .tt-alan") || document.querySelector("#tt-kok .tt-sag .tt-oku-alan");
+function yrmTahtaYer() {
+    const p = document.querySelector("#tt-kok .yrm-panel"), alan = yrmTahtaAlan(), sag = document.querySelector("#tt-kok .tt-sag");
+    if (!p || !alan || !sag || p.hidden) return;
+    const olcek = ekranOlcegi() || 1, a = alan.getBoundingClientRect(), s = sag.getBoundingClientRect();
+    p.style.top = Math.round((a.top - s.top) / olcek - sag.clientTop) + "px";      /* (konum, kutunun kenar çizgisinin İÇİNDEN ölçülür) */ p.style.height = Math.round(a.height / olcek) + "px";
+    if (!alan.yrmGozlem && window.ResizeObserver) { alan.yrmGozlem = new ResizeObserver(yrmTahtaYer); alan.yrmGozlem.observe(alan); }
+}
 /* ---- NOTTA YAZIYA BAĞLI YORUM: alıntı yazıda ARANIR ve işaretlenir. Notun içeriği DEĞİŞMEZ (işaret tarayıcının vurgu
    katmanıyla çizilir; kayda, dışa aktarmaya girmez). Yazı değişip alıntı bulunamazsa yorum alıntısıyla panelde kalır. ---- */
 function ntYaziHaritasi(el) {
@@ -34747,6 +34766,25 @@ function ntAracCiz(kap) {
     kap.appendChild(ek);
 }
 /* Düğmelerin basılı / kapalı hali ve bağlama göre ek düğmeler (imleç tablodaysa tablo, görsel seçiliyse görsel) */
+/* Yüzen araçların yeri: yazı alanının ÜST kenarı. İmleç (ya da seçili görsel) tam orada kalıp araçların altında kalacaksa
+   alt kenara iner; yer bir kez seçilince imleç yeniden altında kalmadıkça değişmez (gidip gelmez). Yazı hiç kaymaz. */
+function ntYuzenYer() {
+    const ic = ntEl(".nt-yuzen-ic"), m = ntMetinEl();
+    if (!ic || !m) return;
+    const yuk = ic.offsetHeight;
+    if (!yuk) { ic.classList.remove("nt-yuzen-alt"); ic.style.top = ""; return; }
+    const olcek = ekranOlcegi() || 1, mr = m.getBoundingClientRect(), sc = window.getSelection(), boy = m.clientHeight, pay = yuk + 14;
+    let k = NT.seciliGorsel && m.contains(NT.seciliGorsel) ? NT.seciliGorsel.getBoundingClientRect() : null;
+    if (!k && sc && sc.rangeCount && m.contains(sc.anchorNode)) { const r = sc.getRangeAt(0); k = r.getBoundingClientRect();
+        if (!k.height && !k.width) { const d = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement; k = d && d !== m ? d.getBoundingClientRect() : null; } }
+    let alt = ic.classList.contains("nt-yuzen-alt");
+    if (k) { const ustte = (k.top - mr.top) / olcek < pay, dipte = (k.bottom - mr.top) / olcek > boy - pay;
+        if (ustte && !dipte) alt = true; else if (dipte && !ustte) alt = false; }
+    ic.classList.toggle("nt-yuzen-alt", alt);
+    ic.style.top = alt ? Math.max(6, boy - yuk - 8) + "px" : "";
+}
+/* «Dışa Aktar» seçenekleri açıkken dışarı tıklanınca kapanır (açılır pencere gibi). */
+document.addEventListener("pointerdown", e => { if (NT.disariAcik && e.target && e.target.closest && !e.target.closest(".nt-disari-satir") && !e.target.closest(".nt-disari-dugme")) { NT.disariAcik = false; ntDisariCiz(); } }, true);
 function ntAracDurum() {
     const kap = ntEl(".nt-arac"), el = ntMetinEl();
     if (!kap || !el) return;
@@ -34776,7 +34814,7 @@ function ntAracDurum() {
     if (i) i.disabled = NT.gecmisNo >= NT.gecmis.length - 1;
     const gorsel = NT.seciliGorsel && el.contains(NT.seciliGorsel) ? NT.seciliGorsel : null, tablo = gorsel ? null : ntYakin("table");
     const kodBlok = gorsel || tablo ? null : ntYakin("pre"), yapiskan = gorsel || tablo || kodBlok ? null : ntYakin("blockquote[data-not]");
-    const baglam = gorsel ? (gorsel.dataset.tahta ? "tahta" : "gorsel") : tablo ? "tablo" : kodBlok ? "kod" : yapiskan ? "not" : "", ek = kap.querySelector(".nt-arac-ek");
+    const baglam = gorsel ? (gorsel.dataset.tahta ? "tahta" : "gorsel") : tablo ? "tablo" : kodBlok ? "kod" : yapiskan ? "not" : "", ek = ntEl(".nt-arac-ek");
     if (ek && baglam === "not" && ek.dataset.baglam === "not") ntYapiskanDurum(ek, yapiskan);
     if (ek && ek.dataset.baglam !== baglam) {
         ek.dataset.baglam = baglam;
@@ -34823,6 +34861,7 @@ function ntAracDurum() {
     }
     if (kodBlok && ek) NT_KOD_DIL.forEach(x => { const b = ek.querySelector(".nt-ab-k-" + (x[0] || "duz")); if (b) b.setAttribute("aria-pressed", (kodBlok.getAttribute("data-dil") || "") === x[0] ? "true" : "false"); });
     if (gorsel && ek) ["", "25", "50", "75", "100"].forEach(en => { const b = ek.querySelector(".nt-ab-g-" + (en || "ozgun")); if (b) b.setAttribute("aria-pressed", (gorsel.getAttribute("data-en") || "") === en ? "true" : "false"); });
+    ntYuzenYer();
 }
 function ntGorselSec(g) {
     const el = ntMetinEl();
@@ -36143,7 +36182,6 @@ function ntCiz() {
     const eskiEl = ntMetinEl();
     if (eskiEl && NT.acik && eskiEl.ntAcik === NT.acik) NT.acik.taslak = eskiEl.innerHTML;
     kok.textContent = "";
-    if (NT.hata) { const h = elYap("div", "gl-olcum-uyari nt-hata"); h.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", NT.hata)); kok.appendChild(h); }
     const ust = elYap("div", "gp-ust");
     ust.append(elYap("h2", "gp-baslik", "Notlar"), elYap("span", "gp-alt-baslik", "Notlarınız ortak alanda görünür; yazdıkça kendiliğinden kaydedilir."));
     /* NOTLARIMA SOR: soru kutusu başlık satırının sağında; cevap başlığın altında, bütün genişlikte açılır */
@@ -36298,9 +36336,20 @@ function ntCiz() {
         /* ÜST BİLGİ: notun yeri (klasör › üst sayfa), etiketleri ve işaretleri TEK ince satırda; altında (varsa) alt sayfalar */
         const ustBilgi = elYap("div", "nt-ust-bilgi");
         ustBilgi.append(yol, etiketSatir);
-        sag.append(bas, ustBilgi, geriBag, disariSatir, surPanel, icPanel, yrmPanelYap(), serit, bagForm, renkForm, tahtaForm, sayfaForm, bulForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
+        /* YÜZEN ARAÇLAR: bağlam satırı (tablo / kod / görsel / yapışkan not araçları), küçük formlar (bağlantı, renk, tahta, sayfa),
+           yükleme bilgisi ve «Dışa Aktar» seçenekleri yazının ÜSTÜNE biner, yer kaplamaz: açılıp kapanınca yazı KAYMAZ. */
+        const yuzen = elYap("div", "nt-yuzen"), yuzenIc = elYap("div", "nt-yuzen-ic"), ekSatir = serit.querySelector(".nt-arac-ek"), disariKap = elYap("div", "nt-yuzen nt-yuzen-sag"), icKap = elYap("div", "nt-yuzen nt-yuzen-sag");
+        if (ekSatir) yuzenIc.appendChild(ekSatir);
+        yuzenIc.append(bagForm, renkForm, tahtaForm, sayfaForm, aracBilgi);
+        yuzen.appendChild(yuzenIc); disariKap.appendChild(disariSatir); icKap.appendChild(icPanel);
+        new MutationObserver(ntYuzenYer).observe(yuzenIc, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+        metin.addEventListener("scroll", ntYuzenYer, { passive: true });
+        /* («Bul» çubuğu yazının ALTINDA açılır: yazı alanı alttan kısalır, yazının yeri değişmez) */
+        sag.append(bas, ustBilgi, geriBag, disariKap, surPanel, yrmPanelYap(), serit, icKap, dosya, yuzen, metin, bulForm, alt, elYap("div", "nt-dm"));
         sag.dataset.taslak = taslak !== undefined ? "1" : "";
     }
+    if (NT.hata) { const h = elYap("div", "gl-olcum-uyari yz-bildirim nt-hata"); h.setAttribute("role", "status");      /* (sağ kutunun içinde YÜZER: sayfayı kaydırmaz) */
+        yzBildirim(h, NT.hata, false, () => { NT.hata = ""; h.hidden = true; }); sag.appendChild(h); }
     govde.append(sol, sag);
     kok.appendChild(govde);
     ntListeCiz();
@@ -37627,8 +37676,8 @@ function ttCevir(yatay) {
     ttDegisti(); ttCiz();
 }
 /* ==================== HİZALAMA KOLAYLIĞI ====================
-   TOPARLA (tek tık; hesap kodla, dil modeli yok): neredeyse aynı boyda olan şekiller AYNI boya, neredeyse aynı hizada
-   olanlar AYNI hizaya, neredeyse eşit aralıklı olanlar EŞİT aralığa getirilir. Kapsam: seçimde en az iki şekil varsa
+   TOPARLA (tek tık; hesap kodla, dil modeli yok): neredeyse aynı boyda olan şekiller AYNI boya, alt alta / yan yana duran
+   (ortası yakın ya da izdüşümü örtüşen) şekiller AYNI hizaya, neredeyse eşit aralıklı olanlar EŞİT aralığa getirilir. Kapsam: seçimde en az iki şekil varsa
    onlar; yoksa tahtadaki bütün şekiller (kilitli, döndürülmüş ve gruplu şekiller hariç). Bilerek farklı çizilmiş olan
    (boyu / yeri belirgin farklı) şekle dokunulmaz. Tek adımda geri alınır. Döner: değişen şekil sayısı.
    KOMŞUYA UYDUR (tek şekil seçiliyken): en yakın şekille aynı hizaya / aynı boya getirir.
@@ -37645,12 +37694,35 @@ function ttToparla() {
     const kumele = (deger, tol) => { const k = []; dg.slice().sort((a, b) => deger(a) - deger(b)).forEach(o => { const son = k[k.length - 1]; if (son && deger(o) - deger(son[son.length - 1]) <= tol(o, son[son.length - 1])) son.push(o); else k.push([o]); }); return k.filter(x => x.length > 1); };
     const ani0 = ttAni();                                  /* (bir şey değişirse geri alma noktası olur) */
     /* 1) BOY: genişliği / yüksekliği %15 içinde olanlar kümenin en büyüğüne gelir (ortası yerinde kalır) */
-    kumele(o => o.g, (a, b) => Math.max(a.g, b.g) * 0.15).forEach(k => { const g = ttYuvarla(Math.max.apply(null, k.map(o => o.g))); k.forEach(o => { o.x = ttYuvarla(o.x + (o.g - g) / 2); o.g = g; }); });
-    kumele(o => o.h, (a, b) => Math.max(a.h, b.h) * 0.15).forEach(k => { const h = ttYuvarla(Math.max.apply(null, k.map(o => o.h))); k.forEach(o => { o.y = ttYuvarla(o.y + (o.h - h) / 2); o.h = h; }); });
-    /* 2) HİZA: ortaları (küçük olanın boyunun %35'i içinde) yakın olanlar aynı sütuna / satıra oturur */
-    const sutunlar = kumele(o => o.x + o.g / 2, (a, b) => Math.min(a.g, b.g) * 0.35), satirlar = kumele(o => o.y + o.h / 2, (a, b) => Math.min(a.h, b.h) * 0.35);
-    sutunlar.forEach(k => { const m = ort(k.map(o => o.x + o.g / 2)); k.forEach(o => { o.x = ttYuvarla(m - o.g / 2); }); });
-    satirlar.forEach(k => { const m = ort(k.map(o => o.y + o.h / 2)); k.forEach(o => { o.y = ttYuvarla(m - o.h / 2); }); });
+    let boyKume = 0;
+    kumele(o => o.g, (a, b) => Math.max(a.g, b.g) * 0.15).forEach(k => { boyKume++; const g = ttYuvarla(Math.max.apply(null, k.map(o => o.g))); k.forEach(o => { o.x = ttYuvarla(o.x + (o.g - g) / 2); o.g = g; }); });
+    kumele(o => o.h, (a, b) => Math.max(a.h, b.h) * 0.15).forEach(k => { boyKume++; const h = ttYuvarla(Math.max.apply(null, k.map(o => o.h))); k.forEach(o => { o.y = ttYuvarla(o.y + (o.h - h) / 2); o.h = h; }); });
+    /* 2) HİZA: iki şekil AYNI SÜTUNDADIR, ortaları yakınsa (küçüğün eninin %35'i içinde) ya da ALT ALTA durup (dikeyde örtüşmeden)
+       yatayda en az küçüğün eninin dörtte biri kadar örtüşüyorsa ve enleri BENZERSE (küçüğü büyüğünün en az %60'ı: büyük bir
+       kutunun yanındaki küçük etiket bilerek öyle konmuş olabilir); satır için aynısı, eksenler yer değiştirerek. Birbirine
+       bağlı şekiller bir kümedir; küme ortalarının ortalamasına hizalanır. Hizalama şekilleri ÜST ÜSTE bindirecekse (ör. geniş
+       bir başlığın altında yan yana duran kutular) o küme geri alınır ve yalnız ortası yakın olanlar hizalanır. */
+    const ortus = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0), carpisir = (p, q) => ortus(p.x, p.x + p.g, q.x, q.x + q.g) > 0.5 && ortus(p.y, p.y + p.h, q.y, q.y + q.h) > 0.5;
+    const engel = TT.acik.ogeler.filter(q => (ttSekilMi(q) || q.tur === "resim"));
+    const yakin = (p, q, yer, boy) => Math.abs(p[yer] + p[boy] / 2 - q[yer] - q[boy] / 2) <= Math.min(p[boy], q[boy]) * 0.35;
+    const dizili = (p, q, yer, boy, oyer, oboy) => Math.min(p[boy], q[boy]) >= Math.max(p[boy], q[boy]) * 0.6 && ortus(p[oyer], p[oyer] + p[oboy], q[oyer], q[oyer] + q[oboy]) <= 0 && ortus(p[yer], p[yer] + p[boy], q[yer], q[yer] + q[boy]) >= Math.min(p[boy], q[boy]) * 0.25;
+    const bagli = (liste, iliski) => { const ust = liste.map((_, n) => n), bul = n => ust[n] === n ? n : (ust[n] = bul(ust[n]));
+        for (let n = 0; n < liste.length; n++) for (let m = n + 1; m < liste.length; m++) if (iliski(liste[n], liste[m])) ust[bul(n)] = bul(m);
+        const k = {}; liste.forEach((o, n) => { (k[bul(n)] = k[bul(n)] || []).push(o); });
+        return Object.keys(k).map(x => k[x]).filter(x => x.length > 1); };
+    const hizala = (kume, yer, boy) => { const m = ort(kume.map(o => o[yer] + o[boy] / 2)), eski = kume.map(o => o[yer]), once_ = new Set();
+        kume.forEach(o => engel.forEach(q => { if (q !== o && carpisir(o, q)) once_.add(o.id + "|" + q.id); }));
+        kume.forEach(o => { o[yer] = ttYuvarla(m - o[boy] / 2); });
+        if (!kume.some(o => engel.some(q => q !== o && carpisir(o, q) && !once_.has(o.id + "|" + q.id)))) return true;
+        kume.forEach((o, n) => { o[yer] = eski[n]; }); return false; };
+    let iliskili = 0;                                     /* (hizalanabilecek küme sayısı: mesaj buna göre yazılır) */
+    const eksen = (yer, boy, oyer, oboy) => { const tamam = [];
+        bagli(dg, (p, q) => yakin(p, q, yer, boy) || dizili(p, q, yer, boy, oyer, oboy)).forEach(k => { iliskili++;
+            if (hizala(k, yer, boy)) tamam.push(k); else bagli(k, (p, q) => yakin(p, q, yer, boy)).forEach(k2 => { if (hizala(k2, yer, boy)) tamam.push(k2); }); });
+        return tamam; };
+    const sutunlar = eksen("x", "g", "y", "h"), satirlar = eksen("y", "h", "x", "g");
+    /* (yalnız İKİ şekil varsa ve hiçbir ilişkileri yoksa: kullanıcı hizalansın diye bastı; baskın yöne göre aynı sütuna / satıra gelirler) */
+    if (!iliskili && dg.length === 2) { const p = dg[0], q = dg[1], dikey = Math.abs(q.y + q.h / 2 - p.y - p.h / 2) >= Math.abs(q.x + q.g / 2 - p.x - p.g / 2); iliskili++; hizala(dg, dikey ? "x" : "y", dikey ? "g" : "h"); }
     /* 3) ARALIK: aynı sütundaki / satırdaki en az üç şeklin aralıkları birbirine yakınsa eşitlenir (ilk ve son yerinde kalır) */
     const esitle = (k, yer, boy) => { if (k.length < 3) return; const s_ = k.slice().sort((a, b) => a[yer] - b[yer]), ar = s_.slice(1).map((o, i) => o[yer] - s_[i][yer] - s_[i][boy]);
         if (Math.min.apply(null, ar) < 0 || Math.max.apply(null, ar) - Math.min.apply(null, ar) > Math.max(12, ort(ar) * 0.5)) return;
@@ -37659,7 +37731,7 @@ function ttToparla() {
     sutunlar.forEach(k => esitle(k, "y", "h")); satirlar.forEach(k => esitle(k, "x", "g"));
     dg.forEach(o => { if (ttSekilMi(o)) ttMetneSigdir(o); });
     const degisen = dg.filter(o => once.get(o.id) !== ani(o)).length;
-    if (!degisen) { (TT.bilgi = "Şekiller zaten hizalı", ttBilgiYaz()); return 0; }
+    if (!degisen) { (TT.bilgi = iliskili || boyKume ? "Şekiller zaten hizalı" : "Birbirine yakın duran şekil yok. Hizalamak için şekilleri seçip soldaki «Hizala» düğmelerini kullanın", ttBilgiYaz()); return 0; }
     ttGecmiseYaz(ani0);
     ttOklariGuncelle(); ttDegisti(); ttCiz();
     TT.bilgi = ftBinlik(degisen) + " şekil toparlandı"; ttBilgiYaz();
@@ -37802,9 +37874,9 @@ function ttOtomatikDuzen(yatay) {
 function ttHataYaz() {
     const h = ttEl(".tt-hata");
     if (!h) return;
-    h.hidden = !TT.hata;
-    h.textContent = "";
-    if (TT.hata) h.append(elYap("b", "", "İşlem yapılamadı"), elYap("span", "", TT.hata));
+    const bilgi = !TT.hata && !!TT.bilgi;                 /* (süren bilgi mesajı, araya giren çizimle silinmez) */
+    h.classList.toggle("tt-bilgi", bilgi);
+    yzBildirim(h, bilgi ? TT.bilgi : TT.hata, bilgi, () => { TT.hata = ""; ttHataYaz(); });
 }
 /* ---- görünüm ---- */
 function ttYakinlastir(kat, mx, my) {
@@ -38041,9 +38113,10 @@ function ttBas(e) {
             return;
         }
         const o = hedef && !hedef.classList.contains("tt-soluk") ? ttOge(hedef.getAttribute("data-id")) : null;
+        const cokSec = e.shiftKey || e.ctrlKey || e.metaKey;      /* Shift ya da Ctrl (Mac'te Cmd) + tık: seçime ekler / seçimden çıkarır */
         if (o && !o.kilit) {
             const uyeler = ttGrupUyeleri(o);
-            if (e.shiftKey) TT.secili = TT.secili.indexOf(o.id) === -1 ? TT.secili.filter(id => { const x = ttOge(id); return x && !x.kilit; }).concat(uyeler.filter(id => TT.secili.indexOf(id) === -1)) : TT.secili.filter(id => uyeler.indexOf(id) === -1);
+            if (cokSec) TT.secili = TT.secili.indexOf(o.id) === -1 ? TT.secili.filter(id => { const x = ttOge(id); return x && !x.kilit; }).concat(uyeler.filter(id => TT.secili.indexOf(id) === -1)) : TT.secili.filter(id => uyeler.indexOf(id) === -1);
             else if (TT.secili.indexOf(o.id) === -1) TT.secili = uyeler;
             let kopya = false;                            /* Alt ile sürükleme: seçimin kopyası taşınır, aslı yerinde kalır */
             if (e.altKey && TT.secili.length && TT.acik.ogeler.length + TT.secili.length <= TT.sinir.oge) { const kop = ttKopyalar(ttSecililer(), 0, 0); TT.acik.ogeler = TT.acik.ogeler.concat(kop); TT.secili = kop.map(x => x.id); kopya = true; }
@@ -38051,8 +38124,8 @@ function ttBas(e) {
             ttCiz();
             return;
         }
-        TT.is = { tur: "alan", x: p.x, y: p.y, kutu: null, once: e.shiftKey ? TT.secili.slice() : [], kilitli: o ? o.id : "" };
-        if (!e.shiftKey) TT.secili = [];
+        TT.is = { tur: "alan", x: p.x, y: p.y, kutu: null, once: cokSec ? TT.secili.slice() : [], kilitli: o ? o.id : "" };
+        if (!cokSec) TT.secili = [];
         ttCiz();
         return;
     }
@@ -38523,10 +38596,9 @@ function ttBilgiYaz() {
     const h = ttEl(".tt-hata");
     if (!h || !TT.bilgi) return;
     TT.hata = "";
-    h.hidden = false; h.textContent = ""; h.classList.add("tt-bilgi");
-    h.appendChild(elYap("span", "", TT.bilgi));
+    ttHataYaz();
     clearTimeout(TT.bilgiZaman);
-    TT.bilgiZaman = setTimeout(() => { TT.bilgi = ""; h.classList.remove("tt-bilgi"); ttHataYaz(); }, 3500);
+    TT.bilgiZaman = setTimeout(() => { TT.bilgi = ""; ttHataYaz(); }, Math.max(3500, TT.bilgi.length * 70));      /* (uzun mesaj okunacak kadar durur) */
 }
 /* ---- BİÇİMİ KOPYALA / YAPIŞTIR (Ctrl+Alt+C / Ctrl+Alt+V): seçili ilk öğenin biçimi (renk, zemin, dolgu, kalınlık, çizgi türü,
    tarz, köşe, saydamlık, yazı tipi / boyu / hizası, ok uçları ve biçimi) alınır; seçili öğelere, türüne UYAN alanlarıyla
@@ -38633,7 +38705,7 @@ function ttDosyaOku(dosya) {
 /* ---- menüler: ana menü, öteki şekiller, sağ tık menüsü, kısayol listesi ---- */
 const TT_KISAYOL = [["Araçlar", [["1 – 9, 0", "Araç seç"], ["Q", "Aracı seçili tut"], ["Boşluk + sürükle", "Tahtayı kaydır"], ["Çift tıklama", "Yazı yaz / yazıyı düzenle"], ["Esc", "Seçimi bırak"]]],
     ["Çizerken", [["Shift", "Kare / daire; 15°'lik açı"], ["Alt + sürükle", "Kopyasını taşı"], ["Ok tuşları", "1 kaydır (Shift ile 10)"], ["Ctrl + sürükle", "Kılavuza yapışma"]]],
-    ["Düzenleme", [["Ctrl + Z / Y", "Geri al / yinele"], ["Ctrl + C / X / V", "Kopyala / kes / yapıştır"], ["Ctrl + D", "Çoğalt"], ["Tab / Shift + Tab", "Sağına / altına bağlı şekil ekle"], ["Delete", "Sil"], ["Ctrl + A", "Tümünü seç"], ["Ctrl + G", "Grupla (Shift ile çöz)"],
+    ["Düzenleme", [["Ctrl / Shift + tık", "Seçime ekle / çıkar"], ["Ctrl + Z / Y", "Geri al / yinele"], ["Ctrl + C / X / V", "Kopyala / kes / yapıştır"], ["Ctrl + D", "Çoğalt"], ["Tab / Shift + Tab", "Sağına / altına bağlı şekil ekle"], ["Delete", "Sil"], ["Ctrl + A", "Tümünü seç"], ["Ctrl + G", "Grupla (Shift ile çöz)"],
         ["Ctrl + Shift + L", "Kilitle / kilidi aç"], ["Ctrl + ] / [", "Bir öne / arkaya (Shift ile en)"], ["Shift + H / V", "Yatay / dikey çevir"], ["Ctrl + K", "Bağlantı"], ["Ctrl + F", "Tahtada bul"], ["Ctrl + Alt + C / V", "Biçimi kopyala / yapıştır"]]],
     ["Görünüm", [["Ctrl + teker", "Yakınlaştır"], ["Ctrl + 0", "%100"], ["Shift + 1", "Sığdır"], ["G", "Izgara"], ["F", "Çerçeve"], ["I", "Resim ekle (Ctrl + V: panodaki resim)"], ["Ctrl + S", "Kaydet"], ["?", "Bu liste"]]],
     ["Sunum (menüden açılır)", [["→ / ↓ / Boşluk", "Sonraki durak"], ["← / ↑", "Önceki durak"], ["Home / End", "İlk / son durak"], ["Esc", "Sunumdan çık"]]]];
@@ -39385,8 +39457,8 @@ function ttSayfaCiz() {
     if (!kok) return;
     kok.textContent = "";
     TT.panelAni = "";
-    const hata = elYap("div", "gl-olcum-uyari tt-hata");
-    kok.appendChild(hata);
+    const hata = elYap("div", "gl-olcum-uyari yz-bildirim tt-hata");      /* (sağ kutunun içinde YÜZER: sayfayı kaydırmaz) */
+    hata.hidden = true; hata.setAttribute("role", "status");
     const ust = elYap("div", "gp-ust");
     ust.append(elYap("h2", "gp-baslik", "Tasarım Tahtası"), elYap("span", "gp-alt-baslik", "Tahtalarınız ortak alanda görünür; çizdikçe kendiliğinden kaydedilir."));
     kok.appendChild(ust);
@@ -39487,7 +39559,7 @@ function ttSayfaCiz() {
         alt.append(dg("eksi", "tt-uzak", "Uzaklaştır (Ctrl + teker)", () => ttYakinlastir(1 / 1.2), "Uzaklaştır"), yuzde, dg("arti", "tt-yakinlas", "Yakınlaştır (Ctrl + teker)", () => ttYakinlastir(1.2), "Yakınlaştır"),
             dg("sigdir", "tt-sigdir", "Bütün çizimi görünen alana sığdır (Shift+1)", () => ttSigdir(), "Sığdır"), elYap("span", "tt-ada-ayrac"),
             dg("geri", "tt-geri-al", "Geri al (Ctrl+Z)", () => ttGeri(-1), "Geri al"), dg("ileri", "tt-yinele", "Yinele (Ctrl+Y)", () => ttGeri(1), "Yinele"), elYap("span", "tt-ada-ayrac"),
-            dg("toparla", "tt-toparla", "Toparla: neredeyse aynı boydaki şekilleri aynı boya, neredeyse aynı hizadakileri aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız seçililer). Geri alınabilir", ttToparla, "Toparla"));
+            dg("toparla", "tt-toparla", "Toparla: yakın boydaki şekilleri aynı boya, alt alta ya da yan yana duranları aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız seçililer). Geri alınabilir", ttToparla, "Toparla"));
         /* sağ alt: kısayol listesi */
         const yardim = dg("yardim", "tt-yardim", "Kısayollar (?)", () => ttMenuAc("kisayol"), "Kısayollar");
         yardim.setAttribute("aria-haspopup", "dialog");
@@ -39529,6 +39601,7 @@ function ttSayfaCiz() {
         yol.setAttribute("role", "group"); yol.setAttribute("aria-label", "Tahtanın klasörü ve işaretleri");
         sag.append(bas, yol, surumPanel, alan, elYap("div", "nt-dm tt-dm"));
     }
+    sag.appendChild(hata);
     govde.append(sol, sag);
     kok.appendChild(govde);
     ttHataYaz();
@@ -39603,7 +39676,7 @@ const AS_KL = (() => {
             { no: "4", ad: "Araç Çubuğu · «Ekle» Penceresi", satirlar: [
                 [[S("tablo")], "Tablo", "Tablo penceresini açar: kareli ızgarada fareyi SÜRÜKLEYEREK ya da tıklayarak satır × sütun seçilir (klavyede ok tuşları, Enter). Seçilen boyut ızgaranın altında yazar; bırakınca tablo imlecin olduğu yere eklenir, ilk satırı başlıktır. İmleç bir tablodaysa yeni tablo onun altına konur."],
                 [[C("Kendiliğinden", 1), C("Virgül"), D("Tabloya Çevir", 1)], "Seçili Yazıdan Tablo («Tablo» penceresi)", "Notta SEÇİLİ satırları tabloya çevirir: her satır bir tablo satırı olur, hücreler ayraçla bölünür (Kendiliğinden, Sekme, Noktalı Virgül, Virgül, Dikey Çizgi). «İlk Satır Başlık» çipi ilk satırı başlık yapar. Olacak tablonun boyutu düğmenin yanında yazar; yazı seçili değilse düğme kapalıdır."],
-                [[Y("Satır Ekle"), Y("A → Z")], "Tablo araçları", "İmleç tablodayken araç çubuğunun altında çıkar: satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı», «Tabloyu Sil». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
+                [[Y("Satır Ekle"), Y("A → Z")], "Tablo araçları", "İmleç tablodayken yazı alanının ÜST kenarında yüzer (yer kaplamaz: çıkınca yazı aşağı kaymaz; imleç tam oradaysa alt kenara iner): satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı», «Tabloyu Sil». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
                 [[S("gorsel")], "Görsel", "Dosyadan görsel seçtirir (PNG, JPEG, GIF, WebP). Görseli panodan yapıştırabilir ya da yazıya sürükleyebilirsiniz. Görsele tıklayınca boyut (%25 – %100) ve hizalama araçları çıkar."],
                 [[S("tahta")], "Tasarım Tahtası", "Tahtalarınızı çip olarak listeler; seçtiğiniz tahtanın GÜNCEL çizimi nota resim olarak girer (tahta değişince resim de değişir). Resme tıklayınca «Tahtayı Aç» ve «Nottan Çıkar» çıkar."],
                 [[S("formul"), T("$")], "Formül (LaTeX)", "Yazının içinde iki «$» arasına LaTeX yazıp ikinci «$» işaretine basınca yazı KENDİLİĞİNDEN formüle döner (ör. $\\frac{a}{b}$, $x_i^2$, $\\sqrt{n}$, $\\sum_{i=1}^{n} x_i$, Yunan harfleri). «Ekle» > «Formül» ve «/formül» boş kutuyla açar. Formüle tıklayınca kaynağı düzenlenir; altında ön izleme görünür, «Uygula» kaydeder, «Sil» formülü kaldırır. Tanınmayan komutta formül çizilmez, nedeni kutuda yazar ve yazdığınız kaybolmaz. Matris ve çok satırlı denklem yoktur. Word çıktısında formülün kaynak yazısı, PDF'te formülün kendisi, Markdown'da «$kaynak$» çıkar."],
@@ -39681,7 +39754,7 @@ const AS_KL = (() => {
                 [[Y("Tahtanın Adı")], "Tahtanın adı", "Tıklayıp değiştirirsiniz; Enter ile çıkılır."],
                 [[C("Kaydedildi · 14:33", 1), D("Kaydet")], "Kayıt durumu ve Kaydet", "Çizdikçe kendiliğinden kaydedilir; «Kaydet» (Ctrl+S) beklemeden kaydeder."],
                 [[C("5 öğe")], "Öğe sayısı", "Tahtadaki şekil, ok ve yazıların toplamı (bir tahta en çok 1.500 öğe alır)."],
-                [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları başlığın altında açar (çizim alanı küçülür, kapanınca geri gelir). «Seçili Şekle Bağla» basılıyken yazdığınız yorum seçili ŞEKLE bağlanır: şeklin sol üst köşesinde yorum rozeti çıkar. Yorumlar zincirdir: «Yanıtla» ile sürer, «Çözüldü» ile kapanır. Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
+                [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları çizimin SAĞINDA açar (çizimin üstüne biner; çizim yerinden oynamaz). «Seçili Şekle Bağla» basılıyken yazdığınız yorum seçili ŞEKLE bağlanır: şeklin sol üst köşesinde yorum rozeti çıkar. Yorumlar zincirdir: «Yanıtla» ile sürer, «Çözüldü» ile kapanır. Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
                 [[D("Sürümler")], "Sürümler", "Tahtanın saklanan önceki çizimlerini listeler; bir sürüme basınca o çizim gösterilir, «Bu Sürüme Dön» tahtayı o hale getirir."],
                 [[D("Sil")], "Sil", "İki adımlıdır; tahta Silinenler'e taşınır."] ] },
             { no: "3", ad: "Klasör ve İşaretler", satirlar: [
@@ -39710,11 +39783,11 @@ const AS_KL = (() => {
                 [[Y("Saydamlık")], "Saydamlık", "Seçili öğeyi yarı saydam yapar."],
                 [[I("enone"), I("one"), I("arkaya"), I("enarkaya")], "Katman", "Öğeyi en öne, bir öne, bir arkaya, en arkaya alır."],
                 [[I("hsol"), I("hyorta"), I("hsag"), I("dyatay")], "Hizala ve dağıt", "Birden çok öğe seçiliyken kenarlarını ya da ortalarını hizalar, aralarını eşitler."],
-                [[I("ayniboy"), I("toparla")], "Aynı Boyut ve Toparla (çoklu seçimde)", "«Aynı Boyut» seçili şekilleri İLK seçtiğinizin boyuna getirir. «Toparla» seçili şekillerde neredeyse aynı olan boyları, hizaları ve aralıkları eşitler."],
+                [[I("ayniboy"), I("toparla")], "Aynı Boyut ve Toparla (çoklu seçimde)", "«Aynı Boyut» seçili şekilleri İLK seçtiğinizin boyuna getirir. «Toparla» seçili şekillerde yakın boyları eşitler, alt alta / yan yana duranları aynı hizaya getirir, yakın aralıkları eşitler."],
                 [[I("komsuhiza"), I("ayniboy")], "Komşuya Uydur (tek şekilde)", "Seçili şekli EN YAKIN şekille aynı hizaya getirir (üstünde / altındaysa aynı sütuna, yanındaysa aynı satıra) ya da onunla aynı boyuta getirir."],
                 [[I("cogalt"), I("cop"), I("grupla"), I("bag")], "İşlemler", "Çoğaltır, siler, gruplar / grubu çözer, bağlantı ekler (web adresi, akıştaki bir adım, bir not ya da başka bir tahta; şeklin köşesindeki bağlantı rozetine basınca oraya gidilir)."] ] },
             { no: "7", ad: "Çizim Alanı", satirlar: [
-                [[Y("tıklama")], "Seçmek", "Şekle tıklayınca seçilir; boş yerde sürükleyince alan içindekiler seçilir; Shift + tıklama seçime ekler."],
+                [[Y("tıklama")], "Seçmek", "Şekle tıklayınca seçilir; boş yerde sürükleyince alan içindekiler seçilir; Ctrl + tıklama ya da Shift + tıklama seçime ekler (seçili olana yeniden basınca seçimden çıkarır)."],
                 [[Y("sürükleme")], "Taşımak, boyutlamak, döndürmek", "Seçili şekli sürükleyince taşınır; köşe tutamaçları boyutlar (Shift oranı korur); üstteki yuvarlak tutamaç döndürür. Alt + sürükleme kopyasını taşır."],
                 [[Y("+")], "Hızlı bağla", "Tek şekil seçiliyken dört yanında «+» çıkar. Basınca o yöne, aynı boyutta ve aynı biçimde (renk, dolgu, kalınlık, yazı tipi), OKLA BAĞLI yeni şekil eklenir ve yazısı hemen yazılır. Başlangıç / karar şeklinden sonra gelen adım kutu olur. O yönde yer doluysa yeni şekil yana kayar (dallanma). Tek «Geri Al» şekli ve okunu birlikte kaldırır."],
                 [[T("Tab"), T("Shift", "Tab")], "Klavyeyle bağlı şekil", "Tek şekil seçiliyken Tab SAĞINA, Shift+Tab ALTINA okla bağlı yeni şekil ekler ve yazısını açar; yazıp Ctrl+Enter, sonra yine Tab ile zincir klavyeden kurulur."],
@@ -39729,7 +39802,7 @@ const AS_KL = (() => {
                 [[I("eksi"), I("arti")], "Uzaklaştır / Yakınlaştır", "Çizimi küçültür / büyütür; ortadaki yüzdeye basınca %100 olur."],
                 [[I("sigdir")], "Sığdır", "Bütün çizimi görünen alana sığdırır (Shift + 1)."],
                 [[I("geri"), I("ileri")], "Geri Al / Yinele", "Son çizim adımını geri alır / yeniden yapar (Ctrl+Z, Ctrl+Y)."],
-                [[I("toparla")], "Toparla", "Elle çizilmiş şemayı derler: neredeyse aynı boydaki şekilleri aynı boya, neredeyse aynı hizadakileri aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız seçililer). Ne yaptığı altta yazar; tek adımda geri alınır."] ] },
+                [[I("toparla")], "Toparla", "Elle çizilmiş şemayı derler: yakın boydaki şekilleri aynı boya getirir; ALT ALTA duranları (yana kaymış olsalar da) aynı sütuna, YAN YANA duranları aynı satıra hizalar; yakın aralıkları eşitler (seçim varsa yalnız seçililer). Hizalama şekilleri üst üste bindirecekse o şekillere dokunmaz. Tahtada yalnız iki şekil varsa onları her durumda hizalar. Ne yaptığı tahtanın altında yüzen mesajda yazar (sayfa kaymaz); tek adımda geri alınır."] ] },
             { no: "9", ad: "Dil Modeli", satirlar: [
                 [[Y("Akışı anlatın"), D("Şema Önerdir")], "Şema Önerdir", "Akışı yazıyla anlatın; dil modeli kutuları ve okları önerir, yerleşimi platform hesaplar. Öneri önce soluk gösterilir: «Tahtaya Ekle» çizer, «Vazgeç» atar."],
                 [[Y("Öneride neyi değiştireyim?"), D("Öneriyi Değiştir")], "Öneri üzerinde konuşma", "Öneri beklerken kutuya yeni isteğinizi yazıp Enter'a (ya da «Öneriyi Değiştir»e) basın: ör. «son adımı ikiye böl», «karar kutusu ekle». Dil modeli BEKLEYEN öneriyi yeniden çizer; tahtanız siz ekleyene kadar değişmez. İstekleriniz sırayla altta yazar. Dil modeli cevap veremezse önceki öneri durur."],
