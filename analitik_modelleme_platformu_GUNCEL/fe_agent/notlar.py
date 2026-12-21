@@ -541,13 +541,28 @@ def _surum_ekle(k, metin, zaman, icerik=None):
     return True
 
 
-SAYFA_ENLERI = ("tam", "orta", "dar")       # notun sayfa eni (ekrandaki «Sayfa» secimi)
+SAYFA_ENLERI = ("tam", "orta", "dar", "a4")     # notun sayfa eni (ekrandaki «Sayfa» secimi); "a4": Word tarzi sayfa gorunumu
+SAYFA_BILGI_UZUN = 120                      # ust bilgi / alt bilgi yazisinin en cok harfi
 
 
 def _duzen(d):
-    """Notun sayfa duzeni: {"en": "tam" | "orta" | "dar"}; bozuk / eksik deger "tam" sayilir."""
-    en = d.get("en") if isinstance(d, dict) else None
-    return {"en": en if en in SAYFA_ENLERI else "tam"}
+    """Notun sayfa duzeni. {"en": "tam" | "orta" | "dar" | "a4"}; bozuk / eksik deger "tam" sayilir.
+    SAYFA GORUNUMU ("a4") ayarlari yalniz VARSAYILANDAN FARKLIYSA yazilir: "yon": "yatay" (varsayilan dikey),
+    "kenar": "dar" | "genis" (varsayilan normal), "ust" / "alt": ust bilgi / alt bilgi yazisi (tek satir, en cok
+    SAYFA_BILGI_UZUN harf), "no": True (alt bilgide sayfa numarasi). Ayarlar Word ve PDF'e aktarmada kullanilir."""
+    d = d if isinstance(d, dict) else {}
+    c = {"en": d.get("en") if d.get("en") in SAYFA_ENLERI else "tam"}
+    if d.get("yon") == "yatay":
+        c["yon"] = "yatay"
+    if d.get("kenar") in ("dar", "genis"):
+        c["kenar"] = d["kenar"]
+    for ad in ("ust", "alt"):
+        v = re.sub(r"\s+", " ", d[ad]).strip()[:SAYFA_BILGI_UZUN] if isinstance(d.get(ad), str) else ""
+        if v:
+            c[ad] = v
+    if d.get("no") is True:
+        c["no"] = True
+    return c
 
 
 def kaydet(kullanici, kimlik, ad=None, metin=None, icerik=None, duzen=None):
@@ -859,7 +874,7 @@ def islem(kullanici, ad, govde):
     if kimlik:
         cikti["acik"] = ac(kullanici, kimlik)
     cikti["sinir"] = {"ad": AD_EN_UZUN, "metin": METIN_EN_UZUN, "talimat": TALIMAT_EN_UZUN, "dm_metin": DM_METIN_EN_UZUN, "not": NOT_EN_COK,
-                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "etiket": ETIKET_EN_COK, "etiket_uzun": ETIKET_EN_UZUN, "gorsel": GORSEL_EN_COK, "soru": SORU_EN_UZUN, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
+                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "etiket": ETIKET_EN_COK, "etiket_uzun": ETIKET_EN_UZUN, "sayfa_bilgi": SAYFA_BILGI_UZUN, "gorsel": GORSEL_EN_COK, "soru": SORU_EN_UZUN, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
     cikti["istekler"] = [[k, a] for k, a, _g in ISTEKLER]
     cikti["sablonlar"] = [[k, a] for k, a, _i in SABLONLAR]
     return cikti

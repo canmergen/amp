@@ -7496,3 +7496,24 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Davranış.** Hiçbir nota kendiliğinden yazılmaz; eklenen bölüm sıradan not içeriğidir (düzenlenir, «Geri al» tek
   adımda kaldırır, Word / PDF'e aktarılır). Sonradan kendiliğinden güncellenmez. Yapılanı olmayan adımda «Yok» yazar.
 
+## Notlar: yapışkan not ve Word tarzı sayfa görünümü
+
+- **Yapışkan not** (`blockquote[data-not]`): araç çubuğundaki «Yapışkan not ekle» düğmesi ve «/» menüsü. Renk: sarı, yeşil,
+  mavi, pembe, turuncu; yer: satırda (dar), sağda / solda (yazı yanından akar), geniş (`data-yer`). İmleç notun içindeyken
+  araç çubuğunda renk ve yer düğmeleri, «Nottan Çık» (Ctrl+Enter) ve «Notu Sil» çıkar. İçine sıradan yazı yazılır.
+  Temizleyiciler (`not_icerik.py`, `ntTemizDugum`) yalnız listedeki renk ve yerleri saklar.
+- **Sayfa görünümü** («Sayfa: A4»; `duzen.en = "a4"`): not gri zemin üstünde A4 boyunda beyaz sayfa olarak görünür. Sayfa ve
+  sınır çizgisi `.nt-metin`'in arka plan katmanlarıdır (içerik değişmez). Yazı belgedeki gibidir (Calibri, 11 punto,
+  1,5 satır aralığı): satırlar belgedeki yerinde kırılır. Sınır çizgisi YAKLAŞIKTIR (belgede notun adı başlık olarak
+  eklenir; Word kendi sayfalamasını yapar).
+- **Sayfa düzeni** (`duzen`): `yon` (yatay), `kenar` (dar 1,27 cm / normal 2,5 cm / geniş 3,5 cm), `ust`, `alt` (en çok 120
+  harf), `no` (sayfa numarası). Yalnız varsayılandan farklı ayar saklanır; düz görünüme dönülünce ayarlar silinmez.
+- **Sayfa sonu** (`hr[data-sayfa="1"]`): «Sayfa Sonu Ekle», «/» menüsü ya da Ctrl+Enter (kod bloğu, tablo ve liste dışında).
+- **Dışa aktarma.** PDF (yazdırma): `@page` ile sayfa yönü ve kenar boşluğu; üst / alt bilgi ve sayfa numarası kenar
+  kutularıyla (`@top-center`, `@bottom-center`; desteklemeyen tarayıcıda çıkmaz). Word: `@page Bolum1` (boy, yön, kenar) ve
+  Word'ün üst / alt bilgi alanları (`mso-element:header / footer`, sayfa numarası `PAGE` alanı). Yapışkan not iki çıktıda
+  da tek hücreli renkli tablodur (sağa / sola yaslı tablo yazıyı yanından akıtır); sayfa sonu sayfa kesmesidir.
+- **Sayaç.** Alttaki sayaç kelime sayısını da gösterir.
+- **Denenemeyen.** Word dosyası gerçek Word'de açılıp denenmedi (üst / alt bilgi ve sayfa numarası Word'ün HTML
+  kurallarına göre yazıldı); PDF çıktısı test tarayıcısında üretilip sayfa sayısı, yönü, üst bilgi ve numara görüldü.
+

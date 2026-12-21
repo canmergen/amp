@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
@@ -345,6 +345,16 @@ SAYFA_BILGISI = (
      "seçilir, «Kopyala» kodu panoya alır, «Koddan Çık» ya da Ctrl+Enter bloğun altında paragraf açar; blokta Enter "
      "satır açar, Tab dört boşluk yazar. HIZLI EKLEME: boş satırın başında «/» yazınca blok türleri listelenir (başlık, "
      "liste, yapılacak, tablo, kod, alıntı, ayraç, görsel, tahta); yazdıkça süzülür, ok tuşları ve Enter ile seçilir. "
+     "YAPIŞKAN NOT: araç çubuğundaki «Yapışkan not ekle» düğmesi (ya da «/» menüsündeki «Yapışkan not») notun içine renkli "
+     "bir not kutusu koyar; imleç notun içindeyken araç çubuğunda rengi (sarı, yeşil, mavi, pembe, turuncu) ve yeri (Satırda, "
+     "Sağda, Solda: yazı yanından akar; Geniş) seçilir; Ctrl+Enter ya da «Nottan Çık» notun altında paragraf açar, «Notu Sil» "
+     "notu kaldırır. SAYFA GÖRÜNÜMÜ (Word tarzı): araç çubuğundaki «Sayfa» listesinden «Sayfa: A4» seçilince not gri zemin "
+     "üstünde A4 boyunda beyaz bir sayfa olarak, belgedeki yazı tipi ve boyuyla görünür; altında açılan satırda yön (Dikey, "
+     "Yatay), kenar boşluğu (Dar, Normal, Geniş), üst bilgi, alt bilgi ve «Sayfa Numarası» seçilir; «Sayfa Sonu Ekle» (ya da "
+     "Ctrl+Enter, «/» menüsünde «Sayfa sonu») belgede yeni sayfa başlatır. Sayfadaki ince çizgi sayfa sınırının yaklaşık "
+     "yerini gösterir. Bu ayarlar «Dışa Aktar»daki Word ve PDF çıktısına uygulanır (sayfa yönü, kenar boşluğu, üst / alt "
+     "bilgi, sayfa numarası, sayfa sonu; yapışkan notlar renkli kutu olarak çıkar). «Sayfa: tam / orta / dar» düz görünümdür. "
+     "Alttaki sayaç kelime ve karakter sayısını gösterir. "
      "ÇALIŞMA ÖZETİ: araç çubuğundaki «Çalışma özeti ekle» düğmesi (ya da «/» menüsündeki «Çalışma özeti») açık çalışmanın "
      "özetini imlecin olduğu yere koyar: başlık, künye (ilerleme, veri, hedef, model), her faz için bir tablo (Adım, Durum, Ne "
      "Yapılır, Yapılanlar). Bilgiler çalışmanın kaydından okunur, dil modeli kullanılmaz; eklenen bölüm düzenlenebilir ve "
