@@ -38182,7 +38182,7 @@ window.addEventListener("resize", () => { if (TT.sunum && TT.acik) ttSunumGit(TT
 function ttDm(talimat) {
     if (!TT.acik || TT.dm) return;
     const no = ++TT.dmNo;
-    TT.dm = { no: no }; TT.oneri = null; TT.dmHata = "";
+    TT.dm = { no: no }; TT.oneri = null; TT.dmHata = ""; TT.sohbet = [String(talimat || "").trim()];
     ttDmCiz(); ttCiz();
     ttIstek("dm", { id: TT.acik.id, talimat: talimat }).then(j => ttOneriKoy(j, no, false));
 }
@@ -38247,9 +38247,30 @@ function ttSemaDuzelt(talimat) {
     const k = ttSemaKapsami();
     if (!TT.acik || TT.dm || !k.sekil) return;
     const no = ++TT.dmNo;
-    TT.dm = { no: no, kaynak: "duzelt" }; TT.oneri = null; TT.aciklama = null; TT.dmHata = "";
+    TT.dm = { no: no, kaynak: "duzelt" }; TT.oneri = null; TT.aciklama = null; TT.dmHata = ""; TT.sohbet = [String(talimat || "").trim() || "Şemayı düzelt"];
     ttDmCiz(); ttCiz();
-    ttIstek("duzelt", { id: TT.acik.id, ogeler: k.ogeler, talimat: talimat || "" }).then(j => ttOneriKoy(j, no, false));
+    ttIstek("duzelt", { id: TT.acik.id, ogeler: k.ogeler, talimat: talimat || "" }).then(j => { ttOneriKoy(j, no, false, TT.acik ? TT.acik.ogeler : []); if (TT.oneri) { const g_ = ttEl(".tt-dm-giris"); if (g_) g_.value = ""; ttDmCiz(); } });
+}
+/* KONUŞARAK İLERLEME: bekleyen öneri tahtaya konmadan, yeni bir istekle DEĞİŞTİRİLİR (istenildiği kadar). Dil modeline
+   önerinin şeması + yeni istek gider; yeni öneri eskisinin yerini alır. «Eskisinin Yerine Koy» yine tahtadaki İLK kaynak
+   şekilleri değiştirir. İstekler sırayla öneri satırında görünür. Dil modeli cevap veremezse önceki öneri DURUR. */
+function ttOneriDegistir(talimat) {
+    const o = TT.oneri, t = String(talimat || "").trim();
+    if (!TT.acik || TT.dm || !o || o.kaynak === "calisma") return;
+    if (!t) { const g_ = ttEl(".tt-dm-giris"); if (g_) g_.focus(); return; }
+    const sekiller = o.ogeler.filter(ttSekilMi), idler = new Set(sekiller.map(x => x.id));
+    const og = sekiller.map(x => ({ id: x.id, tur: x.tur, metin: x.metin || "" })).concat(o.ogeler.filter(x => ttCizgiMi(x) && idler.has(x.bas) && idler.has(x.son)).map(x => ({ id: x.id, tur: x.tur, bas: x.bas, son: x.son, metin: x.metin || "" })));
+    const no = ++TT.dmNo, sohbet = (TT.sohbet || []).concat([t]);
+    TT.dm = { no: no, kaynak: "duzelt" }; TT.dmHata = "";
+    ttDmCiz();
+    ttIstek("duzelt", { id: TT.acik.id, ogeler: og, talimat: t }).then(j => {
+        if (!TT.dm || TT.dm.no !== no) return;
+        if (!(j.tamam && j.oneri && j.oneri.ogeler && j.oneri.ogeler.length)) { TT.dm = null; TT.dmHata = j.hata || "Dil modeli cevap veremedi."; ttDmCiz(); return; }      /* (önceki öneri durur) */
+        TT.oneri = null;
+        ttOneriKoy(j, no, false, o.ogeler);
+        if (TT.oneri) { TT.oneri.kaynak = o.kaynak; TT.oneri.eski = o.eski || []; TT.oneri.eski_kutu = o.eski_kutu; TT.oneri.eski_ok = o.eski_ok; TT.sohbet = sohbet; const g_ = ttEl(".tt-dm-giris"); if (g_) g_.value = ""; }
+        ttDmCiz(); ttCiz();
+    });
 }
 /* «Eskisinin Yerine Koy»: önerinin kaynağı olan şekiller ve aralarındaki oklar silinir, yeni şema onların sol üst köşesine
    konur. Kilitli öğe silinmez. Tek adımda geri alınır. */
@@ -38268,7 +38289,8 @@ function ttOneriYerineKoy() {
 }
 /* Sunucudan gelen şema önerisi tahtaya SOLUK olarak konur. bicimKalsin: öğelerin rengi / dolgusu sunucunun verdiği gibi
    kalır (çalışma şemasında renk adımın durumudur); değilse tahtanın geçerli yazı tipi de uygulanır. */
-function ttOneriKoy(j, no, bicimKalsin) {
+const TT_BICIM_TASI = ["renk", "kalin", "zemin", "dolgu", "dolgu_tur", "cizgi", "tarz", "kose", "opak", "yt", "boy", "hiza"];
+function ttOneriKoy(j, no, bicimKalsin, kaynakOgeler) {
     if (!TT.dm || TT.dm.no !== no) return;
     TT.dm = null;
     if (j.tamam && j.oneri && j.oneri.ogeler && j.oneri.ogeler.length) {
@@ -38278,6 +38300,8 @@ function ttOneriKoy(j, no, bicimKalsin) {
         const x = s ? s[0] + s[2] + 80 : ((alan ? alan.clientWidth : 800) / 2 - g.x) / g.z - j.oneri.genislik / 2, y = s ? s[1] : (80 - g.y) / g.z;
         const ogeler = ttKopyalar(j.oneri.ogeler, ttYuvarla(x), ttYuvarla(y));
         ogeler.forEach(o => { if (o.tur !== "yazi") o.tohum = ttTohum(); if (TT.bicim.tarz && (ttSekilMi(o) || ttCizgiMi(o))) o.tarz = TT.bicim.tarz; if (!bicimKalsin && TT.bicim.yt && ttSekilMi(o)) o.yt = TT.bicim.yt; if (bicimKalsin && o.tur === "ok") o.uc_son = "acik"; });
+        /* KORUNAN kutular eski şeklin BİÇİMİNİ taşır (renk, dolgu, kalınlık, yazı tipi ...): düzeltme tasarımı sıfırlamaz */
+        if (j.oneri.es && kaynakOgeler && ogeler.length === j.oneri.ogeler.length) j.oneri.ogeler.forEach((ham, i) => { const e = j.oneri.es[ham.id] ? kaynakOgeler.find(x => x.id === j.oneri.es[ham.id]) : null; if (e) TT_BICIM_TASI.forEach(a_ => { if (e[a_] !== undefined) ogeler[i][a_] = e[a_]; }); });
         TT.oneri = Object.assign({}, j.oneri, { ogeler: ogeler });
         ttSigdir(TT.acik.ogeler.concat(TT.oneri.ogeler));
     } else TT.dmHata = j.hata || (bicimKalsin ? "Çalışmanın akışı çizilemedi." : "Dil modeli cevap veremedi.");
@@ -38293,12 +38317,13 @@ function ttDmCiz() {
     satir.appendChild(elYap("b", "nt-dm-ad", "Dil Modeli"));
     const giris = document.createElement("input");
     giris.type = "text"; giris.className = "nt-dm-giris tt-dm-giris"; giris.maxLength = TT.sinir.talimat; giris.value = yazi;
-    giris.placeholder = "Çizilecek akışı anlatın (ör. veri yüklenir, temizlenir; uygunsa model kurulur)";
+    const konus = !!TT.oneri && TT.oneri.kaynak !== "calisma";       /* (bekleyen öneri varken yazılan istek ÖNERİYİ değiştirir) */
+    giris.placeholder = konus ? "Öneride neyi değiştireyim? (ör. son adımı ikiye böl, karar kutusu ekle)" : "Çizilecek akışı anlatın ya da var olan şema için isteğinizi yazın (ör. veri yüklenir, temizlenir; uygunsa model kurulur)";
     giris.setAttribute("aria-label", "Dil modeline çizdirilecek akışın anlatımı");
     giris.disabled = !!TT.dm || !!TT.surum;
     const iste = gpDugme("Şema Önerdir", "tt-dm-btn", () => { if (giris.value.trim()) ttDm(giris.value); else giris.focus(); }, "Dil modeli kutuları ve okları önerir; yerleşimi kod hesaplar");
     iste.disabled = !!TT.dm || !!TT.surum;
-    giris.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); iste.onclick(); } };
+    giris.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (konus) ttOneriDegistir(giris.value); else iste.onclick(); } };
     /* ÇALIŞMADAN ÇİZ: dil modeli değil, kod (açık çalışmanın adımları ve durumları) */
     const calisma = gpDugme("Çalışmadan Çiz", "tt-calisma-sema", ttCalismaSema, "Açık çalışmanın iş akışını ve her adımda yapılanları şema olarak öner; bilgiler çalışmanın kaydından okunur, dil modeli kullanılmaz");
     calisma.disabled = !!TT.dm || !!TT.surum || !OTURUM_ID;
@@ -38316,10 +38341,16 @@ function ttDmCiz() {
         s2.append(elYap("b", "tt-oneri-ad", o.kaynak === "calisma" ? (o.ad || "Çalışma") + " · iş akışı ve yapılanlar" : o.kaynak === "duzelt" ? "Dil modelinin düzeltme önerisi" : "Dil modelinin önerisi"),
             elYap("span", "kts-cip gri tt-oneri-sayi", o.kaynak === "calisma" ? ftBinlik(o.kutu) + " adım · " + ftBinlik(o.cerceve || 0) + " çerçeve · " + ftBinlik(o.ok) + " ok" : (o.kaynak === "duzelt" ? ftBinlik(o.eski_kutu) + " kutu · " + ftBinlik(o.eski_ok) + " ok → " : "") + ftBinlik(o.kutu) + " kutu · " + ftBinlik(o.ok) + " ok"));
         if (o.yeni_sayilar && o.yeni_sayilar.length) { const u = elYap("span", "nt-oneri-uyari tt-oneri-uyari", ""); u.append(elYap("b", "", "Denetleyin"), elYap("span", "", (o.kaynak === "duzelt" ? "Şu sayılar şemanızda ve isteğinizde yok: " : "Şu sayılar anlatımınızda yok: ") + o.yeni_sayilar.join(" · "))); s2.appendChild(u); }
-        if (o.kaynak === "duzelt") s2.appendChild(gpDugme("Eskisinin Yerine Koy", "tt-oneri-yerine", ttOneriYerineKoy, "Düzeltilen şekiller ve aralarındaki oklar silinir, yerine öneri çizilir; «Geri al» (Ctrl+Z) ile dönülür"));
+        if (o.kaynak !== "calisma") { const dgs = gpDugme("Öneriyi Değiştir", "tt-oneri-degistir", () => ttOneriDegistir(giris.value), "Soldaki kutuya isteğinizi yazıp basın (ya da Enter): öneri tahtaya konmadan değiştirilir; istediğiniz kadar yineleyebilirsiniz"); dgs.disabled = !!TT.dm; s2.appendChild(dgs); }
+        if (o.kaynak === "duzelt" && (o.eski || []).length) s2.appendChild(gpDugme("Eskisinin Yerine Koy", "tt-oneri-yerine", ttOneriYerineKoy, "Düzeltilen şekiller ve aralarındaki oklar silinir, yerine öneri çizilir; «Geri al» (Ctrl+Z) ile dönülür"));
         s2.append(gpDugme("Tahtaya Ekle", "tt-oneri-ekle gp-ana-btn", () => { const og = TT.oneri.ogeler; TT.oneri = null; ttDmCiz(); ttEkle(og); }, "Soluk görünen şemayı tahtaya çiz"),
-                  gpDugme("Vazgeç", "tt-oneri-vazgec", () => { TT.oneri = null; ttDmCiz(); ttCiz(); }));
+                  gpDugme("Vazgeç", "tt-oneri-vazgec", () => { TT.oneri = null; TT.sohbet = []; ttDmCiz(); ttCiz(); }));
         kap.appendChild(s2);
+        /* KONUŞMANIN İZİ: bu öneriye gelene kadar yazılan istekler, sırayla */
+        if (o.kaynak !== "calisma" && (TT.sohbet || []).filter(Boolean).length) { const sr = elYap("div", "nt-dm-satir tt-sohbet"); sr.setAttribute("role", "list"); sr.setAttribute("aria-label", "Bu öneri için yazdığınız istekler");
+            sr.appendChild(elYap("b", "tt-sohbet-ad", "İstekleriniz"));
+            TT.sohbet.filter(Boolean).forEach((t_, i) => { const c = elYap("span", "kts-cip gri tt-sohbet-adim", (i + 1) + " · " + (t_.length > 48 ? t_.slice(0, 48) + " ..." : t_)); c.title = t_; c.setAttribute("role", "listitem"); sr.appendChild(c); });
+            kap.appendChild(sr); }
     }
     /* AÇIKLAMA: kodun bulguları (çipler) + dil modelinin anlatımı */
     const ac = TT.aciklama;

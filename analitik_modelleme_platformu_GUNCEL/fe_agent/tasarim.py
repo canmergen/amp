@@ -1097,7 +1097,9 @@ def acikla(kullanici, kimlik, ogeler):
 
 def duzelt(kullanici, kimlik, ogeler, talimat=""):
     """«Şemayı Düzelt»: var olan sema + gorev -> dil modelinin onerdigi YENI sema (yerlesimi kod hesaplar). Doner: dm ile
-    ayni bicim + {"kaynak": "duzelt", "eski": [yerine konabilecek ogelerin kimlikleri]}. Kayda yazmaz."""
+    ayni bicim + {"kaynak": "duzelt", "eski": [yerine konabilecek ogelerin kimlikleri], "es": {yeni sekil: korunan eski
+    sekil}}. Kayda yazmaz. KONUSARAK ILERLEME: ekran, bekleyen ONERININ semasini "ogeler" olarak gonderip yeni bir gorev
+    verebilir (oneri tahtaya konmadan degistirilir); bu islev icin fark yoktur (verilen sema + gorev)."""
     from fe_agent import llm as llm_mod
     from fe_agent import notlar
     DEFTER.oku(kullanici, kimlik)
@@ -1125,7 +1127,17 @@ def duzelt(kullanici, kimlik, ogeler, talimat=""):
     kutu_id = set(k["id"] for k in kutular)
     eski = [k["id"] for k in kutular] + [str(o.get("id")) for o in ogeler if isinstance(o, dict) and o.get("tur") in CIZGILER
                                          and _OGE_KIMLIK.match(str(o.get("id") or "")) and o.get("bas") in kutu_id and o.get("son") in kutu_id]
-    return {"ogeler": yeni, "kutu": len(yeni_k), "ok": len(yeni_o), "kaynak": "duzelt", "eski": eski, "eski_kutu": len(kutular), "eski_ok": len(oklar),
+    # ES: dil modelinin KORUDUGU kutu (ayni numara, ayni tur) eski seklin BICIMINI tasir (renk, dolgu, yazi tipi ...;
+    # ekran uygular). Yeni eklenen ya da turu degisen kutu varsayilan bicimle gelir.
+    eski_no = dict((str(k["no"]), k) for k in kutular)
+    eski_sekil = dict((str(x.get("id")), x.get("tur")) for x in ogeler if isinstance(x, dict))        # (tahtadaki SEKIL turu)
+    es = {}
+    if len(sekiller) == len(yeni_k):
+        for sekil, k in zip(sekiller, yeni_k):
+            e = eski_no.get(str(k.get("no")))
+            if e and eski_sekil.get(e["id"]) == sekil["tur"]:      # (ayni numara ve cizilen sekil ayni: korunmus sayilir)
+                es[sekil["id"]] = e["id"]
+    return {"ogeler": yeni, "kutu": len(yeni_k), "ok": len(yeni_o), "kaynak": "duzelt", "eski": eski, "eski_kutu": len(kutular), "eski_ok": len(oklar), "es": es,
             "genislik": max(o["x"] + o["g"] for o in sekiller), "yukseklik": max(o["y"] + o["h"] for o in sekiller),
             "yeni_sayilar": notlar.yeni_sayilar(yeni_yazi, eski_yazi, talimat), "varsayilan_gorev": not talimat, "zaman": time.time()}
 
