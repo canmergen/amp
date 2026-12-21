@@ -8111,6 +8111,17 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .nt-kaynak-ad { font-weight: 800; }
 .nt-kaynak { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ::highlight(nt-kaynak) { background-color: var(--kirmizi-acik); color: var(--kirmizi); }
+/* (kod yazısı EŞ ARALIKLI olmalı: sayfadaki genel yazı tipi kuralı «#kabuk *» bunu eziyordu; burada daha özgül yazılır) */
+#kabuk .nt-icerik pre, #kabuk .nt-icerik pre *, #kabuk .nt-icerik code, #kabuk .nt-icerik code * { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+/* KOD BLOĞU: dil etiketi bloğun sağ üstünde (data-dil); «/» HIZLI EKLEME menüsü imlecin altında açılır */
+.nt-icerik pre[data-dil] { position: relative; padding-top: 22px; }
+.nt-icerik pre[data-dil]::before { content: attr(data-dil); position: absolute; top: 0; right: 0; padding: 1px 8px; font-family: var(--font); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--yuzey); background: var(--metin); border-radius: 0 5px 0 6px; pointer-events: none; user-select: none; }
+.nt-sag { position: relative; }
+.nt-egik { position: absolute; z-index: 8; display: flex; flex-direction: column; gap: 1px; min-width: 190px; max-height: 250px; overflow-y: auto; padding: 5px; border: 2px solid var(--metin); border-radius: 9px; background: var(--yuzey); box-shadow: 3px 3px 0 var(--kenar-guclu); }
+.nt-egik-oge { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--metin); font: inherit; font-size: var(--fs-kucuk); font-weight: 600; text-align: left; cursor: pointer; }
+.nt-egik-oge:hover { background: var(--yuzey-alt); }
+.nt-egik-oge.secili { background: var(--kirmizi-acik); color: var(--kirmizi); box-shadow: inset 0 0 0 1px var(--kirmizi-cizgi); }
 /* BUL / DEĞİŞTİR çubuğu (araç çubuğunun altında); eşleşmeler içeriğe dokunulmadan işaretlenir */
 .nt-bul { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: 6px var(--b-3); border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); background: var(--yuzey-alt); }
 .nt-bul[hidden] { display: none; }
@@ -8321,4 +8332,4 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s47d4f1854d; }
+:root { --amp-stil-surum: sf7256bed69; }

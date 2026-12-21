@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
@@ -340,7 +340,11 @@ SAYFA_BILGISI = (
      "TABLO YAPIŞTIRMA: Excel'den kopyalanan hücreler nota TABLO olarak yapışır; sekmeyle ayrılmış en az iki satırlık düz "
      "metin de tablo olur. HÜCRE BİRLEŞTİRME: imleç tablodayken araç çubuğunda «Sağla Birleştir», «Altla Birleştir» ve "
      "«Hücreyi Ayır» düğmeleri çıkar; komşu hücre aynı yükseklikte (sağa) ya da aynı genişlikte (alta) ise birleşir, "
-     "yazısı birleşen hücreye taşınır; satır / sütun ekleme ve silme birleşik hücrelerle de çalışır. BUL / DEĞİŞTİR: araç çubuğundaki büyüteç düğmesi ya da notta Ctrl+F çubuğu açar; eşleşmeler "
+     "yazısı birleşen hücreye taşınır; satır / sütun ekleme ve silme birleşik hücrelerle de çalışır. KOD BLOĞU: araç "
+     "çubuğundaki «Kod» düğmesi satırı kod bloğuna çevirir; imleç bloktayken dil etiketi (SQL, Python, R, JSON, Kabuk) "
+     "seçilir, «Kopyala» kodu panoya alır, «Koddan Çık» ya da Ctrl+Enter bloğun altında paragraf açar; blokta Enter "
+     "satır açar, Tab dört boşluk yazar. HIZLI EKLEME: boş satırın başında «/» yazınca blok türleri listelenir (başlık, "
+     "liste, yapılacak, tablo, kod, alıntı, ayraç, görsel); yazdıkça süzülür, ok tuşları ve Enter ile seçilir. BUL / DEĞİŞTİR: araç çubuğundaki büyüteç düğmesi ya da notta Ctrl+F çubuğu açar; eşleşmeler "
      "işaretlenir, Enter / Shift+Enter ile gezilir, «Değiştir» bulunulan eşleşmeyi, «Tümünü Değiştir» hepsini değiştirir "
      "(Ctrl+Z ile geri alınır); «Büyük / küçük harf» çipi harf ayrımını açar. NOTLARIMA SOR: "
      "başlık satırının sağındaki kutuya soru yazılıp «Notlarıma Sor» denir (Enter da olur); soru BÜTÜN notlarda aranır, "

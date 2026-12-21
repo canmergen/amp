@@ -7396,3 +7396,21 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   birleşik hücre uzar / genişler, silinen satırdan / sütundan geçen birleşik hücre kısalır / daralır; birleşik hücrenin
   başladığı satır silinirse hücre alt satıra iner. Hücresi kalmayan satır kaldırılır (`ntTabloDuzelt`).
 - Word ve PDF çıktısında birleşik hücreler korunur. Her işlem «Geri al» (Ctrl+Z) ile geri alınır.
+
+## Notlar: kod bloğu ve «/» hızlı ekleme menüsü
+
+- KOD BLOĞU (araç çubuğundaki «Kod» düğmesi ya da «/kod»): imleç bloktayken araç çubuğunda «Kod» araçları çıkar.
+  - Dil etiketi: Düz, SQL, Python, R, JSON, Kabuk. Etiket bloğun sağ üstünde görünür (`pre[data-dil]`; istemci ve
+    sunucu yalnız bu değerleri saklar: `NT_KOD_DIL`, `not_icerik.KOD_DILLERI`). Sözdizimi renklendirmesi YOKTUR.
+  - «Kopyala»: bloğun yazısını panoya alır (pano izni yoksa tarayıcının kopyalama komutuna düşer); not değişmez.
+  - «Koddan Çık» / Ctrl+Enter: bloğun altında paragraf açar (blok notun sonundayken de çıkılır).
+  - Blokta Enter satır açar (blok bölünmez), Tab dört boşluk yazar.
+- «/» MENÜSÜ (`ntEgikBak`, `ntEgikCiz`, `ntEgikUygula`): boş satırın başında «/» yazınca blok türleri listelenir
+  (Başlık 1 - 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç, görsel). Yazdıkça süzülür
+  (Türkçe harfsiz de bulunur), ok tuşlarıyla gezilir, Enter / Tab ya da tıklama uygular ve «/…» yazısını siler; Esc
+  menüyü kapatır. Satırın başında olmayan «/» menü açmaz.
+
+## Düzeltme: notlarda kod yazısı eş aralıklı görünmüyordu
+
+- Kod bloğu ve satır içi kod, sayfanın genel yazı tipi kuralı yüzünden olağan yazı tipiyle görünüyordu (Notlar
+  sayfasından beri). Artık eş aralıklı yazı tipiyle görünür (`style.css` → `#kabuk .nt-icerik pre, … code`).

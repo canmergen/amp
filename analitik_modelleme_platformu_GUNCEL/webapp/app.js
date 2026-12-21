@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s47d4f1854d", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sf7256bed69", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32319,6 +32319,7 @@ const ntKodlar = l => l.map(x => x[0]).filter(Boolean);
 const NT_ESLE = { DIV: "P", STRIKE: "S", DEL: "S", H4: "H3", H5: "H3", H6: "H3" };
 const NT_ATILAN = new Set("SCRIPT STYLE IFRAME OBJECT EMBED NOSCRIPT TEMPLATE SVG MATH HEAD TITLE META LINK FORM SELECT TEXTAREA BUTTON CANVAS AUDIO VIDEO".split(" "));
 const NT_BAG = /^(https?:\/\/|mailto:)[^\s"'<>`]{1,2000}$/i;
+const NT_KOD_DIL = [["", "Düz"], ["sql", "SQL"], ["python", "Python"], ["r", "R"], ["json", "JSON"], ["kabuk", "Kabuk"]];      /* kod bloğunun dil etiketi (sunucu: not_icerik.KOD_DILLERI) */
 const NT_BIRLESIM_EN_COK = 50;      /* bir hücrenin kaplayabildiği en çok satır / sütun (sunucu: not_icerik.BIRLESIM_EN_COK) */
 function ntTemizDugum(kaynak, hedef, derinlik) {
     kaynak.childNodes.forEach(n => {
@@ -32347,6 +32348,7 @@ function ntTemizDugum(kaynak, hedef, derinlik) {
             [["data-yt", NT_YT], ["data-boy", NT_BOY], ["data-renk", NT_RENK]].forEach(x => { if (al(x[0]) === "varsayilan" || ntKodlar(x[1]).includes(al(x[0]))) y.setAttribute(x[0], al(x[0])); });
             if (!y.attributes.length) { ntTemizDugum(n, hedef, derinlik + 1); return; }             /* (biçimsiz span: açılır, yazısı kalır) */
         } else if (t === "MARK" && ["yesil", "mavi", "pembe", "gri"].includes(al("data-vurgu"))) y.setAttribute("data-vurgu", al("data-vurgu"));
+        else if (t === "PRE" && NT_KOD_DIL.some(x => x[0] && x[0] === al("data-dil"))) y.setAttribute("data-dil", al("data-dil"));      /* (kod bloğunun dili) */
         else if (t === "TD" || t === "TH") ["colspan", "rowspan"].forEach(ad => { const v = al(ad); if (/^\d{1,2}$/.test(v) && +v >= 2 && +v <= NT_BIRLESIM_EN_COK) y.setAttribute(ad, String(+v)); });      /* (birleştirilmiş hücre) */
         if (t !== "BR" && t !== "HR" && t !== "IMG") ntTemizDugum(n, y, derinlik + 1);
         hedef.appendChild(y);
@@ -32992,7 +32994,8 @@ function ntAracDurum() {
     if (g) g.disabled = !(NT.gecmisNo > 0 || NT.gecmisZ || (NT.gecmis[NT.gecmisNo] && NT.gecmis[NT.gecmisNo].html !== el.innerHTML.replace(/ class="secili"/g, "")));
     if (i) i.disabled = NT.gecmisNo >= NT.gecmis.length - 1;
     const gorsel = NT.seciliGorsel && el.contains(NT.seciliGorsel) ? NT.seciliGorsel : null, tablo = gorsel ? null : ntYakin("table");
-    const baglam = gorsel ? "gorsel" : tablo ? "tablo" : "", ek = kap.querySelector(".nt-arac-ek");
+    const kodBlok = gorsel || tablo ? null : ntYakin("pre");
+    const baglam = gorsel ? "gorsel" : tablo ? "tablo" : kodBlok ? "kod" : "", ek = kap.querySelector(".nt-arac-ek");
     if (ek && ek.dataset.baglam !== baglam) {
         ek.dataset.baglam = baglam;
         ek.textContent = "";
@@ -33003,6 +33006,12 @@ function ntAracDurum() {
              ["birsag", "Sağla Birleştir", "İmlecin olduğu hücreyi sağındaki hücreyle birleştir"], ["biralt", "Altla Birleştir", "İmlecin olduğu hücreyi altındaki hücreyle birleştir"], ["ayir", "Hücreyi Ayır", "Birleştirilmiş hücreyi yeniden ayır"],
              ["sil", "Tabloyu Sil", "Tablonun tamamını sil"]]
                 .forEach(x => ek.appendChild(ntAracDugme("t-" + x[0], x[1], x[2], 0, () => ntTablo(x[0]))));
+        } else if (baglam === "kod") {
+            /* KOD BLOĞU: dil etiketi (bloğun sağ üstünde görünür), «Kopyala», «Koddan Çık» */
+            ek.appendChild(elYap("b", "nt-arac-ad", "Kod"));
+            NT_KOD_DIL.forEach(x => ek.appendChild(ntAracDugme("k-" + (x[0] || "duz"), x[1], x[0] ? x[1] + " kodu olarak etiketle" : "Dil etiketi yok", 0, () => { const pr = ntYakin("pre"); if (!pr) return; ntGecmisIsle(); if (x[0]) pr.setAttribute("data-dil", x[0]); else pr.removeAttribute("data-dil"); ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); })));
+            ek.appendChild(ntAracDugme("k-kopyala", "Kopyala", "Kod bloğunun yazısını panoya kopyala", 0, () => { const pr = ntYakin("pre"); if (pr) ntKodKopyala(pr, ek.querySelector(".nt-ab-k-kopyala")); }));
+            ek.appendChild(ntAracDugme("k-cik", "Koddan Çık", "Bloğun altında yeni bir paragraf aç (Ctrl+Enter)", 0, () => { const pr = ntYakin("pre"); if (pr) ntKodCik(pr); }));
         } else if (baglam === "gorsel") {
             ek.appendChild(elYap("b", "nt-arac-ad", "Görsel"));
             const boy = en => { const gg = NT.seciliGorsel; if (!gg) return; ntGecmisIsle(); if (en) gg.setAttribute("data-en", en); else gg.removeAttribute("data-en"); ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); };
@@ -33015,6 +33024,7 @@ function ntAracDurum() {
         const hc = ntYakin("td, th"), ac = (k, v) => { const b = ek.querySelector(".nt-ab-t-" + k); if (b) b.disabled = !v; };
         ac("birsag", !!(hc && ntBirlesecek(hc, "sag"))); ac("biralt", !!(hc && ntBirlesecek(hc, "alt"))); ac("ayir", !!(hc && ((hc.colSpan || 1) > 1 || (hc.rowSpan || 1) > 1)));
     }
+    if (kodBlok && ek) NT_KOD_DIL.forEach(x => { const b = ek.querySelector(".nt-ab-k-" + (x[0] || "duz")); if (b) b.setAttribute("aria-pressed", (kodBlok.getAttribute("data-dil") || "") === x[0] ? "true" : "false"); });
     if (gorsel && ek) ["", "25", "50", "75", "100"].forEach(en => { const b = ek.querySelector(".nt-ab-g-" + (en || "ozgun")); if (b) b.setAttribute("aria-pressed", (gorsel.getAttribute("data-en") || "") === en ? "true" : "false"); });
 }
 function ntGorselSec(g) {
@@ -33025,6 +33035,82 @@ function ntGorselSec(g) {
     ntAracDurum();
 }
 /* Düzenleyicinin olayları */
+/* ---- KOD BLOĞU yardımcıları ---- */
+/* Bloğun altında paragraf açar ve imleci oraya koyar (blok notun sonundaysa çıkmanın tek yolu budur). */
+function ntKodCik(pr) {
+    const el = ntMetinEl();
+    if (!el || !pr || !pr.parentNode) return;
+    ntGecmisIsle();
+    const y = document.createElement("p");
+    y.appendChild(document.createElement("br"));
+    pr.parentNode.insertBefore(y, pr.nextSibling);
+    const r = document.createRange(); r.selectNodeContents(y); r.collapse(true);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+}
+/* Kod panoya kopyalanır; pano izni yoksa (çerçeve içinde olabilir) tarayıcının kopyalama komutuna düşülür. Not değişmez. */
+function ntKodKopyala(pr, dugme) {
+    const yazi = String(pr.innerText || "").replace(/\u00a0/g, " ").replace(/\n$/, "");
+    const bitti = ok => { if (!dugme) return; dugme.textContent = ok ? "Kopyalandı" : "Kopyalanamadı"; clearTimeout(dugme.ntZaman); dugme.ntZaman = setTimeout(() => { dugme.textContent = "Kopyala"; }, 1600); };
+    const eski = () => { try { const s = window.getSelection(), once = s.rangeCount ? s.getRangeAt(0).cloneRange() : null, r = document.createRange(); r.selectNodeContents(pr); s.removeAllRanges(); s.addRange(r);
+        const ok = document.execCommand("copy"); s.removeAllRanges(); if (once) s.addRange(once); bitti(ok); } catch (e) { bitti(false); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(yazi).then(() => bitti(true), eski); else eski();
+}
+/* ---- «/» HIZLI EKLEME MENÜSÜ: boş satırın başında «/» yazınca blok türleri listelenir; yazdıkça süzülür. Ok tuşlarıyla
+   gezilir, Enter (ya da tıklama) seçileni uygular ve «/…» yazısını siler; Esc menüyü kapatır (yazı kalır). ---- */
+const NT_EGIK = [["b1", "Başlık 1", "baslik h1"], ["b2", "Başlık 2", "baslik h2"], ["b3", "Başlık 3", "baslik h3"], ["madde", "Madde listesi", "liste madde"], ["numara", "Numaralı liste", "liste numara sirali"],
+    ["yap", "Yapılacak listesi", "liste yapilacak onay kutusu gorev"], ["tablo", "Tablo", "tablo"], ["kod", "Kod bloğu", "kod sql python"], ["alinti", "Alıntı", "alinti"], ["ayrac", "Ayraç çizgisi", "ayrac cizgi"], ["gorsel", "Görsel", "gorsel resim"]];
+const ntEgikSade = t => String(t || "").toLocaleLowerCase("tr-TR").replace(/[çğıöşü]/g, h => ({ "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u" })[h]);
+function ntEgikKapat() { NT.egik = null; const m = ntEl(".nt-egik"); if (m) m.remove(); }
+/* İmleç, doğrudan notun içindeki bir paragrafın BAŞINDAKİ «/sözcük» yazısının sonundaysa menü açılır / süzülür; değilse kapanır. */
+function ntEgikBak(el) {
+    const s = window.getSelection(), n = s.rangeCount && s.isCollapsed ? s.anchorNode : null, blok = n && n.nodeType === 3 ? n.parentNode : null;
+    const on = blok && !n.previousSibling && blok.parentNode === el && blok.tagName === "P" ? n.nodeValue.slice(0, s.anchorOffset).replace(/\u00a0/g, " ") : "";
+    const m = /^\/([a-zA-ZçğıöşüÇĞİÖŞÜ0-9 ]{0,20})$/.exec(on);
+    if (!m || s.anchorOffset !== n.nodeValue.length) { if (NT.egik) ntEgikKapat(); return; }
+    const sorgu = ntEgikSade(m[1]).trim(), liste = NT_EGIK.filter(x => !sorgu || ntEgikSade(x[1]).indexOf(sorgu) !== -1 || x[2].indexOf(sorgu) !== -1);
+    if (!liste.length) { ntEgikKapat(); return; }
+    const eskiKod = NT.egik && liste[NT.egik.no] ? NT.egik.liste[NT.egik.no] && NT.egik.liste[NT.egik.no][0] : "";
+    NT.egik = { dugum: n, uz: s.anchorOffset, liste: liste, no: Math.max(0, liste.findIndex(x => x[0] === eskiKod)) };
+    ntEgikCiz();
+}
+function ntEgikCiz() {
+    const sag = ntEl(".nt-sag"), e = NT.egik;
+    let m = ntEl(".nt-egik");
+    if (!sag || !e) return;
+    if (!m) { m = elYap("div", "nt-egik"); m.setAttribute("role", "listbox"); m.setAttribute("aria-label", "Eklenecek blok"); m.addEventListener("mousedown", ev => ev.preventDefault()); sag.appendChild(m); }
+    m.textContent = "";
+    e.liste.forEach((x, i) => { const b = elYap("button", "nt-egik-oge" + (i === e.no ? " secili" : ""), x[1]); b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", i === e.no ? "true" : "false"); b.dataset.komut = x[0];
+        b.onclick = () => ntEgikUygula(i); m.appendChild(b); });
+    /* yer: imlecin hemen altı (sayfa ölçekli çizilebilir: ekran pikseli kutunun gerçek genişliğine oranlanır) */
+    const r = document.createRange(); r.setStart(e.dugum, 0); r.setEnd(e.dugum, Math.min(e.uz, e.dugum.nodeValue.length));
+    const k = r.getBoundingClientRect(), p = sag.getBoundingClientRect(), olcek = (p.width || 1) / (sag.offsetWidth || 1);
+    let sol = (k.left - p.left) / olcek, ust = (k.bottom - p.top) / olcek + 4;
+    if (ust + m.offsetHeight > sag.clientHeight - 6) ust = Math.max(6, (k.top - p.top) / olcek - m.offsetHeight - 4);      /* altta yer yoksa imlecin ÜSTÜNE */
+    m.style.left = Math.max(6, Math.min(sag.clientWidth - m.offsetWidth - 6, sol)) + "px"; m.style.top = ust + "px";
+    const sec = m.querySelector(".secili"); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: "nearest" });
+}
+function ntEgikTus(e) {
+    const g = NT.egik;
+    if (!g) return false;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); g.no = (g.no + (e.key === "ArrowDown" ? 1 : -1) + g.liste.length) % g.liste.length; ntEgikCiz(); return true; }
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); ntEgikUygula(g.no); return true; }
+    if (e.key === "Escape") { e.preventDefault(); ntEgikKapat(); return true; }
+    return false;
+}
+function ntEgikUygula(i) {
+    const g = NT.egik, el = ntMetinEl();
+    if (!g || !el || !g.liste[i] || !g.dugum.isConnected) { ntEgikKapat(); return; }
+    const komut = g.liste[i][0], n = g.dugum, blok = n.parentNode;
+    ntEgikKapat();
+    ntGecmisIsle();
+    const r = document.createRange();
+    r.setStart(n, 0); r.setEnd(n, Math.min(g.uz, n.nodeValue.length)); r.deleteContents();
+    if (!blok.textContent && !blok.querySelector("br")) blok.appendChild(document.createElement("br"));
+    const r2 = document.createRange(); r2.selectNodeContents(blok); r2.collapse(true);
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r2);
+    ntKomut(komut);
+}
 /* ---- BUL / DEĞİŞTİR: açık notun yazısında arama. Eşleşmeler notun içeriğine DOKUNULMADAN işaretlenir (tarayıcının
    «özel işaretleme» özelliği; desteklenmiyorsa yalnız bulunulan eşleşme seçilir). Eşleşme tek bir yazı parçasının içinde
    aranır: bir sözcüğün yarısı kalın yarısı değilse o sözcük bulunmaz. Büyük / küçük harf ayrımı isteğe bağlıdır
@@ -33257,6 +33343,7 @@ function ntDuzenleyiciKur(el) {
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* eski tarayıcı */ }
     el.addEventListener("input", e => {
         if (e.inputType === "insertText" && e.data === " ") ntKisayol(el);
+        ntEgikBak(el);
         if (NT.seciliGorsel && !el.contains(NT.seciliGorsel)) NT.seciliGorsel = null;
         ntIcerikDegisti();
         ntAracDurum();
@@ -33264,6 +33351,13 @@ function ntDuzenleyiciKur(el) {
     el.addEventListener("beforeinput", e => { if (e.inputType === "historyUndo" || e.inputType === "historyRedo") { e.preventDefault(); ntGeriAl(e.inputType === "historyUndo" ? -1 : 1); } });
     el.addEventListener("keydown", e => {
         const ctrl = e.ctrlKey || e.metaKey, t = String(e.key || "").toLowerCase();
+        if (NT.egik && ntEgikTus(e)) return;                         /* «/» menüsü açıkken oklar, Enter, Esc menünündür */
+        const kod = !ctrl || e.key === "Enter" ? ntYakin("pre") : null;
+        if (kod && !e.altKey) {                                      /* KOD BLOĞUNDA: Enter satır açar (blok bölünmez), Tab dört boşluk yazar, Ctrl+Enter bloktan çıkar */
+            if (e.key === "Enter" && ctrl) { e.preventDefault(); ntKodCik(kod); return; }
+            if (e.key === "Enter") { e.preventDefault(); ntGecmisBekle(); try { document.execCommand("insertLineBreak"); } catch (err) { /* uygulanamadı */ } return; }
+            if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); try { document.execCommand("insertText", false, "    "); } catch (err) { /* uygulanamadı */ } return; }
+        }
         if (ctrl && t === "z") { e.preventDefault(); ntGeriAl(e.shiftKey ? 1 : -1); return; }
         if (ctrl && t === "y") { e.preventDefault(); ntGeriAl(1); return; }
         if (ctrl && t === "k") { e.preventDefault(); ntKomut("bag"); return; }
@@ -33721,6 +33815,7 @@ function ntSorCiz() {
 function ntCiz() {
     const kok = document.getElementById("not-kok");
     if (!kok) return;
+    NT.egik = null;
     /* (aynı not açıkken sayfa yeniden çizilirse düzenleyicideki, belki henüz kaydedilmemiş içerik korunur) */
     const eskiEl = ntMetinEl();
     if (eskiEl && NT.acik && eskiEl.ntAcik === NT.acik) NT.acik.taslak = eskiEl.innerHTML;
