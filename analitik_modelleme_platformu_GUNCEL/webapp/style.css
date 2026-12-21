@@ -8190,8 +8190,15 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-kisayol-bolum { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .tt-kisayol-satir { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: var(--fs-kucuk); }
 .tt-kisayol-satir span { flex: 1 1 auto; min-width: 0; text-align: right; }
+/* SÜRÜMLER: liste başlığın altında açılır; bir sürüm seçilince tahta o sürümü GÖSTERİR (yalnız bakılır: araçlar gizlenir). */
+.tt-surum-panel { max-height: 32%; }
+.tt-surum-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tt-surum-bas b { flex: 1 1 auto; }
+.tt-alan.tt-onizleme { box-shadow: inset 0 0 0 3px var(--kirmizi); cursor: grab; }
+.tt-alan.tt-onizleme .tt-araclar, .tt-alan.tt-onizleme .tt-panel, .tt-alan.tt-onizleme .tt-ada-menu { display: none; }
+.tt-alan.tt-onizleme .tt-oge { cursor: grab; }
 .tt-dm .tt-oneri { align-items: center; }
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sc6549729e8; }
+:root { --amp-stil-surum: s7ab1a430af; }

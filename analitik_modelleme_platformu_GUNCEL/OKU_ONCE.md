@@ -7138,3 +7138,18 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
 - **Ölçüm.** Yazı genişliği tahtadaki görünmez bir SVG yazısıyla ölçülür (`ttGenislik`; sonuçlar bellekte). Ayrı tuvalle
   ölçmek yedek yazı tiplerinde farklı sonuç veriyordu.
 - Testler: `tasarim3_ui` (51).
+
+## Tasarım Tahtası: silinenler ve sürümler (Notlar'daki düzenle aynı)
+
+- **Silinenler.** «Sil» tahtayı artık kalıcı silmez, çöp kutusuna atar (silmeden önce bekleyen değişiklik kaydedilir).
+  Sol altta «Silinenler · N» düğmesi çıkar; listede «Geri Getir» ve «Kalıcı Sil» (iki adımlı). Silinen tahta 30 gün
+  saklanır (`kisisel_kayit.COP_GUN`); kalıcı silinince resimleri de silinir.
+- **Sürümler.** Tahta kaydedilirken önceki çizim, son sürümün üzerinden 180 saniye geçtiyse ya da çizimin büyük kısmı
+  silindiyse (en az 5 öğe ve %30) sürüm olarak saklanır; en çok 10 sürüm (`tasarim.SURUM_EN_COK`, `SURUM_ARALIK`). Kayıt
+  çok büyürse en eski sürümler atılır. Başlıkta «Sürümler · N»: liste açılır; bir sürüme basınca tahta o sürümü
+  gösterir (kırmızı çerçeve; yalnız bakılır: araçlar gizli, kaydırma / yakınlaştırma açık), «Bu Sürüme Dön» tahtayı o
+  çizime döndürür (o anki çizim de sürüm olur), «Kapat» / Esc tahtaya ve önceki görünüme döner.
+- Önceki sürümlerde kullanılan resimler temizlenmez (sürüme dönülebilsin).
+- İşlemler (`/tasarim_islem`): `sil` (çöp), `kalici_sil`, `geri_getir`, `surum`, `surum_don`; cevapta `silinenler`,
+  `acik.surumler` ve `kayit.surumler` (künye: no, zaman, öğe sayısı).
+- Testler: `tasarim4_ui` (19), `tasarim_test` (67).

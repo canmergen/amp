@@ -32001,7 +32001,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sc6549729e8", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s7ab1a430af", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33232,7 +33232,7 @@ const TT_AYAR = { yapis: false, kilavuz: true, genis: false, aracKilit: false, s
 const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", secili: [], gecmis: [], ileri: [],
              kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false, oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false,
              is: null, yazi: null, pano: null, panoTahta: "", cizimBekliyor: false, menu: null, kilavuz: [], bosluk: false, panelAni: "", sonTik: null,
-             resim: {}, ozelAcik: "", ozelRenkler: [],
+             resim: {}, ozelAcik: "", ozelRenkler: [], silinenler: [], copAcik: false, kaliciOnay: null, surumAcik: false, surum: null,
              bicim: Object.assign({}, TT_BICIM), ayar: Object.assign({}, TT_AYAR),
              sinir: { ad: 80, oge: 1500, nokta: 2000, talimat: 2000, tahta: 200, metin: { kutu: 500, elips: 500, karo: 500, ucgen: 500, silindir: 500, paralel: 500, altigen: 500, not: 1000, yazi: 2000, ok: 200, cizgi: 200 },
                       renkler: ["siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz"], kalinliklar: [1, 2, 4], yazi_boylari: [12, 14, 18, 24, 32, 48],
@@ -33315,6 +33315,7 @@ function ttIstek(islem, ek) {
         .then(r => r.json()).then(j => {
             j = j || {};
             if (j.tahtalar) TT.tahtalar = j.tahtalar;
+            if (j.silinenler) TT.silinenler = j.silinenler;
             if (j.sinir) TT.sinir = Object.assign({}, TT.sinir, j.sinir);
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
             else if (j.hata === true) j.hata = j.cevap || "İşlem tamamlanamadı.";
@@ -33638,7 +33639,7 @@ function ttResimleriAktar(ogeler, kaynak) {
 /* Dosyadaki resmi tahtaya ekler. nokta: resmin ortası (yoksa görünen alanın ortası). arkaPlan: resim görünen alanı
    kaplayacak boyda, EN ARKAYA ve KİLİTLİ eklenir (tahtanın arka planı olur; tek tıkla seçilip kilidi açılabilir). */
 function ttResimEkle(dosya, nokta, arkaPlan) {
-    if (!dosya || !TT.acik) return Promise.resolve(false);
+    if (!dosya || !TT.acik || TT.surum) return Promise.resolve(false);
     const hata = m => { TT.hata = m; ttHataYaz(); return false; }, tahta = TT.acik.id;
     if (!TT_RESIM_TUR.test(dosya.type || "")) return Promise.resolve(hata("Bu dosya resim değil ya da türü desteklenmiyor (PNG, JPEG, GIF, WebP eklenebilir)."));
     if (dosya.size > TT.sinir.gorsel_boyut) return Promise.resolve(hata("Resim çok büyük (en çok " + Math.round(TT.sinir.gorsel_boyut / 1048576) + " MB)."));
@@ -33844,6 +33845,15 @@ function ttCiz() {
     alan.style.setProperty("--tt-desen", ttParlak(C.zemin) < 0.5 ? "rgba(255,255,255,.3)" : "rgba(0,0,0,.2)");      /* desen, zeminin koyuluğuna göre açık ya da koyu çizilir */
     svg.textContent = "";
     const dunya = ttSvg("g", { "class": "tt-dunya", transform: "translate(" + g.x + "," + g.y + ") scale(" + g.z + ")" }), silinecek = TT.is && TT.is.tur === "sil" ? TT.is.idler : null;
+    alan.classList.toggle("tt-onizleme", !!TT.surum);
+    if (TT.surum) {                                      /* ÖNCEKİ SÜRÜMÜN ÖNİZLEMESİ: yalnız bakılır (kaydırma / yakınlaştırma); tahtanın çizimi değişmez */
+        const yedek = a.ogeler;
+        a.ogeler = TT.surum.ogeler;
+        try { TT.surum.ogeler.forEach(o => dunya.appendChild(ttOgeCiz(o, C, false))); } finally { a.ogeler = yedek; }
+        svg.appendChild(dunya);
+        ttCubukYaz();
+        return;
+    }
     a.ogeler.forEach(o => { const el = ttOgeCiz(o, C, false); if (silinecek && silinecek.has(o.id)) el.classList.add("tt-silinecek"); dunya.appendChild(el); });
     /* dil modelinin önerisi: soluk ve kesik çizgili; tahtaya eklenene kadar öğe değildir */
     if (TT.oneri) { const yedek = a.ogeler; a.ogeler = yedek.concat(TT.oneri.ogeler); TT.oneri.ogeler.forEach(o => dunya.appendChild(ttOgeCiz(o, C, true))); a.ogeler = yedek; }
@@ -33870,7 +33880,7 @@ function ttDegisti(yalnizGorunum) {
 }
 function ttGeri(yon) {
     const kaynak = yon < 0 ? TT.gecmis : TT.ileri, hedef = yon < 0 ? TT.ileri : TT.gecmis;
-    if (!kaynak.length || !TT.acik) return;
+    if (!kaynak.length || !TT.acik || TT.surum) return;
     hedef.push(ttAni());
     TT.acik.ogeler = JSON.parse(kaynak.pop());
     TT.secili = TT.secili.filter(id => ttOge(id));
@@ -33897,7 +33907,8 @@ function ttKaydet(zorla) {
         if (!TT.acik || TT.acik.id !== id) { ttListeCiz(); return; }
         if (j.tamam) {
             a.kayitliAni = gonderilen; a.kayitliGor = gor; TT.kayitHata = "";
-            if (j.kayit) { a.ad = j.kayit.ad || a.ad; a.zaman = j.kayit.zaman; const ae2 = ttEl(".tt-ad"); if (ae2 && document.activeElement !== ae2) ae2.value = a.ad; }
+            if (j.kayit) { a.ad = j.kayit.ad || a.ad; a.zaman = j.kayit.zaman; const ae2 = ttEl(".tt-ad"); if (ae2 && document.activeElement !== ae2) ae2.value = a.ad;
+                if (j.kayit.surumler) { a.surumler = j.kayit.surumler; ttSurumDugmeYaz(); if (TT.surumAcik && !TT.surum) ttSurumCiz(); } }
             TT.kayit = ttAni() !== gonderilen || JSON.stringify(a.gorunum) !== gor || tekrar ? "bekliyor" : "tamam";
         } else { TT.kayit = "hata"; TT.kayitHata = j.hata || ""; }
         ttDurumYaz();
@@ -33943,7 +33954,7 @@ function ttCubukYaz() {
     const kl = ttEl(".tt-arac-kilit");
     if (kl) { kl.classList.toggle("secili", !!TT.ayar.aracKilit); kl.setAttribute("aria-pressed", TT.ayar.aracKilit ? "true" : "false"); }
     const ac = (sinif, acik) => { const b = ttEl(sinif); if (b) b.disabled = !acik; };
-    ac(".tt-geri-al", TT.gecmis.length > 0); ac(".tt-yinele", TT.ileri.length > 0);
+    ac(".tt-geri-al", TT.gecmis.length > 0 && !TT.surum); ac(".tt-yinele", TT.ileri.length > 0 && !TT.surum);
     const y = ttEl(".tt-yakin");
     if (y) y.textContent = "%" + Math.round(TT.acik.gorunum.z * 100);
     const say = ttEl(".tt-oge-sayi");
@@ -34254,7 +34265,12 @@ function ttYakinlastir(kat, mx, my) {
     ttDegisti(true); ttCiz();
 }
 function ttSigdir(ogeler) {
-    const alan = ttEl(".tt-alan"), s = ttSinir(ogeler || TT.acik.ogeler), g = TT.acik.gorunum;
+    const alan = ttEl(".tt-alan"), a_ = TT.acik, yedek = a_.ogeler;
+    if (!ogeler && TT.surum) ogeler = TT.surum.ogeler;
+    if (TT.surum) a_.ogeler = TT.surum.ogeler;           /* (önizlemede oklar sürümün şekillerine göre ölçülür) */
+    let s;
+    try { s = ttSinir(ogeler || yedek); } finally { a_.ogeler = yedek; }
+    const g = TT.acik.gorunum;
     if (!alan) return;
     if (!s) { g.x = 0; g.y = 0; g.z = 1; }
     else { /* çizim, yüzen adaların (üstte araç çubuğu, altta görünüm; açıksa solda biçim paneli) KAPATMADIĞI alana sığdırılır */
@@ -34388,7 +34404,7 @@ function ttBas(e) {
     if (rozet && TT.arac === "sec" && e.button === 0 && !TT.bosluk) { e.preventDefault(); window.open(rozet.getAttribute("data-bag"), "_blank", "noopener"); return; }
     try { alan.setPointerCapture(e.pointerId); } catch (hata) { /* eski tarayıcı */ }
     e.preventDefault();
-    const arac = e.button === 1 || TT.bosluk ? "el" : TT.arac;
+    const arac = e.button === 1 || TT.bosluk || TT.surum ? "el" : TT.arac;
     TT.kilavuz = [];
     if (arac === "el") { TT.is = { tur: "kaydir", sx: p.sx, sy: p.sy, gx: TT.acik.gorunum.x, gy: TT.acik.gorunum.y }; ttCubukYaz(); return; }
     if (arac === "silgi") { TT.is = { tur: "sil", idler: new Set() }; ttSilgiIsle(e); ttCiz(); return; }
@@ -34602,6 +34618,10 @@ function ttTus(e) {
     if (!TT.acik || TT.yazi) return;
     const k = e.key, kk = k.length === 1 ? k.toLowerCase() : k, ctrl = e.ctrlKey || e.metaKey;
     const ye = f => { e.preventDefault(); f(); };
+    if (TT.surum) {                                      /* önceki sürüme bakılırken: yalnız Esc (kapat), Boşluk (kaydır) ve yakınlık kısayolları */
+        if (k === "Escape") return ye(() => { TT.surum = null; ttSurumCiz(); ttCiz(); });
+        if (!(k === " " && !ctrl) && !(ctrl && (k === "0" || k === "+" || k === "=" || k === "-")) && !(e.shiftKey && e.code === "Digit1")) return;
+    }
     if (k === " " && !ctrl) return ye(() => { if (!TT.bosluk) { TT.bosluk = true; ttCubukYaz(); } });
     if (k === "Delete" || k === "Backspace") return ye(ttSil);
     if (ctrl && kk === "z" && !e.shiftKey) return ye(() => ttGeri(-1));
@@ -34898,9 +34918,9 @@ function ttDmCiz() {
     giris.type = "text"; giris.className = "nt-dm-giris tt-dm-giris"; giris.maxLength = TT.sinir.talimat; giris.value = yazi;
     giris.placeholder = "Çizilecek akışı anlatın (ör. veri yüklenir, temizlenir; uygunsa model kurulur)";
     giris.setAttribute("aria-label", "Dil modeline çizdirilecek akışın anlatımı");
-    giris.disabled = !!TT.dm;
+    giris.disabled = !!TT.dm || !!TT.surum;
     const iste = gpDugme("Şema Önerdir", "tt-dm-btn", () => { if (giris.value.trim()) ttDm(giris.value); else giris.focus(); }, "Dil modeli kutuları ve okları önerir; yerleşimi kod hesaplar");
-    iste.disabled = !!TT.dm;
+    iste.disabled = !!TT.dm || !!TT.surum;
     giris.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); iste.onclick(); } };
     satir.append(giris, iste);
     if (TT.dm) satir.append(elYap("span", "kts-cip mavi tt-dm-is", "Dil modeli çiziyor"), gpDugme("İptal", "tt-dm-iptal", () => { TT.dm = null; ttDmCiz(); }, "Dil modelinin cevabını bekleme"));
@@ -34917,11 +34937,107 @@ function ttDmCiz() {
     }
 }
 /* ---- liste ve sayfa ---- */
+/* ---- silinenler ve sürümler (Notlar'daki düzenle aynı) ---- */
+function ttGeriGetir(id) {
+    return ttBirak().then(() => ttIstek("geri_getir", { id: id })).then(j => {
+        TT.kaliciOnay = null;
+        if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; TT.copAcik = TT.copAcik && TT.silinenler.length > 0; } else TT.hata = j.hata;
+        ttSayfaCiz();
+    });
+}
+function ttKaliciSil(id) {
+    return ttIstek("kalici_sil", { id: id }).then(j => {
+        TT.kaliciOnay = null;
+        TT.hata = j.tamam ? "" : j.hata;
+        if (!TT.silinenler.length) TT.copAcik = false;
+        ttHataYaz(); ttListeCiz();
+    });
+}
+function ttSurumGoster(no) {
+    if (!TT.acik) return;
+    const id = TT.acik.id;
+    ttYaziKapat(true);
+    ttIstek("surum", { id: id, no: no }).then(j => {
+        if (!TT.acik || TT.acik.id !== id) return;
+        const onceki = TT.surum && TT.surum.gorunum;     /* (başka bir sürümden geçiliyorsa tahtanın ASIL görünümü korunur) */
+        if (j.tamam && j.surum) { TT.surum = j.surum; TT.hata = ""; TT.secili = []; TT.menu = null; TT.oneri = null; } else { TT.surum = null; TT.hata = j.hata; }
+        ttHataYaz(); ttSurumCiz(); ttMenuCiz(); ttDmCiz();
+        if (TT.surum) { const gor = onceki || JSON.stringify(TT.acik.gorunum); ttSigdir(); if (TT.surum) TT.surum.gorunum = gor; } else ttCiz();
+    });
+}
+/* Önizleme kapanınca tahta, önizlemeden önceki görünümüne döner. */
+function ttSurumKapat() {
+    if (TT.surum && TT.surum.gorunum && TT.acik) { const g = JSON.parse(TT.surum.gorunum); Object.keys(TT.acik.gorunum).forEach(k => { delete TT.acik.gorunum[k]; }); Object.assign(TT.acik.gorunum, g); ttDegisti(true); }
+    TT.surum = null;
+    ttSurumCiz(); ttCiz();
+}
+function ttSurumDon(no) {
+    if (!TT.acik) return;
+    const id = TT.acik.id;
+    ttBirak().then(() => ttIstek("surum_don", { id: id, no: no })).then(j => {
+        if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; } else TT.hata = j.hata;
+        ttSayfaCiz();
+        if (j.tamam && TT.acik) ttSigdir();
+    });
+}
+/* «Sürümler · N» düğmesi: kayıttan sonra sayı güncellenir (tahta yeniden çizilmeden) */
+function ttSurumDugmeYaz() {
+    const b = ttEl(".tt-surum-dugme"), a = TT.acik;
+    if (!b || !a) return;
+    const n = (a.surumler || []).length;
+    b.textContent = "Sürümler" + (n ? " · " + ftBinlik(n) : "");
+    b.title = n ? "Tahtanın önceki halleri: birini gösterip o sürüme dönebilirsiniz" : "Henüz önceki sürüm yok; tahta değiştikçe önceki halleri saklanır";
+    b.disabled = !n;
+    b.setAttribute("aria-pressed", TT.surumAcik ? "true" : "false");
+}
+function ttSurumCiz() {
+    const kap = ttEl(".tt-surum-panel"), a = TT.acik;
+    if (!kap) return;
+    kap.textContent = "";
+    kap.hidden = !TT.surumAcik;
+    if (!TT.surumAcik || !a) return;
+    if (TT.surum) {
+        const bas = elYap("div", "nt-oneri-bas tt-surum-bas");
+        bas.append(elYap("b", "", "Önceki sürüm: " + gpTarih(TT.surum.zaman)), elYap("span", "kts-cip gri tt-surum-sayi", ftBinlik(TT.surum.ogeler.length) + " öğe"),
+            gpDugme("Bu Sürüme Dön", "tt-surum-don gp-ana-btn", () => ttSurumDon(TT.surum.no), "Tahta bu sürümdeki çizime döner; şimdiki çizim de sürüm olarak saklanır"),
+            gpDugme("Kapat", "tt-surum-kapat", ttSurumKapat, "Önizlemeyi kapat, tahtaya dön"));
+        kap.appendChild(bas);
+    }
+    const liste = elYap("div", "nt-surum-liste");
+    (a.surumler || []).forEach(x => {
+        const b = elYap("button", "nt-surum-oge tt-surum-oge" + (TT.surum && TT.surum.no === x.no ? " secili" : ""), "");
+        b.type = "button";
+        b.title = "Bu sürümdeki çizimi tahtada göster";
+        b.append(elYap("b", "", gpTarih(x.zaman)), elYap("span", "nt-surum-on", ""), elYap("span", "nt-surum-uz", ftBinlik(x.oge) + " öğe"));
+        b.onclick = () => ttSurumGoster(x.no);
+        liste.appendChild(b);
+    });
+    kap.appendChild(liste);
+}
 function ttListeCiz() {
     const l = ttEl(".nt-liste"), say = ttEl(".nt-sayi");
     if (!l) return;
     l.textContent = "";
     if (say) say.textContent = ftBinlik(TT.tahtalar.length) + " tahta";
+    /* SİLİNENLER düğmesi (sol altta): silinmiş tahta varsa görünür; basınca liste silinenleri gösterir */
+    const cop = ttEl(".tt-cop-dugme");
+    if (cop) { cop.hidden = !TT.silinenler.length && !TT.copAcik; cop.textContent = TT.copAcik ? "Tahtalara Dön" : "Silinenler · " + ftBinlik(TT.silinenler.length);
+        cop.title = TT.copAcik ? "Tahta listesine dön" : "Silinen tahtalar " + ftBinlik(TT.sinir.cop_gun || 30) + " gün saklanır; geri getirebilirsiniz"; cop.setAttribute("aria-pressed", TT.copAcik ? "true" : "false"); }
+    if (TT.copAcik) {
+        if (say) say.textContent = ftBinlik(TT.silinenler.length) + " silinen tahta";
+        if (!TT.silinenler.length) { l.appendChild(elYap("div", "nt-liste-bos", "Silinen tahta yok")); return; }
+        TT.silinenler.forEach(t => {
+            const k = elYap("div", "nt-oge nt-cop-oge", "");
+            k.append(elYap("b", "nt-oge-ad", t.ad), elYap("span", "nt-oge-on", ftBinlik(t.oge || 0) + " öğe"), elYap("span", "nt-oge-tarih", "Silindi: " + gpTarih(t.silindi)));
+            const dg = elYap("div", "nt-cop-dg");
+            if (TT.kaliciOnay === t.id) dg.append(elYap("b", "gp-sil-soru nt-kalici-soru", "Kalıcı silinsin mi? Geri alınamaz."), gpDugme("Evet, Sil", "tt-kalici-evet gp-ana-btn", () => ttKaliciSil(t.id), "«" + t.ad + "» tahtasını kalıcı olarak sil"),
+                gpDugme("Vazgeç", "tt-kalici-vazgec", () => { TT.kaliciOnay = null; ttListeCiz(); }));
+            else dg.append(gpDugme("Geri Getir", "tt-geri-getir", () => ttGeriGetir(t.id), "«" + t.ad + "» tahtasını geri getir"), gpDugme("Kalıcı Sil", "tt-kalici-sil", () => { TT.kaliciOnay = t.id; ttListeCiz(); }, "«" + t.ad + "» tahtasını kalıcı olarak sil"));
+            k.appendChild(dg);
+            l.appendChild(k);
+        });
+        return;
+    }
     if (!TT.tahtalar.length) { l.appendChild(elYap("div", "nt-liste-bos", "Henüz tahta yok")); return; }
     TT.tahtalar.forEach(t => {
         const b = elYap("button", "nt-oge" + (TT.acik && TT.acik.id === t.id ? " secili" : ""), "");
@@ -34936,7 +35052,7 @@ function ttAcikKoy(a) {
     TT.acik = a;
     if (a) { a.kayitliAni = JSON.stringify(a.ogeler); a.kayitliGor = JSON.stringify(a.gorunum); }
     TT.secili = []; TT.gecmis = []; TT.ileri = []; TT.oneri = null; TT.dm = null; TT.dmHata = ""; TT.silOnay = false; TT.kayit = "tamam"; TT.kayitHata = ""; TT.is = null; TT.yazi = null; TT.arac = "sec";
-    TT.menu = null; TT.kilavuz = []; TT.panelAni = ""; TT.bagAcik = false; TT.bosluk = false; TT.ozelAcik = "";
+    TT.menu = null; TT.kilavuz = []; TT.panelAni = ""; TT.bagAcik = false; TT.bosluk = false; TT.ozelAcik = ""; TT.surumAcik = false; TT.surum = null;
 }
 function ttAc(id) {
     return ttBirak().then(() => ttIstek("ac", { id: id })).then(j => {
@@ -34981,7 +35097,7 @@ function ttSayfaCiz() {
     }, "Boş bir tahta aç");
     yeni.disabled = !TT.yuklendi;
     solUst.append(yeni, elYap("span", "kts-cip gri nt-sayi", ""));
-    sol.append(solUst, elYap("div", "nt-liste"));
+    sol.append(solUst, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
     /* SAĞ: açık tahta */
     const sag = elYap("div", "gp-kutu nt-sag tt-sag");
     const a = TT.acik;
@@ -34998,9 +35114,12 @@ function ttSayfaCiz() {
         yeniden.hidden = true;
         bas.append(dg("liste", "tt-liste-btn", "Tahta listesini göster / gizle", () => ttAyar("genis"), "Tahta listesi"), ad, elYap("span", "kts-cip tt-durum", ""),
             gpDugme("Kaydet", "tt-kaydet", () => { ttYaziKapat(true); ttKaydet(true); }, "Tahtayı şimdi kaydet (Ctrl+S). Çizdikleriniz ayrıca kendiliğinden de kaydedilir"), yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""));
-        if (TT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu tahta silinsin mi? Geri alınamaz."),
-            gpDugme("Evet, Sil", "tt-sil-evet gp-ana-btn", () => { TT.silOnay = false; clearTimeout(TT.zamanlayici); TT.zamanlayici = null; const id = a.id; ttAcikKoy(null);
-                ttIstek("sil", { id: id }).then(j => { TT.hata = j.tamam ? "" : j.hata; if (TT.tahtalar.length) ttAc(TT.tahtalar[0].id); else ttSayfaCiz(); }); }, "«" + a.ad + "» tahtasını kalıcı olarak sil"),
+        /* SÜRÜMLER: tahtanın sunucuda saklanan önceki halleri */
+        bas.appendChild(gpDugme("Sürümler", "tt-surum-dugme", () => { TT.surumAcik = !TT.surumAcik; if (!TT.surumAcik && TT.surum) { ttSurumKapat(); ttSurumDugmeYaz(); return; } ttSurumCiz(); ttSurumDugmeYaz(); }));
+        if (TT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu tahta silinsin mi?"),
+            gpDugme("Evet, Sil", "tt-sil-evet gp-ana-btn", () => { TT.silOnay = false; const id = a.id;
+                /* (silmeden önce bekleyen değişiklik kaydedilir: geri getirilen tahta son haliyle gelsin) */
+                ttBirak().then(() => { ttAcikKoy(null); return ttIstek("sil", { id: id }); }).then(j => { TT.hata = j.tamam ? "" : j.hata; if (TT.tahtalar.length) ttAc(TT.tahtalar[0].id); else ttSayfaCiz(); }); }, "«" + a.ad + "» tahtasını sil (silinenlerden geri getirilebilir)"),
             gpDugme("Vazgeç", "tt-sil-vazgec", () => { TT.silOnay = false; ttSayfaCiz(); }));
         else bas.appendChild(gpDugme("Sil", "tt-sil", () => { ttYaziKapat(true); TT.silOnay = true; ttSayfaCiz(); }, "«" + a.ad + "» tahtasını sil"));
         /* TAHTA: çizim alanı; araçlar üstünde yüzen adalardadır (tt-kat) */
@@ -35059,7 +35178,7 @@ function ttSayfaCiz() {
         alan.addEventListener("contextmenu", e => {
             if (!TT.acik) return;
             e.preventDefault();
-            if (TT.is || (e.target.closest && e.target.closest(".tt-ada"))) return;
+            if (TT.is || TT.surum || (e.target.closest && e.target.closest(".tt-ada"))) return;
             ttYaziKapat(true);
             const p = ttYer(e), hedef = e.target.closest ? e.target.closest("[data-id]") : null, o = hedef && !hedef.classList.contains("tt-soluk") ? ttOge(hedef.getAttribute("data-id")) : null;
             if (o && TT.secili.indexOf(o.id) === -1) TT.secili = o.kilit ? [o.id] : ttGrupUyeleri(o);
@@ -35071,13 +35190,17 @@ function ttSayfaCiz() {
         alan.addEventListener("wheel", e => { if (!TT.acik || (e.target.closest && e.target.closest(".tt-ada"))) return; e.preventDefault();
             if (e.ctrlKey || e.metaKey) { const p = ttYer(e); ttYakinlastir(e.deltaY < 0 ? 1.1 : 1 / 1.1, p.sx, p.sy); }
             else { TT.acik.gorunum.x -= e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX; TT.acik.gorunum.y -= e.shiftKey && !e.deltaX ? 0 : e.deltaY; ttYaziYerlestir(); ttDegisti(true); ttCizIste(); } }, { passive: false });
-        sag.append(bas, alan, elYap("div", "nt-dm tt-dm"));
+        const surumPanel = elYap("div", "nt-surum-panel tt-surum-panel");
+        surumPanel.hidden = true;
+        sag.append(bas, surumPanel, alan, elYap("div", "nt-dm tt-dm"));
     }
     govde.append(sol, sag);
     kok.appendChild(govde);
     ttHataYaz();
     ttListeCiz();
     ttDurumYaz();
+    ttSurumDugmeYaz();
+    ttSurumCiz();
     ttDmCiz();
     ttCiz();
     ttMenuCiz();

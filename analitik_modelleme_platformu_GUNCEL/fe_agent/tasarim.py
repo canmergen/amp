@@ -29,6 +29,13 @@ GORSELLER (gorsel_ekle / gorsel_oku): resim dosyasi tahtanin YANINDA saklanir
   icerigin ozetidir (ayni resim iki kez yazilmaz). Tahta silinince dosyalari da silinir; tahta ACILIRKEN hicbir ogenin
   kullanmadigi, bir saatten eski gorseller temizlenir (geri alma gecmisi oturumla biter).
 
+SILINENLER ve SURUMLER (Notlar'daki duzenle ayni)
+  - «Sil» tahtayi COP KUTUSUNA atar (sil); kisisel_kayit.COP_GUN gun saklanir, geri_getir ile geri gelir; kalici_sil
+    tahtayi ve resimlerini yok eder.
+  - Tahta kaydedilirken ONCEKI cizim, son surumun uzerinden SURUM_ARALIK saniye gectiyse ya da cizimin buyuk kismi
+    silindiyse surum olarak saklanir (en cok SURUM_EN_COK; kayit cok buyurse en eski surumler atilir). Kullanici bir
+    surumu gorup ona donebilir (surum / surum_don); donerken o anki cizim de surum olur.
+
 TAHTANIN ZEMINI (gorunum): "zemin" (krem / gri / mavi ya da "#rrggbb"; yoksa beyaz), "desen" (nokta / cizgi / kare; yoksa
   duz). Varsayilan deger kayda yazilmaz.
 
@@ -78,6 +85,8 @@ _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
 GORSEL_EN_COK = 40              # bir tahtada saklanan en cok gorsel
 GORSEL_KLASORU = "gorseller"
 GORSEL_BEKLEME = 3600           # kullanilmayan gorsel en az bu kadar (saniye) saklanir
+SURUM_EN_COK = 10               # bir tahtanin saklanan en cok onceki surumu
+SURUM_ARALIK = 180              # iki surum arasinda en az bu kadar saniye (buyuk silmede beklenmez)
 ZEMINLER = ("krem", "gri", "mavi")
 DESENLER = ("nokta", "cizgi", "kare")
 _KILIT = threading.RLock()      # kaydet / gorsel_ekle ayni kaydi okuyup yazar: sirayla calisir
@@ -281,9 +290,39 @@ def olustur(kullanici, ad=None):
     return DEFTER.yaz(kullanici, kayit)["id"]
 
 
+def _surumler(k):
+    return [x for x in (k.get("surumler") or []) if isinstance(x, dict) and isinstance(x.get("ogeler"), list)]
+
+
+def _surum_kunyesi(k):
+    """Onceki surumlerin kunyesi, yeniden eskiye: [{"no", "zaman", "oge"}] (cizimi surum() ile istenir)."""
+    return [{"no": i, "zaman": x.get("zaman"), "oge": len(x["ogeler"])} for i, x in reversed(list(enumerate(_surumler(k))))]
+
+
+def _surum_ekle(k, ogeler, zaman):
+    """Tahtanin onceki surumlerine cizimi ekler; bos cizim ve son surumle ayni cizim eklenmez; fazlasi (en eskiler) atilir."""
+    sur = _surumler(k)
+    if not ogeler or (sur and sur[-1]["ogeler"] == ogeler):
+        k["surumler"] = sur
+        return False
+    sur.append({"zaman": zaman or time.time(), "ogeler": list(ogeler)})
+    k["surumler"] = sur[-SURUM_EN_COK:]
+    k["surum_zaman"] = time.time()
+    return True
+
+
+def _sigdir(k):
+    """Kayit cok buyukse EN ESKI surumler atilir (cizimin kendisi korunur); yine sigmiyorsa reddedilir."""
+    while len(json.dumps(k, ensure_ascii=False)) > KAYIT_EN_BUYUK:
+        if not k.get("surumler"):
+            raise AdimHatasi("Tahta çok büyük; bir bölümünü başka tahtaya taşıyın (en çok serbest çizimler yer tutar).")
+        k["surumler"] = k["surumler"][1:]
+
+
 def ac(kullanici, kimlik):
     k = DEFTER.oku(kullanici, kimlik)
-    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "ogeler": list(k.get("ogeler") or []), "gorunum": _gorunum(k.get("gorunum")), "zaman": k.get("zaman")}
+    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "ogeler": list(k.get("ogeler") or []), "gorunum": _gorunum(k.get("gorunum")), "zaman": k.get("zaman"),
+            "surumler": _surum_kunyesi(k)}
 
 
 def kaydet(kullanici, kimlik, ad=None, ogeler=None, gorunum=None):
@@ -300,14 +339,55 @@ def _kaydet(kullanici, kimlik, ad=None, ogeler=None, gorunum=None):
     yeni_gor = _gorunum(k.get("gorunum")) if gorunum is None else _gorunum(gorunum)
     if yeni_ad == k.get("ad") and yeni_oge == list(k.get("ogeler") or []) and yeni_gor == _gorunum(k.get("gorunum")):
         return k
+    eski = list(k.get("ogeler") or [])
+    if yeni_oge != eski:
+        # ONCEKI cizim surum olur: son surumun uzerinden yeterince zaman gectiyse ya da cizimin buyuk kismi siliniyorsa
+        # (yanlislikla silinip kendiliginden kaydedilen cizim geri gelebilsin)
+        buyuk_silme = len(eski) - len(yeni_oge) >= max(5, 0.3 * len(eski))
+        if buyuk_silme or time.time() - (k.get("surum_zaman") or k.get("olusturma") or 0) >= SURUM_ARALIK:
+            _surum_ekle(k, eski, k.get("zaman"))
     k["ad"], k["ogeler"], k["gorunum"] = yeni_ad, yeni_oge, yeni_gor
-    if len(json.dumps(k, ensure_ascii=False)) > KAYIT_EN_BUYUK:
-        raise AdimHatasi("Tahta çok büyük; bir bölümünü başka tahtaya taşıyın (en çok serbest çizimler yer tutar).")
+    _sigdir(k)
     return DEFTER.yaz(kullanici, k)
 
 
-def sil(kullanici, kimlik):
-    DEFTER.sil(kullanici, kimlik)
+def sil(kullanici, kimlik, kalici=False):
+    """kalici=False: tahta cop kutusuna gider (geri getirilebilir). kalici=True: tahta ve resimleri yok edilir."""
+    DEFTER.sil(kullanici, kimlik, kalici=kalici)
+
+
+def silinenler(kullanici):
+    return DEFTER.silinenler(kullanici)
+
+
+def geri_getir(kullanici, kimlik):
+    DEFTER.geri_getir(kullanici, kimlik)
+
+
+def surum(kullanici, kimlik, no):
+    """Bir onceki surumun cizimi: {"no", "zaman", "ogeler"}."""
+    sur = _surumler(DEFTER.oku(kullanici, kimlik))
+    try:
+        x = sur[int(no)]
+        if int(no) < 0:
+            raise IndexError
+    except (TypeError, ValueError, IndexError):
+        raise AdimHatasi("Bu sürüm bulunamadı.")
+    return {"no": int(no), "zaman": x.get("zaman"), "ogeler": list(x["ogeler"])}
+
+
+def surum_don(kullanici, kimlik, no):
+    """Tahtayi bir onceki surume dondurur. O anki cizim de surum olarak saklanir (donus de geri alinabilir)."""
+    with _KILIT:
+        k = DEFTER.oku(kullanici, kimlik)
+        hedef = surum(kullanici, kimlik, no)["ogeler"]
+        simdiki = list(k.get("ogeler") or [])
+        if hedef == simdiki:
+            return k
+        _surum_ekle(k, simdiki, k.get("zaman"))
+        k["ogeler"] = hedef
+        _sigdir(k)
+        return DEFTER.yaz(kullanici, k)
 
 
 # ===========================================================================
@@ -372,7 +452,8 @@ def gorsel_temizle(kullanici, kimlik, simdi=None):
     with _KILIT:
         k = DEFTER.oku(kullanici, kimlik)
         gorseller = _gorseller(k)
-        kullanilan = {o.get("gorsel") for o in (k.get("ogeler") or []) if isinstance(o, dict) and o.get("tur") == "resim"}
+        cizimler = [k.get("ogeler") or []] + [x["ogeler"] for x in _surumler(k)]       # (onceki surumlerin resimleri de saklanir: surume donulebilsin)
+        kullanilan = {o.get("gorsel") for l in cizimler for o in l if isinstance(o, dict) and o.get("tur") == "resim"}
         simdi = time.time() if simdi is None else simdi
         kalan, giden = [], []
         for g in gorseller:
@@ -544,7 +625,17 @@ def islem(kullanici, ad, govde):
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("ogeler"), govde.get("gorunum"))
     elif ad == "sil":
         sil(kullanici, kimlik)
+        cikti["silinen"] = kimlik
         kimlik = ""
+    elif ad == "kalici_sil":
+        sil(kullanici, kimlik, kalici=True)
+        kimlik = ""
+    elif ad == "geri_getir":
+        geri_getir(kullanici, kimlik)
+    elif ad == "surum":
+        cikti["surum"] = surum(kullanici, kimlik, govde.get("no"))
+    elif ad == "surum_don":
+        surum_don(kullanici, kimlik, govde.get("no"))
     elif ad == "dm":
         cikti["oneri"] = dm(kullanici, kimlik, govde.get("talimat"))
     elif ad == "gorsel_ekle":
@@ -557,15 +648,17 @@ def islem(kullanici, ad, govde):
     elif ad != "liste":
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["tahtalar"] = liste(kullanici)
+    cikti["silinenler"] = silinenler(kullanici)
     if kimlik and ad == "gorsel_ekle":
         pass                                        # (yukleme cevabinda tahta geri GONDERILMEZ)
     elif kimlik and ad != "kaydet":
         cikti["acik"] = ac(kullanici, kimlik)       # (kaydette tahta geri GONDERILMEZ: buyuk olabilir, ekrandaki hali gecerlidir)
     elif kimlik:
         k = next((x for x in cikti["tahtalar"] if x["id"] == kimlik), {})
-        cikti["kayit"] = {"id": kimlik, "ad": k.get("ad"), "zaman": k.get("zaman")}
+        cikti["kayit"] = {"id": kimlik, "ad": k.get("ad"), "zaman": k.get("zaman"), "surumler": _surum_kunyesi(DEFTER.oku(kullanici, kimlik))}
     cikti["sinir"] = {"ad": AD_EN_UZUN, "oge": OGE_EN_COK, "nokta": NOKTA_EN_COK, "talimat": TALIMAT_EN_UZUN, "tahta": TAHTA_EN_COK,
                       "metin": METIN_EN_UZUN, "renkler": list(RENKLER), "kalinliklar": list(KALINLIKLAR), "yazi_boylari": list(YAZI_BOYLARI),
                       "sekiller": list(SEKILLER), "uclar": list(UCLAR),
-                      "gorsel": GORSEL_EN_COK, "gorsel_boyut": not_icerik.GORSEL_EN_BUYUK}
+                      "gorsel": GORSEL_EN_COK, "gorsel_boyut": not_icerik.GORSEL_EN_BUYUK,
+                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN}
     return cikti

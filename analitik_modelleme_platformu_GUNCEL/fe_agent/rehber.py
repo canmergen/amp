@@ -366,7 +366,11 @@ SAYFA_BILGISI = (
      "düğmesi bir form açar; renk seçiciyle, renk koduyla (#rrggbb) ya da R / G / B sayılarıyla (0 - 255) istenen her "
      "renk verilir; son kullanılan özel renkler formda durur. TAHTANIN ZEMİNİ: menüde «Zemin» (beyaz, krem, gri, mavi ya "
      "da özel renk), «Desen» (düz, noktalı, çizgili, kareli) ve «Arka Plan Resmi» (resim en arkaya, kilitli eklenir ve "
-     "görünen alanı kaplar; tek tıkla seçilip kilidi açılabilir); zemin ve desen tahtayla birlikte kaydedilir. Bu sohbet "
+     "görünen alanı kaplar; tek tıkla seçilip kilidi açılabilir); zemin ve desen tahtayla birlikte kaydedilir. SİLİNENLER: "
+     "«Sil» tahtayı çöp kutusuna atar; sol alttaki «Silinenler» düğmesinden 30 gün içinde «Geri Getir» ya da «Kalıcı "
+     "Sil» denir. SÜRÜMLER: tahta değiştikçe önceki halleri saklanır (en çok 10); başlıktaki «Sürümler» düğmesi listeyi "
+     "açar, bir sürüme basınca tahta o sürümü gösterir (yalnız bakılır), «Bu Sürüme Dön» tahtayı o çizime döndürür "
+     "(o anki çizim de sürüm olur). Bu sohbet "
      "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),
     ("Ana Sayfa: ne işe yarar", "ana sayfa giris kartlar model platformu asistan gosterge paneli notlar tasarim tahtasi",
