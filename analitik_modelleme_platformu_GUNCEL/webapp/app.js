@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sba1aa69759", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "sfeaf864197", html: "h8bce73bf09" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32622,7 +32622,7 @@ const NT_YT = [["", "Yazı tipi"], ["arial", "Arial"], ["calibri", "Calibri"], [
 const NT_BOY = [["", "Boy"]].concat(["10", "11", "12", "14", "16", "18", "20", "24", "28", "36", "48"].map(x => [x, x]));
 const NT_RENK = [["", "Varsayılan"], ["kirmizi", "Kırmızı"], ["turuncu", "Turuncu"], ["yesil", "Yeşil"], ["mavi", "Mavi"], ["mor", "Mor"], ["gri", "Gri"]];
 const NT_VURGU = [["", "Yok"], ["sari", "Sarı"], ["yesil", "Yeşil"], ["mavi", "Mavi"], ["pembe", "Pembe"], ["gri", "Gri"]];
-const NT_ARALIK = [["", "Satır aralığı"], ["1", "1,0"], ["1.15", "1,15"], ["1.5", "1,5"], ["2", "2,0"]];
+const NT_ARALIK = [["", "Aralık"], ["1", "1,0"], ["1.15", "1,15"], ["1.5", "1,5"], ["2", "2,0"]];
 /* MOD: «Not» serbest, kesintisiz yazı alanıdır (genişliği seçilir); «Word» A4 kâğıt sayfalarıdır (kayıtta duzen.en = "a4"). */
 const NT_MOD = [["not", "Not", "Kesintisiz, serbest yazı alanı"], ["word", "Word", "A4 kâğıt sayfaları: kenar boşluğu, üst bilgi, alt bilgi, sayfa numarası"]];
 const NT_GENISLIK = [["tam", "Tam", "Yazı alanın tamamını kullanır"], ["orta", "Orta", "Yazı ortada, orta genişlikte durur"], ["dar", "Dar", "Yazı ortada, dar bir sütunda durur"]];
@@ -32835,15 +32835,16 @@ function ntModSec(mod) {
     const dz = Object.assign({}, NT.acik.duzen || {});
     if (mod === "word") { if (dz.en && dz.en !== "a4") NT.sonEn = dz.en; dz.en = "a4"; } else dz.en = NT_GENISLIK.some(x => x[0] === mod) ? mod : NT.sonEn || "tam";
     NT.acik.duzen = dz;
-    ntSayfaUygula(); ntSayfaCiz(); ntDegisti(); ntSayfala();
+    ntSayfaUygula(); ntSayfaCiz(); ntDegisti(); ntZoomUygula();       /* (ntZoomUygula: «Sayfa Genişliği» düğmesi yalnız Word modunda görünür; sayfaları da yeniden kurar) */
 }
-/* ŞERİDİN «DÜZEN» SEKMESİ (Word'deki «Düzen»): Mod; «Not» modunda Genişlik; «Word» modunda Yönlendirme, Kenar Boşlukları,
+/* «DÜZEN» PENCERESİ (alt satırdaki «Mod» düğmesinden yukarı açılır; Word'deki «Düzen»): Mod; «Not» modunda Genişlik; «Word» modunda Yönlendirme, Kenar Boşlukları,
    Üst Bilgi ve Alt Bilgi (her sayfada görünür), Sayfa Numarası, Sayfa Sonu. Seçimler notla birlikte saklanır. */
 function ntSayfaCiz() {
     const p = ntEl(".nt-sp-duzen"), dz = (NT.acik && NT.acik.duzen) || {};
     if (!p) return;
     p.textContent = "";
-    const word = dz.en === "a4";
+    const word = dz.en === "a4", modAd = ntEl(".nt-panel-duzen .nt-serit-ad");
+    if (modAd) modAd.textContent = "Mod: " + (word ? "Word" : "Not");
     const cipler = (liste, alan, secili, tikla) => liste.map(x => { const c = elYap("button", "gl-cip gl-cip-tik nt-sayfa-" + alan + (secili === x[0] ? " secili" : ""), x[1]); c.type = "button"; c.dataset.deger = x[0]; c.title = x[2] || ""; c.setAttribute("aria-pressed", secili === x[0] ? "true" : "false");
         c.addEventListener("mousedown", e => e.preventDefault()); c.onclick = () => tikla(x[0]); return c; });
     p.appendChild(ntAracGrup("Mod", [cipler(NT_MOD, "mod", word ? "word" : "not", v => ntModSec(v))]));
@@ -32859,8 +32860,8 @@ function ntSayfaCiz() {
     const son = ntAracDugme("sayfasonu2", "sayfasonu", "İmlecin olduğu yerden sonra yeni sayfa başlat (Ctrl+Enter)", 1, ntSayfaSonu, "Sayfa Sonu"); son.classList.add("nt-sayfa-sonu");
     p.appendChild(ntAracGrup("Sayfa Yapısı", [[son]]));
 }
-/* ---- YAKINLAŞTIRMA (%50 – %200): yazı alanının görünen boyu; nota YAZILMAZ (bu tarayıcıda hatırlanır). Altta kaydırma
-   çubuğu, «Görünüm» sekmesinde düğmeler; Ctrl + fare tekerleği de çalışır. «Sayfa Genişliği»: Word modunda kâğıt alana
+/* ---- YAKINLAŞTIRMA (%50 – %200): yazı alanının görünen boyu; nota YAZILMAZ (bu tarayıcıda hatırlanır). Alt satırda eksi,
+   kaydırma çubuğu, artı, yüzde; Ctrl + fare tekerleği de çalışır. «Sayfa Genişliği»: Word modunda kâğıt alana
    tam sığar. ---- */
 function ntZoomOku() { try { const v = parseFloat(localStorage.getItem(NT_ZOOM.anahtar)); return v >= NT_ZOOM.az && v <= NT_ZOOM.cok ? v : 1; } catch (e) { return 1; } }
 function ntZoomKoy(v) {
@@ -32875,6 +32876,7 @@ function ntZoomUygula() {
     if (!kok) return;
     const yuzde = "%" + Math.round(NT.zoom * 100);
     kok.querySelectorAll(".nt-zoom-yuz").forEach(e => { e.textContent = yuzde; });
+    kok.querySelectorAll(".nt-ab-zoomsig").forEach(e => { e.hidden = !m || m.dataset.en !== "a4"; });
     kok.querySelectorAll(".nt-zoom-kaydir").forEach(e => { e.value = String(Math.round(NT.zoom * 100)); e.title = "Yakınlaştırma: " + yuzde; });
     kok.querySelectorAll(".nt-ab-zoomaz").forEach(e => { e.disabled = NT.zoom <= NT_ZOOM.az + 0.001; });
     kok.querySelectorAll(".nt-ab-zoomart").forEach(e => { e.disabled = NT.zoom >= NT_ZOOM.cok - 0.001; });
@@ -32885,18 +32887,6 @@ function ntZoomSigdir() {
     if (!m || m.dataset.en !== "a4") { ntZoomKoy(1); return; }
     const o = ntSayfaPx(m);
     ntZoomKoy(Math.floor((m.clientWidth - 40) / (o.G / (NT.zoom || 1)) * 20) / 20);
-}
-function ntGorunumCiz() {
-    const p = ntEl(".nt-sp-gorunum");
-    if (!p) return;
-    p.textContent = "";
-    const yuz = elYap("button", "nt-ab nt-zoom-yuz", "%100"); yuz.type = "button"; yuz.title = "Şu anki yakınlaştırma; basınca %100 olur"; yuz.setAttribute("aria-label", yuz.title);
-    yuz.addEventListener("mousedown", e => e.preventDefault()); yuz.onclick = () => ntZoomKoy(1);
-    p.appendChild(ntAracGrup("Yakınlaştır", [[ntAracDugme("zoomaz", "zoomaz", "Uzaklaştır", 1, () => ntZoomKoy((NT.zoom || 1) - NT_ZOOM.adim)), yuz, ntAracDugme("zoomart", "zoomart", "Yakınlaştır", 1, () => ntZoomKoy((NT.zoom || 1) + NT_ZOOM.adim)),
-        ntAracDugme("zoomyuz", "yuz", "Yakınlaştırmayı %100 yap", 1, () => ntZoomKoy(1), "%100"), ntAracDugme("zoomsig", "sigdir", "Kâğıdı alanın genişliğine sığdır (Not modunda %100)", 1, ntZoomSigdir, "Sayfa Genişliği")]]));
-    const ic = ntAracDugme("icindekiler", "icindekiler", "Notun başlıklarını listele; başlığa basınca oraya gidilir", 1, () => { NT.icAcik = !NT.icAcik; ntIcCiz(); }, "İçindekiler");
-    ic.setAttribute("aria-pressed", NT.icAcik ? "true" : "false");
-    p.appendChild(ntAracGrup("Göster", [[ic]]));
 }
 /* ---- WORD MODU: SAYFALAMA. Yazı tek parça durur (kayıt, geri alma, dışa aktarma DEĞİŞMEZ); sayfalar ekranda kurulur:
    bir sayfaya sığmayan blok (paragraf, başlık, tablo, liste maddesi ...) bir sonraki sayfanın başına itilir. İtme, nota
@@ -32993,7 +32983,7 @@ function ntSayfaBilgiTikla(e) {
     const alan = kalan < o.K ? "ust" : kalan > o.H - o.K && kalan < o.H ? "alt" : "";
     if (!alan) return;
     e.preventDefault();
-    ntSeritSec("duzen");
+    ntSeritSec("duzen", true);
     const g = ntEl(".nt-sayfa-" + alan);
     if (g) { g.focus(); g.select(); }
 }
@@ -33681,19 +33671,22 @@ const NT_SIMGE = {
 };
 /* Açılır listeler: [komut, seçenekler, ipucu] */
 const NT_SEC = { yt: [NT_YT, "Yazı tipi"], boy: [NT_BOY, "Yazı boyu"], aralik: [NT_ARALIK, "Satır aralığı"] };
-/* ŞERİT (Word'deki gibi sekmeli): [sekme, adı, gruplar]; grup: [adı, satırlar]; satırdaki öğe: "sec:<liste>" ya da
-   [komut, görünen (yazı ya da simge adı), ipucu, simge mi, etiket (büyük düğme: simgenin altında yazar)].
-   «Düzen» ve «Görünüm» sekmelerinin içeriği notun durumuna göre çizilir (ntSayfaCiz, ntGorunumCiz). */
+/* ARAÇ ÇUBUĞU: TEK üst çubuk (sekme yok). [panel, adı, gruplar]; grup: [adı, satırlar]; satırdaki öğe: "sec:<liste>" (açılır
+   liste), "ac:<panel>" (o paneli açan düğme) ya da [komut, görünen (yazı ya da simge adı), ipucu, simge mi, etiket].
+   «giris» çubuğun kendisidir (hep görünür); «stil» ve «ekle» çubuktaki düğmelerinden AÇILIR pencerelerdir (yazının
+   üstüne açılır, yer kaplamaz); «duzen» alt satırdaki «Mod» düğmesinden yukarı açılır (içeriği notun durumuna göre:
+   ntSayfaCiz). Geri al / yinele ve yakınlaştırma alt satırdadır (ntAltKur). */
 const NT_SERIT = [
-    ["giris", "Giriş", [
-        ["Geri Al", [[["geri", "geri", "Geri al (Ctrl+Z)", 1]], [["ileri", "ileri", "Yinele (Ctrl+Y)", 1]]]],
-        ["Yazı Tipi", [["sec:yt", "sec:boy"],
-            [["kalin", "K", "Kalın (Ctrl+B)"], ["italik", "İ", "İtalik (Ctrl+I)"], ["alti", "A", "Altı çizili (Ctrl+U)"], ["ustu", "Ü", "Üstü çizili"], ["ust", "x²", "Üst simge"], ["alt", "x₂", "Alt simge"],
-             ["renk", "A", "Yazı rengi"], ["vurgu", "vurgu", "Vurgu rengi", 1], ["temizle", "temizle", "Biçimi temizle", 1]]]],
-        ["Paragraf", [[["madde", "madde", "Madde listesi", 1], ["numara", "numara", "Numaralı liste", 1], ["yap", "yap", "Yapılacak listesi", 1], ["girintiaz", "girintiaz", "Girintiyi azalt", 1], ["girintiart", "girintiart", "Girintiyi artır", 1], "sec:aralik"],
-            [["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], ["iki", "iki", "İki yana yasla", 1], ["alinti", "alinti", "Alıntı", 1], ["kod", "kod", "Kod", 1]]]],
-        ["Stiller", [[["metin", "Normal", "Normal metin"], ["b1", "Başlık 1", "Başlık 1"], ["b2", "Başlık 2", "Başlık 2"], ["b3", "Başlık 3", "Başlık 3"]]]],
-        ["Düzenleme", [[["bul", "bul", "Bul / değiştir (Ctrl+F)", 1, "Bul / Değiştir"]]]]]],
+    ["giris", "Araçlar", [
+        ["Stil ve yazı tipi", [["ac:stil", "sec:yt", "sec:boy"]]],
+        ["Biçim", [[["kalin", "K", "Kalın (Ctrl+B)"], ["italik", "İ", "İtalik (Ctrl+I)"], ["alti", "A", "Altı çizili (Ctrl+U)"], ["ustu", "Ü", "Üstü çizili"], ["ust", "x²", "Üst simge"], ["alt", "x₂", "Alt simge"]]]],
+        ["Renk", [[["renk", "A", "Yazı rengi"], ["vurgu", "vurgu", "Vurgu rengi", 1], ["temizle", "temizle", "Biçimi temizle", 1]]]],
+        ["Liste", [[["madde", "madde", "Madde listesi", 1], ["numara", "numara", "Numaralı liste", 1], ["yap", "yap", "Yapılacak listesi", 1], ["girintiaz", "girintiaz", "Girintiyi azalt", 1], ["girintiart", "girintiart", "Girintiyi artır", 1]]]],
+        ["Hizalama", [[["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], ["iki", "iki", "İki yana yasla", 1], "sec:aralik"]]],
+        ["Blok", [[["alinti", "alinti", "Alıntı", 1], ["kod", "kod", "Kod", 1]]]],
+        ["Ekle ve bul", [["ac:ekle", ["bul", "bul", "Bul / değiştir (Ctrl+F)", 1]]]]]],
+    ["stil", "Stil", [
+        ["Stiller", [[["metin", "Normal", "Normal metin"], ["b1", "Başlık 1", "Başlık 1"], ["b2", "Başlık 2", "Başlık 2"], ["b3", "Başlık 3", "Başlık 3"]]]]]],
     ["ekle", "Ekle", [
         ["Tablolar", [[["tablo", "tablo", "Tablo ekle", 1, "Tablo"]]]],
         ["Çizimler", [[["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1, "Görsel"], ["tahta", "tahta", "Tasarım Tahtası ekle (tahtanın güncel çizimi notta görünür)", 1, "Tasarım Tahtası"]]]],
@@ -33702,8 +33695,8 @@ const NT_SERIT = [
         ["Metin", [[["yapiskan", "yapiskan", "Yapışkan not ekle (renkli not; satırda, sağda ya da solda durur)", 1, "Yapışkan Not"], ["ayrac", "ayrac", "Ayraç çizgisi", 1, "Ayraç Çizgisi"]]]],
         ["Sayfalar", [[["altsayfa", "altsayfa", "Bu notun altında yeni bir sayfa (not) aç; bağlantısı imlecin olduğu yere konur", 1, "Alt Sayfa"], ["sayfabag", "sayfabag", "Başka bir nota giden sayfa bağlantısı ekle (basınca o not açılır)", 1, "Sayfa Bağlantısı"],
             ["sayfasonu", "sayfasonu", "İmlecin olduğu yerden sonra yeni sayfa başlat (Ctrl+Enter)", 1, "Sayfa Sonu"]]]]]],
-    ["duzen", "Düzen", null],
-    ["gorunum", "Görünüm", null]];
+    ["duzen", "Düzen", null]];
+const NT_PANEL_AD = { stil: ["Normal", "Stil: imlecin olduğu satırın stili; basınca stiller açılır"], ekle: ["Ekle", "Tablo, görsel, tahta, bağlantı, çalışma özeti, yapışkan not, sayfa ..."], duzen: ["Mod: Not", "Mod (Not / Word) ve sayfa düzeni"] };
 /* Açılır liste: seçince yazıdaki son seçime uygulanır */
 function ntAracSecim(k) {
     const e = document.createElement("select"), tanim = NT_SEC[k];
@@ -33725,37 +33718,42 @@ function ntAracDugme(komut, gorunen, ipucu, simgeMi, tikla, etiket) {
     b.onclick = tikla || ({ sayfasonu: ntSayfaSonu, altsayfa: ntAltSayfa, sayfabag: ntSayfaFormAc })[komut] || (() => ntKomut(komut));
     return b;
 }
-/* Şeritte bir grup: üstte düğme satırları, altta grubun adı (Word'deki gibi). Öğe hazır bir düğüm de olabilir. */
+/* Bir grup: düğme satırları ve (açılır pencerelerde görünen) grubun adı. Öğe hazır bir düğüm de olabilir. */
 function ntAracGrup(ad, satirlar, sinif) {
     const g = elYap("div", "nt-ag" + (sinif ? " " + sinif : "")), ic = elYap("div", "nt-ag-ic");
     g.setAttribute("role", "group"); g.setAttribute("aria-label", ad);
     satirlar.forEach(st => { const r = elYap("div", "nt-ag-satir");
-        st.forEach(x => r.appendChild(typeof x === "string" ? ntAracSecim(x.slice(4)) : x instanceof Node ? x : ntAracDugme(x[0], x[1], x[2], x[3], null, x[4])));
+        st.forEach(x => r.appendChild(typeof x === "string" ? (x.indexOf("ac:") === 0 ? ntPanelDugme(x.slice(3)) : ntAracSecim(x.slice(4))) : x instanceof Node ? x : ntAracDugme(x[0], x[1], x[2], x[3], null, x[4])));
         ic.appendChild(r); });
     g.append(ic, elYap("span", "nt-ag-ad", ad));
     return g;
 }
-function ntSeritSec(sekme) {
-    NT.serit = NT_SERIT.some(x => x[0] === sekme) ? sekme : "giris";
+/* Açılır pencereyi (stil, ekle, düzen) açan düğme: üstünde pencerenin adı / o anki değer yazar. */
+function ntPanelDugme(panel) {
+    const b = elYap("button", "nt-serit-sekme nt-panel-dugme nt-panel-" + panel), v = NT_PANEL_AD[panel];
+    b.type = "button"; b.dataset.sekme = panel; b.title = v[1]; b.setAttribute("aria-haspopup", "true"); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "nt-sp-" + panel);
+    b.append(elYap("span", "nt-serit-ad", v[0]), elYap("span", "nt-panel-ok", ""));
+    b.addEventListener("mousedown", e => e.preventDefault());
+    b.onclick = () => ntSeritSec(panel);
+    return b;
+}
+/* Açılır pencereyi açar / kapatır (aynı düğmeye yeniden basınca kapanır; zorla: açık kalsın). Bir anda tek pencere açıktır. */
+function ntSeritSec(panel, zorla) {
+    NT.serit = ["stil", "ekle", "duzen"].indexOf(panel) === -1 || (NT.serit === panel && !zorla) ? "" : panel;
     const kok = document.getElementById("not-kok");
     if (!kok) return;
-    kok.querySelectorAll(".nt-serit-sekme").forEach(b => { const s_ = b.dataset.sekme === NT.serit; b.classList.toggle("secili", s_); b.setAttribute("aria-selected", s_ ? "true" : "false"); b.tabIndex = s_ ? 0 : -1; });
-    kok.querySelectorAll(".nt-sp").forEach(p => { p.hidden = p.dataset.sekme !== NT.serit; });
+    kok.querySelectorAll(".nt-panel-dugme").forEach(b => { const a_ = b.dataset.sekme === NT.serit; b.classList.toggle("secili", a_); b.setAttribute("aria-expanded", a_ ? "true" : "false"); });
+    kok.querySelectorAll(".nt-sp:not(.nt-sp-giris)").forEach(p => { p.hidden = p.dataset.sekme !== NT.serit; });
 }
-function ntSeritCiz(kap) {
-    kap.textContent = "";
-    kap.setAttribute("role", "tablist"); kap.setAttribute("aria-label", "Şerit sekmeleri");
-    NT_SERIT.forEach(x => { const b = elYap("button", "nt-serit-sekme", x[1]); b.type = "button"; b.dataset.sekme = x[0]; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "nt-sp-" + x[0]);
-        b.addEventListener("mousedown", e => e.preventDefault());
-        b.onclick = () => ntSeritSec(x[0]);
-        b.onkeydown = e => { if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return; e.preventDefault(); const i_ = NT_SERIT.findIndex(y => y[0] === NT.serit), y_ = NT_SERIT[(i_ + (e.key === "ArrowRight" ? 1 : NT_SERIT.length - 1)) % NT_SERIT.length][0]; ntSeritSec(y_); const h = kap.querySelector(".nt-serit-sekme.secili"); if (h) h.focus(); };
-        kap.appendChild(b); });
-}
+/* (pencerenin ve düğmesinin dışına basınca / Esc ile kapanır) */
+document.addEventListener("mousedown", e => { if (!NT.serit) return; const t = e.target; if (t && t.closest && (t.closest("#not-kok .nt-sp:not(.nt-sp-giris)") || t.closest("#not-kok .nt-panel-dugme"))) return; ntSeritSec(""); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && NT.serit && acikSayfa() === "notlar") ntSeritSec(""); });
 function ntAracCiz(kap) {
     kap.textContent = "";
-    if (!NT_SERIT.some(x => x[0] === NT.serit)) NT.serit = "giris";
-    NT_SERIT.forEach(x => { const p = elYap("div", "nt-sp nt-sp-" + x[0]); p.id = "nt-sp-" + x[0]; p.dataset.sekme = x[0]; p.setAttribute("role", "tabpanel"); p.setAttribute("aria-label", x[1]); p.hidden = x[0] !== NT.serit;
-        (x[2] || []).forEach(g => p.appendChild(ntAracGrup(g[0], g[1])));
+    NT_SERIT.filter(x => x[0] !== "duzen").forEach(x => { const p = elYap("div", "nt-sp nt-sp-" + x[0]); p.id = "nt-sp-" + x[0]; p.dataset.sekme = x[0]; p.setAttribute("role", "group"); p.setAttribute("aria-label", x[1]); p.hidden = x[0] !== "giris";
+        (x[2] || []).forEach(g => p.appendChild(g ? ntAracGrup(g[0], g[1]) : elYap("div", "nt-ag-kir", "")));       /* (null: alt satıra geç) */
+        /* (açılır pencereden bir araç seçilince pencere kapanır) */
+        if (x[0] !== "giris") p.addEventListener("click", e => { if (e.target && e.target.closest && e.target.closest(".nt-ab")) setTimeout(() => { if (NT.serit === x[0]) ntSeritSec(""); }, 0); });
         kap.appendChild(p); });
     const ek = elYap("div", "nt-arac-ek");
     ek.hidden = true;
@@ -33782,7 +33780,10 @@ function ntAracDurum() {
     const sp = a => { const y = ntYakin("span[" + a + "]"); const v = y ? y.getAttribute(a) : ""; return v === "varsayilan" ? "" : v; };
     if (icinde) { secKoy("yt", sp("data-yt")); secKoy("boy", sp("data-boy")); secKoy("aralik", hb ? hb.dataset.aralik || "" : ""); }
     secKoy("en", (NT.acik && NT.acik.duzen && NT.acik.duzen.en) || "tam");
-    const g = kap.querySelector(".nt-ab-geri"), i = kap.querySelector(".nt-ab-ileri");
+    const g = ntEl(".nt-ab-geri"), i = ntEl(".nt-ab-ileri");
+    /* «Stil» düğmesinde imlecin olduğu satırın stili yazar */
+    const stilAd = ntEl(".nt-panel-stil .nt-serit-ad");
+    if (stilAd) stilAd.textContent = ntYakin("h1") ? "Başlık 1" : ntYakin("h2") ? "Başlık 2" : ntYakin("h3") ? "Başlık 3" : "Normal";
     if (g) g.disabled = !(NT.gecmisNo > 0 || NT.gecmisZ || (NT.gecmis[NT.gecmisNo] && NT.gecmis[NT.gecmisNo].html !== el.innerHTML.replace(/ class="secili"/g, "")));
     if (i) i.disabled = NT.gecmisNo >= NT.gecmis.length - 1;
     const gorsel = NT.seciliGorsel && el.contains(NT.seciliGorsel) ? NT.seciliGorsel : null, tablo = gorsel ? null : ntYakin("table");
@@ -34365,11 +34366,12 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("pagehide", () => { if (NT.acik) ntBirak(); });
 function ntSayacYaz() {
     const s = ntEl(".nt-sayac"), me = ntMetinEl();
-    /* SAYAÇ: «N kelime · M karakter». En çok karakter (sunucunun sınırı) yalnız YAKLAŞINCA (%90'dan sonra) yanına yazılır;
-       sınıra gelince kırmızı olur (o noktadan sonra yazılamaz: ntSinirBak). Sınır her zaman ipucunda yazar. */
+    /* SAYAÇ: «N kelime · M / EN ÇOK karakter» (en çok: sunucunun sınırı; her zaman yazar). %90'dan sonra koyulaşır,
+       sınıra gelince kırmızı olur (o noktadan sonra yazılamaz: ntSinirBak). */
     if (s && me) { const duz = ntDuzMetin(me).trim(), uz = duz.length, kelime = duz ? duz.split(/\s+/).length : 0, sinir = NT.sinir.metin, yakin = uz >= sinir * 0.9;
         NT.uzunluk = uz;
-        s.textContent = ftBinlik(kelime) + " kelime · " + ftBinlik(uz) + (yakin ? " / " + ftBinlik(sinir) : "") + " karakter";
+        s.textContent = ftBinlik(kelime) + " kelime · " + ftBinlik(uz) + " / " + ftBinlik(sinir) + " karakter";
+        s.classList.toggle("nt-yakin", yakin && uz < sinir);
         s.title = "Bir not en çok " + ftBinlik(sinir) + " karakter alır";
         s.classList.toggle("nt-asim", uz >= sinir); }
 }
@@ -34522,8 +34524,25 @@ function ntSecim() {
     const el = ntMetinEl();
     if (!el) return { secili: false, metin: "", aralik: null };
     const r = NT.sonSecim;
-    if (r && !r.collapsed && el.contains(r.commonAncestorContainer) && r.toString().trim()) return { secili: true, metin: r.toString(), aralik: r };
-    return { secili: false, metin: ntDuzMetin(el).trim(), aralik: null };
+    if (r && !r.collapsed && el.contains(r.commonAncestorContainer) && r.toString().trim()) {
+        /* SEÇİLİ BÖLÜM: düz metni SATIR SONLARIYLA (paragraf, madde, hücre ayrı satır) ve biçimli hali. Aralığın kendi yazısı
+           (toString) paragrafları tek satıra yapıştırırdı: dil modeli satır düzenini göremezdi. */
+        const d = document.createElement("div");
+        d.className = "nt-icerik"; d.setAttribute("style", "position:absolute;left:-99999px;top:0;width:800px;opacity:0;pointer-events:none"); d.setAttribute("aria-hidden", "true");      /* (gizli DEĞİL: gizli yazının satır düzeni okunamaz) */
+        d.appendChild(r.cloneContents());
+        /* (yalnız madde seçildiyse liste kabuğu geri konur: maddeler liste olarak kalsın. Tablonun bir parçası seçildiyse
+           biçimli yol kullanılmaz: hücreler kabuksuz taşınamaz.) */
+        const ust = r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentNode;
+        const cocuk = [...d.children], liste = cocuk.some(c => c.tagName === "LI") && ust.closest ? ust.closest("ul, ol") : null;
+        if (liste) { const y = liste.cloneNode(false); while (d.firstChild) y.appendChild(d.firstChild); d.appendChild(y); }
+        const tabloParca = cocuk.some(c => /^(TR|TD|TH|TBODY|THEAD)$/.test(c.tagName));
+        const satirIci = !d.querySelector("p, h1, h2, h3, ul, ol, li, table, pre, blockquote");
+        el.parentNode.appendChild(d);
+        const metin = ntDuzMetin(d).trim() || r.toString(), html = tabloParca ? "" : ntTemizHtml(ntSerile(d));
+        d.remove();
+        return { secili: true, metin: metin, ham: r.toString(), html: html, satirIci: satirIci, aralik: r };
+    }
+    return { secili: false, metin: ntDuzMetin(el).trim(), html: ntTemizHtml(ntSerile(el)), aralik: null };
 }
 function ntKapsamYaz() {
     const c = ntEl(".nt-kapsam");
@@ -34540,10 +34559,13 @@ function ntDm(istek, talimat) {
     NT.dm = { istek: istek, no: no };
     NT.oneri = null; NT.dmHata = "";
     ntDmCiz();
-    ntIstek("dm", { id: NT.acik.id, istek: istek, talimat: talimat || "", kaynak: s.metin }).then(j => {
+    /* («Çevir» ve «Yazımı Düzelt» BİÇİMİ KORUR: bölümün biçimli hali de gider; sunucu iskeleti tutar, yalnız yazıyı değiştirir) */
+    const govde = { id: NT.acik.id, istek: istek, talimat: talimat || "", kaynak: s.metin };
+    if ((istek === "cevir" || istek === "duzelt") && s.html) govde.kaynak_icerik = s.html;
+    ntIstek("dm", govde).then(j => {
         if (!NT.dm || NT.dm.no !== no) return;          /* iptal edildi ya da başka nota geçildi: sonuç kullanılmaz */
         NT.dm = null;
-        if (j.tamam && j.oneri) { NT.oneri = Object.assign({ secim: s.secili, aralik: s.aralik ? s.aralik.cloneRange() : null, kaynakMetin: s.metin }, j.oneri);
+        if (j.tamam && j.oneri) { NT.oneri = Object.assign({ secim: s.secili, satirIci: !!s.satirIci, aralik: s.aralik ? s.aralik.cloneRange() : null, kaynakMetin: s.metin, kaynakHam: s.ham }, j.oneri);
             /* (eylem maddeleri: notta dayanağı olanlar seçili gelir; denetlenecekleri kullanıcı kendisi seçer) */
             if (NT.oneri.maddeler) NT.oneri.maddeler.forEach(m => { m.secili = !!m.dayanak && !(m.yeni_sayilar || []).length; }); }
         else NT.dmHata = j.hata || "Dil modeli cevap veremedi.";
@@ -34559,7 +34581,17 @@ function ntUygula(tur) {
     if (o.maddeler) { const sec = o.maddeler.filter(m => m.secili); if (!sec.length) return;
         o.metin = sec.map(m => { const ek = [m.kim, m.zaman].filter(Boolean).join(" · "); return "[ ] " + m.is + (ek ? " (" + ek + ")" : ""); }).join("\n"); tur = "ekle"; }
     ntGecmisIsle();
-    if (tur === "ekle") { if (ntBosMu(el)) el.textContent = ""; const d = document.createElement("div"); d.innerHTML = ntMetindenHtml(o.metin); while (d.firstChild) el.appendChild(d.firstChild); }
+    if (o.icerik) {
+        /* BİÇİMLİ ÖNERİ (çeviri, yazım düzeltme): başlık, madde, tablo, kalın ... olduğu gibi konur */
+        let temiz = ntTemizHtml(o.icerik);
+        /* (paragrafın bir PARÇASI seçildiyse öneri satır içi konur: paragraf bölünmez) */
+        if (tur === "secim" && o.satirIci) { const t_ = document.createElement("div"); t_.innerHTML = temiz; if (t_.childNodes.length === 1 && t_.firstChild.nodeType === 1 && t_.firstChild.tagName === "P") temiz = t_.firstChild.innerHTML; }
+        if (tur === "ekle") { if (ntBosMu(el)) el.textContent = ""; const d = document.createElement("div"); d.innerHTML = temiz; if (!d.querySelector("p, h1, h2, h3, ul, ol, table, pre, blockquote")) { const p_ = document.createElement("p"); while (d.firstChild) p_.appendChild(d.firstChild); d.appendChild(p_); } while (d.firstChild) el.appendChild(d.firstChild); }
+        else if (tur === "secim" && o.aralik) { el.focus({ preventScroll: true }); const sc = window.getSelection(); sc.removeAllRanges(); sc.addRange(o.aralik); try { document.execCommand("insertHTML", false, temiz); } catch (e) { /* eklenemedi */ } NT.sonSecim = null; }
+        else el.innerHTML = temiz;
+        ntGorselBagla(el, NT.acik && NT.acik.id); ntCipleriGuncelle(el);
+    }
+    else if (tur === "ekle") { if (ntBosMu(el)) el.textContent = ""; const d = document.createElement("div"); d.innerHTML = ntMetindenHtml(o.metin); while (d.firstChild) el.appendChild(d.firstChild); }
     else if (tur === "secim" && o.aralik) {
         const r = o.aralik, f = document.createDocumentFragment();
         o.metin.split("\n").forEach((satir, i) => { if (i) f.appendChild(document.createElement("br")); f.appendChild(document.createTextNode(satir)); });
@@ -34637,6 +34669,11 @@ function ntDmCiz() {
                 liste.appendChild(st);
             });
             if (o.maddeler.length) kutu.appendChild(liste);
+        } else if (o.icerik) {                         /* biçimli öneri: nota gireceği gibi gösterilir */
+            const on_ = elYap("div", "nt-oneri-metin nt-oneri-bicimli nt-icerik");
+            on_.innerHTML = ntTemizHtml(o.icerik);
+            ntGorselBagla(on_, NT.acik && NT.acik.id);
+            kutu.appendChild(on_);
         } else kutu.appendChild(elYap("div", "nt-oneri-metin", o.metin));
         const dg = elYap("div", "nt-oneri-dugme");
         const ekle = gpDugme(o.maddeler ? "Seçilenleri Nota Ekle" : "Notun Sonuna Ekle", "nt-oneri-ekle", () => ntUygula("ekle"), o.maddeler ? "Seçili maddeler notun sonuna onay kutulu liste olarak eklenir" : "");
@@ -34644,11 +34681,11 @@ function ntDmCiz() {
         if (!o.maddeler || o.maddeler.length) dg.appendChild(ekle);
         if (o.maddeler) { /* (eylem maddeleri notun yerine konmaz; yalnız eklenir) */ }
         else if (o.secim) {
-            const gecerli = !!(me && o.aralik && !o.aralik.collapsed && me.contains(o.aralik.commonAncestorContainer) && o.aralik.toString() === o.kaynakMetin);
+            const gecerli = !!(me && o.aralik && !o.aralik.collapsed && me.contains(o.aralik.commonAncestorContainer) && o.aralik.toString() === (o.kaynakHam !== undefined ? o.kaynakHam : o.kaynakMetin));       /* (kaynakHam: seçimin satır sonsuz hali; seçim değişti mi diye onunla karşılaştırılır) */
             const b = gpDugme("Seçili Bölümün Yerine Koy", "nt-oneri-yerine", () => ntUygula("secim"), gecerli ? "Seçtiğiniz bölüm silinir, yerine öneri yazılır" : "Seçtiğiniz bölüm bu arada değişti; öneri yerine konamaz");
             b.disabled = !gecerli;
             dg.appendChild(b);
-        } else dg.appendChild(gpDugme("Notun Yerine Koy", "nt-oneri-yerine", () => ntUygula("hepsi"), "Notun bütün içeriği (biçim, tablo ve görseller dahil) silinir, yerine öneri yazılır; «Geri al» (Ctrl+Z) ile dönülür"));
+        } else dg.appendChild(gpDugme("Notun Yerine Koy", "nt-oneri-yerine", () => ntUygula("hepsi"), o.icerik ? "Notun içeriği önerinin biçimli haliyle değiştirilir (başlık, madde, tablo ve görseller yerinde kalır); «Geri al» (Ctrl+Z) ile dönülür" : "Notun bütün içeriği (biçim, tablo ve görseller dahil) silinir, yerine öneri yazılır; «Geri al» (Ctrl+Z) ile dönülür"));
         dg.appendChild(gpDugme("Vazgeç", "nt-oneri-vazgec", () => { NT.oneri = null; ntDmCiz(); }));
         kutu.appendChild(dg);
         kap.appendChild(kutu);
@@ -34777,14 +34814,25 @@ function ntSorCiz() {
 }
 /* ---- sayfa ---- */
 /* ALT SATIR (Word'deki durum çubuğu): solda sayfa ve kelime sayısı, sağda yakınlaştırma. Düzenleyicide de salt okunur görünümde de aynıdır. */
-function ntAltKur(metin) {
+function ntAltKur(metin, duzenle) {
     const alt = elYap("div", "nt-alt"), zoomKap = elYap("div", "nt-zoom"), kaydir = document.createElement("input"), yuz = elYap("button", "nt-zoom-yuz nt-zoom-yuz-alt", "%100");
     zoomKap.setAttribute("role", "group"); zoomKap.setAttribute("aria-label", "Yakınlaştırma");
     kaydir.type = "range"; kaydir.className = "nt-zoom-kaydir"; kaydir.min = String(NT_ZOOM.az * 100); kaydir.max = String(NT_ZOOM.cok * 100); kaydir.step = "10"; kaydir.setAttribute("aria-label", "Yakınlaştırma (yüzde)");
     kaydir.oninput = () => ntZoomKoy(Number(kaydir.value) / 100);
     yuz.type = "button"; yuz.title = "Yakınlaştırmayı %100 yap"; yuz.onclick = () => ntZoomKoy(1);
-    zoomKap.append(ntAracDugme("zoomaz", "−", "Uzaklaştır", 0, () => ntZoomKoy((NT.zoom || 1) - NT_ZOOM.adim)), kaydir, ntAracDugme("zoomart", "+", "Yakınlaştır", 0, () => ntZoomKoy((NT.zoom || 1) + NT_ZOOM.adim)), yuz);
-    alt.append(elYap("span", "nt-sayfa-say", ""), elYap("span", "nt-sayac", ""), zoomKap);
+    const sig = ntAracDugme("zoomsig", "sigdir", "Sayfa genişliği: kâğıdı alanın genişliğine sığdır", 1, ntZoomSigdir);
+    sig.hidden = true;
+    zoomKap.append(ntAracDugme("zoomaz", "−", "Uzaklaştır", 0, () => ntZoomKoy((NT.zoom || 1) - NT_ZOOM.adim)), kaydir, ntAracDugme("zoomart", "+", "Yakınlaştır", 0, () => ntZoomKoy((NT.zoom || 1) + NT_ZOOM.adim)), yuz, sig);
+    alt.append(elYap("span", "nt-sayfa-say", ""), elYap("span", "nt-sayac", ""), elYap("span", "nt-alt-bosluk", ""));
+    if (duzenle) {
+        /* DÜZEN (Mod ve sayfa ayarları): alt satırdaki düğmeden YUKARI açılır; GERİ AL / YİNELE yakınlaştırmanın yanında */
+        const dz = elYap("div", "nt-sp nt-sp-duzen"), gecmis = elYap("div", "nt-gecmis");
+        dz.id = "nt-sp-duzen"; dz.dataset.sekme = "duzen"; dz.setAttribute("role", "group"); dz.setAttribute("aria-label", "Düzen"); dz.hidden = true;
+        gecmis.setAttribute("role", "group"); gecmis.setAttribute("aria-label", "Geri al ve yinele");
+        gecmis.append(ntAracDugme("geri", "geri", "Geri al (Ctrl+Z)", 1), ntAracDugme("ileri", "ileri", "Yinele (Ctrl+Y)", 1));
+        alt.append(dz, ntPanelDugme("duzen"), gecmis);
+    }
+    alt.appendChild(zoomKap);
     metin.addEventListener("scroll", ntSayfaSayYaz, { passive: true });
     metin.addEventListener("dblclick", ntSayfaBilgiTikla);
     metin.addEventListener("load", e => { if (e.target && e.target.tagName === "IMG") ntSayfalaBekle(); }, true);      /* (görsel yüklenince sayfalar yeniden kurulur) */
@@ -34912,11 +34960,11 @@ function ntCiz() {
             gpDugme("Vazgeç", "nt-sil-vazgec", () => { NT.silOnay = false; ntCiz(); }));
         else bas.appendChild(gpDugme("Sil", "nt-sil", () => { ntKaydet(); NT.silOnay = true; ntCiz(); }, "«" + a.ad + "» notunu sil"));
         /* ARAÇ ÇUBUĞU + bağlantı satırı + yükleme / hata satırı */
-        const serit = elYap("div", "nt-serit"), sekmeler = elYap("div", "nt-serit-sekmeler"), arac = elYap("div", "nt-arac");
+        const serit = elYap("div", "nt-serit"), arac = elYap("div", "nt-arac");
         arac.setAttribute("role", "toolbar");
         arac.setAttribute("aria-label", "Biçim araçları");
-        serit.append(sekmeler, arac);
-        ntSeritCiz(sekmeler);
+        serit.appendChild(arac);
+        NT.serit = "";
         ntAracCiz(arac);
         const bagForm = elYap("div", "nt-bag-form"), aracBilgi = elYap("div", "nt-arac-bilgi"), renkForm = elYap("div", "nt-renk-form"), bulForm = elYap("div", "nt-bul");
         bulForm.hidden = true; bulForm.setAttribute("role", "search"); bulForm.setAttribute("aria-label", "Notta bul ve değiştir");
@@ -34947,7 +34995,7 @@ function ntCiz() {
         ntGorselBagla(metin, a.id);
         ntCipleriGuncelle(metin);
         ntDuzenleyiciKur(metin);
-        const alt = ntAltKur(metin);
+        const alt = ntAltKur(metin, true);
         const surPanel = elYap("div", "nt-surum-panel");
         surPanel.hidden = true;
         const icPanel = elYap("div", "nt-ic-panel");
@@ -34973,9 +35021,7 @@ function ntCiz() {
     ntYolCiz();
     ntGeriBagCiz();
     ntSayfaFormCiz();
-    ntSeritSec(NT.serit);
     ntSayfaCiz();
-    ntGorunumCiz();
     ntZoomUygula();
     ntBulCiz();
     ntTahtaFormCiz();
@@ -37923,10 +37969,10 @@ function ttSayfaCiz() {
    sayfadaki GERÇEK düğmelerin aynısıdır (aynı sınıf ve simgeler; burada basılmaz), şerit ve tahta araçları tanımlarından
    üretilir: sayfa değişince kılavuzdaki görünüm de değişir. Metinler elle yazılmıştır; yeni düğme eklenince buraya da eklenir. */
 const AS_KL = (() => {
-    const D = (y, ana) => ["dugme", y, ana], C = (y, s) => ["cip", y, s], T = (...t) => ["tus"].concat(t), S = k => ["serit", k], I = k => ["tt", k], Y = y => ["yazi", y], SK = y => ["sekme", y];
+    const D = (y, ana) => ["dugme", y, ana], C = (y, s) => ["cip", y, s], T = (...t) => ["tus"].concat(t), S = k => ["serit", k], I = k => ["tt", k], Y = y => ["yazi", y], P = (k, y) => ["panel", k, y];
     const notlar = {
         harita: [["sol", "1", "Sol Panel", "Notlar, klasörler, arama"], ["bas", "2", "Not Başlığı", "Ad, kaydet, sürümler, dışa aktar, sil"], ["yer", "3", "Yer, Etiketler, İşaretler", "Klasör, üst sayfa, etiket, Yalnız Ben, Şablon"],
-            ["serit", "4", "Şerit", "Giriş · Ekle · Düzen · Görünüm"], ["yazi", "5", "Yazı Alanı", "Notun kendisi; «/» ile hızlı ekleme"], ["alt", "6", "Alt Satır ve Dil Modeli", "Sayfa, sayaç, yakınlaştırma, öneriler"]],
+            ["serit", "4", "Araç Çubuğu", "Stil, yazı tipi, biçim, liste, hizalama, Ekle, Bul"], ["yazi", "5", "Yazı Alanı", "Notun kendisi; «/» ile hızlı ekleme"], ["alt", "6", "Alt Satır ve Dil Modeli", "Sayaç, Mod, geri al, yakınlaştırma, öneriler"]],
         bolumler: [
             { no: "1", ad: "Sol Panel", satirlar: [
                 [[D("Yeni Not", 1)], "Yeni Not", "Boş bir not açar ve imleci notun adına koyar; adı yazıp Enter'a basınca yazı alanına geçilir. Not, açık klasör seçimi yoksa «Klasörsüz»e düşer."],
@@ -37957,8 +38003,9 @@ const AS_KL = (() => {
                 [[C("Şablon")], "Şablon", "Notu şablon yapar: herkesin «Şablon» menüsünde çıkar, seçen kendi kopyasını alır. Yeniden basınca şablonluktan çıkar."],
                 [[D("Alt sayfa adı")], "Alt sayfalar / Bu nota bağlananlar", "Notun alt sayfaları ve bu nota sayfa çipi koymuş öteki notlar burada listelenir; basınca o not açılır."],
                 [[D("Adıma Git"), D("Bağı Kaldır")], "Adım bağı", "Not iş akışındaki bir adımın «Not» düğmesinden açıldıysa çalışmanın ve adımın adı burada yazar. «Adıma Git» akışta o adımı açar; «Bağı Kaldır» notu adımdan ayırır (not silinmez)."] ] },
-            { no: "4", ad: "Şerit · Giriş", sekme: "Giriş", satirlar: [
-                [[S("geri"), S("ileri")], "Geri Al / Yinele", "Son değişikliği geri alır / geri alınanı yeniden yapar (Ctrl+Z, Ctrl+Y); adım adım çalışır."],
+            { no: "4", ad: "Araç Çubuğu", satirlar: [
+                [[P("stil")], "Stil", "İmlecin olduğu satırın stilini yazar (Normal, Başlık 1, Başlık 2, Başlık 3). Basınca stiller aşağı açılır; yazının üstüne açılır, yazı alanı yer değiştirmez."],
+                [[S("metin"), S("b1"), S("b2"), S("b3")], "Stiller («Stil» penceresi)", "İmlecin olduğu satırı düz metne ya da Başlık 1 / 2 / 3'e çevirir; seçince pencere kapanır. Başlıklar «İçindekiler»de listelenir."],
                 [[Y("Yazı tipi"), Y("Boy")], "Yazı tipi ve boyu", "Seçili yazının yazı tipini (Arial, Calibri, Verdana, Tahoma, Times New Roman, Georgia, Courier New, Consolas) ve boyunu (10 – 48) değiştirir. Önce yazıyı seçin."],
                 [[S("kalin"), S("italik"), S("alti"), S("ustu")], "Kalın, İtalik, Altı çizili, Üstü çizili", "Seçili yazıya uygular; yeniden basınca kaldırır (Ctrl+B, Ctrl+I, Ctrl+U)."],
                 [[S("ust"), S("alt")], "Üst simge / Alt simge", "Seçili yazıyı satırın üstüne (m²) ya da altına (H₂O) alır."],
@@ -37966,13 +38013,13 @@ const AS_KL = (() => {
                 [[S("temizle")], "Biçimi temizle", "Seçili yazıdaki kalın, renk, yazı tipi gibi bütün biçimleri kaldırır; yazı kalır."],
                 [[S("madde"), S("numara"), S("yap")], "Madde / Numaralı / Yapılacak listesi", "İmlecin olduğu satırı listeye çevirir; yeniden basınca düz paragrafa döner. Yapılacak listesinde kutuya basınca iş işaretlenir (üstü çizilir)."],
                 [[S("girintiaz"), S("girintiart")], "Girintiyi azalt / artır", "Paragrafı sola / sağa kaydırır; listede maddeyi bir üst / alt düzeye alır."],
-                [[Y("Satır aralığı")], "Satır aralığı", "İmlecin olduğu paragrafın satır aralığını 1,0 – 2,0 arasında ayarlar."],
+                [[Y("Aralık")], "Satır aralığı", "İmlecin olduğu paragrafın satır aralığını 1,0 – 2,0 arasında ayarlar."],
                 [[S("sol"), S("orta"), S("sag"), S("iki")], "Hizalama", "Paragrafı sola, ortaya, sağa hizalar ya da iki yana yaslar."],
                 [[S("alinti"), S("kod")], "Alıntı / Kod", "Paragrafı alıntıya çevirir. «Kod» seçili yazıyı kod bloğuna alır: dil seçilir (SQL, Python, R, JSON, Kabuk), satır numarası gösterilir, «Kopyala» ile panoya alınır."],
-                [[S("metin"), S("b1"), S("b2"), S("b3")], "Stiller", "İmlecin olduğu satırı düz metne ya da Başlık 1 / 2 / 3'e çevirir. Başlıklar «İçindekiler»de listelenir."],
+                [[P("ekle")], "Ekle", "Nota eklenebilecek her şeyi tek pencerede açar (aşağıdaki «Ekle» bölümü). Birini seçince pencere kapanır; Esc, dışarı tıklamak ya da düğmeye yeniden basmak da kapatır."],
                 [[S("bul")], "Bul / Değiştir", "Arama çubuğunu açar (Ctrl+F): eşleşmeler yazıda işaretlenir, Enter ile gezilir; «Değiştir» sıradakini, «Tümünü Değiştir» hepsini değiştirir."] ] },
-            { no: "4", ad: "Şerit · Ekle", sekme: "Ekle", satirlar: [
-                [[S("tablo")], "Tablo", "İmlecin olduğu yere tablo ekler. İmleç tablodayken şeridin altında tablo araçları çıkar: satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
+            { no: "4", ad: "Araç Çubuğu · «Ekle» Penceresi", satirlar: [
+                [[S("tablo")], "Tablo", "İmlecin olduğu yere tablo ekler. İmleç tablodayken araç çubuğunun altında tablo araçları çıkar: satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
                 [[S("gorsel")], "Görsel", "Dosyadan görsel seçtirir (PNG, JPEG, GIF, WebP). Görseli panodan yapıştırabilir ya da yazıya sürükleyebilirsiniz. Görsele tıklayınca boyut (%25 – %100) ve hizalama araçları çıkar."],
                 [[S("tahta")], "Tasarım Tahtası", "Tahtalarınızı çip olarak listeler; seçtiğiniz tahtanın GÜNCEL çizimi nota resim olarak girer (tahta değişince resim de değişir). Resme tıklayınca «Tahtayı Aç» ve «Nottan Çıkar» çıkar."],
                 [[S("bag"), T("Ctrl", "K")], "Bağlantı", "Seçili yazıya web adresi, başka bir not ya da tahta bağlar. Bağlantı yazıda Ctrl + tıklamayla açılır."],
@@ -37982,37 +38029,37 @@ const AS_KL = (() => {
                 [[S("altsayfa")], "Alt Sayfa", "Bu notun ALTINDA yeni bir not açar (aynı klasörde), imlecin olduğu yere o nota giden sayfa çipini koyar, bu notu kaydeder ve yeni notu açar. Notlarınızı böylece birbirine bağlı sayfalar halinde kurarsınız."],
                 [[S("sayfabag")], "Sayfa Bağlantısı", "Notlarınızı çip olarak listeler (adıyla süzülür). Seçtiğiniz nota giden SAYFA ÇİPİ imlecin olduğu yere konur; çipe tek tıklayınca o not açılır."],
                 [[S("sayfasonu"), T("Ctrl", "Enter")], "Sayfa Sonu", "İmlecin olduğu paragraftan sonra yeni sayfa başlatır. Word modunda sonraki yazı yeni kâğıtta başlar; Word ve PDF çıktısında da sayfa kesilir."] ] },
-            { no: "4", ad: "Şerit · Düzen", sekme: "Düzen", satirlar: [
-                [[C("Not", 1), C("Word")], "Mod", "«Not» kesintisiz, serbest yazı alanıdır. «Word» notu A4 kâğıt sayfaları olarak gösterir: yazı tipi ve boyu belgedeki gibidir, bir kâğıda sığmayan paragraf sonraki kâğıda geçer."],
-                [[C("Tam", 1), C("Orta"), C("Dar")], "Genişlik (Not modu)", "Yazının alandaki genişliğini seçer: tam, ortada orta genişlikte ya da ortada dar sütun."],
-                [[C("Dikey", 1), C("Yatay")], "Yönlendirme (Word modu)", "Kâğıdı dik (uzun kenarı yukarı aşağı) ya da yatay (yan) çevirir; geniş tablolar için yatay kullanılır. Çıktıya da yansır."],
-                [[C("Dar"), C("Normal", 1), C("Geniş")], "Kenar Boşlukları (Word modu)", "Kâğıdın kenar boşluğunu 1,27 cm, 2,5 cm ya da 3,5 cm yapar."],
-                [[Y("Üst Bilgi"), Y("Alt Bilgi")], "Üst Bilgi / Alt Bilgi (Word modu)", "Yazdığınız metin HER kâğıdın üst / alt kenar boşluğunda görünür ve Word / PDF çıktısına da girer. Kâğıdın üst ya da alt kenar boşluğuna çift tıklamak da bu kutuya götürür."],
-                [[C("Sayfa Numarası")], "Sayfa Numarası (Word modu)", "Her kâğıdın altına sayfa numarasını koyar; çıktıya da yansır."] ] },
-            { no: "4", ad: "Şerit · Görünüm", sekme: "Görünüm", satirlar: [
-                [[S("zoomaz"), S("zoomart")], "Uzaklaştır / Yakınlaştır", "Yazıyı %10'luk adımlarla küçültür / büyütür (%50 – %200). Yakınlaştırma nota yazılmaz; bu tarayıcıda hatırlanır."],
-                [[S("zoomyuz")], "%100", "Yakınlaştırmayı %100'e (yazının gerçek boyuna) döndürür."],
-                [[S("zoomsig")], "Sayfa Genişliği", "Word modunda kâğıdı yazı alanının genişliğine sığdırır."],
-                [[S("icindekiler")], "İçindekiler", "Başlıktaki «İçindekiler» ile aynı paneli açar."] ] },
             { no: "5", ad: "Yazı Alanı", satirlar: [
                 [[T("/")], "Hızlı ekleme menüsü", "Boş satırın başında «/» yazınca blok türleri listelenir: Başlık 1 – 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç çizgisi, görsel, Tasarım Tahtası, çalışma özeti, yapışkan not, sayfa sonu. Yazmaya devam ederek süzün, ok tuşlarıyla seçin, Enter ile ekleyin, Esc ile kapatın."],
                 [[Y("Sayfa adı")], "Sayfa çipi", "Yazının içindeki çerçeveli not adıdır. TEK tıklayınca o not açılır. Yazısı hedef notun güncel adıdır; hedef silinmişse üstü çizili görünür."],
                 [[T("Ctrl", "tıklama")], "Bağlantıyı açma", "Web bağlantısı yeni sekmede, not / tahta bağlantısı uygulamanın içinde açılır."],
                 [[T("Ctrl", "tekerlek")], "Yakınlaştırma", "Fare yazının üstündeyken Ctrl + tekerlek yakınlaştırır / uzaklaştırır."],
                 [[Y("çift tıklama")], "Kâğıdın kenar boşluğu (Word modu)", "Üst kenar boşluğuna çift tıklayınca «Üst Bilgi», alt kenar boşluğuna çift tıklayınca «Alt Bilgi» kutusuna geçilir."] ] },
-            { no: "6", ad: "Alt Satır ve Dil Modeli", satirlar: [
+            { no: "6", ad: "Alt Satır", satirlar: [
                 [[Y("Sayfa 1 / 3")], "Sayfa", "Word modunda görünen kâğıdın numarasını ve toplam kâğıt sayısını gösterir."],
-                [[Y("58 kelime · 452 karakter")], "Sayaç", "Notun kelime ve karakter sayısıdır. Bir not en çok 200.000 karakter alır; sınır yalnız yaklaşınca yanına yazılır. Sınıra gelince yazılamaz; silmek serbesttir."],
-                [[Y("−  ──●──  +  %100")], "Yakınlaştırma çubuğu", "Eksi / artı %10 değiştirir, çubuk sürüklenir, yüzdeye basınca %100 olur."],
+                [[Y("58 kelime · 452 / 200.000 karakter")], "Sayaç", "Notun kelime sayısı, kullandığı karakter ve sınır (bir not en çok 200.000 karakter alır). Sınıra yaklaşınca sayaç koyulaşır; sınıra gelince yazılamaz, silmek serbesttir."],
+                [[P("duzen")], "Mod", "Notun modunu yazar (Not / Word). Basınca düzen penceresi YUKARI açılır (aşağıdaki «Mod» bölümü); Esc ya da dışarı tıklamak kapatır."],
+                [[S("geri"), S("ileri")], "Geri Al / Yinele", "Son değişikliği geri alır / geri alınanı yeniden yapar (Ctrl+Z, Ctrl+Y); adım adım çalışır."],
+                [[S("zoomaz"), Y("──●──"), S("zoomart"), Y("%100")], "Yakınlaştırma", "Eksi / artı yazıyı %10'luk adımlarla küçültür / büyütür (%50 – %200), çubuk sürüklenir, yüzdeye basınca %100 olur. Yakınlaştırma nota yazılmaz; bu tarayıcıda hatırlanır."],
+                [[S("zoomsig")], "Sayfa Genişliği (Word modu)", "Kâğıdı yazı alanının genişliğine sığdırır."] ] },
+            { no: "6", ad: "Alt Satır · «Mod» Penceresi", satirlar: [
+                [[C("Not", 1), C("Word")], "Mod", "«Not» kesintisiz, serbest yazı alanıdır. «Word» notu A4 kâğıt sayfaları olarak gösterir: yazı tipi ve boyu belgedeki gibidir, bir kâğıda sığmayan paragraf sonraki kâğıda geçer."],
+                [[C("Tam", 1), C("Orta"), C("Dar")], "Genişlik (Not modu)", "Yazının alandaki genişliğini seçer: tam, ortada orta genişlikte ya da ortada dar sütun."],
+                [[C("Dikey", 1), C("Yatay")], "Yönlendirme (Word modu)", "Kâğıdı dik (uzun kenarı yukarı aşağı) ya da yatay (yan) çevirir; geniş tablolar için yatay kullanılır. Çıktıya da yansır."],
+                [[C("Dar"), C("Normal", 1), C("Geniş")], "Kenar Boşlukları (Word modu)", "Kâğıdın kenar boşluğunu 1,27 cm, 2,5 cm ya da 3,5 cm yapar."],
+                [[Y("Üst Bilgi"), Y("Alt Bilgi")], "Üst Bilgi / Alt Bilgi (Word modu)", "Yazdığınız metin HER kâğıdın üst / alt kenar boşluğunda görünür ve Word / PDF çıktısına da girer. Kâğıdın üst ya da alt kenar boşluğuna çift tıklamak da bu kutuya götürür."],
+                [[C("Sayfa Numarası")], "Sayfa Numarası (Word modu)", "Her kâğıdın altına sayfa numarasını koyar; çıktıya da yansır."] ] },
+            { no: "6", ad: "Alt Satır · Dil Modeli", satirlar: [
                 [[D("Özetle"), D("Toparla")], "Özetle / Toparla", "Dil modeli notu (bir bölüm seçtiyseniz yalnız o bölümü) özetler ya da daha düzgün yazar. Sonuç ÖNERİDİR: altta gösterilir, nota siz eklersiniz («Notun Yerine Koy» / «Seçili Bölümün Yerine Koy» / «Vazgeç»)."],
-                [[D("Yazımı Düzelt"), D("Maddelere Ayır")], "Yazımı Düzelt / Maddelere Ayır", "Yazım ve noktalama hatalarını düzeltir ya da yazıyı maddelere böler; yine öneri olarak gelir."],
+                [[D("Yazımı Düzelt")], "Yazımı Düzelt", "Yalnız yazım, noktalama ve dil bilgisi hatalarını düzeltir. BİÇİM KORUNUR: başlık, madde, tablo, kalın, renk yerinde kalır; öneri nota gireceği gibi gösterilir."],
+                [[D("Maddelere Ayır")], "Maddelere Ayır", "Yazıyı maddelere böler; yine öneri olarak gelir."],
                 [[D("Eylem Maddeleri")], "Eylem Maddeleri", "Nottaki yapılacakları çıkarır (iş, sorumlu, tarih). Öneriyi kod denetler: notta geçmeyen sayı ya da kişi varsa uyarı yazar."],
-                [[D("Çevir")], "Çevir", "Türkçe yazıyı İngilizceye, İngilizce yazıyı Türkçeye çevirir (dili yazıdan anlar)."],
+                [[D("Çevir")], "Çevir", "Türkçe yazıyı İngilizceye, İngilizce yazıyı Türkçeye çevirir (dili yazıdan anlar). BİÇİM KORUNUR: her başlık, paragraf, madde ve tablo hücresi kendi yerinde çevrilir; kod blokları çevrilmez. Bir bölüm seçtiyseniz yalnız o bölüm çevrilir."],
                 [[Y("Kendi isteğiniz"), D("İste")], "Kendi isteğiniz", "İsteğinizi yazıp «İste»ye basın (ör. «daha resmi yaz»). «İptal» süren isteği durdurur."],
                 [[Y("Notlarınıza sorun"), D("Notlarıma Sor")], "Notlarıma Sor (sayfanın sağ üstü)", "Sorunuz bütün notlarınızda aranır; cevap bulunan bölümlere dayanılarak yazılır ve altında hangi notlardan alındığı gösterilir. Kaynağa basınca o not açılır. Cevap hiçbir nota yazılmaz."] ] },
             { no: "", ad: "Ortak Notlar", satirlar: [
                 [[C("Ortak Notlar", 1)], "Ortak Notlar", "Başkalarının «Yalnız Ben» yapmadığı notlarını sahibinin adı altında listeler."],
-                [[C("Sahibi: ad.soyad"), C("Salt okunur")], "Açılan ortak not", "Not salt okunur açılır: yazılamaz, şerit ve «Kaydet» yoktur. Görseller, sayfa çipleri ve yakınlaştırma çalışır."],
+                [[C("Sahibi: ad.soyad"), C("Salt okunur")], "Açılan ortak not", "Not salt okunur açılır: yazılamaz, araç çubuğu ve «Kaydet» yoktur. Görseller, sayfa çipleri ve yakınlaştırma çalışır."],
                 [[D("Kopyasını Al", 1)], "Kopyasını Al", "Notun içeriğini, sayfa düzenini, etiketlerini ve görsellerini KENDİ notlarınıza kopyalar ve kopyayı düzenlenebilir açar. Sahibinin notu değişmez."],
                 [[D("Kapat")], "Kapat", "Ortak notu kapatır; kendi notunuza dönersiniz."] ] }
         ] };
@@ -38105,11 +38152,11 @@ function asKlOrnek(o) {
     else if (o[0] === "cip") { e = elYap("span", "gl-cip gl-cip-tik" + (o[2] ? " secili" : ""), o[1]); }
     else if (o[0] === "tus") { e = elYap("span", "as-kl-tuslar"); o.slice(1).forEach((t, i) => { if (i) e.appendChild(document.createTextNode(" + ")); e.appendChild(elYap("kbd", "as-kl-tus", t)); }); return e; }
     else if (o[0] === "serit") { let t = null; NT_SERIT.forEach(s => (s[2] || []).forEach(g => g[1].forEach(st => st.forEach(x => { if (Array.isArray(x) && x[0] === o[1]) t = x; }))));
-        const ek = { zoomaz: ["zoomaz", "zoomaz", "Uzaklaştır", 1], zoomart: ["zoomart", "zoomart", "Yakınlaştır", 1], zoomyuz: ["zoomyuz", "yuz", "%100", 1, "%100"], zoomsig: ["zoomsig", "sigdir", "Sayfa Genişliği", 1, "Sayfa Genişliği"], icindekiler: ["icindekiler", "icindekiler", "İçindekiler", 1, "İçindekiler"] }[o[1]];
+        const ek = { geri: ["geri", "geri", "Geri al", 1], ileri: ["ileri", "ileri", "Yinele", 1], zoomaz: ["zoomaz", "−", "Uzaklaştır", 0], zoomart: ["zoomart", "+", "Yakınlaştır", 0], zoomsig: ["zoomsig", "sigdir", "Sayfa Genişliği", 1] }[o[1]];       /* (alt satırdaki düğmeler) */
         t = t || ek; if (!t) return elYap("span", "as-kl-yazi", o[1]);
         e = ntAracDugme(t[0], t[1], t[2], t[3], () => {}, t[4]); }
     else if (o[0] === "tt") { e = elYap("span", "tt-dg as-kl-tt"); e.appendChild(ttIkon(o[1])); }
-    else if (o[0] === "sekme") e = elYap("span", "nt-serit-sekme secili", o[1]);
+    else if (o[0] === "panel") { e = ntPanelDugme(o[1]); if (o[2]) e.querySelector(".nt-serit-ad").textContent = o[2]; ["aria-haspopup", "aria-expanded", "aria-controls"].forEach(a_ => e.removeAttribute(a_)); delete e.dataset.sekme; if (o[1] === "duzen") e.classList.add("as-kl-yukari"); }
     else return elYap("span", "as-kl-yazi", o[1]);
     if (e.tagName === "BUTTON") { e.tabIndex = -1; e.onclick = null; e.removeAttribute("title"); }
     e.setAttribute("aria-hidden", "true"); e.classList.add("as-kl-kopya");

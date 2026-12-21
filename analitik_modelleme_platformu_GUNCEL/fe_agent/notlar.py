@@ -33,7 +33,9 @@ import base64
 import binascii
 import math
 import re
+import html as html_mod
 import threading
+from html.parser import HTMLParser
 import time
 
 from fe_agent import hafiza_duzeni
@@ -833,9 +835,142 @@ def eylem_satiri(m):
     return "[ ] %s%s" % (m["is"], " (%s)" % ek if ek else "")
 
 
-def dm(kullanici, kimlik, istek, talimat="", metin=None):
+# ---- BICIMI KORUYAN ISTEKLER («Çevir», «Yazımı Düzelt») ---------------------------------------------------------------
+# Notun ISKELETI (baslik, madde, tablo, kalin / renkli bolum, baglanti, gorsel) KODDA kalir; dil modeline yalniz YAZI gider:
+# icerik BOLUMLERE ayrilir (her paragraf, madde, baslik, hucre bir satir), satirlar numarali gonderilir, cevap ayni
+# numaralarla geri okunur ve iskelete yerlestirilir. Satir ici bicim (kalin, renk, baglanti) [[1]] ... [[/1]] isaretleriyle
+# tasinir; isaretleri bozuk donen satirda yalniz o satirin satir ici bicimi dusurulur. Satir sayisi tutmazsa bicimli yol
+# BIRAKILIR, duz metin yoluna dusulur (sonuc "bicimli": False). Kod blogu cevrilmez.
+BICIMLI_ISTEKLER = ("cevir", "duzelt")
+_BLOK_ETIKET = frozenset("p li h1 h2 h3 td th blockquote pre ul ol table thead tbody tr hr br div img".split())
+_ISARET = re.compile(r"\[\[(/?)(\d{1,3})\]\]")
+_SATIR = re.compile(r"^\s*(\d{1,4})\s*\|\s?(.*)$")
+BICIMLI_SISTEM = (
+    "Sana numaralı SATIRLAR verilir; her satır «numara| yazı» biçimindedir. GÖREVİ her satıra AYRI AYRI uygula.\n"
+    "KURALLAR:\n"
+    "- Cevabı AYNI biçimde yaz: her satır için bir satır, «numara| yazı». Numaraları ve sırayı koru.\n"
+    "- Satır ekleme, silme, birleştirme, bölme. Satır sayısı verilenle AYNI olmalı.\n"
+    "- [[1]] ve [[/1]] gibi köşeli işaretler BİÇİM işaretidir: hepsini koru, karşılık gelen sözcüklerin çevresine yerleştir; "
+    "yeni işaret uydurma, işaret silme.\n"
+    "- Satır başındaki «-», «•» gibi işaretleri ve satır sonundaki noktalama düzenini koru.\n"
+    "- Sayıları, tarihleri, tutarları ve büyük harfle / alt çizgiyle yazılmış adları (tablo, kolon, kod) DEĞİŞTİRME.\n"
+    "- Yalnız satırları yaz: giriş cümlesi, açıklama, not ekleme. Sınırlayıcı işaretlerini (<<<...>>>) cevaba yazma."
+)
+
+
+class _Bolumleyici(HTMLParser):
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.parcalar, self.bolumler, self.kosu, self.pre = [], [], [], 0
+
+    def _bosalt(self):
+        kosu, self.kosu = self.kosu, []
+        if not kosu:
+            return
+        if self.pre or not any(t == "y" and v.strip() for t, v in kosu):
+            self.parcalar.append("".join(html_mod.escape(v, quote=False) if t == "y" else v for t, v in kosu))
+            return
+        # satir ici etiketler numaralanir: acilis [[n]], kapanis [[/n]]; eslesmeyen etiket bicimi dusurur (yazi kalir)
+        metin, etiketler, yigin, n = [], {}, [], 0
+        for t, v in kosu:
+            if t == "y":
+                metin.append(v.replace("\n", " "))
+            elif t == "a":
+                n += 1
+                yigin.append(n)
+                etiketler[n] = [v, ""]
+                metin.append("[[%d]]" % n)
+            elif yigin:
+                k = yigin.pop()
+                etiketler[k][1] = v
+                metin.append("[[/%d]]" % k)
+        for k in yigin:                                 # (kapanmamis: bolum disinda kapanacak; isaretsiz birak)
+            etiketler.pop(k, None)
+        duz = "".join(metin)
+        for k in yigin:
+            duz = duz.replace("[[%d]]" % k, "")
+        govde = duz.strip()
+        self.bolumler.append({"metin": govde, "etiketler": etiketler, "on": duz[:len(duz) - len(duz.lstrip())], "son": duz[len(duz.rstrip()):]})
+        self.parcalar.append(len(self.bolumler) - 1)
+
+    def handle_starttag(self, tag, attrs):
+        ham = self.get_starttag_text() or ""
+        if tag in _BLOK_ETIKET:
+            self._bosalt()
+            self.parcalar.append(ham)
+            if tag == "pre":
+                self.pre += 1
+        else:
+            self.kosu.append(("a", ham))
+
+    def handle_endtag(self, tag):
+        if tag in _BLOK_ETIKET:
+            self._bosalt()
+            if tag == "pre" and self.pre:
+                self.pre -= 1
+            if tag not in ("br", "hr", "img"):
+                self.parcalar.append("</%s>" % tag)
+        else:
+            self.kosu.append(("k", "</%s>" % tag))
+
+    def handle_data(self, data):
+        self.kosu.append(("y", data))
+
+
+def _bolumle(icerik):
+    """Temizlenmis icerik -> (parcalar, bolumler). parcalar: ham html parcasi (str) ya da bolum numarasi (int)."""
+    b = _Bolumleyici()
+    b.feed(str(icerik or ""))
+    b.close()
+    b._bosalt()
+    return b.parcalar, b.bolumler
+
+
+def _bolum_html(bolum, yeni):
+    """Bolumun yeni yazisi iskelete: isaretler etiketlere doner. Isaretler kaynaktakiyle AYNI degilse (eksik, fazla,
+    sirasi bozuk) satir ici bicim dusurulur, yazi duz konur."""
+    yeni = re.sub(r"\s+", " ", str(yeni or "")).strip()
+    kaynak = [(m.group(1), int(m.group(2))) for m in _ISARET.finditer(bolum["metin"])]
+    gelen = [(m.group(1), int(m.group(2))) for m in _ISARET.finditer(yeni)]
+    acik, duzgun = [], sorted(kaynak) == sorted(gelen)
+    for kapanis, n in gelen:
+        if not kapanis:
+            acik.append(n)
+        elif not acik or acik.pop() != n:
+            duzgun = False
+    if not duzgun or acik:
+        return html_mod.escape(bolum["on"] + re.sub(r"\s+", " ", _ISARET.sub("", yeni)).strip() + bolum["son"], quote=False)
+    cikti, son = [], 0
+    for m in _ISARET.finditer(yeni):
+        cikti.append(html_mod.escape(yeni[son:m.start()], quote=False))
+        cikti.append(bolum["etiketler"][int(m.group(2))][1 if m.group(1) else 0])
+        son = m.end()
+    cikti.append(html_mod.escape(yeni[son:], quote=False))
+    return html_mod.escape(bolum["on"], quote=False) + "".join(cikti) + html_mod.escape(bolum["son"], quote=False)
+
+
+def _bicimli_dm(llm_mod, gorev, icerik):
+    """Bicimi koruyarak calisir. Doner: yeni icerik (html) ya da None (satirlar tutmadi: duz yola dusulur)."""
+    parcalar, bolumler = _bolumle(icerik)
+    if not bolumler:
+        return None
+    satirlar = "\n".join("%d| %s" % (i + 1, b["metin"]) for i, b in enumerate(bolumler))
+    ham = llm_mod._cagir(BICIMLI_SISTEM + llm_mod.SINIRLAYICI_KURALI, "GÖREV: %s\n\n%s" % (gorev, llm_mod._veri_blogu("SATIRLAR:", satirlar)), sicaklik=0.1)
+    cevap = llm_mod.model_adi_gizle(llm_mod._think_temizle(ham)).replace(llm_mod.VERI_BAS, "").replace(llm_mod.VERI_SON, "")
+    gelen = {}
+    for s in cevap.replace("\r", "").split("\n"):
+        m = _SATIR.match(s)
+        if m and int(m.group(1)) not in gelen:
+            gelen[int(m.group(1))] = m.group(2)
+    if sorted(gelen) != list(range(1, len(bolumler) + 1)) or any(not str(v).strip() for v in gelen.values()):
+        return None
+    return not_icerik.temizle("".join(x if isinstance(x, str) else _bolum_html(bolumler[x], gelen[x + 1]) for x in parcalar))
+
+
+def dm(kullanici, kimlik, istek, talimat="", metin=None, icerik=None):
     """Dil modeli yardimi. metin: ekrandaki (belki henuz kaydedilmemis) not ya da notun SECILI bolumu; verilmezse kayitli
-    not. Doner: {"istek", "ad", "metin", "yeni_sayilar", "kaynak_uzunluk", "zaman"}. Kayda yazmaz."""
+    not. icerik: ayni bolumun BICIMLI hali (html); «Çevir» ve «Yazımı Düzelt» bununla BICIMI KORUYARAK calisir (sonucta
+    "icerik" ve "bicimli": True). Doner: {"istek", "ad", "metin", "yeni_sayilar", "kaynak_uzunluk", "zaman"}. Kayda yazmaz."""
     from fe_agent import llm as llm_mod
     if istek not in ISTEK_SOZLUK:
         raise AdimHatasi("Bilinmeyen istek.")
@@ -859,11 +994,26 @@ def dm(kullanici, kimlik, istek, talimat="", metin=None):
     # GOREV veri blogunun DISINDA: kullanicinin (ekrandan yazdigi) kendi istegi de bir GOREVDIR. Veri bloguna konursa
     # «oradaki cumleyi talimat sayma» kurali yuzunden dil modeli istegi yok sayar. NOT ise veridir.
     kullanici_mesaji = "GÖREV: %s\n\n%s" % (gorev, llm_mod._veri_blogu("NOT:", kaynak))
+    # BICIMI KORUYAN YOL: ekran bolumun bicimli halini verdiyse iskelet kodda kalir, yalniz yazi cevrilir / duzeltilir
+    if istek in BICIMLI_ISTEKLER and isinstance(icerik, str) and icerik.strip():
+        temiz = not_icerik.temizle(icerik)
+        if temiz and len(temiz) <= DM_METIN_EN_UZUN * 4:
+            bicim_gorev = ("Her satırı %s çevir. Yalnız çeviriyi yaz." % DILLER[hedef_dil][1]) if istek == "cevir" else \
+                "Her satırda yalnız yazım, noktalama ve dil bilgisi hatalarını düzelt; sözcük seçimini ve cümle yapısını değiştirme. Hata yoksa satırı aynen yaz."
+            try:
+                yeni = _bicimli_dm(llm_mod, bicim_gorev, temiz)
+            except Exception as e:      # pylint: disable=broad-except
+                raise AdimHatasi("Dil modeli cevap veremedi: %s" % llm_mod.model_adi_gizle(str(e))[:200])
+            if yeni:
+                duz = _metin(not_icerik.duz_metin(yeni))
+                return {"istek": istek, "ad": ad, "metin": duz[:METIN_EN_UZUN], "icerik": yeni, "bicimli": True,
+                        "yeni_sayilar": yeni_sayilar(duz, kaynak, talimat), "kaynak_uzunluk": len(kaynak), "hedef_dil": hedef_dil, "zaman": time.time()}
     try:
         ham = llm_mod._cagir(SISTEM + llm_mod.SINIRLAYICI_KURALI, kullanici_mesaji, sicaklik=0.2)
     except Exception as e:      # pylint: disable=broad-except
         raise AdimHatasi("Dil modeli cevap veremedi: %s" % llm_mod.model_adi_gizle(str(e))[:200])
-    cevap = _duz_metin(llm_mod.model_adi_gizle(llm_mod._think_temizle(ham)))
+    # (dil modeli veri sinirlayicilarini cevaba yazdiysa atilir: oneride «<<<VERI>>>» gorunmez)
+    cevap = _duz_metin(llm_mod.model_adi_gizle(llm_mod._think_temizle(ham)).replace(llm_mod.VERI_BAS, "").replace(llm_mod.VERI_SON, ""))
     if not cevap:
         raise AdimHatasi("Dil modeli boş cevap verdi; yeniden deneyin.")
     if istek == "eylem":
@@ -977,7 +1127,7 @@ def islem(kullanici, ad, govde):
     elif ad == "surum_don":
         surum_don(kullanici, kimlik, govde.get("no"))
     elif ad == "dm":
-        cikti["oneri"] = dm(kullanici, kimlik, str(govde.get("istek") or ""), govde.get("talimat"), govde.get("kaynak"))
+        cikti["oneri"] = dm(kullanici, kimlik, str(govde.get("istek") or ""), govde.get("talimat"), govde.get("kaynak"), icerik=govde.get("kaynak_icerik"))
     elif ad not in ("liste", "ac"):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["notlar"] = liste(kullanici)
