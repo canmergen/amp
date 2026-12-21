@@ -146,6 +146,20 @@ def _kirp(metin, sinir=PARCA_SINIRI):
     return t if len(t) <= sinir else t[:sinir].rsplit(" ", 1)[0] + " …"
 
 
+def _bol(metin, sinir=PARCA_SINIRI):
+    """Metni, her biri sinira sigan bolumlere ayirir (cumle sonundan; kirpma yok). Kisa metin tek bolumdur."""
+    t = " ".join(str(metin or "").split())
+    bolumler = []
+    while len(t) > sinir:
+        yer = max(t.rfind(". ", 0, sinir), t.rfind("; ", 0, sinir))
+        yer = yer + 1 if yer > sinir // 2 else t.rfind(" ", 0, sinir)
+        if yer <= 0:
+            yer = sinir
+        bolumler.append(t[:yer].strip())
+        t = t[yer:].strip()
+    return bolumler + ([t] if t else [])
+
+
 def _belge(f):
     """Fonksiyonun gelistirici notu (docstring); yoksa bos."""
     try:
@@ -557,7 +571,9 @@ def bilgi_kur(durum, soru, sinir=BILGI_SINIRI, ekran_metni="", sayfa=None):
     ozet, adimlar, aktif_metin = _akis_parcalari(durum)
     parcalar = list(adimlar)
     parcalar += [{"baslik": b, "anahtar": a, "metin": m} for b, a, m in KAVRAMLAR + KURAL_URETIM]
-    parcalar += [{"baslik": b, "anahtar": a, "metin": m, "sayfa": sf} for b, a, m, sf in SAYFA_BILGISI]
+    for b, a, m, sf in SAYFA_BILGISI:       # (uzun sayfa anlatimi kirpilmaz: cumle sinirindan bolunur, devami ayri parca olur)
+        for i, bolum in enumerate(_bol(m)):
+            parcalar.append({"baslik": b if not i else b + " (devamı)", "anahtar": a, "metin": bolum, "sayfa": sf})
     parcalar += _gosterge_parcalari() + _katalog_parcalari() + _profil_parcalari()
     soru_s = set(_sozcukler(soru))
     on_ek = {s[:5] for s in soru_s if len(s) >= 5}

@@ -7170,3 +7170,10 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
 - Etiket ve sabitleme içerik değildir (işlem `ozellik`): sürüm oluşmaz, «son değişiklik» zamanı ilerlemez
   (`Defter.yaz(..., zaman_koru=True)`), yazılmakta olan metin kaybolmaz.
 - Testler: `notlar2_ui` (23), `notlar_test` (107).
+
+## Asistan: uzun sayfa anlatımı kırpılmıyor, bölünüyor
+
+Asistana giden her bilgi parçası en çok 2.200 harftir (`rehber.PARCA_SINIRI`). Notlar ve Tasarım Tahtası'nın anlatımı
+bu sınırı aşınca SONU kesiliyordu: asistan o sayfaların son anlattıklarını (sürümler, çeviri, sohbetin neyi görüp neyi
+değiştiremeyeceği) bilmiyordu. Artık uzun anlatım cümle sonundan bölünür (`rehber._bol`); devamı «(devamı)» başlığıyla
+ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yazıldığı sürümden beri vardı.
