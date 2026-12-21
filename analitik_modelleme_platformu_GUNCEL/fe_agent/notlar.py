@@ -546,7 +546,7 @@ def olustur(kullanici, ad=None, sablon=None, bag=None, klasor=None, ust=None, ko
     return kimlik
 
 
-ORTAK_ALANLARI = ("id", "ad", "zaman", "uzunluk", "onizleme", "etiketler", "sablon", "sahip", "sahip_ad")
+ORTAK_ALANLARI = ("id", "ad", "zaman", "uzunluk", "onizleme", "etiketler", "sablon", "sahip", "sahip_ad", "yorum", "yorum_son", "yorum_benim")
 
 
 def ortak(kullanici):
@@ -1086,6 +1086,8 @@ def calisma_ozeti(durum, calisma=""):
 def islem(kullanici, ad, govde):
     """Notlar sayfasindan gelen tek istek. Doner: {"notlar", "acik"?, "oneri"?, "sinir"}."""
     govde = govde or {}
+    if ad in kisisel_kayit.YORUM_ISLEMLERI:         # (yorumlar: kendi kaydim ya da baskasinin ortak kaydi; kayit degismez)
+        return DEFTER.yorum_islem(kullanici, ad, govde)
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":

@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s173a965161", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "s20672a67de", html: "h8bce73bf09" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32216,6 +32216,7 @@ function notlarAc() {
     if (!NT.yuklendi) ntCiz();
     ntIstek("liste").then(j => {
         const ilk = !NT.yuklendi, hedef = NT.bekleyenAc, hataKoru = NT.hataKoru;
+        if (j.tamam && NT.ortak == null) ntIstek("ortak").then(() => { if (Array.isArray(NT.ortak)) ntListeCiz(); });      /* (ortak alandaki yenilikler: sekmede sayısı yazar) */
         NT.yuklendi = true;
         NT.bekleyenAc = null; NT.hataKoru = false;
         NT.hata = j.tamam ? hataKoru ? NT.hata : "" : j.hata;       /* (adım notu oluşturulamadıysa nedeni sayfa açılınca da görünür) */
@@ -32406,6 +32407,8 @@ function ntOgeYap(n, p_, duzey, ortak) {
     if (n.sabit) rozet.appendChild(elYap("span", "kts-cip gri nt-oge-sabit", "Sabit"));
     if (n.ozel) rozet.appendChild(elYap("span", "kts-cip gri nt-oge-ozel", "Yalnız Ben"));
     if (n.sablon) rozet.appendChild(elYap("span", "kts-cip mavi nt-oge-sablon", "Şablon"));
+    if (ortak && ortakYeniMi("not", n)) { const yc = elYap("span", "kts-cip sari nt-oge-yeni", "Yeni"); yc.title = "Ortak alana son bakışınızdan beri eklendi ya da değişti"; rozet.appendChild(yc); }
+    if (n.yorum) rozet.appendChild(yrmCip("not", n, ortak ? n.sahip : ""));
     /* (tam metin aramasında: eşleşmenin çevresi, eşleşen sözcük işaretli) */
     if (p_ && p_.bas >= 0 && p_.uz > 0) on.append(document.createTextNode(p_.parca.slice(0, p_.bas)), elYap("mark", "nt-ara-vurgu", p_.parca.slice(p_.bas, p_.bas + p_.uz)), document.createTextNode(p_.parca.slice(p_.bas + p_.uz)));
     else on.textContent = (p_ && p_.parca) || n.onizleme || "Boş not";
@@ -33770,6 +33773,121 @@ function ntSeritSec(panel, zorla) {
 /* (pencerenin ve düğmesinin dışına basınca / Esc ile kapanır) */
 document.addEventListener("mousedown", e => { if (!NT.serit) return; const t = e.target; if (t && t.closest && (t.closest("#not-kok .nt-sp:not(.nt-sp-giris)") || t.closest("#not-kok .nt-panel-dugme"))) return; ntSeritSec(""); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && NT.serit && acikSayfa() === "notlar") ntSeritSec(""); });
+/* ==================== EKİP: YORUMLAR ve ORTAK ALANDA YENİLİKLER (Notlar ve Tasarım Tahtası) ====================
+   YORUMLAR: bir kayda (kendi notuma / tahtama ya da başkasının ORTAK kaydına) herkes yorum yazabilir; ortak kayıt salt
+   okunur kalır (içeriği değişmez), ama paylaşım tek yönlü olmaz. Yorumlar kaydın sahibinin klasöründe saklanır (sunucu:
+   kisisel_kayit.Defter.yorum*). Yorumu yazan ya da kaydın sahibi siler (iki adımlı). Listede yorum sayısı görünür;
+   başkasının yazdığı, henüz bakmadığım yorum «yeni» diye işaretlenir (bakılan an bu tarayıcıda saklanır).
+   YENİLİKLER: ortak listede, ortak alana son bakışımdan beri eklenen / değişen kayıtlar «Yeni» diye işaretlenir; sekmede
+   sayısı yazar. tur: "not" | "tahta". */
+const YRM = { acik: "", liste: {}, taslak: {}, hata: "", silOnay: "", bekleyen: "", sinir: { uzun: 1000, en_cok: 200 } };
+const YRM_SAKLA = "amp_yorum_goruldu", ORTAK_BAKIS = { not: "amp_ortak_bakis_not", tahta: "amp_ortak_bakis_tahta" };
+const yrmO = tur => tur === "not" ? NT : TT, yrmEl = (tur, s) => (tur === "not" ? ntEl : ttEl)(s);
+const yrmAnahtar = (tur, sahip, id) => tur + "/" + (sahip || "") + "/" + id;
+function yrmHedef(tur) { const o = yrmO(tur), a = o.ortakAcik || o.acik; return a && a.id ? { sahip: o.ortakAcik ? o.ortakAcik.sahip || "" : "", id: a.id } : null; }
+function yrmSatir(tur, h) { const o = yrmO(tur); return (h.sahip ? (o.ortak || []).find(x => x.id === h.id && x.sahip === h.sahip) : (tur === "not" ? o.notlar : o.tahtalar).find(x => x.id === h.id)) || null; }
+function yrmGoruldu() { try { const v = JSON.parse(localStorage.getItem(YRM_SAKLA) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } }
+function yrmGorulduYaz(anahtar, zaman) {
+    try { const v = yrmGoruldu(); v[anahtar] = zaman; const k = Object.keys(v); if (k.length > 400) k.sort((a, b) => v[a] - v[b]).slice(0, k.length - 400).forEach(x => delete v[x]); localStorage.setItem(YRM_SAKLA, JSON.stringify(v)); } catch (e) { /* saklanamadı: bu oturumda geçerli */ }
+}
+/* Listede: yorum sayısı çipi (başkasının yeni yorumu varsa sarı, «yeni»). */
+function yrmCip(tur, satir, sahip) {
+    const yeni = !satir.yorum_benim && (satir.yorum_son || 0) > (yrmGoruldu()[yrmAnahtar(tur, sahip, satir.id)] || 0);
+    const c = elYap("span", "kts-cip " + (yeni ? "sari" : "gri") + " nt-oge-yorum", ftBinlik(satir.yorum) + " yorum" + (yeni ? " · yeni" : ""));
+    c.title = yeni ? "Bakmadığınız yeni yorum var" : "Bu kayda yazılan yorumlar";
+    return c;
+}
+function yrmDugme(tur) {
+    const b = gpDugme("Yorumlar", "yrm-dugme", () => yrmAcKapat(tur), "Bu kayda yazılan yorumlar; ortak kayda herkes yorum yazabilir (kaydın içeriği değişmez)");
+    b.setAttribute("aria-expanded", "false");
+    return b;
+}
+function yrmPanelYap() { const p = elYap("div", "yrm-panel"); p.hidden = true; p.setAttribute("role", "region"); p.setAttribute("aria-label", "Yorumlar"); return p; }
+function yrmIslem(tur, islem, ek) {
+    const h = yrmHedef(tur);
+    if (!h) return Promise.resolve();
+    const anahtar = yrmAnahtar(tur, h.sahip, h.id);
+    YRM.bekleyen = anahtar;
+    return (tur === "not" ? ntIstek : ttIstek)(islem, Object.assign({ id: h.id }, h.sahip ? { sahip: h.sahip } : {}, ek || {})).then(j => {
+        YRM.bekleyen = "";
+        if (j.tamam && Array.isArray(j.yorumlar)) {
+            YRM.liste[anahtar] = j.yorumlar; YRM.hata = "";
+            if (j.yorum_sinir) YRM.sinir = j.yorum_sinir;
+            if (islem === "yorum_ekle") delete YRM.taslak[anahtar];
+            /* (listedeki sayı ve «yeni» işareti: sunucuya yeniden sormadan güncellenir) */
+            const st = yrmSatir(tur, h), son = j.yorumlar[j.yorumlar.length - 1];
+            if (st) { if (son) { st.yorum = j.yorumlar.length; st.yorum_son = son.zaman; st.yorum_benim = !!son.benim; } else { delete st.yorum; delete st.yorum_son; delete st.yorum_benim; } }
+            yrmGorulduYaz(anahtar, son ? son.zaman : 0);
+        } else YRM.hata = j.hata || "Yorumlar okunamadı.";
+        YRM.silOnay = "";
+        if (tur === "not") ntListeCiz(); else ttListeCiz();
+        yrmCiz(tur, true);
+        return j;
+    });
+}
+function yrmAcKapat(tur) {
+    const h = yrmHedef(tur);
+    if (!h) return;
+    const anahtar = yrmAnahtar(tur, h.sahip, h.id);
+    YRM.hata = ""; YRM.silOnay = "";
+    if (YRM.acik === anahtar) { YRM.acik = ""; yrmCiz(tur, true); return; }
+    YRM.acik = anahtar;
+    yrmCiz(tur, true);
+    yrmIslem(tur, "yorumlar");
+}
+/* Düğmenin yazısı ve panel. Panel yoksa başlığın altına konur. zorla değilse ve kullanıcı yorum yazıyorsa panel yeniden
+   çizilmez (kendiliğinden kayıt listeyi yenilerken yazı kutusunun odağı kaybolmasın). */
+function yrmCiz(tur, zorla) {
+    const h = yrmHedef(tur), dg = yrmEl(tur, ".yrm-dugme");
+    const anahtar = h ? yrmAnahtar(tur, h.sahip, h.id) : "", acik = !!h && YRM.acik === anahtar, st = h ? yrmSatir(tur, h) : null, liste = YRM.liste[anahtar];
+    const adet = acik && liste ? liste.length : st ? st.yorum || 0 : 0;
+    if (dg) { dg.textContent = "Yorumlar" + (adet ? " · " + ftBinlik(adet) : ""); dg.setAttribute("aria-expanded", acik ? "true" : "false"); dg.classList.toggle("secili", acik);
+        dg.classList.toggle("yrm-yeni", !acik && !!st && !!st.yorum && !st.yorum_benim && (st.yorum_son || 0) > (yrmGoruldu()[anahtar] || 0)); }
+    let p = yrmEl(tur, ".yrm-panel");
+    const bas = yrmEl(tur, tur === "not" ? ".nt-bas" : ".tt-bas");
+    if (!p && bas && h) { p = yrmPanelYap(); const yol = tur === "tahta" ? yrmEl(tur, ".tt-yol") : null; (yol && yol.parentNode === bas.parentNode ? yol : bas).insertAdjacentElement("afterend", p); }
+    if (!p) return;
+    if (!zorla && acik && !p.hidden && p.dataset.anahtar === anahtar && p.contains(document.activeElement)) return;
+    p.hidden = !acik; p.dataset.anahtar = anahtar; p.textContent = "";
+    if (!acik) return;
+    const ust = elYap("div", "yrm-ust");
+    ust.append(elYap("b", "yrm-baslik", "Yorumlar"), elYap("span", "kts-cip gri yrm-sayi", liste ? ftBinlik(liste.length) + " yorum" : "Okunuyor"), gpDugme("Kapat", "yrm-kapat", () => yrmAcKapat(tur), "Yorumları kapat"));
+    p.appendChild(ust);
+    const l = elYap("div", "yrm-liste");
+    if (liste && !liste.length) l.appendChild(elYap("div", "yrm-bos", "Henüz yorum yok"));
+    (liste || []).forEach(y => { const k = elYap("div", "yrm" + (y.benim ? " yrm-benim" : "")), u = elYap("div", "yrm-kim");
+        k.dataset.id = y.id;
+        u.append(elYap("b", "yrm-ad", y.benim ? "Siz" : y.ad), elYap("span", "yrm-zaman", gpTarih(y.zaman)));
+        if (y.silinebilir) { if (YRM.silOnay === y.id) u.append(elYap("b", "gp-sil-soru yrm-sil-soru", "Yorum silinsin mi?"), gpDugme("Evet, Sil", "yrm-sil-evet gp-ana-btn", () => yrmIslem(tur, "yorum_sil", { yorum: y.id })), gpDugme("Vazgeç", "yrm-sil-vazgec", () => { YRM.silOnay = ""; yrmCiz(tur, true); }));
+            else u.appendChild(gpDugme("Sil", "yrm-sil", () => { YRM.silOnay = y.id; yrmCiz(tur, true); }, "Yorumu sil")); }
+        k.append(u, elYap("div", "yrm-metin", y.metin));
+        l.appendChild(k); });
+    p.appendChild(l);
+    const yaz = elYap("div", "yrm-yaz"), giris = document.createElement("textarea"), gonder = gpDugme("Gönder", "yrm-gonder gp-ana-btn", () => { const v = giris.value.trim(); if (!v) { giris.focus(); return; } gonder.disabled = true; yrmIslem(tur, "yorum_ekle", { metin: v }); }, "Yorumu gönder (Ctrl+Enter)");
+    giris.className = "yrm-giris"; giris.rows = 2; giris.maxLength = YRM.sinir.uzun || 1000; giris.placeholder = "Yorum yazın"; giris.setAttribute("aria-label", "Yorumunuz"); giris.value = YRM.taslak[anahtar] || "";
+    giris.oninput = () => { YRM.taslak[anahtar] = giris.value; };
+    giris.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); gonder.click(); } e.stopPropagation(); };
+    gonder.disabled = YRM.bekleyen === anahtar && !liste;
+    yaz.append(giris, gonder);
+    p.appendChild(yaz);
+    if (YRM.hata) { const hk = elYap("div", "gl-olcum-uyari yrm-hata"); hk.append(elYap("b", "", "Yorum işlenemedi"), elYap("span", "", YRM.hata)); p.appendChild(hk); }
+    l.scrollTop = l.scrollHeight;
+}
+/* ---- ORTAK ALANDA YENİLİKLER ---- */
+function ortakBakisOku(tur) { try { return parseFloat(localStorage.getItem(ORTAK_BAKIS[tur])) || 0; } catch (e) { return 0; } }
+function ortakBakisYaz(tur) { try { localStorage.setItem(ORTAK_BAKIS[tur], String(Date.now() / 1000)); } catch (e) { /* saklanamadı */ } }
+/* Ortak liste ilk kez geldiğinde: bu oturumun «önceki bakış» anı sabitlenir (ilk kullanımda hiçbir şey yeni sayılmaz). */
+function ortakGeldi(tur) { const o = yrmO(tur); if (o.ortakOnce === undefined && Array.isArray(o.ortak)) { const k = ortakBakisOku(tur); o.ortakOnce = k || -1; if (!k) ortakBakisYaz(tur); } }
+const ortakYeniMi = (tur, n) => { const o = yrmO(tur); return o.ortakOnce > 0 && (n.zaman || 0) > o.ortakOnce; };
+/* Sekme yazısı: «Ortak Notlar · 3 yeni» (ortak sekmeye girilince bakıldı sayılır; satırlardaki «Yeni» o oturumda kalır). */
+function ortakSekmeYaz(tur, cip, ad) {
+    const o = yrmO(tur);
+    ortakGeldi(tur);
+    if (o.kapsam === "ortak" && Array.isArray(o.ortak) && !o.ortakBakildi) { o.ortakBakildi = true; ortakBakisYaz(tur); }
+    const adet = o.ortakBakildi || !Array.isArray(o.ortak) ? 0 : o.ortak.filter(n => ortakYeniMi(tur, n)).length;
+    cip.textContent = ad + (adet ? " · " + ftBinlik(adet) + " yeni" : "");
+    cip.classList.toggle("nt-kapsam-yeni", adet > 0);
+}
 /* ==================== STİLLER: «Normal» ve «Başlık 1 – 3» DÜZENLENİR ====================
    Her notun KENDİ stil ayarı vardır (duzen.stil = { normal | b1 | b2 | b3: { yt, boy, kalin, italik, renk } }; yalnız
    varsayılandan farklı olan yazılır). Ayar o stildeki BÜTÜN satırlara uygulanır: «Normal» notun temel yazısıdır
@@ -34789,7 +34907,8 @@ function ntListeCiz() {
     if (!l) return;
     l.textContent = "";
     const kps = ntEl(".nt-kapsam-satir");
-    if (kps) kps.querySelectorAll(".nt-kapsam-sec").forEach(c => { const s_ = c.dataset.kapsam === (NT.kapsam || "benim"); c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); });
+    if (kps) kps.querySelectorAll(".nt-kapsam-sec").forEach(c => { const s_ = c.dataset.kapsam === (NT.kapsam || "benim"); c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); if (c.dataset.kapsam === "ortak") ortakSekmeYaz("not", c, "Ortak Notlar"); });
+    yrmCiz("not");
     if (NT.kapsam === "ortak") {                          /* ORTAK NOTLAR: etiket süzgeci, yapılacaklar ve silinenler bu kapsamda yok */
         ["nt-etiket-suz", "nt-is-dugme", "nt-cop-dugme"].forEach(x => { const e = ntEl("." + x); if (e) e.hidden = true; });
         ntOrtakListeCiz(l, say);
@@ -35234,7 +35353,7 @@ function ntAltKur(metin, duzenle) {
 function ntOkuCiz(sag, oa) {
     const bas = elYap("div", "nt-bas nt-oku-bas");
     bas.append(elYap("b", "nt-oku-ad", oa.ad), elYap("span", "kts-cip mavi nt-oku-sahip", "Sahibi: " + (oa.sahip_ad || oa.sahip)), elYap("span", "kts-cip gri nt-oku-salt", "Salt okunur"), elYap("span", "nt-oge-tarih nt-oku-tarih", gpTarih(oa.zaman)),
-        gpDugme("Kopyasını Al", "nt-oku-kopya gp-ana-btn", () => ntKopyaAl(oa), "Notun kopyasını kendi notlarınıza alın; kopyayı düzenleyebilirsiniz (sahibinin notu değişmez)"),
+        yrmDugme("not"), gpDugme("Kopyasını Al", "nt-oku-kopya gp-ana-btn", () => ntKopyaAl(oa), "Notun kopyasını kendi notlarınıza alın; kopyayı düzenleyebilirsiniz (sahibinin notu değişmez)"),
         gpDugme("Kapat", "nt-oku-kapat", () => { NT.ortakAcik = null; ntCiz(); }, "Ortak notu kapat"));
     const metin = document.createElement("div"), dz = oa.duzen || {};
     metin.className = "nt-metin nt-icerik nt-oku"; metin.contentEditable = "false"; metin.tabIndex = 0;
@@ -35309,7 +35428,7 @@ function ntCiz() {
     isDugme.hidden = true;
     const etiketSuz = elYap("div", "nt-etiket-suz");
     etiketSuz.setAttribute("role", "group"); etiketSuz.setAttribute("aria-label", "Etikete göre süz"); etiketSuz.hidden = true;
-    sol.append(solUst, sablonSatir, ara, kapsamSatir, etiketSuz, elYap("div", "nt-liste"), isDugme, cop);
+    sol.append(solUst, sablonSatir, kapsamSatir, ara, etiketSuz, elYap("div", "nt-liste"), isDugme, cop);        /* (önce kapsam: kimin notları; sonra o kapsamda arama) */
     /* SAĞ: açık not */
     const sag = elYap("div", "gp-kutu nt-sag");
     const oa = NT.ortakAcik || null, a = oa ? null : NT.acik;
@@ -35339,7 +35458,9 @@ function ntCiz() {
         /* «Sil» iki adımlıdır (native confirm() yok). */
         /* SÜRÜMLER: notun sunucuda saklanan önceki halleri */
         const sur = gpDugme("Sürümler", "nt-surum-dugme", () => { NT.surumAcik = !NT.surumAcik; if (!NT.surumAcik) NT.surum = null; ntSurumCiz(); ntSurumDugmeYaz(); });
-        bas.append(gpDugme("İçindekiler", "nt-ic-dugme", () => { NT.icAcik = !NT.icAcik; ntIcCiz(); }, "Notun başlıklarını listele; başlığa basınca oraya gidilir"),
+        /* BAŞLIKTAKİ İŞLEMLER amaca göre gruplu (aralarında ince ayraç): kayıt | ekip ve gezinme (Yorumlar, İçindekiler) |
+           notun kendisi (Sabitle, Sürümler, Dışa Aktar) | Sil. Tahta başlığı da aynı sıradadır. */
+        bas.append(yrmDugme("not"), gpDugme("İçindekiler", "nt-ic-dugme", () => { NT.icAcik = !NT.icAcik; ntIcCiz(); }, "Notun başlıklarını listele; başlığa basınca oraya gidilir"),
             gpDugme("Sabitle", "nt-sabit", () => ntOzellik({ sabit: !a.sabit }), "Notu listenin başına sabitle"), sur,
             gpDugme("Dışa Aktar", "nt-disari-dugme", () => { NT.disariAcik = !NT.disariAcik; ntDisariCiz(); }, "Notu Word belgesi olarak indir ya da PDF için yazdır"));
         if (NT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu not silinsin mi?"),
@@ -35398,7 +35519,7 @@ function ntCiz() {
         /* ÜST BİLGİ: notun yeri (klasör › üst sayfa), etiketleri ve işaretleri TEK ince satırda; altında (varsa) alt sayfalar */
         const ustBilgi = elYap("div", "nt-ust-bilgi");
         ustBilgi.append(yol, etiketSatir);
-        sag.append(bas, ustBilgi, geriBag, disariSatir, surPanel, icPanel, serit, bagForm, renkForm, tahtaForm, sayfaForm, bulForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
+        sag.append(bas, ustBilgi, geriBag, disariSatir, surPanel, icPanel, yrmPanelYap(), serit, bagForm, renkForm, tahtaForm, sayfaForm, bulForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
         sag.dataset.taslak = taslak !== undefined ? "1" : "";
     }
     govde.append(sol, sag);
@@ -38003,7 +38124,7 @@ function ttSurumCiz() {
     kap.appendChild(liste);
 }
 function ttListeCiz() {
-    const l = ttEl(".nt-liste"), say = ttEl(".nt-sayi");
+    const l = ttEl(".nt-liste"), say = ttEl(".nt-sayi"), araQ = (TT.ara || "").trim().toLocaleLowerCase("tr-TR");
     if (!l) return;
     l.textContent = "";
     if (say) say.textContent = ftBinlik(TT.tahtalar.length) + " tahta";
@@ -38027,19 +38148,28 @@ function ttListeCiz() {
         return;
     }
     const kps = ttEl(".nt-kapsam-satir");
-    if (kps) kps.querySelectorAll(".nt-kapsam-sec").forEach(c => { const s_ = c.dataset.kapsam === (TT.kapsam || "benim"); c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); });
+    if (kps) kps.querySelectorAll(".nt-kapsam-sec").forEach(c => { const s_ = c.dataset.kapsam === (TT.kapsam || "benim"); c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); if (c.dataset.kapsam === "ortak") ortakSekmeYaz("tahta", c, "Ortak Tahtalar"); });
+    yrmCiz("tahta");
     if (TT.kapsam === "ortak") {                          /* ORTAK TAHTALAR: başkalarının tahtaları, sahibine göre gruplu (salt okunur) */
         if (cop) cop.hidden = true;
-        const v = TT.ortak;
-        if (v == null) { l.appendChild(elYap("div", "nt-liste-bos", "Ortak tahtalar okunuyor")); if (say) say.textContent = ""; return; }
-        if (say) say.textContent = ftBinlik(v.length) + " tahta";
-        if (!v.length) { l.appendChild(elYap("div", "nt-liste-bos", "Ortak alanda başkasının tahtası yok")); return; }
+        const tum = TT.ortak;
+        if (tum == null) { l.appendChild(elYap("div", "nt-liste-bos", "Ortak tahtalar okunuyor")); if (say) say.textContent = ""; return; }
+        const v = tum.filter(t => !araQ || (t.ad + " " + (t.sahip_ad || "")).toLocaleLowerCase("tr-TR").indexOf(araQ) !== -1);
+        if (say) say.textContent = araQ ? ftBinlik(v.length) + " / " + ftBinlik(tum.length) + " tahta" : ftBinlik(tum.length) + " tahta";
+        if (!v.length) { l.appendChild(elYap("div", "nt-liste-bos", tum.length ? "Aramaya uyan tahta yok" : "Ortak alanda başkasının tahtası yok")); return; }
         const sahipler = [];
         v.forEach(t => { let g = sahipler.find(x => x.id === t.sahip); if (!g) { g = { id: t.sahip, ad: t.sahip_ad || t.sahip, tahtalar: [] }; sahipler.push(g); } g.tahtalar.push(t); });
         sahipler.sort((x, y) => x.ad.localeCompare(y.ad, "tr")).forEach(g => { const b = ntKlasorBasi(g, g.tahtalar.length, "sahip", TT_KLASOR); l.appendChild(b.kok); if (!b.kapali) g.tahtalar.forEach(t => l.appendChild(ttKartYap(t, 1, true))); });
         return;
     }
     if (TT.klasorForm && TT.klasorForm.tur === "yeni") l.appendChild(ntKlasorFormu("yeni", null, TT_KLASOR));
+    if (araQ) {                                           /* ARAMA: klasör ağacı yerine eşleşen tahtalar düz listede */
+        const uygun = TT.tahtalar.filter(t => t.ad.toLocaleLowerCase("tr-TR").indexOf(araQ) !== -1);
+        if (say) say.textContent = ftBinlik(uygun.length) + " / " + ftBinlik(TT.tahtalar.length) + " tahta";
+        if (!uygun.length) l.appendChild(elYap("div", "nt-liste-bos", "Aramaya uyan tahta yok"));
+        uygun.forEach(t => l.appendChild(ttKartYap(t, 0)));
+        return;
+    }
     if (!TT.tahtalar.length && !TT.klasorler.length) { l.appendChild(elYap("div", "nt-liste-bos", "Henüz tahta yok")); return; }
     if (!TT.klasorler.length) { TT.tahtalar.forEach(t => l.appendChild(ttKartYap(t, 0))); return; }
     const klasorVar = new Set(TT.klasorler.map(k => k.id));
@@ -38127,6 +38257,8 @@ function ttKartYap(t, duzey, ortak) {
     ust.appendChild(elYap("b", "nt-oge-ad", t.ad));
     if (t.ozel) rozet.appendChild(elYap("span", "kts-cip gri nt-oge-ozel", "Yalnız Ben"));
     if (t.sablon) rozet.appendChild(elYap("span", "kts-cip mavi nt-oge-sablon", "Şablon"));
+    if (ortak && ortakYeniMi("tahta", t)) { const yc = elYap("span", "kts-cip sari nt-oge-yeni", "Yeni"); yc.title = "Ortak alana son bakışınızdan beri eklendi ya da değişti"; rozet.appendChild(yc); }
+    if (t.yorum) rozet.appendChild(yrmCip("tahta", t, ortak ? t.sahip : ""));
     tarih.title = gpTarih(t.zaman);
     b.append(resKap, ust, elYap("span", "nt-oge-on", ftBinlik(t.oge || 0) + " öğe"), tarih);
     if (rozet.firstChild) b.appendChild(rozet);
@@ -38161,9 +38293,20 @@ function ttYolCiz() {
 function ttOkuCiz(sag, oa) {
     const bas = elYap("div", "nt-bas tt-bas nt-oku-bas"), d_ = ttOnizlemeSvg(oa), alan = elYap("div", "tt-oku-alan");
     bas.append(elYap("b", "nt-oku-ad", oa.ad), elYap("span", "kts-cip mavi nt-oku-sahip", "Sahibi: " + (oa.sahip_ad || oa.sahip)), elYap("span", "kts-cip gri nt-oku-salt", "Salt okunur"), elYap("span", "nt-oge-tarih nt-oku-tarih", gpTarih(oa.zaman)),
-        gpDugme("Kopyasını Al", "nt-oku-kopya gp-ana-btn", () => ttYeniTahta({ kopya: { sahip: oa.sahip, id: oa.id } }), "Tahtanın kopyasını kendi tahtalarınıza alın; kopyayı düzenleyebilirsiniz (sahibinin tahtası değişmez)"),
+        yrmDugme("tahta"), gpDugme("Kopyasını Al", "nt-oku-kopya gp-ana-btn", () => ttYeniTahta({ kopya: { sahip: oa.sahip, id: oa.id } }), "Tahtanın kopyasını kendi tahtalarınıza alın; kopyayı düzenleyebilirsiniz (sahibinin tahtası değişmez)"),
         gpDugme("Kapat", "nt-oku-kapat", () => { TT.ortakAcik = null; ttSayfaCiz(); }, "Ortak tahtayı kapat"));
-    if (d_ && d_.svg) { const r = document.createElement("img"); r.className = "tt-oku-resim"; r.alt = "«" + oa.ad + "» tahtasının çizimi"; r.draggable = false; r.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d_.svg); alan.appendChild(r); }
+    if (d_ && d_.svg) { const r = document.createElement("img"); r.className = "tt-oku-resim"; r.alt = "«" + oa.ad + "» tahtasının çizimi"; r.draggable = false; r.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d_.svg); alan.appendChild(r);
+        /* YAKINLAŞTIRMA: 0 = alana sığdır (varsayılan); değilse çizimin gerçek boyunun katı. Büyütülünce alan kaydırılır. */
+        const ADIM = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4], yk = elYap("div", "tt-oku-yakin"), yuzde = gpDugme("Sığdır", "tt-oku-sigdir", () => koy(0), "Çizimi alana sığdır");
+        yk.setAttribute("role", "group"); yk.setAttribute("aria-label", "Yakınlaştırma");
+        const koy = z => { TT.okuZoom = z; alan.classList.toggle("tt-oku-serbest", z > 0); r.style.width = z > 0 ? Math.round(d_.en * z) + "px" : ""; yuzde.textContent = z > 0 ? "%" + Math.round(z * 100) : "Sığdır"; yuzde.title = z > 0 ? "Çizimi alana sığdır" : "Çizim alana sığdırılmış"; az.disabled = z > 0 && z <= ADIM[0]; art.disabled = z >= ADIM[ADIM.length - 1]; };
+        const adim = yon => { const z = TT.okuZoom || 0; if (!z) { koy(yon > 0 ? 1 : 0.5); return; } const i = ADIM.findIndex(x => x >= z - 0.001); koy(ADIM[Math.max(0, Math.min(ADIM.length - 1, (i === -1 ? ADIM.length - 1 : i) + yon))]); };
+        const az = gpDugme("−", "tt-oku-az", () => adim(-1), "Uzaklaştır"), art = gpDugme("+", "tt-oku-art", () => adim(1), "Yakınlaştır");
+        az.setAttribute("aria-label", "Uzaklaştır"); art.setAttribute("aria-label", "Yakınlaştır");
+        yk.append(az, yuzde, art);
+        bas.insertBefore(yk, bas.querySelector(".yrm-dugme"));
+        alan.addEventListener("wheel", e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); adim(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+        koy(0); }
     else alan.appendChild(elYap("div", "nt-bos", "Bu tahta boş"));
     sag.append(bas, alan);
 }
@@ -38186,6 +38329,7 @@ function tasarimAc() {
     if (!TT.yuklendi) ttSayfaCiz();
     ttIstek("liste").then(j => {
         const ilk = !TT.yuklendi, hedef = TT.bekleyenAc;
+        if (j.tamam && TT.ortak == null) ttIstek("ortak").then(() => { if (Array.isArray(TT.ortak)) ttListeCiz(); });      /* (ortak alandaki yenilikler: sekmede sayısı yazar) */
         TT.yuklendi = true;
         TT.bekleyenAc = null;
         TT.hata = j.tamam ? "" : j.hata;
@@ -38236,7 +38380,10 @@ function ttSayfaCiz() {
     kapsamSatir.setAttribute("role", "group"); kapsamSatir.setAttribute("aria-label", "Gösterilen tahtalar");
     [["benim", "Tahtalarım", "Kendi tahtalarınız (klasörleriyle)"], ["ortak", "Ortak Tahtalar", "Başkalarının ortak alandaki tahtaları (salt okunur; kopyasını alabilirsiniz)"]].forEach(x => { const c = elYap("button", "gl-cip gl-cip-tik nt-kapsam-sec", x[1]); c.type = "button"; c.dataset.kapsam = x[0]; c.title = x[2]; c.onclick = () => ttKapsamSec(x[0]); kapsamSatir.appendChild(c); });
     solUst.append(yeni, sablonDugme, klasorDugme, elYap("span", "kts-cip gri nt-sayi", ""));
-    sol.append(solUst, sablonSatir, kapsamSatir, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
+    const ara = document.createElement("input");
+    ara.type = "search"; ara.className = "nt-ara tt-ara"; ara.placeholder = "Tahtalarda ara"; ara.value = TT.ara || ""; ara.setAttribute("aria-label", "Tahtaların adında ara");
+    ara.oninput = () => { TT.ara = ara.value; ttListeCiz(); };
+    sol.append(solUst, sablonSatir, kapsamSatir, ara, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
     /* SAĞ: açık tahta */
     const sag = elYap("div", "gp-kutu nt-sag tt-sag");
     const oa = TT.ortakAcik || null, a = oa ? null : TT.acik;
@@ -38255,6 +38402,7 @@ function ttSayfaCiz() {
         bas.append(dg("liste", "tt-liste-btn", "Tahta listesini göster / gizle", () => ttAyar("genis"), "Tahta listesi"), ad, elYap("span", "kts-cip tt-durum", ""),
             gpDugme("Kaydet", "tt-kaydet", () => { ttYaziKapat(true); ttKaydet(true); }, "Tahtayı şimdi kaydet (Ctrl+S). Çizdikleriniz ayrıca kendiliğinden de kaydedilir"), yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""));
         /* SÜRÜMLER: tahtanın sunucuda saklanan önceki halleri */
+        bas.appendChild(yrmDugme("tahta"));
         bas.appendChild(gpDugme("Sürümler", "tt-surum-dugme", () => { TT.surumAcik = !TT.surumAcik; if (!TT.surumAcik && TT.surum) { ttSurumKapat(); ttSurumDugmeYaz(); return; } ttSurumCiz(); ttSurumDugmeYaz(); }));
         if (TT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu tahta silinsin mi?"),
             gpDugme("Evet, Sil", "tt-sil-evet gp-ana-btn", () => { TT.silOnay = false; const id = a.id;
@@ -38382,6 +38530,7 @@ const AS_KL = (() => {
                 [[Y("Notun Adı")], "Notun adı", "Üstteki büyük yazıdır; tıklayıp değiştirirsiniz. Ad değişince listedeki satır ve o nota giden sayfa çipleri de yeni adı gösterir."],
                 [[C("Kaydedildi · 14:33", 1)], "Kayıt durumu", "Yeşil «Kaydedildi» son kaydın saatini gösterir. Yazarken «Kaydediliyor» olur; kayıt başarısızsa kırmızı «Kaydedilemedi» ve yanında «Yeniden Dene» çıkar."],
                 [[D("Kaydet"), T("Ctrl", "S")], "Kaydet", "Notu beklemeden kaydeder. Yazdıklarınız ayrıca kısa aralıklarla kendiliğinden kaydedilir; bu düğme yalnız emin olmak içindir."],
+                [[D("Yorumlar · 2")], "Yorumlar", "Nota yazılan yorumları başlığın altında açar; sayı düğmede yazar. Altındaki kutuya yorumunuzu yazıp «Gönder»e (Ctrl+Enter) basın. Ortak notlarınıza başkaları da yorum yazabilir (not salt okunur kalır, içeriği değişmez). Yorumu yazan ya da notun sahibi siler (iki adımlı). Başkasının yazdığı, bakmadığınız yorum varsa düğmenin altı işaretlidir; listedeki satırda «n yorum · yeni» yazar."],
                 [[D("İçindekiler")], "İçindekiler", "Nottaki başlıkları (Başlık 1 – 3) düzeyine göre girintili listeler. Bir başlığa basınca yazı o başlığa kayar."],
                 [[D("Sabitle")], "Sabitle", "Notu listenin başında tutar; düğme siyah «Sabit» olur. Yeniden basınca sabitleme kalkar."],
                 [[D("Sürümler · 3")], "Sürümler", "Notun sunucuda saklanan önceki hallerini (en çok 10) listeler. Bir sürüme basınca o hal salt okunur gösterilir; «Bu Sürüme Dön» notu o hale getirir (o anki hal de sürüm olarak saklanır)."],
@@ -38457,6 +38606,8 @@ const AS_KL = (() => {
                 [[Y("Notlarınıza sorun"), D("Notlarıma Sor")], "Notlarıma Sor (sayfanın sağ üstü)", "Sorunuz bütün notlarınızda aranır; cevap bulunan bölümlere dayanılarak yazılır ve altında hangi notlardan alındığı gösterilir. Kaynağa basınca o not açılır. Cevap hiçbir nota yazılmaz."] ] },
             { no: "", ad: "Ortak Notlar", satirlar: [
                 [[C("Ortak Notlar", 1)], "Ortak Notlar", "Başkalarının «Yalnız Ben» yapmadığı notlarını sahibinin adı altında listeler."],
+                [[C("Ortak Notlar · 3 yeni"), C("Yeni")], "Yenilikler", "Ortak alana son bakışınızdan beri eklenen ya da değişen notların sayısı sekmede yazar; listede o notlar «Yeni» diye işaretlidir. Sekmeye girince bakılmış sayılır (bu tarayıcıda saklanır); ilk kullanımda hiçbir not yeni sayılmaz."],
+                [[D("Yorumlar · 1")], "Yorumlar (ortak notta)", "Başkasının notuna yorum yazarsınız: soru, öneri, onay. Not salt okunur kalır; yorumu notun sahibi ve ortak alandaki herkes görür. Kendi yorumunuzu silebilirsiniz."],
                 [[C("Sahibi: ad.soyad"), C("Salt okunur")], "Açılan ortak not", "Not salt okunur açılır: yazılamaz, araç çubuğu ve «Kaydet» yoktur. Görseller, sayfa çipleri ve yakınlaştırma çalışır."],
                 [[D("Kopyasını Al", 1)], "Kopyasını Al", "Notun içeriğini, sayfa düzenini, etiketlerini ve görsellerini KENDİ notlarınıza kopyalar ve kopyayı düzenlenebilir açar. Sahibinin notu değişmez."],
                 [[D("Kapat")], "Kapat", "Ortak notu kapatır; kendi notunuza dönersiniz."] ] }
@@ -38470,6 +38621,7 @@ const AS_KL = (() => {
                 [[D("Şablon")], "Şablon", "Hazır şablonları, sizin «Şablon» yaptığınız tahtaları ve ortak alandaki şablonları çip olarak açar; seçilenin KOPYASIYLA yeni tahta açılır ve çizim alana sığdırılır."],
                 [[D("Klasör")], "Klasör", "Listenin başında ad kutusu açar; Enter klasörü oluşturur, Esc vazgeçer."],
                 [[C("Tahtalarım", 1), C("Ortak Tahtalar")], "Tahtalarım / Ortak Tahtalar", "«Tahtalarım» kendi tahtalarınızı klasörleriyle; «Ortak Tahtalar» başkalarının tahtalarını sahibine göre gruplu gösterir (salt okunur)."],
+                [[Y("Tahtalarda ara")], "Arama kutusu", "Tahtaları adına göre süzer (ortak tahtalarda sahibinin adına göre de); arama sırasında klasör ağacı yerine eşleşen tahtalar düz listede görünür."],
                 [[Y("küçük resim · ad · öğe sayısı")], "Tahta satırı", "Her tahta kayıtlı çiziminin küçük resmiyle görünür. Basınca tahta açılır. Sürükleyip bir klasör başlığına bırakırsanız o klasöre taşınır."],
                 [[D("Düzenle")], "Düzenle (klasör başlığında)", "«Bu Klasöre Tahta», «Yeniden Adlandır» ve «Sil» (klasör silinir, tahtalar silinmez)."],
                 [[D("Silinenler · 1")], "Silinenler", "Silinen tahtalar 30 gün saklanır: «Geri Getir» ya da «Kalıcı Sil»."] ] },
@@ -38478,6 +38630,7 @@ const AS_KL = (() => {
                 [[Y("Tahtanın Adı")], "Tahtanın adı", "Tıklayıp değiştirirsiniz; Enter ile çıkılır."],
                 [[C("Kaydedildi · 14:33", 1), D("Kaydet")], "Kayıt durumu ve Kaydet", "Çizdikçe kendiliğinden kaydedilir; «Kaydet» (Ctrl+S) beklemeden kaydeder."],
                 [[C("5 öğe")], "Öğe sayısı", "Tahtadaki şekil, ok ve yazıların toplamı (bir tahta en çok 1.500 öğe alır)."],
+                [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları başlığın altında açar (çizim alanı küçülür, kapanınca geri gelir). Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
                 [[D("Sürümler")], "Sürümler", "Tahtanın saklanan önceki çizimlerini listeler; bir sürüme basınca o çizim gösterilir, «Bu Sürüme Dön» tahtayı o hale getirir."],
                 [[D("Sil")], "Sil", "İki adımlıdır; tahta Silinenler'e taşınır."] ] },
             { no: "3", ad: "Klasör ve İşaretler", satirlar: [
@@ -38525,6 +38678,9 @@ const AS_KL = (() => {
                 [[D("Şemayı Düzelt")], "Şemayı Düzelt", "Kod önce bulguları çıkarır (bağsız kutu, çıkışı olmayan karar ...); dil modeli düzeltilmiş şemayı öneri olarak getirir."] ] },
             { no: "", ad: "Ortak Tahtalar", satirlar: [
                 [[C("Sahibi: ad.soyad"), C("Salt okunur")], "Açılan ortak tahta", "Çizim alana sığdırılmış resim olarak gösterilir; çizilemez, araçlar ve kısayollar kapalıdır."],
+                [[D("−"), D("Sığdır"), D("+")], "Yakınlaştırma (ortak tahtada)", "«+» çizimi önce gerçek boyuna (%100), sonra %150, %200, %300, %400'e büyütür; «−» küçültür (en az %25). Alana sığmayan çizim kaydırılır. Ortadaki düğme çizimi yeniden alana sığdırır. Ctrl + fare tekerleği de çalışır."],
+                [[C("Ortak Tahtalar · 2 yeni"), C("Yeni")], "Yenilikler", "Ortak alana son bakışınızdan beri eklenen ya da değişen tahtaların sayısı sekmede yazar; listede «Yeni» diye işaretlidir."],
+                [[D("Yorumlar · 1")], "Yorumlar (ortak tahtada)", "Başkasının tahtasına yorum yazarsınız; tahta salt okunur kalır."],
                 [[D("Kopyasını Al", 1)], "Kopyasını Al", "Çizimi, zemini ve resimleri KENDİ tahtalarınıza kopyalar; kopya düzenlenebilir açılır. Sahibinin tahtası değişmez."] ] }
         ] };
     return { notlar: notlar, tasarim: tasarim };

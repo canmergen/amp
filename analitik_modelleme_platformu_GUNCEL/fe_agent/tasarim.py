@@ -345,7 +345,7 @@ def olustur(kullanici, ad=None, sablon=None, klasor=None, kopya=None):
     return kimlik
 
 
-ORTAK_ALANLARI = ("id", "ad", "zaman", "oge", "sablon", "sahip", "sahip_ad")
+ORTAK_ALANLARI = ("id", "ad", "zaman", "oge", "sablon", "sahip", "sahip_ad", "yorum", "yorum_son", "yorum_benim")
 
 
 def ortak(kullanici):
@@ -1133,6 +1133,8 @@ def duzelt(kullanici, kimlik, ogeler, talimat=""):
 def islem(kullanici, ad, govde):
     """Tasarim Tahtasi sayfasindan gelen tek istek. Doner: {"tahtalar", "acik"?, "oneri"?, "gorsel"?, "sinir"}."""
     govde = govde or {}
+    if ad in kisisel_kayit.YORUM_ISLEMLERI:         # (yorumlar: kendi kaydim ya da baskasinin ortak kaydi; kayit degismez)
+        return DEFTER.yorum_islem(kullanici, ad, govde)
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":

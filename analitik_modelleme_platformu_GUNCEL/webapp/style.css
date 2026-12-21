@@ -8789,5 +8789,30 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-metin[data-en="a4"] [data-boy="28"] { font-size: calc(37.33px * var(--sayfa-z)); }
 .nt-metin[data-en="a4"] [data-boy="36"] { font-size: calc(48.00px * var(--sayfa-z)); }
 .nt-metin[data-en="a4"] [data-boy="48"] { font-size: calc(64.00px * var(--sayfa-z)); }
+/* ---- EKİP: YORUMLAR (not ve tahta), ortak alanda «Yeni», ortak tahtada yakınlaştırma ---- */
+.yrm-panel { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; max-height: 42%; min-height: 0; padding: 10px 14px; border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); background: var(--yuzey-alt); }
+.yrm-panel[hidden] { display: none; }
+.yrm-ust { display: flex; align-items: center; gap: 8px; }
+.yrm-ust .yrm-kapat { margin-left: auto; }
+.yrm-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.yrm { padding: 7px 10px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); border-radius: 8px; background: var(--yuzey); }
+.yrm-benim { border-left: 3px solid var(--metin); }
+.yrm-kim { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.yrm-zaman { color: var(--metin-tamam); font-size: var(--fs-kucuk); }
+.yrm-kim .yrm-sil { margin-left: auto; }
+.yrm-kim .yrm-sil-soru { margin-left: auto; }
+.yrm-metin { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.yrm-bos { color: var(--metin-tamam); }
+.yrm-yaz { display: flex; align-items: flex-end; gap: 8px; }
+.yrm-giris { flex: 1 1 auto; min-width: 0; resize: vertical; min-height: 44px; max-height: 140px; padding: 6px 9px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 6px; background: var(--yuzey); color: var(--metin); font: inherit; }
+.yrm-dugme.yrm-yeni { box-shadow: inset 0 -3px 0 var(--kirmizi); }
+.nt-kapsam-sec.nt-kapsam-yeni { box-shadow: inset 0 -3px 0 var(--kirmizi); }
+.tt-sunumda > .yrm-panel { display: none; }
+.tt-oku-yakin { display: inline-flex; align-items: center; gap: 2px; }
+/* (başlıktaki işlem grupları arasında ince ayraç: Notlar ve Tasarım Tahtası aynı düzende) */
+#not-kok .nt-bas > .yrm-dugme, #not-kok .nt-bas > .nt-sabit, #not-kok .nt-bas > .nt-sil, #tt-kok .tt-bas > .yrm-dugme, #tt-kok .tt-bas > .tt-surum-dugme, #tt-kok .tt-bas > .tt-sil, #tt-kok .tt-bas > .tt-oku-yakin { position: relative; margin-left: 10px; }
+#not-kok .nt-bas > .yrm-dugme::before, #not-kok .nt-bas > .nt-sabit::before, #not-kok .nt-bas > .nt-sil::before, #tt-kok .tt-bas > .yrm-dugme::before, #tt-kok .tt-bas > .tt-surum-dugme::before, #tt-kok .tt-bas > .tt-sil::before { content: ""; position: absolute; left: -7px; top: 22%; height: 56%; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
+#tt-kok .tt-oku-alan.tt-oku-serbest { display: block; text-align: center; }
+#tt-kok .tt-oku-alan.tt-oku-serbest .tt-oku-resim { height: auto; max-width: none; max-height: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s173a965161; }
+:root { --amp-stil-surum: s20672a67de; }

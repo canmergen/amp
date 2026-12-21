@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
      "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
      "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
@@ -349,6 +349,13 @@ SAYFA_BILGISI = (
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
      "notun başlığındaki «Dışa Aktar» düğmesi iki seçenek açar: «Word (.doc)» notu biçimleri, tabloları ve görselleriyle "
      "Word belgesi olarak indirir; «PDF (yazdır)» yazdırma penceresini açar, hedef olarak «PDF olarak kaydet» seçilir. "
+     "YORUMLAR (ekip): notun başlığındaki «Yorumlar» düğmesi (yanında sayısı yazar) nota yazılan yorumları başlığın altında "
+     "açar; kutuya yorum yazılıp «Gönder»e (Ctrl+Enter) basılır. Ortak alandaki bir nota HERKES yorum yazabilir; not salt "
+     "okunur kalır, içeriği değişmez. Yorumu yazan ya da notun sahibi siler (iki adımlı). Listede notun satırında «n yorum» "
+     "yazar; başkasının yazdığı, henüz bakılmamış yorum «yeni» diye işaretlenir. ORTAK ALANDA YENİLİKLER: «Ortak Notlar» "
+     "sekmesinde, ortak alana son bakıştan beri eklenen ya da değişen notların sayısı yazar («Ortak Notlar · 3 yeni»); "
+     "listede o notlar «Yeni» diye işaretlidir; sekmeye girilince bakılmış sayılır. BAŞLIKTAKİ SIRA: Kaydet | Yorumlar, "
+     "İçindekiler | Sabitle, Sürümler, Dışa Aktar | Sil. Sol panelde önce «Notlarım / Ortak Notlar», altında arama kutusu durur. "
      "TABLO EKLEME: «Ekle» > «Tablo» bir pencere açar; kareli ızgarada fareyle SÜRÜKLEYEREK ya da tıklayarak satır × sütun "
      "seçilir (klavyede ok tuşları ve Enter), seçilen boyutta tablo imlecin olduğu yere eklenir (ilk satır başlıktır). Aynı "
      "pencerede «Seçili Yazıdan Tablo»: notta seçili satırlar «Tabloya Çevir» ile tabloya çevrilir (her satır bir tablo "
@@ -467,6 +474,11 @@ SAYFA_BILGISI = (
      "aracı seçili tutar. Bir çizim aracı ya da öğe seçiliyken solda biçim paneli açılır: çizgi rengi, zemin rengi, dolgu "
      "türü (düz, tarama, çapraz, nokta), kalınlık, çizgi türü (düz, kesik, noktalı), tarz (düz, el çizimi, karalama), köşe, "
      "ok uçları, ok biçimi (düz, eğri, dirsekli), yazı tipi / boyu / hizası, saydamlık; seçim varken katman sırası, "
+     "EKİP: tahtanın başlığındaki «Yorumlar» düğmesi tahtaya yazılan yorumları açar; ortak alandaki tahtaya herkes yorum "
+     "yazabilir (çizim değişmez), yorumu yazan ya da tahtanın sahibi siler. «Ortak Tahtalar» sekmesinde son bakıştan beri "
+     "eklenen / değişen tahtaların sayısı yazar, listede «Yeni» diye işaretlenir. Sol paneldeki «Tahtalarda ara» kutusu "
+     "tahtaları adına göre süzer. Açılan ortak tahtada «−», «Sığdır», «+» ile yakınlaştırılır (%25 – %400; Ctrl + tekerlek); "
+     "alana sığmayan çizim kaydırılır. "
      "hizalama ve dağıtma, çoğalt, sil, grupla, kilitle, yatay / dikey çevir, bağlantı. Seçili şekil 8 tutamakla "
      "boyutlanır, üstündeki yuvarlak tutamakla döndürülür; okun ortasındaki tutamak oku eğer. KIRIK (köşeli) ok / çizgi: "
      "biçim panelinde «Ok Biçimi» altındaki «Kırık» seçilir ya da çizgiye sağ tıklanıp «Köşe Ekle» denir; köşe tutamağı "

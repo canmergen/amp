@@ -3034,7 +3034,9 @@ def not_islem_endpoint():
     calismadan BAGIMSIZDIR. Notu yalniz SAHIBI degistirir: klasor, istegi yapan kullanicinin adindan turetilir
     (_kullanici_on_eki); istemciden kullanici bilgisi ALINMAZ. ORTAK ALAN: baskalarinin «Yalnız Ben» yapilmamis notlari
     salt okunur gorulur («ortak», «ortak_ac»; kopyasi «olustur» + kopya ile alinir); istemcinin gonderdigi "sahip"
-    yalniz OKUNACAK ortak kaydi gosterir, yazma yetkisi vermez."""
+    yalniz OKUNACAK ortak kaydi gosterir, yazma yetkisi vermez. TEK ISTISNA YORUMLARDIR («yorumlar», «yorum_ekle»,
+    «yorum_sil»): ortak kayda herkes yorum yazabilir; yorumlar kaydin sahibinin klasorunde AYRI dosyada durur, kaydin
+    icerigi degismez (yetki denetimi: kisisel_kayit.Defter._yorum_sahibi). Tasarim tahtalarinda da aynidir."""
     from fe_agent.akis_durum import AdimHatasi
     try:
         istek = request.get_json(force=True) or {}
