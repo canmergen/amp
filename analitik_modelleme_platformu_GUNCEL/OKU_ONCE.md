@@ -7280,3 +7280,16 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Bağlı okta uç, şeklin KOMŞU köşeye bakan kenarından çıkar (`ttOkUclari`); bağlı şekil taşınınca uç şekli izler, köşeler
   yerinde kalır. Çizgi taşınınca, döndürülünce, çevrilince, ölçeklenince, çoğaltılınca köşeler birlikte gelir.
 - Sunucu (`tasarim._bicim`): köşeler doğrulanır; köşeli çizgide kavis ve «dirsek» saklanmaz; bozuk köşe listesi atılır.
+
+## Tasarım Tahtası: çerçeve (adlı bölüm)
+
+- Yeni öğe türü `cerceve`: kutusu (`x, y, g, h`) ve tek satırlık adı (`metin`, en çok 80 karakter) vardır.
+  Araç: «Öteki şekiller ve kitaplık» menüsünde «Çerçeve (adlı bölüm)» ya da F tuşu; sürükleyerek çizilir (yalnız
+  tıklanırsa varsayılan boyutta konur). Yeni çerçeve EN ARKAYA konur, kesik çizgiyle ve «Çerçeve» adıyla gelir.
+- Ad, sol üst köşenin üstünde durur; Enter ya da çift tıklamayla düzenlenir (Enter kaydeder, satır açmaz).
+- Seçim: yalnız kenarından ve adından tutulur. İçi tıklamaya geçirgendir: içinde çizilir, alan seçilir.
+- Taşıma: çerçeve taşınırken, O ANDA tamamı içinde duran öğeler birlikte taşınır (`ttCerceveIci`); ok tuşlarıyla da
+  böyledir. Kilitli öğe gelmez. Bir ucu dışarıdaki şekle bağlı ok kopmaz; ucu içerideki şekli izler.
+  Boyutlanınca içindekiler yerinde kalır. Silinince içindekiler KALIR.
+- Döndürülmez, ok bağlanmaz, dolgusu ve el çizimi tarzı yoktur; rengi, kalınlığı, çizgi türü ve saydamlığı değişir.
+- Sunucu (`tasarim.dogrula`): `cerceve` türü tanınır; ad sadeleşir; `aci`, `tarz`, `tohum` saklanmaz.

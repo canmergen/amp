@@ -73,7 +73,8 @@ TALIMAT_EN_UZUN = 2000
 VARSAYILAN_AD = "Adsız Tahta"
 SEKILLER = ("kutu", "elips", "karo", "ucgen", "silindir", "paralel", "altigen", "not")
 CIZGILER = ("ok", "cizgi")
-TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem", "resim")
+TURLER = SEKILLER + ("yazi",) + CIZGILER + ("kalem", "resim", "cerceve")
+CERCEVE_AD_UZUN = 80            # cercevenin (adli bolum) adi
 BAGLANIR = SEKILLER + ("resim",)        # okun ucunun baglanabildigi ogeler
 RENKLER = ("siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz")
 KALINLIKLAR = (1, 2, 4)
@@ -246,6 +247,9 @@ def dogrula(ogeler):
                 raise AdimHatasi("Tahta kaydedilemedi: bir resmin kimliği bozuk.")
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ), gorsel=str(o["gorsel"]))
             t.pop("kalin")
+        elif tur == "cerceve":      # adli bolum: kutu + ad (tek satir). Dondurulmez, ok baglanmaz.
+            t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ),
+                     metin=re.sub(r"\s+", " ", _yazi(o.get("metin"), CERCEVE_AD_UZUN)).strip())
         elif tur in CIZGILER:
             t.update(x1=_sayi(o.get("x1"), "x1"), y1=_sayi(o.get("y1"), "y1"), x2=_sayi(o.get("x2"), "x2"), y2=_sayi(o.get("y2"), "y2"),
                      bas=str(o.get("bas") or ""), son=str(o.get("son") or ""), metin=_yazi(o.get("metin"), METIN_EN_UZUN[tur]))
@@ -260,6 +264,9 @@ def dogrula(ogeler):
                 temiz.append([_sayi(n[0], "x"), _sayi(n[1], "y")])
             t["noktalar"] = temiz
         _bicim(o, t, tur)
+        if tur == "cerceve":
+            for ad in ("aci", "tarz", "tohum"):
+                t.pop(ad, None)
         cikti.append(t)
     sekil = {t["id"] for t in cikti if t["tur"] in BAGLANIR}
     for t in cikti:
