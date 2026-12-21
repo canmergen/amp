@@ -169,6 +169,9 @@ def _bag_kur(bag, calisma):
 def _ozet(kayit):
     metin = str(kayit.get("metin") or "")
     o = {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN], "etiketler": _etiketler(kayit.get("etiketler")), "sabit": bool(kayit.get("sabit"))}
+    acik_is = sum(1 for _y, tik in not_icerik.isler(kayit.get("icerik")) if not tik) if kayit.get("icerik") else 0
+    if acik_is:                 # (notun ISARETLENMEMIS yapilacak sayisi: «Yapılacaklar» dugmesindeki toplam bundan; yoksa alan yazilmaz)
+        o["acik_is"] = acik_is
     if _bag(kayit.get("bag")):
         o["bag"] = _bag(kayit.get("bag"))
     return o
@@ -812,6 +815,29 @@ def dm(kullanici, kimlik, istek, talimat="", metin=None):
             "kaynak_uzunluk": len(kaynak), "hedef_dil": hedef_dil, "zaman": time.time()}
 
 
+IS_EN_COK = 300                 # «Yapılacaklar» listesinde gosterilen en cok is
+IS_UZUN = 200                   # bir isin gosterilen en cok harfi
+
+
+def yapilacaklar(kullanici):
+    """BUTUN notlardaki ISARETLENMEMIS yapilacaklar (dil modeli YOK; notlarin kayitli icerigindeki yapilacak listelerinden).
+    Doner: {"notlar": [{"id", "ad", "isler": [yazi]}] (not listesinin sirasiyla), "toplam", "kirpildi"}. Notlar DEGISMEZ."""
+    cikti, toplam = [], 0
+    for n in liste(kullanici):
+        try:
+            k = DEFTER.oku(kullanici, n["id"])
+        except AdimHatasi:
+            continue
+        acik = [y for y, tik in not_icerik.isler(k.get("icerik")) if not tik]
+        if not acik:
+            continue
+        toplam += len(acik)
+        kalan = IS_EN_COK - sum(len(x["isler"]) for x in cikti)
+        if kalan > 0:
+            cikti.append({"id": n["id"], "ad": n.get("ad") or VARSAYILAN_AD, "isler": [y if len(y) <= IS_UZUN else y[:IS_UZUN - 1].rstrip() + "…" for y in acik[:kalan]]})
+    return {"notlar": cikti, "toplam": toplam, "kirpildi": toplam > IS_EN_COK}
+
+
 def calisma_ozeti(durum, calisma=""):
     """ACIK CALISMANIN OZETI, nota eklenecek bicimde (dil modeli YOK; bilgiler calismanin kaydindan: calisma_ozeti.py;
     Tasarim Tahtasi'ndaki «Çalışmadan Çiz» ile AYNI kaynak). Doner: {"ad", "kunye": [satir], "fazlar": [{"no", "baslik",
@@ -855,6 +881,9 @@ def islem(kullanici, ad, govde):
         kimlik = ""                             # (aramada acik not geri GONDERILMEZ)
     elif ad == "sor":
         cikti["yanit"] = sor(kullanici, govde.get("soru"))
+        kimlik = ""
+    elif ad == "yapilacaklar":
+        cikti["isler"] = yapilacaklar(kullanici)
         kimlik = ""
     elif ad == "calisma_ozeti":
         if not isinstance(govde.get("_durum"), dict):       # (calismayi backend dogrular ve durumunu ekler)

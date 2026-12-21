@@ -7517,3 +7517,14 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Denenemeyen.** Word dosyası gerçek Word'de açılıp denenmedi (üst / alt bilgi ve sayfa numarası Word'ün HTML
   kurallarına göre yazıldı); PDF çıktısı test tarayıcısında üretilip sayfa sayısı, yönü, üst bilgi ve numara görüldü.
 
+## Notlar: İçindekiler ve Yapılacaklar
+
+- **İçindekiler** (`ntIcCiz`, `.nt-ic-panel`): başlıktaki «İçindekiler» düğmesi açık notun başlıklarını (h1 - h3) düzeyine
+  göre girintili listeler; başlığa basınca not oraya kayar ve imleç başlığa konur. Not değiştikçe liste yenilenir.
+  Yalnız ekrandadır: nota bir şey yazılmaz.
+- **Yapılacaklar** (`notlar.yapilacaklar`, `not_icerik.isler`; dil modeli yok): sol alttaki «Yapılacaklar · N» düğmesi bütün
+  notlardaki işaretlenmemiş yapılacakları nota göre gruplanmış tek listede gösterir. N, not listesindeki `acik_is`
+  alanlarının toplamıdır (alan not kaydedilirken hesaplanır; bu sürümden önce kaydedilmiş notlarda not yeniden
+  kaydedilene kadar sayıya girmez, listeye basılınca yine görünür). İşe basınca not açılır ve iş gösterilir; kutusu
+  notun içinde işaretlenir, not kaydedilince liste yeniden okunur. En çok 300 iş gösterilir.
+

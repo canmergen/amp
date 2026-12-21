@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
@@ -345,6 +345,10 @@ SAYFA_BILGISI = (
      "seçilir, «Kopyala» kodu panoya alır, «Koddan Çık» ya da Ctrl+Enter bloğun altında paragraf açar; blokta Enter "
      "satır açar, Tab dört boşluk yazar. HIZLI EKLEME: boş satırın başında «/» yazınca blok türleri listelenir (başlık, "
      "liste, yapılacak, tablo, kod, alıntı, ayraç, görsel, tahta); yazdıkça süzülür, ok tuşları ve Enter ile seçilir. "
+     "İÇİNDEKİLER: notun başlığındaki «İçindekiler» düğmesi açık notun başlıklarını (Başlık 1 - 3) girintili liste olarak açar; "
+     "başlığa basınca not oraya kayar; not değiştikçe liste yenilenir. YAPILACAKLAR: sol alttaki «Yapılacaklar · N» düğmesi "
+     "bütün notlardaki İŞARETLENMEMİŞ yapılacakları nota göre gruplanmış tek listede gösterir (N: açık iş sayısı); işe basınca "
+     "o not açılır ve iş gösterilir, kutusu notun içinde işaretlenir; «Notlara Dön» not listesini geri getirir. "
      "YAPIŞKAN NOT: araç çubuğundaki «Yapışkan not ekle» düğmesi (ya da «/» menüsündeki «Yapışkan not») notun içine renkli "
      "bir not kutusu koyar; imleç notun içindeyken araç çubuğunda rengi (sarı, yeşil, mavi, pembe, turuncu) ve yeri (Satırda, "
      "Sağda, Solda: yazı yanından akar; Geniş) seçilir; Ctrl+Enter ya da «Nottan Çık» notun altında paragraf açar, «Notu Sil» "

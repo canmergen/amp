@@ -249,6 +249,50 @@ class _Duzlestirici(HTMLParser):
         self.cikti.append(data)
 
 
+class _IsToplayici(HTMLParser):
+    """Yapilacak listelerindeki (ul[data-tur="yap"]) maddeler: [(yazi, isaretli mi)]. Ic ice maddede her madde kendi yazisiyla."""
+
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.listeler, self.acik, self.isler = [], [], []      # listeler: acik ul / ol'lerin «yap mi» bilgisi; acik: acik maddeler
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("ul", "ol"):
+            self.listeler.append(tag == "ul" and a.get("data-tur") == "yap")
+        elif tag == "li" and self.listeler and self.listeler[-1]:
+            self.acik.append({"yazi": [], "tik": a.get("data-tik") == "1", "derinlik": len(self.listeler)})
+            self.isler.append(self.acik[-1])            # (nottaki SIRASIYLA: ust madde alt maddelerinden once)
+        elif tag == "br" and self.acik:
+            self.acik[-1]["yazi"].append(" ")
+
+    def handle_endtag(self, tag):
+        if tag == "li" and self.acik and self.acik[-1]["derinlik"] == len(self.listeler):
+            self.acik.pop()
+        elif tag in ("ul", "ol") and self.listeler:
+            self.listeler.pop()
+
+    def handle_data(self, data):
+        if self.acik and self.acik[-1]["derinlik"] == len(self.listeler):
+            self.acik[-1]["yazi"].append(data)
+
+
+def isler(icerik):
+    """Notun yapilacak listelerindeki maddeler, nottaki sirasiyla: [(yazi, isaretli mi)]. Bos madde alinmaz."""
+    t = _IsToplayici()
+    try:
+        t.feed(str(icerik or ""))
+        t.close()
+    except Exception:           # pylint: disable=broad-except
+        return []
+    cikti = []
+    for m in t.isler:
+        yazi = re.sub(r"\s+", " ", "".join(m["yazi"]).replace("\xa0", " ")).strip()
+        if yazi:
+            cikti.append((yazi, m["tik"]))
+    return cikti
+
+
 def duz_metin(icerik):
     """Temizlenmis icerigin yazi hali: paragraf basina satir; madde «- », numara «1. », yapilacak «[ ] / [x] »;
     tablo hucreleri « | » ile; gorsel «[görsel]»."""

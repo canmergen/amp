@@ -8393,5 +8393,22 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-sayfa-ad { font-size: var(--fs-kucuk); margin: 0 2px 0 6px; }
 .nt-sayfa-ad:first-child { margin-left: 0; }
 .nt-sayfa-giris { flex: 1 1 140px; min-width: 110px; max-width: 280px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--metin); border-radius: var(--r-1, 6px); background: var(--yuzey); color: var(--metin); font-size: var(--fs-kucuk); }
+/* ---- NOTLAR: İÇİNDEKİLER paneli (başlıklar, düzeyine göre girintili) ve YAPILACAKLAR listesi (sol panel) ---- */
+.nt-ic-panel { flex: 0 1 auto; min-height: 0; max-height: 34%; overflow-y: auto; display: flex; flex-direction: column; padding: var(--b-2) var(--b-3); border-bottom: 2px solid var(--metin); background: var(--yuzey-alt); }
+.nt-ic-panel[hidden] { display: none; }
+.nt-ic-oge { display: block; width: 100%; box-sizing: border-box; padding: 3px var(--b-2); border: 0; border-left: 3px solid transparent; background: transparent; font: inherit; color: var(--metin); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-ic-oge:hover, .nt-ic-oge:focus-visible { border-left-color: var(--kirmizi); background: var(--yuzey); }
+.nt-ic-oge[data-duzey="1"] { font-weight: 800; }
+.nt-ic-oge[data-duzey="2"] { padding-left: calc(var(--b-2) + 18px); font-weight: 600; }
+.nt-ic-oge[data-duzey="3"] { padding-left: calc(var(--b-2) + 36px); }
+.nt-ic-dugme[aria-pressed="true"] { background: var(--metin); color: var(--yuzey); }
+.nt-sol > .nt-is-dugme { flex: 0 0 auto; margin: var(--b-2) var(--b-3) 0; }
+.nt-sol > .nt-is-dugme[hidden] { display: none; }
+.nt-sol > .nt-is-dugme:last-of-type, .nt-sol > .nt-is-dugme + .nt-cop-dugme[hidden] { margin-bottom: var(--b-3); }
+.nt-is-grup { display: flex; flex-direction: column; padding: var(--b-2) var(--b-3); border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); }
+.nt-is-not { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 2px; }
+.nt-is-oge { position: relative; display: block; width: 100%; box-sizing: border-box; padding: 3px 4px 3px 22px; border: 0; background: transparent; font: inherit; color: var(--metin); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.nt-is-oge::before { content: ""; position: absolute; left: 3px; top: .38em; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--metin); border-radius: 2px; }
+.nt-is-oge:hover, .nt-is-oge:focus-visible { background: var(--yuzey-alt); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: se857fd380b; }
+:root { --amp-stil-surum: sc3399574c9; }
