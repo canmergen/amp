@@ -1021,6 +1021,10 @@ def islem(kullanici, ad, govde):
         surum_don(kullanici, kimlik, govde.get("no"))
     elif ad == "dm":
         cikti["oneri"] = dm(kullanici, kimlik, govde.get("talimat"))
+    elif ad == "onizleme":
+        # (nota gomulu tahtanin kucuk resmi icin: yalniz OKUR; tahta «acilmis» sayilmaz, gorselleri ayiklanmaz)
+        k = DEFTER.oku(kullanici, kimlik)
+        return {"onizleme": {"id": k["id"], "ad": k["ad"], "ogeler": k.get("ogeler") or [], "gorunum": {x: v for x, v in (k.get("gorunum") or {}).items() if x in ("zemin", "desen")}, "zaman": k.get("zaman")}}
     elif ad == "acikla":
         cikti["aciklama"] = acikla(kullanici, kimlik, govde.get("ogeler"))
     elif ad == "duzelt":

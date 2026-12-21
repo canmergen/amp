@@ -7414,3 +7414,18 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 
 - Kod bloğu ve satır içi kod, sayfanın genel yazı tipi kuralı yüzünden olağan yazı tipiyle görünüyordu (Notlar
   sayfasından beri). Artık eş aralıklı yazı tipiyle görünür (`style.css` → `#kabuk .nt-icerik pre, … code`).
+
+## Notlar: nota Tasarım Tahtası gömme
+
+- Araç çubuğundaki «Tasarım Tahtası ekle» düğmesi (ya da «/tahta») kullanıcının tahtalarını çip olarak listeler; seçilen
+  tahta imlecin olduğu yere eklenir.
+- Notta YALNIZ tahtanın kimliği saklanır: `<img data-tahta="…">` (istemci `ntTemizDugum`, sunucu `not_icerik.temizle`).
+  Resim kayda girmez; her açılışta tahtanın GÜNCEL çiziminden üretilir (`ntTahtaResmi` → sunucu `tasarim.islem`
+  «onizleme», çizim `ttOnizlemeSvg`: tahtanın kendi çizim kodu). Tahta değişince nottaki resim de değişir (Notlar
+  sayfasına her gelişte yeniden üretilir).
+- «onizleme» yalnız OKUR: tahta «açılmış» sayılmaz, kaydı değişmez. Başkasının tahtası okunamaz.
+- Resme tıklanınca «Tahta» araçları çıkar: boyut (%25 - %100), «Tahtayı Aç» (Tasarım Tahtası sayfasında o tahtayı açar),
+  «Nottan Çıkar» (yalnız nottaki resmi kaldırır; tahta silinmez).
+- Tahta silindiyse notta «Tahta bulunamadı» yer tutucusu görünür; çizimi olmayan tahtada «… tahtası boş» yazar.
+- Word çıktısında gömülü tahta PNG resme çevrilerek, PDF çıktısında çizim olarak yer alır.
+- Sınır: tahtanın İÇİNDEKİ resimler nottaki küçük resimde yer tutucu olarak görünür.

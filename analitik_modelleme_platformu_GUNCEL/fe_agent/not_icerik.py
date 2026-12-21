@@ -12,6 +12,7 @@ NE
   NITELIK: a[href]; img[data-gorsel, data-en]; ul[data-tur="yap"] (yapilacak listesi); li[data-tik="0|1"];
            td / th[colspan, rowspan] (birlestirilmis hucre; 2 - 50);
            pre[data-dil] (kod blogunun dili: sql, python, r, json, kabuk);
+           img[data-tahta] (nota gomulu Tasarim Tahtasi; yalniz tahtanin kimligi);
            p, h1-h3[data-hiza (orta, sag, iki), data-aralik (satir araligi), data-girinti (1-6)];
            span[data-yt (yazi tipi), data-boy (yazi boyu), data-renk (yazi rengi)]; mark[data-vurgu (vurgu rengi)].
            Degerler SABIT listelerden secilir (YAZI_TIPLERI, YAZI_BOYLARI, ...); listede olmayan deger ve baska her
@@ -30,6 +31,7 @@ ICERIK_EN_UZUN = 600000         # temizlenmis icerigin en cok karakteri
 GORSEL_EN_BUYUK = 3 * 1024 * 1024     # bir gorselin en cok boyutu (bayt)
 DERINLIK_EN_COK = 40
 _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
+_TAHTA_KIMLIK = re.compile(r"^[a-f0-9]{8,32}$")       # nota gomulu tahtanin kimligi (kisisel_kayit kimlik bicimi)
 
 IZINLI = frozenset("p br h1 h2 h3 strong b em i u s sup sub mark span code pre blockquote ul ol li hr a table thead tbody tr th td img".split())
 # Bicim degerleri (ekrandaki listelerle AYNI: webapp/app.js NT_YT, NT_BOY, NT_RENK, NT_VURGU, NT_ARALIK)
@@ -83,10 +85,13 @@ class _Temizleyici(HTMLParser):
                 return                      # gecersiz baglanti: etiket atilir, yazisi kalir
             nitelik = ' href="%s" target="_blank" rel="noopener noreferrer"' % html_mod.escape(href, quote=True)
         elif tag == "img":
-            kimlik = str(a.get("data-gorsel") or "")
-            if not _GORSEL_KIMLIK.match(kimlik):
-                return                      # notun kendi gorseli degil (dis adres, gomulu veri): alinmaz
-            nitelik = ' data-gorsel="%s"' % kimlik
+            kimlik, tahta = str(a.get("data-gorsel") or ""), str(a.get("data-tahta") or "")
+            if _GORSEL_KIMLIK.match(kimlik):
+                nitelik = ' data-gorsel="%s"' % kimlik
+            elif _TAHTA_KIMLIK.match(tahta):  # nota gomulu Tasarim Tahtasi: yalniz kimligi saklanir (resmi ekranda uretilir)
+                nitelik = ' data-tahta="%s"' % tahta
+            else:
+                return                      # notun kendi gorseli / tahtasi degil (dis adres, gomulu veri): alinmaz
             if a.get("data-en") in ("25", "50", "75", "100"):
                 nitelik += ' data-en="%s"' % a["data-en"]
         elif tag == "ul" and a.get("data-tur") == "yap":
@@ -218,7 +223,7 @@ class _Duzlestirici(HTMLParser):
             self._satir()
             self.cikti.append("---\n")
         elif tag == "img":
-            self.cikti.append("[görsel]")
+            self.cikti.append("[tahta]" if a.get("data-tahta") else "[görsel]")
         elif tag in BLOK:
             self._satir()
 
