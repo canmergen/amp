@@ -7534,6 +7534,8 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-onz-pano:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #111; }
 .kts-onz-pano:disabled { cursor: default; opacity: .6; }
 .gp-ana-btn.dg-toplu-btn { background: var(--kirmizi); border: 2px solid #111; color: #fff; font-weight: 800; box-shadow: 3px 3px 0 #111; }
+/* (üzerine gelince: genel düğme kuralı zemini açık renge çevirir, beyaz yazı görünmez olurdu; kırmızı düğme koyu kırmızı olur) */
+.gp-ana-btn.dg-toplu-btn:hover:not(:disabled) { background: var(--kirmizi-koyu); border-color: #111; color: #fff; }
 .gp-ana-btn.dg-toplu-btn:disabled { opacity: .55; box-shadow: none; }
 .gp-hesap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding: 10px 14px; border: 2px solid var(--metin); border-radius: 12px; background: var(--yuzey); }
 .gp-hesap.calisiyor { background: repeating-linear-gradient(135deg, var(--yuzey) 0 16px, color-mix(in srgb, var(--kirmizi) 8%, var(--yuzey)) 16px 18px); }
@@ -8282,4 +8284,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sb958a15939; }
+:root { --amp-stil-surum: s7c9e57e491; }

@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sb958a15939", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s7c9e57e491", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33575,6 +33575,8 @@ const TT_DESENLER = [["", "Düz"], ["nokta", "Noktalı"], ["cizgi", "Çizgili"],
 const TT_EL_YAZI = "\"Segoe Print\", \"Ink Free\", \"Bradley Hand\", \"Comic Sans MS\", \"Marker Felt\", cursive", TT_KOD_YAZI = "ui-monospace, Consolas, \"Courier New\", monospace";
 /* SİMGELER (20 x 20; çizgi currentColor). Dizi verilirse ikinci öğe "d": dolu çizilir. */
 const TT_IKON = {
+    duzasagi: "M8 3h4v3H8zM3 14h4v3H3zM13 14h4v3h-4zM10 6v4M5 14v-4h10v4",
+    duzsaga: "M3 8h3v4H3zM14 3h3v4h-3zM14 13h3v4h-3zM6 10h4M14 5h-4v10h4",
     cerceve: "M3 7h14v10H3zM3 4h7",
     menu: "M3 5.5h14M3 10h14M3 14.5h14", kilit: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 5 0V9", kilitacik: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 4.8-1",
     el: "M7 10.5V5.2a1.2 1.2 0 0 1 2.4 0V9.5M9.4 9.5V4.2a1.2 1.2 0 0 1 2.4 0v5.3M11.8 9.5V5.2a1.2 1.2 0 0 1 2.4 0v5M14.2 9a1.2 1.2 0 0 1 2.3.4v3.3c0 2.7-2 4.8-4.8 4.8h-1c-1.6 0-2.8-.7-3.8-2.1L4.2 12a1.2 1.2 0 0 1 2-1.4l.8 1.1",
@@ -34492,6 +34494,7 @@ function ttPanelCiz(zorla) {
         const hs = bolum("Hizala");
         [["hsol", "Sola hizala"], ["hyorta", "Yatayda ortala"], ["hsag", "Sağa hizala"], ["hust", "Üste hizala"], ["hdorta", "Dikeyde ortala"], ["halt", "Alta hizala"]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-hizala-" + x[0], x[1], null, () => ttHizala(x[0])));
         if (ttSecimParcalari().length > 2) [["dyatay", "Yatayda eşit aralıkla dağıt"], ["ddikey", "Dikeyde eşit aralıkla dağıt"]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-dagit-" + x[0], x[1], null, () => ttDagit(x[0] === "dyatay")));
+        if (sec.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length > 1) [["duzasagi", "Otomatik düzen: okları izleyerek yukarıdan aşağı yerleştir", false], ["duzsaga", "Otomatik düzen: okları izleyerek soldan sağa yerleştir", true]].forEach(x => dugme(hs, ttIkon(x[0]), "tt-duzen-" + x[0], x[1], null, () => ttOtomatikDuzen(x[2])));
     }
     const is_ = bolum("İşlemler"), gruplu = sec.some(o => o.grup);
     dugme(is_, ttIkon("cogalt"), "tt-cogalt", "Çoğalt (Ctrl+D)", null, ttCogalt);
@@ -34676,6 +34679,91 @@ function ttDagit(yatay) {
     let yer = ilk[e];
     parcalar.forEach(p => { const fark = yer - p.k[e]; p.l.forEach(o => ttOtele(o, yatay ? fark : 0, yatay ? 0 : fark)); yer += p.k[e + 2] + bosluk; });
     ttDegisti(); ttCiz();
+}
+/* ---- OTOMATİK DÜZEN: şekiller, aralarındaki OKLARA göre katmanlı akış düzenine yerleştirilir (hesap kodla; dil modeli yok).
+   Kapsam : seçimde en az iki şekil varsa onlar; yoksa tahtadaki bütün şekiller (kilitli öğe ve çerçeve hariç).
+   Katman : her şekil, kendisine ok gönderenlerin en derinindekinden bir sonraki katmana konur (en uzun yol); döngü varsa
+            geri dönen ok katman hesabında sayılmaz. Katman içi sıra: komşu katmandaki bağlı şekillerin ortalamasına göre
+            (çapraz geçen ok azalsın); ilk sıra şekillerin şimdiki yeridir.
+   Yer    : yatay = false: katmanlar yukarıdan aşağı; true: soldan sağa. Birbirine bağlı olmayan kümeler yan yana, hiç oku
+            olmayan şekiller ayrı bir ızgarada. Düzenin sol üst köşesi şekillerin şimdiki sol üst köşesidir.
+   Öteki  : yazı, kalem, serbest ok yerinde kalır; şeklin grubundaki öteki öğeler şekille birlikte kayar; yerleştirilen iki
+            şekil arasındaki okun KÖŞELERİ kalkar (eski yerlere göreydi). Tek adımda geri alınır. Döner: yerleşen şekil sayısı. */
+function ttOtomatikDuzen(yatay) {
+    if (!TT.acik || TT.surum) return 0;
+    const uygun = o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit;
+    let dg = ttSecililer().filter(uygun);
+    const hepsi = dg.length < 2;
+    if (hepsi) dg = TT.acik.ogeler.filter(uygun);
+    const n = dg.length;
+    if (n < 2) return 0;
+    const no = new Map(dg.map((o, i) => [o.id, i])), A = yatay ? 0 : 1, Y = 1 - A, yer = o => [o.x, o.y], boyut = o => [o.g, o.h];
+    const kenar = [], oklar = [], gorulen = new Set();
+    TT.acik.ogeler.forEach(o => { if (!ttCizgiMi(o) || !no.has(o.bas) || !no.has(o.son) || o.bas === o.son) return;
+        oklar.push(o);
+        const u = no.get(o.bas), v = no.get(o.son), anahtar = u + ":" + v;
+        if (!gorulen.has(anahtar)) { gorulen.add(anahtar); kenar.push([u, v]); } });
+    /* şimdiki yere göre sıra (akış ekseninde önce gelen, sonra yan eksen): düzen her çalışmada aynı çıkar */
+    const sira = dg.map((o, i) => i).sort((a, b) => yer(dg[a])[A] - yer(dg[b])[A] || yer(dg[a])[Y] - yer(dg[b])[Y]);
+    const cikis = dg.map(() => []), giris = dg.map(() => 0);
+    kenar.forEach(k => { cikis[k[0]].push(k[1]); giris[k[1]]++; });
+    /* döngü kırma: derinlemesine gezide «hâlâ gezilen» şekle dönen ok sayılmaz (yığınla: çok şekilde de taşmaz) */
+    const durum = new Array(n).fill(0), ileri = dg.map(() => []), once = dg.map(() => []);
+    const gez = kok_ => { const yigin = [[kok_, 0]]; durum[kok_] = 1;
+        while (yigin.length) { const ust = yigin[yigin.length - 1], u = ust[0];
+            if (ust[1] >= cikis[u].length) { durum[u] = 2; yigin.pop(); continue; }
+            const v = cikis[u][ust[1]++];
+            if (durum[v] === 1) continue;
+            ileri[u].push(v); once[v].push(u);
+            if (!durum[v]) { durum[v] = 1; yigin.push([v, 0]); } } };
+    sira.forEach(i => { if (!giris[i] && !durum[i]) gez(i); });
+    /* (döngüde başı olmayan küme: en çok ok GÖNDEREN, en az ok ALAN şekilden başlanır; eşitlikte şimdiki yeri önde olan) */
+    sira.slice().sort((a, b) => (giris[a] - cikis[a].length) - (giris[b] - cikis[b].length)).forEach(i => { if (!durum[i]) gez(i); });
+    /* katman: en uzun yol (ok sırasına göre) */
+    const katman = new Array(n).fill(0), kalan = once.map(l => l.length), kuyruk = sira.filter(i => !kalan[i]);
+    for (let q = 0; q < kuyruk.length; q++) { const u = kuyruk[q]; ileri[u].forEach(v => { katman[v] = Math.max(katman[v], katman[u] + 1); if (--kalan[v] === 0) kuyruk.push(v); }); }
+    /* birbirine bağlı kümeler */
+    const kume = new Array(n).fill(-1), kumeler = [];
+    sira.forEach(i => { if (kume[i] >= 0) return; const k = kumeler.length, uye = [i]; kume[i] = k;
+        for (let q = 0; q < uye.length; q++) ileri[uye[q]].concat(once[uye[q]]).forEach(v => { if (kume[v] < 0) { kume[v] = k; uye.push(v); } });
+        kumeler.push(uye); });
+    const ARA_KATMAN = 70, ARA_YAN = 44, ARA_KUME = 90;
+    const s0 = ttSinir(dg), bas = [s0[0], s0[1]], hedef = new Array(n);
+    let yanYer = 0;
+    const tekler = [];
+    kumeler.forEach(uye => {
+        if (uye.length === 1) { tekler.push(uye[0]); return; }
+        const kat = [];
+        uye.forEach(i => { (kat[katman[i]] = kat[katman[i]] || []).push(i); });
+        const katlar = kat.filter(Boolean), konum = new Array(n).fill(0);
+        katlar.forEach(l => l.sort((a, b) => yer(dg[a])[Y] - yer(dg[b])[Y]).forEach((i, j) => { konum[i] = j; }));
+        const ort = (i, komsu) => komsu[i].length ? komsu[i].reduce((t, v) => t + konum[v], 0) / komsu[i].length : konum[i];
+        for (let tur = 0; tur < 4; tur++) {
+            const asagi = tur % 2 === 0, l_ = asagi ? katlar : katlar.slice().reverse();
+            l_.forEach(l => { const deger = new Map(l.map(i => [i, ort(i, asagi ? once : ileri)])); l.sort((a, b) => deger.get(a) - deger.get(b) || konum[a] - konum[b]).forEach((i, j) => { konum[i] = j; }); });
+        }
+        const genislik = katlar.map(l => l.reduce((t, i) => t + boyut(dg[i])[Y], 0) + ARA_YAN * (l.length - 1)), enGenis = Math.max.apply(null, genislik);
+        let akis = 0;
+        katlar.forEach((l, j) => { const kalin = Math.max.apply(null, l.map(i => boyut(dg[i])[A])); let y_ = yanYer + (enGenis - genislik[j]) / 2;
+            l.forEach(i => { const b = boyut(dg[i]), p = [0, 0]; p[A] = bas[A] + akis + (kalin - b[A]) / 2; p[Y] = bas[Y] + y_; hedef[i] = p; y_ += b[Y] + ARA_YAN; });
+            akis += kalin + ARA_KATMAN; });
+        yanYer += enGenis + ARA_KUME;
+    });
+    if (tekler.length) {                                 /* hiç oku olmayan şekiller: ayrı bir ızgara (akış ekseninde satır satır) */
+        const sutun = Math.max(1, Math.ceil(Math.sqrt(tekler.length))), hucre = [0, 0];
+        tekler.forEach(i => { const b = boyut(dg[i]); hucre[A] = Math.max(hucre[A], b[A]); hucre[Y] = Math.max(hucre[Y], b[Y]); });
+        tekler.forEach((i, j) => { const b = boyut(dg[i]), p = [0, 0]; p[Y] = bas[Y] + yanYer + (j % sutun) * (hucre[Y] + ARA_YAN) + (hucre[Y] - b[Y]) / 2; p[A] = bas[A] + Math.floor(j / sutun) * (hucre[A] + ARA_YAN) + (hucre[A] - b[A]) / 2; hedef[i] = p; });
+    }
+    ttIslemBas();
+    dg.forEach((o, i) => { const dx = ttYuvarla(ttIzgara(hedef[i][0]) - o.x), dy = ttYuvarla(ttIzgara(hedef[i][1]) - o.y);
+        if (!dx && !dy) return;
+        if (o.grup) TT.acik.ogeler.forEach(x => { if (x.grup === o.grup && !no.has(x.id) && !x.kilit) ttOtele(x, dx, dy); });
+        ttOtele(o, dx, dy); });
+    oklar.forEach(o => { delete o.ara; });
+    ttOklariGuncelle();
+    ttDegisti();
+    if (hepsi) ttSigdir(); else ttCiz();
+    return n;
 }
 function ttHataYaz() {
     const h = ttEl(".tt-hata");
@@ -35384,6 +35472,8 @@ function ttMenuCiz() {
             if (ttKitaplikUygun(sec)) { ayrac(); satir("arti", "Kitaplığa Ekle", "", () => { const ilk_ = sec.find(o => o.metin); TT.menu = { tur: "sekil", kitapAd: true, kitapAdDeger: ilk_ ? String(ilk_.metin).split("\n")[0].slice(0, TT.sinir.kitaplik_ad || 40) : "" }; }, { sinif: "tt-b-kitaplik", acikKal: true }); }
         } else if (kilitli) satir("kilitacik", "Kilidi Aç", "", () => ttKilit(false), { sinif: "tt-b-kilit-ac" });
         else { satir("tumu", "Tümünü Seç", "Ctrl+A", ttTumunuSec, { sinif: "tt-b-tumu", kapali: !TT.acik.ogeler.length }); satir("sigdir", "Sığdır", "", () => ttSigdir(), { sinif: "tt-b-sigdir" });
+            const azSekil = TT.acik.ogeler.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length < 2;
+            satir("duzasagi", "Otomatik Düzen (aşağı)", "", () => ttOtomatikDuzen(false), { sinif: "tt-b-duzen-asagi", kapali: azSekil }); satir("duzsaga", "Otomatik Düzen (sağa)", "", () => ttOtomatikDuzen(true), { sinif: "tt-b-duzen-saga", kapali: azSekil });
             satir("izgara", "Izgara", "G", ttDesenDegis, { sinif: "tt-b-izgara", secili: !!TT.acik.gorunum.desen }); }
     } else {
         const bas = elYap("div", "tt-kisayol-bas");

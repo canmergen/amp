@@ -7293,3 +7293,23 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   Boyutlanınca içindekiler yerinde kalır. Silinince içindekiler KALIR.
 - Döndürülmez, ok bağlanmaz, dolgusu ve el çizimi tarzı yoktur; rengi, kalınlığı, çizgi türü ve saydamlığı değişir.
 - Sunucu (`tasarim.dogrula`): `cerceve` türü tanınır; ad sadeleşir; `aci`, `tarz`, `tohum` saklanmaz.
+
+## Tasarım Tahtası: otomatik düzen (şekiller oklarına göre yerleştirilir)
+
+- `app.js` → `ttOtomatikDuzen(yatay)`. Hesap KODLA yapılır; dil modeli yoktur.
+- Kapsam: seçimde en az iki şekil varsa yalnız onlar; yoksa tahtadaki bütün şekiller. Kilitli öğe ve çerçeve yerleşmez.
+- Düğmeler: birden çok şekil seçiliyken biçim panelinde «Hizala» bölümünün son iki düğmesi (aşağı / sağa); boş yere sağ
+  tık → «Otomatik Düzen (aşağı)» / «Otomatik Düzen (sağa)».
+- Yöntem: her şekil, kendisine ok gönderenlerin en derinindekinden bir sonraki katmana konur. Döngü varsa geri dönen ok
+  katman hesabında sayılmaz (başı olmayan döngüde en çok ok gönderen şekilden başlanır). Katman içinde sıra, komşu
+  katmandaki bağlı şekillerin ortalamasına göre kurulur; ilk sıra şekillerin şimdiki yeridir. Birbirine bağlı olmayan
+  kümeler yan yana, hiç oku olmayan şekiller ayrı bir ızgarada durur.
+- Düzenin sol üst köşesi şekillerin şimdiki sol üst köşesidir. Oklar bağlı kalır; yerleşen iki şekil arasındaki okun
+  köşeleri kalkar. Yazı, kalem ve serbest oklar yerinde kalır; şeklin grubundaki öteki öğeler şekille birlikte kayar.
+- Bütün tahta yerleştirildiyse görünüm çizime sığdırılır. Tek adımda geri alınır.
+
+## Düzeltme: kırmızı düğmelerin üzerine gelince yazısı görünmüyordu
+
+- «Yeni Not», «Yeni Tahta», «Evet, Sil» gibi kırmızı düğmelerde (Gösterge Paneli, Notlar, Tasarım Tahtası) fare
+  üzerine gelince genel düğme kuralı zemini açık renge çeviriyor, beyaz yazı görünmez oluyordu (Gösterge Paneli'nden
+  beri vardı). Artık üzerine gelince zemin koyu kırmızı olur, yazı beyaz kalır (`style.css` → `.gp-ana-btn.dg-toplu-btn:hover`).
