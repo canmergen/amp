@@ -7121,3 +7121,20 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
   (tek tıkla seçilip «Kilidi aç» denebilir). Seçili resimde «Arka plan yap» aynı işi yapar (en arkaya + kilit).
 - Düzeltme: el çiziminde elipsin (ve silindirin kapağının) çizgisi bazı tohumlarda yarım çiziliyordu (`ttElipsNokta`).
 - Testler: `tasarim3_ui` (44), `tasarim_test` (52); `tasarim_ui` (61), `tasarim2_ui` (80).
+
+## Tasarım Tahtası: şeklin içindeki yazı şekilden taşmaz
+
+- **Uzun sözcük bölünür.** Yazı sözcük aralarından satıra bölünüyordu; boşluksuz uzun bir sözcük tek satırda kalıp şeklin
+  dışına taşıyordu. Artık tek başına sığmayan sözcük harf harf bölünür (`ttSar`).
+- **Şekil yazıya göre uzar.** Yazı şekle sığmıyorsa şekil aşağı doğru uzar (üst kenarı ve genişliği değişmez):
+  yazı bitince, yazı boyu / tipi değişince ve şekil küçültülüp bırakılınca (`ttMetneSigdir`, `ttMetinYuk`). Şekil,
+  yazısının sığmayacağı kadar küçültülemez. Elips, karo ve üçgende hesap en geniş satırın köşelerine göre yapılır.
+  Eski tahtalar açılırken kendiliğinden değişmez; yazı düzenlenince ya da şekil boyutlanınca uyar.
+- **Yazı kutusu.** Şekilde yazarken açılan kutu yazının çizileceği bölgeyle aynı genişliktedir (satırlar ekrandakiyle
+  aynı yerden bölünür), yazı çoğaldıkça aşağı uzar; zemini saydamdır, yazı şeklin kendi rengindedir.
+- **Düzeltme: seçilen yazı tipi ekranda uygulanmıyordu.** Sayfanın genel yazı tipi kuralı (`#kabuk *`) tahtadaki yazının
+  her satırına ayrıca uygulanıyor, «El yazısı» / «Eş aralıklı» seçilse de yazı platformun yazı tipiyle çiziliyordu
+  (dışa aktarılan SVG doğruydu). Yazı tipi artık stil olarak yazılır; satırlar onu devralır.
+- **Ölçüm.** Yazı genişliği tahtadaki görünmez bir SVG yazısıyla ölçülür (`ttGenislik`; sonuçlar bellekte). Ayrı tuvalle
+  ölçmek yedek yazı tiplerinde farklı sonuç veriyordu.
+- Testler: `tasarim3_ui` (51).

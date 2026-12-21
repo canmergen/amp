@@ -32001,7 +32001,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sc1b6ce1676", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sc6549729e8", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33364,19 +33364,44 @@ function ttRenkler() {
 /* ---- yazı tipi, ölçüm ve satıra bölme ---- */
 const ttAile = (yt, taban) => yt === "el" ? TT_EL_YAZI : yt === "kod" ? TT_KOD_YAZI : (taban || "sans-serif") + ", Arial, sans-serif";
 const ttAgirlik = yt => yt ? 400 : 600;
-const TT_OLCER = document.createElement("canvas").getContext("2d");
+/* Yazının genişliği TAHTADA ÇİZİLDİĞİ GİBİ ölçülür: tahtanın içindeki görünmez bir SVG yazısına yazılır ve tarayıcıya
+   sorulur. (Ayrı bir tuvalle ölçmek yedek yazı tiplerinde farklı sonuç veriyordu: satırlar şekilden taşıyordu.) Sonuçlar
+   bellekte tutulur. Tahta sayfada değilse tuvalle ölçülür. */
+const TT_OLCER = document.createElement("canvas").getContext("2d"), TT_OLCU = new Map();
 function ttGenislik(metin, boy, yt) {
-    const kok = document.getElementById("tt-kok");
-    TT_OLCER.font = ttAgirlik(yt) + " " + (boy || TT_YAZI_BOY) + "px " + ttAile(yt, kok ? getComputedStyle(kok).fontFamily : "");
-    return TT_OLCER.measureText(metin).width;
+    const kok = document.getElementById("tt-kok"), anahtar = (yt || "") + "|" + (boy || TT_YAZI_BOY) + "|" + metin;
+    if (TT_OLCU.has(anahtar)) return TT_OLCU.get(anahtar);
+    let en;
+    if (kok && kok.isConnected) {
+        let olc = kok.querySelector(":scope > .tt-olcer");
+        if (!olc) { olc = ttSvg("svg", { "class": "tt-olcer", width: 0, height: 0, "aria-hidden": "true" }); olc.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;pointer-events:none"; olc.appendChild(ttSvg("text", {})); kok.appendChild(olc); }
+        const t = olc.firstChild;
+        t.setAttribute("font-size", boy || TT_YAZI_BOY); t.style.fontFamily = ttAile(yt, getComputedStyle(kok).fontFamily); t.style.fontWeight = ttAgirlik(yt);
+        t.textContent = metin;
+        en = t.getComputedTextLength();
+    } else { TT_OLCER.font = ttAgirlik(yt) + " " + (boy || TT_YAZI_BOY) + "px " + ttAile(yt, ""); return TT_OLCER.measureText(metin).width; }
+    if (TT_OLCU.size > 8000) TT_OLCU.clear();
+    TT_OLCU.set(anahtar, en);
+    return en;
 }
+/* (yazı tipleri sonradan yüklenirse eski ölçüler geçersizdir: bellek boşaltılır, tahta yeniden çizilir) */
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { TT_OLCU.clear(); if (TT.acik) ttCizIste(); });
+/* Yazıyı «en» genişliğine sığacak satırlara böler. Sözcük aralarından böler; TEK BAŞINA sığmayan (boşluksuz, uzun) sözcük
+   harf harf bölünür: yazı hiçbir zaman şeklin dışına taşmaz. */
 function ttSar(metin, boy, en, yt) {
-    const cikti = [];
+    const cikti = [], sigar = t => ttGenislik(t, boy, yt) <= en;
     String(metin || "").split("\n").forEach(satir => {
         let sira = "";
         satir.split(/\s+/).filter(Boolean).forEach(soz => {
             const aday = sira ? sira + " " + soz : soz;
-            if (sira && ttGenislik(aday, boy, yt) > en) { cikti.push(sira); sira = soz; } else sira = aday;
+            if (sigar(aday)) { sira = aday; return; }
+            if (sira) { cikti.push(sira); sira = ""; }
+            while (soz.length > 1 && !sigar(soz)) {       /* uzun sözcük: sığan en uzun baş parçası (ikili arama) */
+                let a = 1, b = soz.length - 1;
+                while (a < b) { const o = Math.ceil((a + b) / 2); if (sigar(soz.slice(0, o))) a = o; else b = o - 1; }
+                cikti.push(soz.slice(0, a)); soz = soz.slice(a);
+            }
+            sira = soz;
         });
         cikti.push(sira);
     });
@@ -33473,6 +33498,21 @@ function ttOklariGuncelle() {
         const u = ttOkUclari(o);
         o.x1 = ttYuvarla(u[0][0]); o.y1 = ttYuvarla(u[0][1]); o.x2 = ttYuvarla(u[1][0]); o.y2 = ttYuvarla(u[1][1]);
     });
+}
+/* Şeklin, içindeki yazıyı ALABİLECEĞİ en küçük yükseklik (yazı satırlara bölündükten sonra). Kutuda yazı yüksekliği + kenar
+   payıdır. Kenarı eğik şekillerde yazı bloğunun KÖŞELERİ şeklin içinde kalmalıdır; hesap en geniş satırla yapılır:
+   elips: (en / g)^2 + (yük / h)^2 <= 1;  karo: en / g + yük / h <= 1;  üçgen: yazının üst kenarında üçgen yazıdan geniş olmalı. */
+function ttMetinYuk(o, metin) {
+    const boy = ttYaziBoy(o), satirlar = ttSar(metin === undefined ? o.metin : metin, boy, Math.max(20, ttIcKutu(o)[2]), o.yt), yuk = satirlar.length * boy * 1.3;
+    const oran = Math.min(0.9, (Math.max.apply(null, satirlar.map(t => ttGenislik(t, boy, o.yt))) + 10) / Math.max(o.g, 1));
+    return o.tur === "elips" ? yuk / Math.sqrt(1 - oran * oran) + 6 : o.tur === "karo" ? yuk / (1 - oran) + 6 : o.tur === "ucgen" ? Math.max(yuk / (2 * Math.max(0.08, 0.66 - oran)), (yuk / 2 + 8) / 0.34)
+        : o.tur === "silindir" ? yuk + 16 + 2 * Math.min(26, o.g * 0.22) : yuk + 16;
+}
+/* Yazı şekle sığmıyorsa şekil AŞAĞI DOĞRU uzar (genişliği ve üst kenarı değişmez). Şekil hiç küçültülmez. */
+function ttMetneSigdir(o) {
+    if (!ttSekilMi(o) || !String(o.metin || "").trim()) return;
+    const gerek = Math.ceil(ttMetinYuk(o));
+    if (gerek > o.h) o.h = gerek;
 }
 const ttYaziBoy = o => o.tur === "yazi" ? o.boy : ttSekilMi(o) ? (o.boy || TT_YAZI_BOY) : 14;
 /* Öğenin DÖNDÜRÜLMEMİŞ dikdörtgeni: [x, y, g, h]. */
@@ -33679,7 +33719,10 @@ function ttOgeCiz(o, C, soluk) {
     if (o.opak && o.opak < 100) g.setAttribute("opacity", o.opak / 100);
     const yaziEkle = (satirlar, x, y, boy, capa, zeminli) => {
         const t = ttSvg("text", { x: ttN(x), y: ttN(y), "font-size": boy, "text-anchor": capa, fill: renk, "class": "tt-metin", "font-family": ttAile(o.yt, C.aile), "font-weight": ttAgirlik(o.yt) });
-        satirlar.forEach((s_, i) => { const ts = ttSvg("tspan", { x: ttN(x), dy: i ? boy * 1.3 : 0 }); ts.textContent = s_ || " "; t.appendChild(ts); });
+        /* (yazı tipi STİL olarak da yazılır: sayfadaki genel yazı tipi kuralı öznitelikten baskındır ve her satıra (tspan) AYRICA uygulanır;
+           stil yazılmazsa seçilen tip ekranda uygulanmaz, satırlar ölçülenden geniş çizilir) */
+        t.style.fontFamily = ttAile(o.yt, C.aile); t.style.fontWeight = ttAgirlik(o.yt);
+        satirlar.forEach((s_, i) => { const ts = ttSvg("tspan", { x: ttN(x), dy: i ? boy * 1.3 : 0 }); ts.style.fontFamily = "inherit"; ts.textContent = s_ || " "; t.appendChild(ts); });
         if (zeminli) { const en = Math.max.apply(null, satirlar.map(s_ => ttGenislik(s_, boy, o.yt))) + 10;
             g.appendChild(ttSvg("rect", { x: ttN(x - en / 2), y: ttN(y - boy), width: ttN(en), height: ttN(satirlar.length * boy * 1.3 + 4), fill: C.zemin, "class": "tt-metin-zemin" })); }
         g.appendChild(t);
@@ -33926,6 +33969,7 @@ function ttAlanYaz(o, alan, deger) {
     else if (alan === "renk" || alan === "kalin" || alan === "boy" || alan === "uc_bas" || alan === "uc_son") o[alan] = deger;
     else if (deger) o[alan] = deger; else delete o[alan];
     if (o.tarz && !o.tohum) o.tohum = ttTohum();
+    if (alan === "boy" || alan === "yt") ttMetneSigdir(o);      /* yazı büyüdüyse şekil de uzar */
 }
 /* Biçim seçimi: seçili öğelere uygulanır ve yeni çizilecek öğelerin ayarı olur. birlesik: sürgü sürüklenirken tek geri alma adımı. */
 function ttBicim(alan, deger, birlesik) {
@@ -34233,9 +34277,11 @@ const ttAciYapis = (sabit, q) => { const boy = Math.hypot(q[0] - sabit[0], q[1] 
 function ttYaziYerlestir() {
     const y = TT.yazi, o = y && ttOge(y.id), g = TT.acik && TT.acik.gorunum, kok = document.getElementById("tt-kok");
     if (!y || !o || !y.el) return;
-    const sekil = ttSekilMi(o), k = ttKutu(o), boy = ttYaziBoy(o);
-    const en = sekil ? k[2] : Math.max(160, k[2] + 40), yuk = sekil ? k[3] : Math.max(boy * 1.6, o.tur === "yazi" ? k[3] + boy * 0.6 : boy * 2.2);
-    const x = sekil || (o.tur === "yazi" && !o.hiza) ? k[0] : o.tur === "yazi" && o.hiza === "sag" ? k[0] + k[2] - en : k[0] + k[2] / 2 - en / 2, yy = sekil || o.tur === "yazi" ? k[1] : k[1] + k[3] / 2 - yuk / 2;
+    /* ŞEKİLDE: kutu, yazının çizileceği bölgeyle AYNI genişliktedir (satırlar ekrandakiyle aynı yerden bölünür); yazı şekle
+       sığmayacak kadar çoğalırsa kutu aşağı doğru uzar (yazı bitince şekil de o kadar uzar: ttMetneSigdir). */
+    const sekil = ttSekilMi(o), k = ttKutu(o), boy = ttYaziBoy(o), ic = sekil ? ttIcKutu(o) : null, dolgu = 6 / g.z, satir = sekil ? ttSar(y.el.value, boy, Math.max(20, ic[2]), o.yt).length : 0;
+    const en = sekil ? Math.max(20, ic[2]) + 2 * dolgu + 4 / g.z : Math.max(160, k[2] + 40), yuk = sekil ? Math.max(k[3], Math.ceil(ttMetinYuk(o, y.el.value))) : Math.max(boy * 1.6, o.tur === "yazi" ? k[3] + boy * 0.6 : boy * 2.2);
+    const x = sekil ? ic[0] - en / 2 : o.tur === "yazi" && !o.hiza ? k[0] : o.tur === "yazi" && o.hiza === "sag" ? k[0] + k[2] - en : k[0] + k[2] / 2 - en / 2, yy = sekil || o.tur === "yazi" ? k[1] : k[1] + k[3] / 2 - yuk / 2;
     y.el.style.left = (g.x + x * g.z) + "px"; y.el.style.top = (g.y + yy * g.z) + "px";
     y.el.style.width = (en * g.z) + "px"; y.el.style.height = (yuk * g.z) + "px";
     y.el.style.fontSize = (boy * g.z) + "px";
@@ -34243,7 +34289,9 @@ function ttYaziYerlestir() {
     y.el.style.fontWeight = ttAgirlik(o.yt);
     y.el.style.textAlign = o.tur === "yazi" ? (o.hiza === "orta" ? "center" : o.hiza === "sag" ? "right" : "left") : o.hiza === "sol" ? "left" : o.hiza === "sag" ? "right" : "center";
     y.el.style.transform = o.aci ? "rotate(" + o.aci + "rad)" : "";
-    y.el.style.paddingTop = sekil ? Math.max(2, (yuk * g.z - boy * g.z * 1.3 * Math.max(1, y.el.value.split("\n").length)) / 2) + "px" : "2px";
+    y.el.classList.toggle("tt-yazi-sekil", sekil);       /* şeklin içinde: zemin saydam, yazı şeklin kendi renginde (şekil yazarken de görünür) */
+    y.el.style.color = sekil || o.tur === "yazi" ? y.renk || "" : "";
+    y.el.style.paddingTop = sekil ? Math.max(2, ((ic[1] - k[1]) * 2 * g.z - boy * g.z * 1.3 * Math.max(1, satir)) / 2) + "px" : "2px";
 }
 function ttYaziAc(id, yeni) {
     const o = ttOge(id), alan = ttEl(".tt-alan");
@@ -34252,7 +34300,7 @@ function ttYaziAc(id, yeni) {
     const el = document.createElement("textarea");
     el.className = "tt-yazi-giris"; el.value = o.metin || ""; el.maxLength = TT.sinir.metin[o.tur] || 500; el.spellcheck = false;
     el.setAttribute("aria-label", "Öğenin yazısı");
-    TT.yazi = { id: id, el: el, yeni: !!yeni, once: o.metin || "" };
+    TT.yazi = { id: id, el: el, yeni: !!yeni, once: o.metin || "", renk: ttRenkAl(ttRenkler(), o.renk) };
     alan.appendChild(el);
     ttCiz();
     ttYaziYerlestir();
@@ -34277,8 +34325,8 @@ function ttYaziKapat(kaydet) {
             if (!y.yeni) ttDegisti();
         } else if (y.yeni) {                                  /* yeni yazı: geri alınınca öğe de gider (boş öğe kalmaz) */
             ttGecmiseYaz(JSON.stringify(TT.acik.ogeler.filter(x => x.id !== o.id)));
-            o.metin = yeniMetin; ttDegisti();
-        } else if (yeniMetin !== y.once) { ttIslemBas(); o.metin = yeniMetin; ttDegisti(); }
+            o.metin = yeniMetin; ttMetneSigdir(o); ttDegisti();
+        } else if (yeniMetin !== y.once) { ttIslemBas(); o.metin = yeniMetin; ttMetneSigdir(o); ttDegisti(); }
     }
     ttCiz();
 }
@@ -34522,6 +34570,7 @@ function ttBirakFare(e) {
         return;
     }
     TT.sonTik = null;
+    if (is_.tur === "boyut" || is_.tur === "olcek") TT.secili.forEach(id => { const o = ttOge(id); if (o) ttMetneSigdir(o); });      /* şekil, yazısının sığmayacağı kadar küçültülemez */
     if (is_.tur === "uc") { const o = ttOge(is_.id), ucX = is_.tut === "bas" ? o.x1 : o.x2, ucY = is_.tut === "bas" ? o.y1 : o.y2, s = ttSekilAltinda(ucX, ucY, is_.tut === "bas" ? o.son : o.bas); if (s && !s.kilit) o[is_.tut] = s.id; }
     if (ttAni() !== is_.ani) { ttGecmiseYaz(is_.ani); ttDegisti(); }
     ttCiz();
