@@ -7569,3 +7569,10 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Kartı nota ekleme** (`gpKartiNotaKoy`): karttaki «Not» düğmesi notları listeler; seçilince kartın resmi o notun görseli
   olarak yüklenir, notun sonuna başlık + resim eklenir ve Notlar sayfasında o not açılır. Resim o andaki görünümdür.
 
+## Ana Sayfa: beş kart tek sırada, üst görsel büyük
+
+- Çalışma alanı kartları artık tek sırada beş eşit sütundur ve dikeydir: üstte çizim, altında başlık, kısa açıklama ve
+  «Ayrıntı» (`.as-kartlar`: beş sütun; `.as-kart`: tek sütunlu ızgara). Kart sırası tek satır olduğu için ilk ekranda
+  üst bölüme daha çok yer kalır; `anaSayfaSigdir` üstteki görseli kalan yüksekliğe göre büyütür. 1.100 pikselden dar
+  ekranda kartlar sığdıkları kadar yan yana dizilir.
+

@@ -8435,5 +8435,19 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-bag-notlar { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; max-height: 96px; overflow-y: auto; }
 .nt-bag-notlar .gl-cip { margin: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-bag-not[aria-pressed="true"] { background: var(--metin); color: var(--yuzey); }
+/* ---- ANA SAYFA: BEŞ KART TEK SIRADA, KÜÇÜK; üstteki görsel BÜYÜK.
+   Kartlar yan yana beş eşit sütundur ve dikeydir: üstte çizim (tonlu zeminde), altında başlık, kısa açıklama ve «Ayrıntı».
+   Kart sırası tek satır olduğu için ilk ekranda üst bölüme daha çok yer kalır: app.js (anaSayfaSigdir) üstteki görseli
+   kalan yüksekliğe göre büyütür. Dar ekranda (1100 px altı) kartlar sığdıkları kadar yan yana dizilir. ---- */
+.as-kartlar { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+.as-kartlar > .as-kart, .as-kartlar > .as-kart:nth-child(4), .as-kartlar > .as-kart:nth-child(5) { grid-column: auto; }
+@media (max-width: 1100px) { .as-kartlar { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); } }
+.as-kart { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; row-gap: 6px; padding: 12px 14px 12px; justify-items: center; text-align: center; border-radius: 14px; }
+.as-kart::before { grid-column: 1; grid-row: 1; align-self: stretch; justify-self: stretch; width: 100%; aspect-ratio: 2 / 1; border-radius: 10px; }
+.as-kart-ikon { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; width: 46%; aspect-ratio: 1; padding: 0; margin: 0; }
+.as-kart h3 { grid-column: 1; grid-row: 2; justify-content: center; padding-top: 12px; font-size: clamp(16px, 8cqw, 21px); }
+.as-kart h3::before { left: 50%; transform: translateX(-50%); width: 32px; }
+.as-kart p { grid-column: 1; grid-row: 3; font-size: 14.5px; line-height: 1.45; }
+.as-kart::after { grid-column: 1; grid-row: 4; justify-self: center; margin-top: 2px; padding: 2px 14px; font-size: 12.5px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s6cc48fa4d5; }
+:root { --amp-stil-surum: s526259a413; }
