@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sfeaf864197", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "s01f5094378", html: "h8bce73bf09" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32189,7 +32189,7 @@ const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: 
              araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
-             klasorler: [], kapsam: "benim", ortak: null, ortakAcik: null, klasorForm: null, klasorSil: null, klasorAcik: null, tasiAcik: false, sayfaForm: null,
+             klasorler: [], kapsam: "benim", ortak: null, ortakAcik: null, klasorForm: null, klasorSil: null, klasorAcik: null, tasiAcik: false, sayfaForm: null, tb: { ayrac: "", baslik: true },
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
 function ntIstek(islem, ek) {
     const govde = JSON.stringify(Object.assign({ islem: islem }, ek || {}));
@@ -33352,41 +33352,62 @@ function ntBirlesecek(h, yon) {
     if (yon === "sag" ? q.r === p.r && q.rs === p.rs && q.c === p.c + p.cs && p.cs + q.cs <= NT_BIRLESIM_EN_COK : q.c === p.c && q.cs === p.cs && q.r === p.r + p.rs && p.rs + q.rs <= NT_BIRLESIM_EN_COK) return n;
     return null;
 }
+/* ---- TABLO: satır / sütun ekleme ve silme, ızgaradaki YERE göre (imleçten bağımsız: kenar denetimleri ve araç çubuğu
+   aynı işlevleri kullanır). Araya giren birleşik hücreler uzar / kısalır. ---- */
+const NT_TABLO_EN_COK = { satir: 200, sutun: 20 };
+const NT_TABLO_SINIR_YAZI = "Bir tablo en çok " + NT_TABLO_EN_COK.satir + " satır ve " + NT_TABLO_EN_COK.sutun + " sütun alır.";
+/* R: yeni satırın ızgaradaki yeri (0 … satır sayısı; satır sayısı = sona ekle). Döner: eklenen satır (eklenemediyse null). */
+function ntTabloSatirEkle(tablo, R) {
+    const iz = ntTabloIzgara(tablo), n = tablo.rows.length, y = document.createElement("tr"), uzayan = new Set();
+    if (!n || n >= NT_TABLO_EN_COK.satir) return null;
+    R = Math.max(0, Math.min(n, R));
+    for (let c = 0; c < iz.en; c++) { const ust = R > 0 ? (iz.g[R - 1] || [])[c] : null, q = ust ? iz.yer.get(ust) : null;
+        if (q && q.r + q.rs > R) { if (!uzayan.has(ust)) { uzayan.add(ust); ntKaplamaYaz(ust, q.cs, q.rs + 1); } }       /* araya giren birleşik hücre bir satır uzar */
+        else y.appendChild(ntYeniHucre("TD")); }
+    if (R >= n) { const son = tablo.rows[n - 1]; son.parentNode.insertBefore(y, son.nextSibling); }
+    else tablo.rows[R].parentNode.insertBefore(y, tablo.rows[R]);
+    return y;
+}
+/* C: yeni sütunun ızgaradaki yeri (0 … sütun sayısı). Döner: eklendi mi. */
+function ntTabloSutunEkle(tablo, C) {
+    const iz = ntTabloIzgara(tablo), genisleyen = new Set();
+    if (!tablo.rows.length || iz.en >= NT_TABLO_EN_COK.sutun) return false;
+    C = Math.max(0, Math.min(iz.en, C));
+    for (let r = 0; r < tablo.rows.length; r++) { const sol = C > 0 ? (iz.g[r] || [])[C - 1] : null, sag = (iz.g[r] || [])[C] || null;
+        if (sol && sol === sag) { if (!genisleyen.has(sol)) { genisleyen.add(sol); const q = iz.yer.get(sol); ntKaplamaYaz(sol, q.cs + 1, q.rs); } }      /* araya giren birleşik hücre bir sütun genişler */
+        else { const ornek = sol || sag; ntHucreKoy(tablo, iz, r, C, ntYeniHucre(ornek ? ornek.tagName : "TD")); } }
+    return true;
+}
+function ntTabloSatirSil(tablo, R) {
+    if (tablo.rows.length <= 1) { tablo.remove(); return; }
+    const iz = ntTabloIzgara(tablo);
+    new Set(iz.g[R] || []).forEach(x => { if (!x) return; const q = iz.yer.get(x);
+        if (q.r < R) ntKaplamaYaz(x, q.cs, q.rs - 1);                                    /* üstten gelen birleşik hücre: bir satır kısalır */
+        else if (q.rs > 1) { ntKaplamaYaz(x, q.cs, q.rs - 1); ntHucreKoy(tablo, iz, R + 1, q.c + 1, x); } });      /* aşağı uzanan hücre: alt satıra iner */
+    tablo.rows[R].remove();
+    ntTabloDuzelt(tablo);
+}
+function ntTabloSutunSil(tablo, C) {
+    const iz = ntTabloIzgara(tablo), gorulen = new Set();
+    if (iz.en <= 1) { tablo.remove(); return; }
+    iz.g.forEach(sr => { const x = sr && sr[C]; if (!x || gorulen.has(x)) return; gorulen.add(x); const q = iz.yer.get(x);
+        if (q.cs > 1) ntKaplamaYaz(x, q.cs - 1, q.rs); else x.remove(); });
+    ntTabloDuzelt(tablo);
+}
+/* Satır / sütun BOŞ mu (o satırda / sütunda BAŞLAYAN hücrelerin hepsi boş)? Sürükleyerek küçültürken yalnız boş olanlar kalkar. */
+const ntSatirBosMu = (tablo, R) => { const iz = ntTabloIzgara(tablo); return [...new Set(iz.g[R] || [])].every(x => !x || iz.yer.get(x).r < R || ntHucreBos(x)); };
+const ntSutunBosMu = (tablo, C) => { const iz = ntTabloIzgara(tablo); return iz.g.every(sr => { const x = sr && sr[C]; return !x || iz.yer.get(x).c < C || ntHucreBos(x); }); };
 function ntTablo(islem) {
     const h = ntYakin("td, th");
     if (!h) return;
     const tablo = h.closest("table"), iz = ntTabloIzgara(tablo), p = iz.yer.get(h);
     if (!p) return;
     ntGecmisIsle();
-    if (islem === "satir") {
-        /* hücrenin (son) satırının ALTINA satır: araya giren birleşik hücreler bir satır uzar, ötekilerin altına boş hücre gelir */
-        const R = p.r + p.rs, y = document.createElement("tr"), uzayan = new Set();
-        for (let c = 0; c < iz.en; c++) { const x = (iz.g[R - 1] || [])[c], q = x ? iz.yer.get(x) : null;
-            if (q && q.r + q.rs > R) { if (!uzayan.has(x)) { uzayan.add(x); ntKaplamaYaz(x, q.cs, q.rs + 1); } }
-            else y.appendChild(ntYeniHucre("TD")); }
-        const once = tablo.rows[R - 1];
-        once.parentNode.insertBefore(y, once.nextSibling);
-    } else if (islem === "sutun") {
-        /* hücrenin (son) sütununun SAĞINA sütun: araya giren birleşik hücreler bir sütun genişler */
-        const C = p.c + p.cs, genisleyen = new Set();
-        for (let r = 0; r < tablo.rows.length; r++) { const x = (iz.g[r] || [])[C - 1], n = (iz.g[r] || [])[C];
-            if (x && x === n) { if (!genisleyen.has(x)) { genisleyen.add(x); const q = iz.yer.get(x); ntKaplamaYaz(x, q.cs + 1, q.rs); } }
-            else ntHucreKoy(tablo, iz, r, C, ntYeniHucre(x ? x.tagName : "TD")); }
-    } else if (islem === "satirsil") {
-        if (tablo.rows.length <= 1) tablo.remove();
-        else { const R = p.r;
-            new Set(iz.g[R] || []).forEach(x => { if (!x) return; const q = iz.yer.get(x);
-                if (q.r < R) ntKaplamaYaz(x, q.cs, q.rs - 1);                                    /* üstten gelen birleşik hücre: bir satır kısalır */
-                else if (q.rs > 1) { ntKaplamaYaz(x, q.cs, q.rs - 1); ntHucreKoy(tablo, iz, R + 1, q.c + 1, x); } });      /* aşağı uzanan hücre: alt satıra iner */
-            tablo.rows[R].remove();
-            ntTabloDuzelt(tablo); }
-    } else if (islem === "sutunsil") {
-        if (iz.en <= 1) tablo.remove();
-        else { const C = p.c, gorulen = new Set();
-            iz.g.forEach(sr => { const x = sr && sr[C]; if (!x || gorulen.has(x)) return; gorulen.add(x); const q = iz.yer.get(x);
-                if (q.cs > 1) ntKaplamaYaz(x, q.cs - 1, q.rs); else x.remove(); });
-            ntTabloDuzelt(tablo); }
-    } else if (islem === "birsag" || islem === "biralt") {
+    if (islem === "satir") { if (!ntTabloSatirEkle(tablo, p.r + p.rs)) { NT.aracHata = NT_TABLO_SINIR_YAZI; ntAracBilgi(); } }            /* hücrenin (son) satırının ALTINA */
+    else if (islem === "sutun") { if (!ntTabloSutunEkle(tablo, p.c + p.cs)) { NT.aracHata = NT_TABLO_SINIR_YAZI; ntAracBilgi(); } }       /* hücrenin (son) sütununun SAĞINA */
+    else if (islem === "satirsil") ntTabloSatirSil(tablo, p.r);
+    else if (islem === "sutunsil") ntTabloSutunSil(tablo, p.c);
+    else if (islem === "birsag" || islem === "biralt") {
         /* birleştirme: komşunun içeriği bu hücreye taşınır (ikisi de doluysa araya satır sonu), komşu kaldırılır */
         const n = ntBirlesecek(h, islem === "birsag" ? "sag" : "alt");
         if (n) { const q = iz.yer.get(n);
@@ -33715,7 +33736,7 @@ function ntAracDugme(komut, gorunen, ipucu, simgeMi, tikla, etiket) {
     else b.textContent = gorunen;
     if (etiket) b.appendChild(elYap("span", "nt-ab-yazi", etiket));
     b.addEventListener("mousedown", e => e.preventDefault());        /* (düğmeye basınca yazıdaki seçim kaybolmasın) */
-    b.onclick = tikla || ({ sayfasonu: ntSayfaSonu, altsayfa: ntAltSayfa, sayfabag: ntSayfaFormAc })[komut] || (() => ntKomut(komut));
+    b.onclick = tikla || ({ sayfasonu: ntSayfaSonu, altsayfa: ntAltSayfa, sayfabag: ntSayfaFormAc, tablo: () => ntSeritSec("tablo", true) })[komut] || (() => ntKomut(komut));
     return b;
 }
 /* Bir grup: düğme satırları ve (açılır pencerelerde görünen) grubun adı. Öğe hazır bir düğüm de olabilir. */
@@ -33739,7 +33760,8 @@ function ntPanelDugme(panel) {
 }
 /* Açılır pencereyi açar / kapatır (aynı düğmeye yeniden basınca kapanır; zorla: açık kalsın). Bir anda tek pencere açıktır. */
 function ntSeritSec(panel, zorla) {
-    NT.serit = ["stil", "ekle", "duzen"].indexOf(panel) === -1 || (NT.serit === panel && !zorla) ? "" : panel;
+    NT.serit = ["stil", "ekle", "duzen", "tablo"].indexOf(panel) === -1 || (NT.serit === panel && !zorla) ? "" : panel;
+    if (NT.serit === "tablo") ntTabloSecCiz();
     const kok = document.getElementById("not-kok");
     if (!kok) return;
     kok.querySelectorAll(".nt-panel-dugme").forEach(b => { const a_ = b.dataset.sekme === NT.serit; b.classList.toggle("secili", a_); b.setAttribute("aria-expanded", a_ ? "true" : "false"); });
@@ -33748,6 +33770,270 @@ function ntSeritSec(panel, zorla) {
 /* (pencerenin ve düğmesinin dışına basınca / Esc ile kapanır) */
 document.addEventListener("mousedown", e => { if (!NT.serit) return; const t = e.target; if (t && t.closest && (t.closest("#not-kok .nt-sp:not(.nt-sp-giris)") || t.closest("#not-kok .nt-panel-dugme"))) return; ntSeritSec(""); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && NT.serit && acikSayfa() === "notlar") ntSeritSec(""); });
+/* ==================== TABLO: BOYUT SEÇİCİ, KENAR DENETİMLERİ, YAZIDAN TABLO ====================
+   1) BOYUT SEÇİCİ («Ekle» > «Tablo»): kareli ızgarada sürükleyerek ya da tıklayarak satır × sütun seçilir.
+   2) KENAR DENETİMLERİ (Notion mantığı): fare tablonun üstündeyken (ya da imleç tablodayken) tablonun ALTINDA ve SAĞINDA
+      «+» çubuğu çıkar: tıklayınca bir satır / sütun ekler; SÜRÜKLEYİNCE birden çok ekler ya da sondaki BOŞ satır / sütunları
+      kaldırır (dolu olan kalkmaz). Köşedeki tutamak ikisini birden yapar. Satırın solundaki ve sütunun üstündeki tutamak
+      küçük bir menü açar: üste / alta (sola / sağa) ekle, sil. Denetimler notun İÇERİĞİ DEĞİLDİR (yazı alanının dışında,
+      ayrı bir katmanda dururlar; kayda, dışa aktarmaya girmezler).
+   3) YAZIDAN TABLO: seçili satırlar tabloya çevrilir (her satır bir tablo satırı; hücreler ayraçla bölünür). */
+const NT_TB = { satir: 8, sutun: 10 };
+const NT_AYRAC = [["", "Kendiliğinden"], ["\t", "Sekme"], [";", "Noktalı Virgül"], [",", "Virgül"], ["|", "Dikey Çizgi"]];
+function ntTabloEkle(satir, sutun) {
+    ntSeritSec("");
+    const hucre = t => "<" + t + "><br></" + t + ">", st = t => "<tr>" + hucre(t).repeat(sutun) + "</tr>";
+    ntSecimUygula(() => {
+        /* (tablonun içinde tablo olmaz: imleç tablodaysa yeni tablo var olanın ALTINA konur) */
+        const var_ = ntYakin("table"), s = window.getSelection();
+        if (var_) { const r = document.createRange(); r.setStartAfter(var_); r.collapse(true); s.removeAllRanges(); s.addRange(r); }
+        try { document.execCommand("insertHTML", false, "<table><tbody>" + st("th") + st("td").repeat(Math.max(0, satir - 1)) + "</tbody></table><p><br></p>"); } catch (e) { /* eklenemedi */ }
+    });
+}
+/* Seçili yazının satırları -> hücreler. ayrac "": satırların HEPSİNDE geçen ilk ayraç (sekme, dikey çizgi, noktalı virgül,
+   virgül); hiçbiri yoksa tek sütun. Sütun sınırını aşan hücreler son hücrede birleşir (yazı atılmaz). */
+function ntYaziSatirlari(metin, ayrac) {
+    const satirlar = String(metin || "").replace(/\r/g, "").split("\n").map(x => x.replace(/\u00a0/g, " ")).filter(x => x.trim());
+    if (!satirlar.length) return { satirlar: [], ayrac: "", en: 0 };
+    const a = ayrac || ["\t", "|", ";", ","].find(x => satirlar.every(y => y.indexOf(x) !== -1)) || "";
+    let h = satirlar.map(x => (a ? x.split(a) : [x]).map(y => y.trim()));
+    if (a === "|") h = h.map(r => { if (r.length > 1 && r[0] === "") r = r.slice(1); if (r.length > 1 && r[r.length - 1] === "") r = r.slice(0, -1); return r; }).filter(r => !r.every(y => /^:?-{2,}:?$/.test(y)));      /* (kenar çizgileri ve «---» ayraç satırı tablo değildir) */
+    if (!h.length) return { satirlar: [], ayrac: a, en: 0 };
+    const en = Math.min(NT_TABLO_EN_COK.sutun, Math.max.apply(null, h.map(r => r.length)));
+    return { satirlar: h.map(r => { if (r.length > en) r = r.slice(0, en - 1).concat(r.slice(en - 1).join(a + " ")); while (r.length < en) r.push(""); return r; }), ayrac: a, en: en };
+}
+/* Seçim tabloya çevrilebilir mi? Döner: { neden } ya da { s (seçim), v (satırlar) }. */
+function ntYaziTabloBak() {
+    const el = ntMetinEl(), s = el ? ntSecim() : null;
+    if (!s || !s.secili) return { neden: "Yazı seçili değil" };
+    const kap = n => { n = n && n.nodeType === 1 ? n : n && n.parentNode; return n && n.closest ? n.closest("table, pre") : null; };
+    if (kap(s.aralik.startContainer) || kap(s.aralik.endContainer) || s.aralik.cloneContents().querySelector("table, pre, img")) return { neden: "Seçimde tablo, kod bloğu ya da görsel var" };
+    const v = ntYaziSatirlari(s.metin, NT.tb.ayrac);
+    if (!v.satirlar.length) return { neden: "Yazı seçili değil" };
+    if (v.satirlar.length > NT_TABLO_EN_COK.satir) return { neden: ftBinlik(v.satirlar.length) + " satır seçili; en çok " + NT_TABLO_EN_COK.satir };
+    return { s: s, v: v };
+}
+function ntYaziTablo() {
+    const el = ntMetinEl(), b = ntYaziTabloBak();
+    if (!el || b.neden) return;
+    const r = b.s.aralik, v = b.v;
+    ntSeritSec("");
+    ntGecmisIsle();
+    /* seçimin değdiği ÜST DÜZEY bloklar: tablo ilkinin ardına konur; seçimle boşalan blok / madde kaldırılır */
+    const ust = n => { while (n && n !== el && n.parentNode !== el) n = n.parentNode; return n === el ? null : n; };
+    const ilk = ust(r.startContainer) || el.childNodes[r.startOffset] || null, son = ust(r.endContainer) || el.childNodes[Math.max(0, r.endOffset - 1)] || null;
+    r.deleteContents();
+    const tablo = document.createElement("table"), tb = document.createElement("tbody");
+    v.satirlar.forEach((st, i) => { const tr = document.createElement("tr");
+        st.forEach(x => { const h = document.createElement(i === 0 && NT.tb.baslik ? "th" : "td"); if (x) h.textContent = x; else h.appendChild(document.createElement("br")); tr.appendChild(h); });
+        tb.appendChild(tr); });
+    tablo.appendChild(tb);
+    const bos = k => !!k && k.nodeType === 1 && k.isConnected && !k.textContent.trim() && !k.querySelector("img, hr, table");
+    [ilk, son].forEach(k => { if (k && k.nodeType === 1 && /^(UL|OL)$/.test(k.tagName)) [...k.querySelectorAll("li")].forEach(li => { if (bos(li)) li.remove(); }); });
+    if (ilk && ilk.isConnected) ilk.parentNode.insertBefore(tablo, ilk.nextSibling); else el.appendChild(tablo);
+    [ilk, son].forEach(k => { if (bos(k)) k.remove(); });
+    if (!tablo.nextSibling) { const y = document.createElement("p"); y.appendChild(document.createElement("br")); el.appendChild(y); }
+    NT.sonSecim = null;
+    el.focus({ preventScroll: true });
+    const ir = document.createRange(), sc = window.getSelection();
+    ir.selectNodeContents(tablo.rows[0].cells[0]); ir.collapse(false); sc.removeAllRanges(); sc.addRange(ir);
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+}
+/* «Tablo» penceresi: solda boyut ızgarası, sağda «Seçili Yazıdan Tablo». */
+function ntTabloSecCiz() {
+    const p = ntEl(".nt-sp-tablo");
+    if (!p) return;
+    p.textContent = "";
+    const sol = elYap("div", "nt-tb-sol"), iz = elYap("div", "nt-tb-izgara"), yazi = elYap("span", "nt-tb-yazi", "Tablo boyutu");
+    iz.setAttribute("role", "group"); iz.setAttribute("aria-label", "Tablo boyutu: sürükleyerek ya da tıklayarak seçin");
+    iz.style.gridTemplateColumns = "repeat(" + NT_TB.sutun + ", auto)";
+    let basili = false;
+    const isaretle = (r, c) => { iz.querySelectorAll(".nt-tb-kare").forEach(k => k.classList.toggle("secili", Number(k.dataset.r) <= r && Number(k.dataset.c) <= c)); yazi.textContent = r ? r + " satır × " + c + " sütun" : "Tablo boyutu"; };
+    for (let r = 1; r <= NT_TB.satir; r++) for (let c = 1; c <= NT_TB.sutun; c++) {
+        const k = elYap("button", "nt-tb-kare");
+        k.type = "button"; k.dataset.r = String(r); k.dataset.c = String(c); k.tabIndex = r === 1 && c === 1 ? 0 : -1; k.setAttribute("aria-label", r + " satır × " + c + " sütun tablo ekle");
+        k.addEventListener("mousedown", e => { e.preventDefault(); basili = true; isaretle(r, c); });
+        k.addEventListener("mouseenter", () => isaretle(r, c));
+        k.addEventListener("focus", () => isaretle(r, c));
+        k.addEventListener("mouseup", () => { if (basili) { basili = false; ntTabloEkle(r, c); } });
+        k.addEventListener("click", e => { if (e.detail === 0) ntTabloEkle(r, c); });          /* (klavye: Enter / boşluk) */
+        iz.appendChild(k);
+    }
+    iz.addEventListener("mouseleave", () => { basili = false; isaretle(0, 0); });
+    iz.addEventListener("keydown", e => { const k = e.target && e.target.closest ? e.target.closest(".nt-tb-kare") : null, d = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+        if (!k || !d) return;
+        e.preventDefault();
+        const y = iz.querySelector('.nt-tb-kare[data-r="' + Math.max(1, Math.min(NT_TB.satir, Number(k.dataset.r) + d[0])) + '"][data-c="' + Math.max(1, Math.min(NT_TB.sutun, Number(k.dataset.c) + d[1])) + '"]');
+        if (y) y.focus(); });
+    sol.append(iz, yazi);
+    /* SEÇİLİ YAZIDAN TABLO: ayraç ve «ilk satır başlık» çipleri hemen etkilidir; olacak tablonun boyutu KODLA hesaplanır */
+    const sag = elYap("div", "nt-tb-sag"), cipler = elYap("div", "nt-tb-cipler"), b = ntYaziTabloBak();
+    cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", "Hücre ayracı");
+    NT_AYRAC.forEach(x => { const c = elYap("button", "gl-cip gl-cip-tik nt-tb-ayrac" + (NT.tb.ayrac === x[0] ? " secili" : ""), x[1]);
+        c.type = "button"; c.dataset.ayrac = x[0] === "\t" ? "sekme" : x[0]; c.setAttribute("aria-pressed", NT.tb.ayrac === x[0] ? "true" : "false"); c.title = x[0] ? "Hücreler «" + x[1].toLocaleLowerCase("tr") + "» ile ayrılır" : "Ayraç seçili yazıdan anlaşılır (satırların hepsinde geçen ilk ayraç)";
+        c.addEventListener("mousedown", e => e.preventDefault()); c.onclick = () => { NT.tb.ayrac = x[0]; ntTabloSecCiz(); };
+        cipler.appendChild(c); });
+    const bc = elYap("button", "gl-cip gl-cip-tik nt-tb-baslik" + (NT.tb.baslik ? " secili" : ""), "İlk Satır Başlık");
+    bc.type = "button"; bc.setAttribute("aria-pressed", NT.tb.baslik ? "true" : "false"); bc.title = "İlk satır tablonun başlık satırı olur";
+    bc.addEventListener("mousedown", e => e.preventDefault()); bc.onclick = () => { NT.tb.baslik = !NT.tb.baslik; ntTabloSecCiz(); };
+    const alt = elYap("div", "nt-tb-alt"), cevir = gpDugme("Tabloya Çevir", "nt-tb-cevir gp-ana-btn", ntYaziTablo, "Seçili satırları tabloya çevirir (her satır bir tablo satırı)");
+    cevir.addEventListener("mousedown", e => e.preventDefault());
+    cevir.disabled = !!b.neden;
+    alt.append(cevir, elYap("span", "kts-cip " + (b.neden ? "gri" : "mavi") + " nt-tb-ozet", b.neden || b.v.satirlar.length + " satır × " + b.v.en + " sütun"));
+    sag.append(elYap("b", "nt-tb-ad", "Seçili Yazıdan Tablo"), cipler, bc, alt);
+    p.append(sol, sag);
+}
+/* ---- KENAR DENETİMLERİ ---- */
+const NT_TK = { tablo: null, hucre: null, surukle: null, menu: "", gizle: null };
+const NT_TK_SIMGE = { arti: '<path d="M12 5v14M5 12h14"/>', kose: '<path d="M20 9v11H9"/><path d="M20 20L8 8"/>',
+    tut: '<circle cx="9" cy="7" r="1.1"/><circle cx="15" cy="7" r="1.1"/><circle cx="9" cy="12" r="1.1"/><circle cx="15" cy="12" r="1.1"/><circle cx="9" cy="17" r="1.1"/><circle cx="15" cy="17" r="1.1"/>' };
+function ntTkKur(sag, metin) {
+    const kat = elYap("div", "nt-tk");
+    kat.hidden = true;
+    const dg = (sinif, simge, ipucu) => { const b = elYap("button", "nt-tk-dg " + sinif); b.type = "button"; b.title = ipucu; b.setAttribute("aria-label", ipucu);
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NT_TK_SIMGE[simge] + "</svg>";
+        b.addEventListener("mouseenter", () => clearTimeout(NT_TK.gizle)); b.addEventListener("mouseleave", ntTkGizleBekle); return b; };
+    [["alt", "arti", "Satır ekle; sürükleyince birden çok satır ekler ya da sondaki boş satırları kaldırır"], ["sag", "arti", "Sütun ekle; sürükleyince birden çok sütun ekler ya da sondaki boş sütunları kaldırır"],
+     ["kose", "kose", "Sürükleyerek satır ve sütunu birlikte ekleyin ya da sondaki boş olanları kaldırın"]]
+        .forEach(x => { const b = dg("nt-tk-" + x[0], x[1], x[2]); b.addEventListener("mousedown", e => ntTkSurukleBasla(e, x[0]));
+            b.addEventListener("click", e => { if (e.detail === 0) { ntGecmisIsle(); ntTkTek(x[0]); ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); } });      /* (klavye) */
+            kat.appendChild(b); });
+    [["satir", "Satır: üste / alta ekle, sil"], ["sutun", "Sütun: sola / sağa ekle, sil"]].forEach(x => { const b = dg("nt-tk-" + x[0], "tut", x[1]); b.setAttribute("aria-haspopup", "true");
+        b.addEventListener("mousedown", e => e.preventDefault()); b.onclick = () => { NT_TK.menu = NT_TK.menu === x[0] ? "" : x[0]; ntTkMenuCiz(); ntTkYerlestir(); }; kat.appendChild(b); });
+    const boyut = elYap("span", "nt-tk-boyut", ""), menu = elYap("div", "nt-tk-menu");
+    boyut.hidden = true; menu.hidden = true; menu.setAttribute("role", "menu");
+    menu.addEventListener("mouseenter", () => clearTimeout(NT_TK.gizle));
+    kat.append(boyut, menu);
+    sag.appendChild(kat);
+    NT_TK.tablo = null; NT_TK.hucre = null; NT_TK.surukle = null; NT_TK.menu = "";
+    metin.addEventListener("mousemove", e => { if (NT_TK.surukle || NT_TK.menu) return;
+        const h = e.target && e.target.closest ? e.target.closest("td, th") : null;
+        if (h && metin.contains(h)) { clearTimeout(NT_TK.gizle); if (NT_TK.hucre !== h) { NT_TK.tablo = h.closest("table"); NT_TK.hucre = h; ntTkYerlestir(); } }
+        else if (NT_TK.tablo && !(e.target && e.target.closest && e.target.closest("table") === NT_TK.tablo)) ntTkGizleBekle(); });
+    metin.addEventListener("mouseleave", ntTkGizleBekle);
+    metin.addEventListener("scroll", ntTkYerlestir, { passive: true });
+}
+/* Fare tablodan (ve denetimlerden) ayrılınca kısa süre sonra gizlenir; imleç bir tablodaysa onun denetimleri görünür kalır. */
+function ntTkGizleBekle() {
+    clearTimeout(NT_TK.gizle);
+    NT_TK.gizle = setTimeout(() => { if (NT_TK.surukle || NT_TK.menu) return;
+        const h = ntYakin("td, th");
+        NT_TK.tablo = h ? h.closest("table") : null; NT_TK.hucre = h || null;
+        ntTkYerlestir(); }, 450);
+}
+/* (imleç tabloya girince denetimler görünür; içerik değişince yerleri yenilenir: ntAracDurum'dan çağrılır) */
+function ntTkImlec() {
+    if (!ntEl(".nt-tk")) return;
+    if (!NT_TK.surukle && !NT_TK.menu && (!NT_TK.tablo || !NT_TK.tablo.isConnected)) { const h = ntYakin("td, th"); NT_TK.tablo = h ? h.closest("table") : null; NT_TK.hucre = h || null; }
+    ntTkYerlestir();
+}
+function ntTkYerlestir() {
+    const kat = ntEl(".nt-tk"), m = ntMetinEl();
+    if (!kat || !m) return;
+    let t = NT_TK.tablo, h = NT_TK.hucre;
+    if (t && (!t.isConnected || !m.contains(t))) { t = NT_TK.tablo = null; h = NT_TK.hucre = null; NT_TK.menu = ""; ntTkMenuCiz(); }
+    if (t && (!h || !h.isConnected || h.closest("table") !== t)) h = NT_TK.hucre = t.rows[0] ? t.rows[0].cells[0] : null;
+    kat.hidden = !t;
+    if (!t) return;
+    const o = ekranOlcegi(), k = kat.getBoundingClientRect(), tr = t.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    const K = 15 * o, B = 2 * o, el = x => kat.querySelector(".nt-tk-" + x);
+    const koy = (e, x, y, w, hh, gor) => { e.hidden = !gor; if (!gor) return; e.style.left = ((x - k.left) / o) + "px"; e.style.top = ((y - k.top) / o) + "px"; e.style.width = (w / o) + "px"; e.style.height = (hh / o) + "px"; };
+    const ust = Math.max(tr.top, mr.top), alt = Math.min(tr.bottom, mr.bottom), altGor = tr.bottom >= mr.top && tr.bottom + B + K <= mr.bottom + 1, sagGor = alt - ust > 22 * o && tr.right + B + K <= mr.right + 1;
+    koy(el("alt"), tr.left, tr.bottom + B, tr.width, K, altGor);
+    koy(el("sag"), tr.right + B, ust, K, alt - ust, sagGor);
+    koy(el("kose"), tr.right + B, tr.bottom + B, K, K, altGor && sagGor);
+    const hr = h ? h.getBoundingClientRect() : null;
+    koy(el("satir"), tr.left - K - B, hr ? hr.top : 0, K, hr ? hr.height : 0, !!hr && hr.top >= mr.top - 1 && hr.bottom <= mr.bottom + 1 && tr.left - K - B >= mr.left);
+    koy(el("sutun"), hr ? hr.left : 0, tr.top - K - B, hr ? hr.width : 0, K, !!hr && tr.top - K - B >= mr.top - 1);
+    const menu = kat.querySelector(".nt-tk-menu"), dg = NT_TK.menu ? el(NT_TK.menu) : null;
+    if (dg && !dg.hidden && !menu.hidden) { const dr = dg.getBoundingClientRect(); menu.style.left = ((NT_TK.menu === "satir" ? dr.right + B : dr.left) - k.left) / o + "px"; menu.style.top = ((NT_TK.menu === "satir" ? dr.top : dr.bottom + B) - k.top) / o + "px"; }
+    else if (NT_TK.menu && (!dg || dg.hidden)) { NT_TK.menu = ""; ntTkMenuCiz(); }
+    const boyut = kat.querySelector(".nt-tk-boyut");
+    boyut.hidden = !NT_TK.surukle;
+    if (NT_TK.surukle) { boyut.textContent = t.rows.length + " satır × " + ntTabloIzgara(t).en + " sütun"; boyut.style.left = ((tr.right - k.left) / o) + "px"; boyut.style.top = ((Math.min(tr.bottom, mr.bottom - 40 * o) + B + K + 4 * o - k.top) / o) + "px"; }
+}
+/* Tek tık: «alt» bir satır, «sag» bir sütun, «kose» ikisini ekler. */
+function ntTkTek(tur) {
+    const t = NT_TK.tablo;
+    if (!t) return;
+    let tamam = true;
+    if (tur !== "sag") tamam = !!ntTabloSatirEkle(t, t.rows.length) && tamam;
+    if (tur !== "alt") tamam = ntTabloSutunEkle(t, ntTabloIzgara(t).en) && tamam;
+    NT.aracHata = tamam ? "" : NT_TABLO_SINIR_YAZI; ntAracBilgi();
+}
+/* Sürükleme: hedef satır / sütun sayısına kadar SONA eklenir; küçültürken yalnız sondaki BOŞ satır / sütun kalkar. */
+function ntTkAyarla(t, satir, sutun) {
+    let g = 0;
+    if (satir !== null) { satir = Math.max(1, Math.min(NT_TABLO_EN_COK.satir, satir));
+        while (t.rows.length < satir && g++ < 400) if (!ntTabloSatirEkle(t, t.rows.length)) break;
+        while (t.isConnected && t.rows.length > satir && t.rows.length > 1 && g++ < 800 && ntSatirBosMu(t, t.rows.length - 1)) ntTabloSatirSil(t, t.rows.length - 1); }
+    if (sutun !== null && t.isConnected) { sutun = Math.max(1, Math.min(NT_TABLO_EN_COK.sutun, sutun));
+        let en = ntTabloIzgara(t).en;
+        while (en < sutun && g++ < 1200) { if (!ntTabloSutunEkle(t, en)) break; en++; }
+        while (t.isConnected && en > sutun && en > 1 && g++ < 1600 && ntSutunBosMu(t, en - 1)) { ntTabloSutunSil(t, en - 1); en--; } }
+}
+function ntTkSurukleBasla(e, tur) {
+    e.preventDefault();
+    const t = NT_TK.tablo;
+    if (!t || e.button) return;
+    const o = ekranOlcegi(), son = t.rows[t.rows.length - 1].getBoundingClientRect();
+    NT_TK.surukle = { tur: tur, x: e.clientX, y: e.clientY, satir: t.rows.length, sutun: ntTabloIzgara(t).en, adimY: Math.max(18 * o, son.height), adimX: 56 * o, oynadi: false, once: t.outerHTML };
+    NT_TK.menu = ""; ntTkMenuCiz();
+    ntGecmisIsle();
+    document.addEventListener("mousemove", ntTkSurukle, true);
+    document.addEventListener("mouseup", ntTkBirak, true);
+    document.getElementById("not-kok").classList.add("nt-tk-suruklenir");
+}
+function ntTkSurukle(e) {
+    const s = NT_TK.surukle, t = NT_TK.tablo;
+    if (!s || !t || !t.isConnected) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) s.oynadi = true;
+    if (!s.oynadi) return;
+    ntTkAyarla(t, s.tur !== "sag" ? s.satir + Math.round(dy / s.adimY) : null, s.tur !== "alt" ? s.sutun + Math.round(dx / s.adimX) : null);
+    ntTkYerlestir();
+}
+function ntTkBirak() {
+    const s = NT_TK.surukle, t = NT_TK.tablo;
+    document.removeEventListener("mousemove", ntTkSurukle, true);
+    document.removeEventListener("mouseup", ntTkBirak, true);
+    const kok = document.getElementById("not-kok");
+    if (kok) kok.classList.remove("nt-tk-suruklenir");
+    NT_TK.surukle = null;
+    if (!s || !t || !t.isConnected) { ntTkYerlestir(); return; }
+    if (!s.oynadi) ntTkTek(s.tur);
+    if (t.outerHTML !== s.once) { ntIcerikDegisti(true); ntGecmisIsle(); }
+    ntAracDurum();
+}
+function ntTkMenuCiz() {
+    const mn = ntEl(".nt-tk-menu");
+    if (!mn) return;
+    mn.textContent = "";
+    const t = NT_TK.tablo, h = NT_TK.hucre, p = t && h && NT_TK.menu ? ntTabloIzgara(t).yer.get(h) : null;
+    mn.hidden = !p;
+    ["satir", "sutun"].forEach(x => { const b = ntEl(".nt-tk-" + x); if (b) b.setAttribute("aria-expanded", p && NT_TK.menu === x ? "true" : "false"); });
+    if (!p) { NT_TK.menu = ""; return; }
+    const baslik = [...t.rows[p.r].cells].every(c => c.tagName === "TH");
+    (NT_TK.menu === "satir" ? [baslik ? null : ["ust", "Üste Satır Ekle"], ["alt", "Alta Satır Ekle"], ["sil", "Satırı Sil"]] : [["sol", "Sola Sütun Ekle"], ["sag", "Sağa Sütun Ekle"], ["sil", "Sütunu Sil"]]).filter(Boolean)
+        .forEach(x => { const b = elYap("button", "nt-tk-oge nt-tk-" + NT_TK.menu + "-" + x[0], x[1]); b.type = "button"; b.setAttribute("role", "menuitem");
+            b.addEventListener("mousedown", e => e.preventDefault()); b.onclick = () => ntTkIslem(NT_TK.menu, x[0]); mn.appendChild(b); });
+}
+function ntTkIslem(tur, is) {
+    const t = NT_TK.tablo, h = NT_TK.hucre, p = t && h ? ntTabloIzgara(t).yer.get(h) : null;
+    NT_TK.menu = "";
+    if (!p) { ntTkMenuCiz(); return; }
+    ntGecmisIsle();
+    let tamam = true;
+    if (tur === "satir") { if (is === "sil") ntTabloSatirSil(t, p.r); else tamam = !!ntTabloSatirEkle(t, is === "ust" ? p.r : p.r + p.rs); }
+    else if (is === "sil") ntTabloSutunSil(t, p.c); else tamam = ntTabloSutunEkle(t, is === "sol" ? p.c : p.c + p.cs);
+    NT.aracHata = tamam ? "" : NT_TABLO_SINIR_YAZI; ntAracBilgi();
+    ntTkMenuCiz();
+    ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+}
+/* (menü: dışına basınca / Esc ile kapanır; pencere boyu değişince denetimlerin yeri yenilenir) */
+document.addEventListener("mousedown", e => { if (!NT_TK.menu) return; const t = e.target; if (t && t.closest && (t.closest(".nt-tk-menu") || t.closest(".nt-tk-satir") || t.closest(".nt-tk-sutun"))) return; NT_TK.menu = ""; ntTkMenuCiz(); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && NT_TK.menu) { NT_TK.menu = ""; ntTkMenuCiz(); } });
+window.addEventListener("resize", () => { if (NT_TK.tablo) ntTkYerlestir(); });
 function ntAracCiz(kap) {
     kap.textContent = "";
     NT_SERIT.filter(x => x[0] !== "duzen").forEach(x => { const p = elYap("div", "nt-sp nt-sp-" + x[0]); p.id = "nt-sp-" + x[0]; p.dataset.sekme = x[0]; p.setAttribute("role", "group"); p.setAttribute("aria-label", x[1]); p.hidden = x[0] !== "giris";
@@ -33755,6 +34041,10 @@ function ntAracCiz(kap) {
         /* (açılır pencereden bir araç seçilince pencere kapanır) */
         if (x[0] !== "giris") p.addEventListener("click", e => { if (e.target && e.target.closest && e.target.closest(".nt-ab")) setTimeout(() => { if (NT.serit === x[0]) ntSeritSec(""); }, 0); });
         kap.appendChild(p); });
+    /* «Tablo» penceresi (boyut seçici + seçili yazıdan tablo): «Ekle» > «Tablo» açar; açılırken çizilir */
+    const tb = elYap("div", "nt-sp nt-sp-tablo");
+    tb.id = "nt-sp-tablo"; tb.dataset.sekme = "tablo"; tb.setAttribute("role", "group"); tb.setAttribute("aria-label", "Tablo ekle"); tb.hidden = true;
+    kap.appendChild(tb);
     const ek = elYap("div", "nt-arac-ek");
     ek.hidden = true;
     kap.appendChild(ek);
@@ -33763,6 +34053,7 @@ function ntAracCiz(kap) {
 function ntAracDurum() {
     const kap = ntEl(".nt-arac"), el = ntMetinEl();
     if (!kap || !el) return;
+    ntTkImlec();                                     /* (tablonun kenar denetimleri: imleç tablodaysa görünür; yerleri yenilenir) */
     const s = window.getSelection(), icinde = !!(s.rangeCount && el.contains(s.anchorNode));
     const durum = k => { try { return icinde && document.queryCommandState(k); } catch (e) { return false; } };
     const bas = (k, v) => { const b = kap.querySelector(".nt-ab-" + k); if (b) b.setAttribute("aria-pressed", v ? "true" : "false"); };
@@ -34995,6 +35286,7 @@ function ntCiz() {
         ntGorselBagla(metin, a.id);
         ntCipleriGuncelle(metin);
         ntDuzenleyiciKur(metin);
+        ntTkKur(sag, metin);
         const alt = ntAltKur(metin, true);
         const surPanel = elYap("div", "nt-surum-panel");
         surPanel.hidden = true;
@@ -37969,7 +38261,7 @@ function ttSayfaCiz() {
    sayfadaki GERÇEK düğmelerin aynısıdır (aynı sınıf ve simgeler; burada basılmaz), şerit ve tahta araçları tanımlarından
    üretilir: sayfa değişince kılavuzdaki görünüm de değişir. Metinler elle yazılmıştır; yeni düğme eklenince buraya da eklenir. */
 const AS_KL = (() => {
-    const D = (y, ana) => ["dugme", y, ana], C = (y, s) => ["cip", y, s], T = (...t) => ["tus"].concat(t), S = k => ["serit", k], I = k => ["tt", k], Y = y => ["yazi", y], P = (k, y) => ["panel", k, y];
+    const D = (y, ana) => ["dugme", y, ana], C = (y, s) => ["cip", y, s], T = (...t) => ["tus"].concat(t), S = k => ["serit", k], I = k => ["tt", k], Y = y => ["yazi", y], P = (k, y) => ["panel", k, y], TK = k => ["tk", k];
     const notlar = {
         harita: [["sol", "1", "Sol Panel", "Notlar, klasörler, arama"], ["bas", "2", "Not Başlığı", "Ad, kaydet, sürümler, dışa aktar, sil"], ["yer", "3", "Yer, Etiketler, İşaretler", "Klasör, üst sayfa, etiket, Yalnız Ben, Şablon"],
             ["serit", "4", "Araç Çubuğu", "Stil, yazı tipi, biçim, liste, hizalama, Ekle, Bul"], ["yazi", "5", "Yazı Alanı", "Notun kendisi; «/» ile hızlı ekleme"], ["alt", "6", "Alt Satır ve Dil Modeli", "Sayaç, Mod, geri al, yakınlaştırma, öneriler"]],
@@ -38019,7 +38311,9 @@ const AS_KL = (() => {
                 [[P("ekle")], "Ekle", "Nota eklenebilecek her şeyi tek pencerede açar (aşağıdaki «Ekle» bölümü). Birini seçince pencere kapanır; Esc, dışarı tıklamak ya da düğmeye yeniden basmak da kapatır."],
                 [[S("bul")], "Bul / Değiştir", "Arama çubuğunu açar (Ctrl+F): eşleşmeler yazıda işaretlenir, Enter ile gezilir; «Değiştir» sıradakini, «Tümünü Değiştir» hepsini değiştirir."] ] },
             { no: "4", ad: "Araç Çubuğu · «Ekle» Penceresi", satirlar: [
-                [[S("tablo")], "Tablo", "İmlecin olduğu yere tablo ekler. İmleç tablodayken araç çubuğunun altında tablo araçları çıkar: satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
+                [[S("tablo")], "Tablo", "Tablo penceresini açar: kareli ızgarada fareyi SÜRÜKLEYEREK ya da tıklayarak satır × sütun seçilir (klavyede ok tuşları, Enter). Seçilen boyut ızgaranın altında yazar; bırakınca tablo imlecin olduğu yere eklenir, ilk satırı başlıktır. İmleç bir tablodaysa yeni tablo onun altına konur."],
+                [[C("Kendiliğinden", 1), C("Virgül"), D("Tabloya Çevir", 1)], "Seçili Yazıdan Tablo («Tablo» penceresi)", "Notta SEÇİLİ satırları tabloya çevirir: her satır bir tablo satırı olur, hücreler ayraçla bölünür (Kendiliğinden, Sekme, Noktalı Virgül, Virgül, Dikey Çizgi). «İlk Satır Başlık» çipi ilk satırı başlık yapar. Olacak tablonun boyutu düğmenin yanında yazar; yazı seçili değilse düğme kapalıdır."],
+                [[Y("Satır Ekle"), Y("A → Z")], "Tablo araçları", "İmleç tablodayken araç çubuğunun altında çıkar: satır / sütun ekle ve sil, «Sağla Birleştir», «Altla Birleştir», «Ayır», «A → Z», «Z → A» (imlecin sütununa göre sıralar), «Toplam Satırı», «Tabloyu Sil». Excel'den kopyalanan hücreler yapıştırılınca tablo olur."],
                 [[S("gorsel")], "Görsel", "Dosyadan görsel seçtirir (PNG, JPEG, GIF, WebP). Görseli panodan yapıştırabilir ya da yazıya sürükleyebilirsiniz. Görsele tıklayınca boyut (%25 – %100) ve hizalama araçları çıkar."],
                 [[S("tahta")], "Tasarım Tahtası", "Tahtalarınızı çip olarak listeler; seçtiğiniz tahtanın GÜNCEL çizimi nota resim olarak girer (tahta değişince resim de değişir). Resme tıklayınca «Tahtayı Aç» ve «Nottan Çıkar» çıkar."],
                 [[S("bag"), T("Ctrl", "K")], "Bağlantı", "Seçili yazıya web adresi, başka bir not ya da tahta bağlar. Bağlantı yazıda Ctrl + tıklamayla açılır."],
@@ -38031,6 +38325,9 @@ const AS_KL = (() => {
                 [[S("sayfasonu"), T("Ctrl", "Enter")], "Sayfa Sonu", "İmlecin olduğu paragraftan sonra yeni sayfa başlatır. Word modunda sonraki yazı yeni kâğıtta başlar; Word ve PDF çıktısında da sayfa kesilir."] ] },
             { no: "5", ad: "Yazı Alanı", satirlar: [
                 [[T("/")], "Hızlı ekleme menüsü", "Boş satırın başında «/» yazınca blok türleri listelenir: Başlık 1 – 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç çizgisi, görsel, Tasarım Tahtası, çalışma özeti, yapışkan not, sayfa sonu. Yazmaya devam ederek süzün, ok tuşlarıyla seçin, Enter ile ekleyin, Esc ile kapatın."],
+                [[TK("alt"), TK("sag")], "Tablonun «+» çubukları", "Fare tablonun üstündeyken (ya da imleç tablodayken) tablonun ALTINDA ve SAĞINDA çıkar. Tıklayınca sona bir satır / sütun ekler. SÜRÜKLEYİNCE birden çok ekler; geri sürükleyince yalnız sondaki BOŞ satır / sütunlar kalkar (dolu olan silinmez). Sürüklerken tablonun boyutu yazar."],
+                [[TK("kose")], "Tablonun köşe tutamağı", "Çapraz sürükleyince satır ve sütun BİRLİKTE eklenir ya da boş olanlar kalkar; tıklayınca birer tane ekler."],
+                [[TK("satir")], "Satır / sütun tutamağı", "Farenin olduğu satırın solunda ve sütunun üstünde çıkar; basınca menü açılır: «Üste Satır Ekle», «Alta Satır Ekle», «Satırı Sil» ya da «Sola Sütun Ekle», «Sağa Sütun Ekle», «Sütunu Sil»."],
                 [[Y("Sayfa adı")], "Sayfa çipi", "Yazının içindeki çerçeveli not adıdır. TEK tıklayınca o not açılır. Yazısı hedef notun güncel adıdır; hedef silinmişse üstü çizili görünür."],
                 [[T("Ctrl", "tıklama")], "Bağlantıyı açma", "Web bağlantısı yeni sekmede, not / tahta bağlantısı uygulamanın içinde açılır."],
                 [[T("Ctrl", "tekerlek")], "Yakınlaştırma", "Fare yazının üstündeyken Ctrl + tekerlek yakınlaştırır / uzaklaştırır."],
@@ -38156,6 +38453,7 @@ function asKlOrnek(o) {
         t = t || ek; if (!t) return elYap("span", "as-kl-yazi", o[1]);
         e = ntAracDugme(t[0], t[1], t[2], t[3], () => {}, t[4]); }
     else if (o[0] === "tt") { e = elYap("span", "tt-dg as-kl-tt"); e.appendChild(ttIkon(o[1])); }
+    else if (o[0] === "tk") { e = elYap("span", "nt-tk-dg as-kl-tk as-kl-tk-" + o[1]); e.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NT_TK_SIMGE[{ alt: "arti", sag: "arti", kose: "kose", satir: "tut" }[o[1]]] + "</svg>"; }
     else if (o[0] === "panel") { e = ntPanelDugme(o[1]); if (o[2]) e.querySelector(".nt-serit-ad").textContent = o[2]; ["aria-haspopup", "aria-expanded", "aria-controls"].forEach(a_ => e.removeAttribute(a_)); delete e.dataset.sekme; if (o[1] === "duzen") e.classList.add("as-kl-yukari"); }
     else return elYap("span", "as-kl-yazi", o[1]);
     if (e.tagName === "BUTTON") { e.tabIndex = -1; e.onclick = null; e.removeAttribute("title"); }
