@@ -63,6 +63,7 @@ TAHTA_EN_COK = 200
 AD_EN_UZUN = 80
 OGE_EN_COK = 1500
 NOKTA_EN_COK = 2000             # serbest cizimde bir ogedeki en cok nokta
+KIRP_EN_COK = 0.95              # resmin bir yonde kesilebilen en buyuk bolumu (oran)
 ARA_EN_COK = 12                 # kirik cizginin (ok / cizgi) en cok kosesi
 METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "ucgen": 500, "silindir": 500, "paralel": 500, "altigen": 500, "not": 1000,
                  "yazi": 2000, "ok": 200, "cizgi": 200}
@@ -242,11 +243,19 @@ def dogrula(ogeler):
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), metin=_yazi(o.get("metin"), METIN_EN_UZUN[tur]),
                      boy=o.get("boy") if o.get("boy") in YAZI_BOYLARI else 18)
             t.pop("kalin")
+            gen = o.get("g")            # serbest yazinin GENISLIGI (istege bagli): verilmisse yazi o genislige sarilir
+            if isinstance(gen, (int, float)) and not isinstance(gen, bool) and gen == gen and 20 <= gen <= KONUM_SINIRI:
+                t["g"] = round(float(gen), 2)
         elif tur == "resim":
             if not _GORSEL_KIMLIK.match(str(o.get("gorsel") or "")):
                 raise AdimHatasi("Tahta kaydedilemedi: bir resmin kimliği bozuk.")
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ), gorsel=str(o["gorsel"]))
             t.pop("kalin")
+            # KIRPMA (istege bagli): [sol, ust, sag, alt] = resmin her kenarindan kesilen bolum, tam boyuna ORAN olarak
+            kirp = o.get("kirp")
+            if (isinstance(kirp, list) and len(kirp) == 4 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v <= KIRP_EN_COK for v in kirp)
+                    and kirp[0] + kirp[2] <= KIRP_EN_COK and kirp[1] + kirp[3] <= KIRP_EN_COK and any(v > 0 for v in kirp)):
+                t["kirp"] = [round(float(v), 4) for v in kirp]
         elif tur == "cerceve":      # adli bolum: kutu + ad (tek satir). Dondurulmez, ok baglanmaz.
             t.update(x=_sayi(o.get("x"), "x"), y=_sayi(o.get("y"), "y"), g=_sayi(o.get("g"), "genişlik", BOYUT_EN_AZ), h=_sayi(o.get("h"), "yükseklik", BOYUT_EN_AZ),
                      metin=re.sub(r"\s+", " ", _yazi(o.get("metin"), CERCEVE_AD_UZUN)).strip())

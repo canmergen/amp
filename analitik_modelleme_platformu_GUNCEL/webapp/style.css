@@ -8314,6 +8314,13 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-sunum-cubuk { left: 50%; bottom: 14px; transform: translateX(-50%); align-items: center; gap: 4px; padding: 4px 8px; max-width: calc(100% - 24px); }
 .tt-sunum-yer { min-width: 64px; max-width: 420px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: var(--fs-kucuk); font-weight: 700; font-variant-numeric: tabular-nums; }
 body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmenin görünürlüğü satır içi stille verilir) */
+/* BİÇİM PANELİ başlığı ve daraltılmış hali (altındaki çizim görünsün) */
+.tt-panel-ust { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: -4px -4px 0; }
+.tt-panel-ad { padding-left: 4px; font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+.tt-panel-ust .tt-dg { width: 26px; height: 26px; }
+.tt-panel.tt-panel-kapali { width: auto; padding: 6px 8px; overflow: visible; }
+.tt-panel.tt-panel-kapali .tt-panel-ust { margin: 0; }
+.tt-sc.tt-yazili { width: auto; min-width: 54px; padding: 0 8px; font-size: var(--fs-kucuk); font-weight: 700; }
 .tt-menu-ayrac { flex: 0 0 auto; height: 2px; margin: 4px 2px; background: var(--kenar-guclu); border-radius: 1px; }
 .tt-menu-zemin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 34px; padding: 2px 10px; font-size: var(--fs-kucuk); font-weight: 600; }
 .tt-menu-zemin > .tt-menu-ad { flex: 0 0 52px; }
@@ -8340,4 +8347,4 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s74a02bb8e8; }
+:root { --amp-stil-surum: s76127327c1; }

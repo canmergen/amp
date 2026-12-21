@@ -7429,3 +7429,18 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Tahta silindiyse notta «Tahta bulunamadı» yer tutucusu görünür; çizimi olmayan tahtada «… tahtası boş» yazar.
 - Word çıktısında gömülü tahta PNG resme çevrilerek, PDF çıktısında çizim olarak yer alır.
 - Sınır: tahtanın İÇİNDEKİ resimler nottaki küçük resimde yer tutucu olarak görünür.
+
+## Tasarım Tahtası: panel daraltma, serbest yazıda genişlik, resim kırpma
+
+- BİÇİM PANELİ: başlığında «Biçim» ve ok düğmesi vardır; düğme paneli küçük bir başlığa daraltır / yeniden açar. Panel
+  darken altında kaldığı yer (tahtanın sol kenarı) görünür ve oraya çizilebilir. Tercih tarayıcıda saklanır
+  (`amp_tt_ayar.panelKapali`).
+- SERBEST YAZIDA GENİŞLİK: tek yazı seçiliyken iki yanında genişlik tutamağı çıkar. Sürüklenince yazıya genişlik (`g`)
+  verilir ve yazı o genişliğe sarılır (`ttYaziSatirlari`); sağ tık → «Genişliği Otomatik Yap» genişliği kaldırır.
+  Genişliği olmayan (eski) yazı eskisi gibi yalnız satır sonlarından bölünür. Sunucu `g` değerini 20'den küçükse atar.
+- RESİM KIRPMA: resimde `kirp: [sol, üst, sağ, alt]` alanı, her kenardan kesilen bölümü resmin tam boyuna ORAN olarak
+  tutar (en çok 0,95). Özgün resim dosyası değişmez; kutu resmin görünen bölümüdür.
+  - Paneldeki «Kırp» (ya da sağ tık → «Kırp») kırpma kipini açar: boyut tutamakları resmi ölçeklemez, KIRPAR; resmin
+    tamamı soluk görünür; tam boyun dışına çıkılamaz. Esc, yeniden «Kırp» ya da seçimi bırakmak kipi bitirir.
+  - Kip dışında boyutlandırınca resim ölçeklenir, oranlar aynı kalır. «Sıfırla» kırpmayı kaldırır.
+  - Sunucu (`tasarim.dogrula`) bozuk / sınır dışı kırpmayı atar (resim tam görünür). Dışa aktarılan çizimde korunur.
