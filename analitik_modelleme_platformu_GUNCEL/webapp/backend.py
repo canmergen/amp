@@ -1537,6 +1537,7 @@ def mesaj_endpoint():
         # "adim": sohbetteki bir blogun sag ustundeki Geri Dön dugmesi.
         # Dogrudan o adima doner (yalnizca GERIYE; bkz. _hedefe_don).
         hedef_adim = istek.get("adim")
+        _bitmisti = durum.get("bekleyen") == "bitti"     # (adim gunlugu: calisma BU turda mi tamamlandi)
         cevap = akis.mesaj_isle(durum, mesaj,
                                 dogrulama if isinstance(dogrulama, dict)
                                 else None,
@@ -1587,6 +1588,26 @@ def mesaj_endpoint():
         _liste = durum.get("_tamamlananlar") or (
             [durum["_tamamlanan"]] if durum.get("_tamamlanan") else [])
         _kalan = (cevap or "").strip()
+        # ONAYLANAN ADIM NOTA DUSER: bu turda tamamlanan her adim calismanin «Günlük» notuna eklenir (fe_agent/notlar.py:
+        # adimlari_gunluge_yaz; dil modeli YOK, bilgiler calismanin kaydindan). Son adim onaylaninca siradaki adim olmadigi
+        # icin tamamlananlar listesine girmez: «bitti»ye BU turda gecildiyse o adim da yazilir. Not yazilamazsa adim DURMAZ.
+        try:
+            _biten = [_t_.get("adim") for _t_ in _liste if isinstance(_t_, dict) and _t_.get("adim")]
+            _son_bitti = durum.get("bekleyen") == "bitti" and not _bitmisti
+            if _son_bitti and _adim and _adim not in _biten:
+                _biten.append(_adim)
+            if _biten and _v_mi(calisma):
+                from fe_agent import notlar as _notlar
+                _kul = _kullanici_on_eki()
+                _ortak_alana_tanit(_kul)
+                _gn = _notlar.adimlari_gunluge_yaz(
+                    _kul, {"id": calisma, "olusturma": str((_calisma_kaydi_oku().get(calisma) or {}).get("olusturma") or "")},
+                    durum, _biten, bitti=_son_bitti)
+                if _gn:
+                    govde["gunluk_not"] = _gn["id"]
+                    govde["gunluk_ek"] = _gn["ek"]
+        except Exception as _e:                         # pylint: disable=broad-except
+            _LOG.warning("Adim gunlugu yazilamadi: %s", _e)
         govde["tamamlananlar"] = []
         for _tamam in _liste:
             if not (_tamam.get("adim") and (_tamam.get("metin") or "").strip()):

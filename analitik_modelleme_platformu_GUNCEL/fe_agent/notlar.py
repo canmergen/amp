@@ -176,6 +176,8 @@ def _ozet(kayit):
         o["acik_is"] = acik_is
     if _bag(kayit.get("bag")):
         o["bag"] = _bag(kayit.get("bag"))
+    if _gunluk(kayit.get("gunluk")):        # (calismanin ADIM GUNLUGU: onaylanan adimlar bu nota eklenir; listeden bulunur)
+        o["gunluk"] = _gunluk(kayit.get("gunluk"))
     baglar = not_icerik.baglar(kayit.get("icerik")) if kayit.get("icerik") else []
     if baglar:                  # (notun BAGLANDIGI notlar: «bu nota bağlananlar» listesi dosyalari okumadan cikar)
         o["baglar"] = baglar[:60]
@@ -1092,6 +1094,87 @@ def calisma_ozeti(durum, calisma=""):
     return {"ad": CO.calisma_adi(calisma), "kunye": CO.kunye(durum, calisma, agac),
             "fazlar": [{"no": f["no"], "baslik": f["baslik"], "ozet": f["ozet"],
                         "adimlar": [{"kod": a["kod"], "baslik": a["baslik"], "aciklama": a["aciklama"], "hal": a["hal"], "yapilanlar": a["yapilanlar"]} for a in f["adimlar"]]} for f in agac]}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ADIM GUNLUGU: Model Platformu'nda ONAYLANAN (tamamlanan) her adim, o calismanin «Günlük» notuna KENDILIGINDEN eklenir.
+# Karar kaydi modelin yaninda dursun diye: hangi adim ne zaman onaylandi ve o adimda ne yapildi.
+#   - Yazilan bilgi KODDAN gelir: adimin kodu, basligi ve calismanin kaydindan cikarilan «yapilanlar» (calisma_ozeti.py;
+#     «Çalışma Özeti Ekle» ile AYNI kaynak). Dil modeli YOKTUR, adimin sohbet metni yazilmaz.
+#   - Gunluk ilk onayda acilir, «Yalnız Ben» baslar (kendiliginden yazilan icerik sahibi bakmadan ortak alana cikmaz);
+#     sahibi isterse paylasir, altina / arasina kendi notunu yazar. Yeni girdi her zaman notun SONUNA eklenir.
+#   - Bir adim geri donulup yeniden onaylanirsa YENI bir girdi eklenir (gunluk olaylarin sirasidir, eskisi silinmez).
+#   - Not karakter sinirina dayanirsa devami yeni bir gunluk notunda surer («... Günlüğü (2)»).
+#   - Gunluk silinirse siradaki onayda yeniden acilir. Yazilamazsa adim DURMAZ (cagiran taraf hatayi yutar, kaydeder).
+# ---------------------------------------------------------------------------------------------------------------------
+def _gunluk(g):
+    """Notun bir calismanin gunlugu oldugunu soyleyen isaret: {"calisma", "olusturma", "sira"}; gecersizse None."""
+    if not isinstance(g, dict) or not _CALISMA_KIMLIK.match(str(g.get("calisma") or "")):
+        return None
+    try:
+        sira = max(1, int(g.get("sira") or 1))
+    except (TypeError, ValueError):
+        sira = 1
+    return {"calisma": str(g["calisma"]), "olusturma": str(g.get("olusturma") or "")[:40], "sira": sira}
+
+
+def gunluk_notlari(kullanici, calisma):
+    """Calismanin (silinmemis) gunluk notlari, sira numarasiyla artan: [liste satiri]. calisma: {"id", "olusturma"}."""
+    c = _gunluk({"calisma": (calisma or {}).get("id"), "olusturma": (calisma or {}).get("olusturma")})
+    if not c:
+        return []
+    uyan = [x for x in DEFTER.liste(kullanici) if _gunluk(x.get("gunluk")) and x["gunluk"].get("calisma") == c["calisma"]
+            and str(x["gunluk"].get("olusturma") or "") == c["olusturma"]]
+    return sorted(uyan, key=lambda x: _gunluk(x["gunluk"])["sira"])
+
+
+def _gunluk_girdisi(adim, simdi, bitti=False):
+    """Bir adimin gunluk girdisi (HTML): baslik, onay ani, kayittan cikan «yapilanlar»."""
+    e = html_mod.escape
+    baslik = ("%s %s" % (adim.get("kod") or "", adim.get("baslik") or "")).strip() or "Adım"
+    an = time.strftime("%d.%m.%Y %H:%M", time.localtime(simdi))
+    h = "<h2>%s</h2><p><em>Onaylandı: %s%s</em></p>" % (e(baslik), an, " · Çalışma tamamlandı" if bitti else "")
+    yapilan = [str(s).strip() for s in (adim.get("yapilanlar") or []) if str(s).strip()]
+    if yapilan:
+        h += "<ul>%s</ul>" % "".join("<li>%s</li>" % e(s) for s in yapilan)
+    return h
+
+
+def adimlari_gunluge_yaz(kullanici, calisma, durum, anahtarlar, bitti=False, simdi=None):
+    """Bu turda ONAYLANAN adimlari calismanin gunluk notuna ekler. calisma: BACKEND'in dogruladigi {"id", "olusturma"};
+    anahtarlar: tamamlanan adimlarin anahtarlari (sirayla); bitti: son adim onaylanip calisma tamamlandi (son anahtar o
+    adimdir). Doner: {"id": yazilan gunluk notunun kimligi, "ek": eklenen girdilerin HTML'i (ekran, not ACIKSA ayni
+    girdiyi kendi kopyasina da ekler)}; yazilacak adim yoksa None."""
+    from fe_agent import calisma_ozeti as CO
+    c = _gunluk({"calisma": (calisma or {}).get("id"), "olusturma": (calisma or {}).get("olusturma")})
+    anahtarlar = [str(x) for x in (anahtarlar or []) if x]
+    if not c or not anahtarlar:
+        return None
+    simdi = time.time() if simdi is None else simdi
+    adimlar = dict((a["anahtar"], a) for f in CO.fazlar(durum) for a in f["adimlar"])
+    girdiler = [_gunluk_girdisi(adimlar[k], simdi, bitti and i == len(anahtarlar) - 1) for i, k in enumerate(anahtarlar) if k in adimlar]
+    if not girdiler:
+        return None
+    ek = not_icerik.temizle("".join(girdiler))
+    with _KILIT:
+        var = gunluk_notlari(kullanici, calisma)
+        if var:
+            son = var[-1]
+            k = DEFTER.oku(kullanici, son["id"])
+            try:
+                _kaydet(kullanici, son["id"], icerik=_icerik(k) + ek)
+                return {"id": son["id"], "ek": ek}
+            except AdimHatasi:              # (not doldu: devami yeni gunluk notunda)
+                sira = _gunluk(son["gunluk"])["sira"] + 1
+        else:
+            sira = 1
+        ad = "%s Günlüğü%s" % (CO.calisma_adi(c["calisma"]), " (%d)" % sira if sira > 1 else "")
+        icerik = not_icerik.temizle("<h1>%s</h1>%s" % (html_mod.escape(ad), ek))
+        kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad, AD_EN_UZUN, VARSAYILAN_AD), "icerik": icerik,
+                 "metin": _metin(not_icerik.duz_metin(icerik)), "olusturma": simdi, "gunluk": dict(c, sira=sira)}
+        kimlik = DEFTER.yaz(kullanici, kayit)["id"]
+        DEFTER.isaret(kullanici, kimlik, ozel=True)
+        return {"id": kimlik, "ek": ""}
 
 
 def islem(kullanici, ad, govde):

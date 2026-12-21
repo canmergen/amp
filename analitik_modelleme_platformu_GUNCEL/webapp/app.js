@@ -29452,6 +29452,7 @@ function yanitUygula(d, metin) {
        aralık kartı, onaysız zincir): her birinin metni kendi bloğuna. */
     const bitenler = (d.tamamlananlar && d.tamamlananlar.length)
         ? d.tamamlananlar : (d.tamamlanan ? [d.tamamlanan] : []);
+    if (d.gunluk_not) ntGunlukDegisti(d.gunluk_not, d.gunluk_ek);     /* (onaylanan adım çalışmanın günlük notuna yazıldı) */
     if (!hataMi) bitenler.forEach(t => {
         if (!t || !t.adim || !(t.metin || "").trim()) return;
         const tAdim = DUZ_ADIMLAR[(adimSirasiHaritasi() || {})[t.adim]] || {};
@@ -32237,6 +32238,26 @@ function notlarAc() {
         else if (ilk) ntCiz();
         else ntListeCiz();
     });
+}
+/* ADIM GÜNLÜĞÜ: Model Platformu'nda bir adım onaylanınca sunucu, çalışmanın «Günlük» notunun SONUNA o adımı ekler
+   (fe_agent/notlar.py: adimlari_gunluge_yaz). O not burada AÇIK duruyorsa bellekteki hali eskimiştir; eski hal
+   kendiliğinden kaydedilip yeni girdiyi EZMESİN diye:
+   - Notlar sayfası GÖRÜNÜYORSA (uzun süren bir adım biterken kullanıcı günlüğe bakıyor / yazıyor olabilir): aynı girdi
+     açık yazının sonuna da eklenir; yazılanlar ve imleç yerinde kalır, sıradaki kayıt girdiyi de taşır.
+   - Görünmüyorsa: not bırakılır ve Notlar'a dönülünce sunucudan yeniden açılır (Notlar'dan çıkarken bekleyen değişiklik
+     zaten kaydedilmiştir: sayfaAc → ntBirak). */
+function ntGunlukDegisti(id, ek) {
+    if (!NT.acik || NT.acik.id !== id) return;
+    const el = ntMetinEl();
+    if (acikSayfa() === "notlar" && el && el.ntAcik === NT.acik && ek) {
+        ntGecmisIsle();
+        el.insertAdjacentHTML("beforeend", ntTemizHtml(ek));
+        ntIcerikDegisti(true); ntGecmisIsle();
+        return;
+    }
+    clearTimeout(NT.zamanlayici); NT.zamanlayici = null;
+    NT.acik = null; NT.kayit = "tamam"; NT.bekleyenAc = id;
+    if (NT.yuklendi) ntCiz();
 }
 function ntAc(id) {
     return ntBirak().then(() => ntIstek("ac", { id: id })).then(j => {
@@ -39693,6 +39714,7 @@ const AS_KL = (() => {
                 [[Y("işaretli yazı")], "Yoruma bağlı yazı", "Yorum yazılan yazı sarı işaretli görünür (notun içeriği değişmez). Üstüne gelince yorum balonda okunur; tıklayınca yorum sağdaki panelde açılır. Zincir «Çözüldü» yapılınca işaret kalkar."],
                 [[Y("⋮⋮")], "Satır tutamacı", "Fare bir satırın (paragraf, başlık, liste, kod bloğu, alıntı) üstündeyken SOLUNDA, tabloda sol üst köşenin dışında çıkar. SÜRÜKLEYİNCE satır başka yere taşınır; bırakılacak yer kırmızı çizgiyle gösterilir. TIKLAYINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», «Sil». Liste bütün olarak taşınır."],
                 [[T("Alt", "Shift", "↑ / ↓")], "Satırı klavyeyle taşıma", "İmlecin olduğu satırı / bloğu bir yukarı ya da bir aşağı taşır; imleç yerinde kalır."],
+                [[Y("Çalışma 7 Günlüğü")], "Adım günlüğü (kendiliğinden)", "Model Platformu'nda bir adımı onayladığınızda o adım, çalışmanın «Günlük» notunun SONUNA kendiliğinden eklenir: adımın kodu ve adı, onay anı ve o adımda yapılanlar (çalışmanın kaydından; dil modeli yazmaz). Günlük ilk onayda açılır ve «Yalnız Ben» başlar; paylaşmak için çipi kaldırın. Araya ve altına kendi notunuzu yazabilirsiniz, yazdıklarınız korunur. Bir adıma geri dönüp yeniden onaylarsanız yeni bir girdi eklenir (eskisi silinmez). Günlüğü silerseniz sıradaki onayda yeniden açılır."],
                 [[T("Alt", "Shift", "D")], "Tarih ekleme", "İmlecin olduğu yere bugünün tarihini (gün.ay.yıl) yazar; Alt+Shift+T tarihle birlikte saati de yazar. «/» menüsünde «Bugünün tarihi» ve «Tarih ve saat» olarak da vardır."],
                 [[Y("▾ Başlık")], "Bölümü daraltma", "Fare bir başlığın üstündeyken solunda küçük üçgen çıkar: tıklayınca başlığın ALTI (aynı ya da daha üst düzeydeki bir sonraki başlığa kadar) gizlenir, başlığın sonunda «⋯» görünür; yeniden tıklayınca açılır. Satır tutamacının menüsünde «Bölümü Daralt» / «Bölümü Aç» olarak da vardır. Yalnız GÖRÜNÜMDÜR: notun içeriği değişmez, Word / PDF / Markdown çıktısına bölümün tamamı girer; hangi başlıkların kapalı olduğu bu tarayıcıda hatırlanır. Daraltılmış başlık taşınınca, çoğaltılınca ya da silinince bölümü de onunla gider."],
                 [[T("/")], "Hızlı ekleme menüsü", "Boş satırın başında «/» yazınca blok türleri listelenir: Başlık 1 – 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç çizgisi, görsel, Tasarım Tahtası, çalışma özeti, yapışkan not, sayfa sonu. Yazmaya devam ederek süzün, ok tuşlarıyla seçin, Enter ile ekleyin, Esc ile kapatın."],
