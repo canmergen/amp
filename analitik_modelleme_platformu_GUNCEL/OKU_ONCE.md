@@ -7325,3 +7325,21 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Sunumda çizim DEĞİŞTİRİLEMEZ: şekil sürüklenmez, düzenleme kısayolları ve sağ tık menüsü çalışmaz; sürükleyince tahta
   kayar. Sunumdaki kaydırma / yakınlık kaydedilmez; çıkınca tahta sunumdan önceki görünümüne döner (sunum sürerken
   kayıt olursa da önceki görünüm yazılır). Başka sayfaya geçilirse sunum kapanır.
+
+## Tasarım Tahtası: «Şemayı Açıkla» ve «Şemayı Düzelt» (dil modeli var olan çizim üzerinde)
+
+- Tahtanın altındaki «Dil Modeli» satırına kapsam çipi («Tahta: 8 şekil» / «Seçim: 3 şekil») ve iki düğme eklendi.
+  Şekil seçiliyse yalnız seçili şekiller ve ARALARINDAKİ oklar, değilse tahtadaki bütün şekiller gider.
+  Sunucuya yalnız şemanın kendisi gider (kimlik, tür, yazı, okların bağları); yer, renk, resim, yazı öğesi, serbest ok gitmez.
+- İş bölümü (`fe_agent/tasarim.py`):
+  - Şemayı KOD çıkarır (`sema_cikar`): şekiller numaralanır; iki ucu da şekle bağlı oklar alınır. En çok 24 şekil.
+  - Yapısal bulguları KOD hesaplar (`sema_bulgulari`): başlangıç, bitiş, döngü (bilgi: mavi); bağlantısız kutu, iki
+    çıkışı olmayan karar, yazısız şekil (uyarı: sarı).
+  - «Şemayı Açıkla» (`acikla`): dil modeli şemayı ve kodun bulgularını alır, yalın Türkçe ile anlatır. Şemada olmayan
+    sayı «Denetleyin» ile gösterilir. «Yapışkan Not Olarak Ekle» açıklamayı şeklin sağına not olarak koyar.
+  - «Şemayı Düzelt» (`duzelt`): dil modeli var olan şemayı ve görevi (kutuya yazılan istek; boşsa «daha okunur hale
+    getir, yeni adım uydurma, adım silme») alır, YENİ kutu / ok listesi verir; kod doğrular (`sema_dogrula`) ve
+    yerleştirir (`sema_ogeleri`). Öneri soluk gelir: «Tahtaya Ekle» eskisinin yanına çizer; «Eskisinin Yerine Koy»
+    düzeltilen şekilleri ve aralarındaki okları siler, öneriyi onların sol üst köşesine koyar (kilitli öğe silinmez; tek
+    adımda geri alınır).
+- Hiçbiri tahtaya kendiliğinden yazmaz; kayıt kullanıcının düğmesiyle olur.

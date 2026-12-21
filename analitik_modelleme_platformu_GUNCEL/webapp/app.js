@@ -34353,6 +34353,7 @@ function ttCubukYaz() {
     if (say) say.textContent = ftBinlik(TT.acik.ogeler.length) + " öğe" + (sec.length ? " · " + ftBinlik(sec.length) + " seçili" : "");
     const alan = ttEl(".tt-alan");
     if (alan) { alan.dataset.arac = TT.bosluk ? "el" : TT.arac; alan.classList.toggle("tt-kayiyor", !!(TT.is && TT.is.tur === "kaydir")); }
+    ttDmKapsamYaz();
     const govde = ttEl(".tt-govde");
     if (govde) govde.classList.toggle("tt-genis", !!TT.ayar.genis);
     const lb = ttEl(".tt-liste-btn");
@@ -35607,6 +35608,75 @@ function ttCalismaSema() {
     ttDmCiz(); ttCiz();
     ttIstek("calisma_sema", { id: TT.acik.id, calisma: OTURUM_ID }).then(j => ttOneriKoy(j, no, true));
 }
+/* ---- VAR OLAN ŞEMA ÜZERİNDE DİL MODELİ: «Şemayı Açıkla» ve «Şemayı Düzelt» (sunucu: tasarim.acikla / duzelt).
+   KAPSAM: seçimde şekil varsa yalnız seçili şekiller ve aralarındaki oklar; yoksa tahtadaki bütün şekiller. Sunucuya
+   yalnız şemanın kendisi gider (kimlik, tür, yazı, okların bağları); yer, renk ve resim gitmez.
+   AÇIKLA : şemayı ve yapısal bulguları KOD çıkarır; dil modeli anlatır. Açıklama tahtaya yapışkan not olarak eklenebilir.
+   DÜZELT : dil modeli YENİ bir kutu / ok listesi önerir; yerleşimi kod hesaplar. Öneri soluk gelir; «Tahtaya Ekle» ile
+            eskisinin yanına çizilir ya da «Eskisinin Yerine Koy» ile kaynak şekiller silinip yerine konur. ---- */
+function ttSemaKapsami() {
+    if (!TT.acik) return { ogeler: [], sekil: 0, secim: false };
+    const secili = ttSecililer().filter(ttSekilMi), secim = secili.length > 0, sekiller = secim ? secili : TT.acik.ogeler.filter(ttSekilMi), idler = new Set(sekiller.map(o => o.id));
+    const oklar = TT.acik.ogeler.filter(o => ttCizgiMi(o) && idler.has(o.bas) && idler.has(o.son));
+    return { ogeler: sekiller.map(o => ({ id: o.id, tur: o.tur, metin: o.metin || "" })).concat(oklar.map(o => ({ id: o.id, tur: o.tur, bas: o.bas, son: o.son, metin: o.metin || "" }))), sekil: sekiller.length, secim: secim };
+}
+/* Kapsam çipi ve iki düğme, seçim değiştikçe güncellenir (ttCubukYaz çağırır; şema kurulmaz, yalnız sayılır). */
+function ttDmKapsamYaz() {
+    const c = ttEl(".tt-dm-kapsam");
+    if (!c || !TT.acik) return;
+    const secili = ttSecililer().filter(ttSekilMi).length, sekil = secili || TT.acik.ogeler.filter(ttSekilMi).length, yazi = (secili ? "Seçim: " : "Tahta: ") + ftBinlik(sekil) + " şekil";
+    if (c.textContent !== yazi) { c.textContent = yazi; c.title = secili ? "Açıklama ve düzeltme yalnız seçili şekiller üzerinde çalışır" : "Açıklama ve düzeltme tahtadaki bütün şekiller üzerinde çalışır; şekil seçerseniz yalnız onlar gider"; }
+    [".tt-acikla", ".tt-duzelt"].forEach(sn => { const b = ttEl(sn); if (b) b.disabled = !!TT.dm || !!TT.surum || !sekil; });
+}
+function ttAcikla() {
+    const k = ttSemaKapsami();
+    if (!TT.acik || TT.dm || !k.sekil) return;
+    const no = ++TT.dmNo;
+    TT.dm = { no: no, kaynak: "acikla" }; TT.oneri = null; TT.aciklama = null; TT.dmHata = "";
+    ttDmCiz(); ttCiz();
+    ttIstek("acikla", { id: TT.acik.id, ogeler: k.ogeler }).then(j => {
+        if (!TT.dm || TT.dm.no !== no) return;
+        TT.dm = null;
+        if (j.tamam && j.aciklama) TT.aciklama = Object.assign({ secim: k.secim, idler: k.ogeler.filter(o => ttSekilMi(o)).map(o => o.id) }, j.aciklama);
+        else TT.dmHata = j.hata || "Dil modeli cevap veremedi.";
+        ttDmCiz();
+    });
+}
+/* Açıklama, açıkladığı şekillerin SAĞINA yapışkan not olarak eklenir (yazısı sığacak boyda). */
+function ttAciklamaNotu() {
+    const a = TT.aciklama;
+    if (!a || !TT.acik) return;
+    const kaynak = a.idler.map(ttOge).filter(Boolean), s = ttSinir(kaynak.length ? kaynak : TT.acik.ogeler) || [0, 0, 0, 0];
+    const o = { id: ttKimlik(), tur: "not", renk: "siyah", kalin: 2, tohum: ttTohum(), x: ttYuvarla(s[0] + s[2] + 60), y: ttYuvarla(s[1]), g: 340, h: 160, metin: String(a.metin).slice(0, (TT.sinir.metin.not || 1000)), dolgu: true, zemin: "sari", hiza: "sol", boy: 14 };
+    if (TT.bicim.tarz) o.tarz = TT.bicim.tarz;
+    ttMetneSigdir(o);
+    TT.aciklama = null;
+    ttDmCiz();
+    ttEkle([o]);
+}
+function ttSemaDuzelt(talimat) {
+    const k = ttSemaKapsami();
+    if (!TT.acik || TT.dm || !k.sekil) return;
+    const no = ++TT.dmNo;
+    TT.dm = { no: no, kaynak: "duzelt" }; TT.oneri = null; TT.aciklama = null; TT.dmHata = "";
+    ttDmCiz(); ttCiz();
+    ttIstek("duzelt", { id: TT.acik.id, ogeler: k.ogeler, talimat: talimat || "" }).then(j => ttOneriKoy(j, no, false));
+}
+/* «Eskisinin Yerine Koy»: önerinin kaynağı olan şekiller ve aralarındaki oklar silinir, yeni şema onların sol üst köşesine
+   konur. Kilitli öğe silinmez. Tek adımda geri alınır. */
+function ttOneriYerineKoy() {
+    const o = TT.oneri;
+    if (!o || !o.eski || !TT.acik) return;
+    const sil = new Set(o.eski.filter(id => { const x = ttOge(id); return x && !x.kilit; })), eskiler = TT.acik.ogeler.filter(x => sil.has(x.id)), s0 = ttSinir(eskiler), s1 = ttSinir(o.ogeler);
+    if (!eskiler.length || !s1) { const og = o.ogeler; TT.oneri = null; ttDmCiz(); ttEkle(og); return; }
+    ttIslemBas();
+    const dx = ttYuvarla(s0[0] - s1[0]), dy = ttYuvarla(s0[1] - s1[1]);
+    o.ogeler.forEach(x => ttOtele(x, dx, dy));
+    TT.acik.ogeler = TT.acik.ogeler.filter(x => !sil.has(x.id)).concat(o.ogeler);
+    TT.secili = o.ogeler.map(x => x.id); TT.arac = "sec"; TT.oneri = null;
+    ttOklariGuncelle();
+    ttDmCiz(); ttDegisti(); ttCiz();
+}
 /* Sunucudan gelen şema önerisi tahtaya SOLUK olarak konur. bicimKalsin: öğelerin rengi / dolgusu sunucunun verdiği gibi
    kalır (çalışma şemasında renk adımın durumudur); değilse tahtanın geçerli yazı tipi de uygulanır. */
 function ttOneriKoy(j, no, bicimKalsin) {
@@ -35622,6 +35692,7 @@ function ttOneriKoy(j, no, bicimKalsin) {
         TT.oneri = Object.assign({}, j.oneri, { ogeler: ogeler });
         ttSigdir(TT.acik.ogeler.concat(TT.oneri.ogeler));
     } else TT.dmHata = j.hata || (bicimKalsin ? "Çalışmanın akışı çizilemedi." : "Dil modeli cevap veremedi.");
+    if (TT.oneri && j.oneri.kaynak === "duzelt") TT.oneri.eski = j.oneri.eski || [];
     ttDmCiz(); ttCiz();
 }
 function ttDmCiz() {
@@ -35642,19 +35713,40 @@ function ttDmCiz() {
     /* ÇALIŞMADAN ÇİZ: dil modeli değil, kod (açık çalışmanın adımları ve durumları) */
     const calisma = gpDugme("Çalışmadan Çiz", "tt-calisma-sema", ttCalismaSema, "Açık çalışmanın iş akışını (fazlar, adımlar, hangisi tamamlandı) şema olarak öner; dil modeli kullanılmaz");
     calisma.disabled = !!TT.dm || !!TT.surum || !OTURUM_ID;
-    satir.append(giris, iste, calisma);
-    if (TT.dm) satir.append(elYap("span", "kts-cip mavi tt-dm-is", TT.dm.kaynak === "calisma" ? "Akış çiziliyor" : "Dil modeli çiziyor"), gpDugme("İptal", "tt-dm-iptal", () => { TT.dm = null; ttDmCiz(); }, "Dil modelinin cevabını bekleme"));
+    /* VAR OLAN ŞEMA: açıkla / düzelt (kapsam çipi neyin gideceğini söyler) */
+    const kapsam = elYap("span", "kts-cip gri tt-dm-kapsam", "");
+    const acikla = gpDugme("Şemayı Açıkla", "tt-acikla", ttAcikla, "Dil modeli şemayı anlatır; eksikleri (bağlantısız kutu, tek çıkışlı karar) kod bulur");
+    const duzelt = gpDugme("Şemayı Düzelt", "tt-duzelt", () => ttSemaDuzelt(giris.value), "Dil modeli şemanın yeni halini önerir; soldaki kutuya ne istediğinizi yazabilirsiniz (ör. eksik adımı ekle)");
+    satir.append(giris, iste, calisma, kapsam, acikla, duzelt);
+    if (TT.dm) satir.append(elYap("span", "kts-cip mavi tt-dm-is", TT.dm.kaynak === "calisma" ? "Akış çiziliyor" : TT.dm.kaynak === "acikla" ? "Dil modeli açıklıyor" : "Dil modeli çiziyor"), gpDugme("İptal", "tt-dm-iptal", () => { TT.dm = null; ttDmCiz(); }, "Dil modelinin cevabını bekleme"));
     kap.appendChild(satir);
     if (TT.dmHata) { const h = elYap("div", "gl-olcum-uyari tt-dm-hata"); h.append(elYap("b", "", "Öneri alınamadı"), elYap("span", "", TT.dmHata)); kap.appendChild(h); }
     const o = TT.oneri;
     if (o) {
         const s2 = elYap("div", "nt-dm-satir tt-oneri");
-        s2.append(elYap("b", "tt-oneri-ad", o.kaynak === "calisma" ? (o.ad || "Çalışma") + " · iş akışı" : "Dil modelinin önerisi"), elYap("span", "kts-cip gri tt-oneri-sayi", ftBinlik(o.kutu) + " kutu · " + ftBinlik(o.ok) + " ok"));
-        if (o.yeni_sayilar && o.yeni_sayilar.length) { const u = elYap("span", "nt-oneri-uyari tt-oneri-uyari", ""); u.append(elYap("b", "", "Denetleyin"), elYap("span", "", "Şu sayılar anlatımınızda yok: " + o.yeni_sayilar.join(" · "))); s2.appendChild(u); }
+        s2.append(elYap("b", "tt-oneri-ad", o.kaynak === "calisma" ? (o.ad || "Çalışma") + " · iş akışı" : o.kaynak === "duzelt" ? "Dil modelinin düzeltme önerisi" : "Dil modelinin önerisi"),
+            elYap("span", "kts-cip gri tt-oneri-sayi", (o.kaynak === "duzelt" ? ftBinlik(o.eski_kutu) + " kutu · " + ftBinlik(o.eski_ok) + " ok → " : "") + ftBinlik(o.kutu) + " kutu · " + ftBinlik(o.ok) + " ok"));
+        if (o.yeni_sayilar && o.yeni_sayilar.length) { const u = elYap("span", "nt-oneri-uyari tt-oneri-uyari", ""); u.append(elYap("b", "", "Denetleyin"), elYap("span", "", (o.kaynak === "duzelt" ? "Şu sayılar şemanızda ve isteğinizde yok: " : "Şu sayılar anlatımınızda yok: ") + o.yeni_sayilar.join(" · "))); s2.appendChild(u); }
+        if (o.kaynak === "duzelt") s2.appendChild(gpDugme("Eskisinin Yerine Koy", "tt-oneri-yerine", ttOneriYerineKoy, "Düzeltilen şekiller ve aralarındaki oklar silinir, yerine öneri çizilir; «Geri al» (Ctrl+Z) ile dönülür"));
         s2.append(gpDugme("Tahtaya Ekle", "tt-oneri-ekle gp-ana-btn", () => { const og = TT.oneri.ogeler; TT.oneri = null; ttDmCiz(); ttEkle(og); }, "Soluk görünen şemayı tahtaya çiz"),
                   gpDugme("Vazgeç", "tt-oneri-vazgec", () => { TT.oneri = null; ttDmCiz(); ttCiz(); }));
         kap.appendChild(s2);
     }
+    /* AÇIKLAMA: kodun bulguları (çipler) + dil modelinin anlatımı */
+    const ac = TT.aciklama;
+    if (ac) {
+        const kutu = elYap("div", "nt-oneri tt-aciklama"), bas = elYap("div", "nt-oneri-bas");
+        bas.append(elYap("b", "", "Dil modelinin açıklaması"), elYap("span", "kts-cip gri tt-aciklama-sayi", (ac.secim ? "Seçimden" : "Tahtanın tamamından") + " · " + ftBinlik(ac.kutu) + " kutu · " + ftBinlik(ac.ok) + " ok"));
+        (ac.bulgular || []).forEach(b => bas.appendChild(elYap("span", "kts-cip tt-bulgu " + (b.tur === "uyari" ? "sari" : "mavi"), b.metin)));
+        kutu.appendChild(bas);
+        if (ac.yeni_sayilar && ac.yeni_sayilar.length) { const u = elYap("div", "nt-oneri-uyari tt-aciklama-uyari"); u.append(elYap("b", "", "Denetleyin"), elYap("span", "", "Şu sayılar şemada yok: " + ac.yeni_sayilar.join(" · "))); u.title = "Dil modeli sayı üretmez; bu sayıları kendisi hesaplamış ya da tahmin etmiş olabilir."; kutu.appendChild(u); }
+        kutu.appendChild(elYap("div", "nt-oneri-metin tt-aciklama-metin", ac.metin));
+        const dg = elYap("div", "nt-oneri-dugme");
+        dg.append(gpDugme("Yapışkan Not Olarak Ekle", "tt-aciklama-ekle", ttAciklamaNotu, "Açıklamayı şemanın yanına yapışkan not olarak ekle"), gpDugme("Kapat", "tt-aciklama-kapat", () => { TT.aciklama = null; ttDmCiz(); }));
+        kutu.appendChild(dg);
+        kap.appendChild(kutu);
+    }
+    ttDmKapsamYaz();
 }
 /* ---- liste ve sayfa ---- */
 /* ---- silinenler ve sürümler (Notlar'daki düzenle aynı) ---- */
@@ -35771,7 +35863,7 @@ function ttListeCiz() {
 function ttAcikKoy(a) {
     TT.acik = a;
     if (a) { a.kayitliAni = JSON.stringify(a.ogeler); a.kayitliGor = JSON.stringify(a.gorunum); }
-    TT.secili = []; TT.gecmis = []; TT.ileri = []; TT.oneri = null; TT.dm = null; TT.dmHata = ""; TT.silOnay = false; TT.kayit = "tamam"; TT.kayitHata = ""; TT.is = null; TT.yazi = null; TT.arac = "sec";
+    TT.secili = []; TT.gecmis = []; TT.ileri = []; TT.oneri = null; TT.aciklama = null; TT.dm = null; TT.dmHata = ""; TT.silOnay = false; TT.kayit = "tamam"; TT.kayitHata = ""; TT.is = null; TT.yazi = null; TT.arac = "sec";
     TT.menu = null; TT.kilavuz = []; TT.panelAni = ""; TT.bagAcik = false; TT.bosluk = false; TT.ozelAcik = ""; TT.surumAcik = false; TT.surum = null;
     if (TT.sunum) { cancelAnimationFrame(TT.sunum.kare); TT.sunum = null; document.body.classList.remove("tt-sunum-acik"); }
 }
