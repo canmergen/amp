@@ -8410,5 +8410,15 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-is-oge { position: relative; display: block; width: 100%; box-sizing: border-box; padding: 3px 4px 3px 22px; border: 0; background: transparent; font: inherit; color: var(--metin); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .nt-is-oge::before { content: ""; position: absolute; left: 3px; top: .38em; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--metin); border-radius: 2px; }
 .nt-is-oge:hover, .nt-is-oge:focus-visible { background: var(--yuzey-alt); }
+/* ---- TASARIM TAHTASI: tahtada bul (sağ üstte, araç çubuğunun ALTINDA: çubuğu kapatmaz) ve iç bağlantı satırları (biçim panelinde) ---- */
+.tt-ada-bul { right: 12px; top: 62px; display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
+.tt-ada-bul[hidden] { display: none; }
+.tt-bul-giris { width: 190px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--metin); border-radius: var(--r-1, 6px); background: var(--yuzey); color: var(--metin); font: inherit; font-size: var(--fs-kucuk); }
+.tt-bul-sayi[hidden] { display: none; }
+.tt-bag-ic, .tt-bag-liste { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.tt-bag-liste { max-height: 132px; overflow-y: auto; }
+.tt-bag-liste .gl-cip { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-bag-ic .dg-toplu-btn[aria-pressed="true"] { background: var(--metin); color: var(--yuzey); }
+.tt-alan.tt-onizleme .tt-ada-bul, body.tt-sunum-acik .tt-ada-bul { display: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sc3399574c9; }
+:root { --amp-stil-surum: sc3b05a775f; }

@@ -7528,3 +7528,15 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   kaydedilene kadar sayıya girmez, listeye basılınca yine görünür). İşe basınca not açılır ve iş gösterilir; kutusu
   notun içinde işaretlenir, not kaydedilince liste yeniden okunur. En çok 300 iş gösterilir.
 
+## Tasarım Tahtası: iç bağlantı ve tahtada bul
+
+- **İç bağlantı.** Öğenin `bag` alanı web adresinin yanında uygulama içi bir yeri de gösterebilir:
+  `amp:adim/<çalışma>/<adım>`, `amp:not/<kimlik>`, `amp:tahta/<kimlik>` (`tasarim._BAG`; başka biçim atılır). Bağlantı
+  formunda (Ctrl+K) «Nota Bağla» / «Tahtaya Bağla» not ve tahta listesini çip olarak açar; seçilince öğe bağlanır, formda
+  hedefin adı ve «Kaldır» görünür. Rozete basınca (`ttBagAc`): adım → akışta o adım (başka çalışmaysa o çalışma açılır),
+  not → Notlar sayfasında o not, tahta → o tahta; web adresi eskisi gibi yeni sekmede. Hedefi açarken sunucu yine
+  kullanıcının kendi kaydı mı diye bakar. «Çalışmadan Çiz» adım başlıklarını adıma bağlı üretir.
+- **Tahtada bul** (Ctrl+F; `ttBulAc / ttBulGit`): şekil, yazı, ok ve çerçeve yazılarında arar (harf ayrımı yok). Eşleşen
+  öğe seçilir ve görünen alanın ortasına getirilir (yakınlık %60'ın altındaysa %100'e alınır); Enter / Shift+Enter ile
+  gezilir, Esc kapatır. Çubuk sağ üstte, araç çubuğunun altındadır. Çizim değişmez.
+

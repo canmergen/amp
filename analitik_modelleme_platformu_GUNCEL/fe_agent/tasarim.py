@@ -81,7 +81,11 @@ RENKLER = ("siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor",
 KALINLIKLAR = (1, 2, 4)
 YAZI_BOYLARI = (12, 14, 18, 24, 32, 48)
 UCLAR = ("yok", "ok", "acik", "nokta", "cubuk", "karo")      # ok: dolu ucgen; acik: iki cizgili (V) uc
-_BAG = re.compile(r"^https?://[^\s\"'<>`]{1,2000}$", re.I)
+# Ogenin baglantisi: web adresi YA DA uygulamanin icinde bir yer (IC BAGLANTI): akistaki bir adim («amp:adim/<calisma>/<adim>»),
+# bir not («amp:not/<kimlik>») ya da baska bir tahta («amp:tahta/<kimlik>»). Ic baglanti yalniz bir ADRESTIR: hedefi acarken
+# sunucu yine kullanicinin kendi kaydi mi diye bakar (baskasinin notu / tahtasi acilmaz).
+_BAG = re.compile(r"^(?:https?://[^\s\"'<>`]{1,2000}|amp:(?:adim/v\d{1,6}/[a-z0-9_]{1,40}|not/[a-f0-9]{8,32}|tahta/[a-f0-9]{8,32}))$", re.I)
+_CALISMA_KIMLIK = re.compile(r"^v\d{1,6}$")
 _OGE_KIMLIK = re.compile(r"^[a-z0-9]{4,20}$")
 _SERBEST_RENK = re.compile(r"^#[0-9a-f]{6}$")
 _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
@@ -710,6 +714,7 @@ def calisma_semasi(durum, calisma=""):
       * Ustte «Çalışmanın Özeti» cercevesi: baslik, calismanin kunyesi (ilerleme, veri, hedef, model ...) ve renk aciklamasi.
       * Her faz bir CERCEVEDIR (adi: faz numarasi, basligi ve ne ise yaradigi). Cerceveler alt alta durur: «Sunum»
         cerceveleri bu sirayla, birer birer gosterir.
+      * Her adimin basligi akistaki ADIMA BAGLIDIR (ic baglanti): rozetine basinca o adima gidilir.
       * Her adim bir KARTTIR: ustte adimin numarasi ve adi (durumu renkle: tamamlanan yesil dolgulu, su anki adim sari ve
         kalin cerceveli, siradaki gri ve kesik cizgili), altinda yapiskan not: adimda ne yapilir + «Yapılanlar» (her not
         kendi yazisi kadar yuksektir: yazi notun ustunden baslar).
@@ -751,6 +756,8 @@ def calisma_semasi(durum, calisma=""):
                 x = CS_PAY + c * (CS_KART_G + CS_ARA_X)
                 bas_id, govde_id = kim(), kim()
                 ogeler.append(dict({"id": bas_id, "tur": "kutu", "kalin": 2, "x": x, "y": sy, "g": CS_KART_G, "h": CS_BAS_H, "metin": "%s %s" % (a["kod"], a["baslik"])}, **CS_BICIM[a["hal"]]))
+                if _CALISMA_KIMLIK.match(str(calisma or "")):       # (IC BAGLANTI: basligin rozetine basinca akista o adima gidilir)
+                    ogeler[-1]["bag"] = "amp:adim/%s/%s" % (calisma, a["anahtar"])
                 if metin:
                     ogeler.append(dict({"id": govde_id, "tur": "not", "renk": "gri", "kalin": 1, "x": x, "y": sy + CS_BAS_H + 6.0, "g": CS_KART_G, "h": _govde_yuk(metin), "metin": metin,
                                         "dolgu": False, "hiza": "sol", "boy": CS_BOY}, **({"cizgi": "kesik"} if a["hal"] == "sirada" else {})))
