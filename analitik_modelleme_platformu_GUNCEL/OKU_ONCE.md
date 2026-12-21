@@ -7153,3 +7153,20 @@ Tahtanın ön yüzü baştan yazıldı. **Dış kütüphane yok**: çizim, el ç
 - İşlemler (`/tasarim_islem`): `sil` (çöp), `kalici_sil`, `geri_getir`, `surum`, `surum_don`; cevapta `silinenler`,
   `acik.surumler` ve `kayit.surumler` (künye: no, zaman, öğe sayısı).
 - Testler: `tasarim4_ui` (19), `tasarim_test` (67).
+
+## Notlar: tam metin arama, etiketler, sabitleme
+
+- **Arama.** «Notlarda ara» kutusu önce listedeki bilgide (ad, ilk satırlar, etiketler) süzer; yazma durunca (350 ms)
+  sunucu notların **metninin tamamında** arar (`notlar.ara`, işlem `ara`). Birden çok sözcükte hepsi geçmelidir (adda,
+  etikette ya da metinde); büyük / küçük harf ayırmaz (Türkçe I / İ dahil). Sonuçta eşleşmenin çevresi gösterilir,
+  eşleşen sözcük işaretlidir; adında geçen not üstte, sonra metninde en çok geçen. En az 2 harf; en çok 60 sonuç.
+  Notlar her aramada yeniden okunmaz: değişmeyen notun metni sunucunun belleğinde durur (`_ARAMA`).
+- **Etiketler.** Açık notun adının altında etiket satırı: «Etiket ekle» kutusu (Enter ya da virgül ekler; boş kutuda
+  Backspace sonuncuyu kaldırır; mevcut etiketler öneri olarak gelir), her etikette «×». Bir notta en çok 8 etiket, 24
+  harf. Listede notun ilk 3 etiketi görünür; aramanın altındaki etiket çipleri (sayılarıyla) süzgeçtir: seçilen
+  etiketlerin hepsini taşıyan notlar kalır.
+- **Sabitleme.** Başlıkta «Sabitle» / «Sabit»: sabitlenen notlar listenin başında durur (kendi içlerinde son değişen
+  üstte), «Sabit» çipiyle.
+- Etiket ve sabitleme içerik değildir (işlem `ozellik`): sürüm oluşmaz, «son değişiklik» zamanı ilerlemez
+  (`Defter.yaz(..., zaman_koru=True)`), yazılmakta olan metin kaybolmaz.
+- Testler: `notlar2_ui` (23), `notlar_test` (107).
