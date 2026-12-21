@@ -8845,8 +8845,8 @@ span.yrm-alinti { cursor: default; margin: 0; flex: 1 1 auto; }
 .nt-yorum-balon-metin { white-space: pre-wrap; overflow-wrap: anywhere; }
 .nt-yorum-balon .kts-cip { align-self: flex-start; }
 /* (başlıktaki işlem grupları arasında ince ayraç: Notlar ve Tasarım Tahtası aynı düzende) */
-#not-kok .nt-bas > .yrm-dugme, #not-kok .nt-bas > .nt-sabit, #not-kok .nt-bas > .nt-sil, #tt-kok .tt-bas > .yrm-dugme, #tt-kok .tt-bas > .tt-surum-dugme, #tt-kok .tt-bas > .tt-sil, #tt-kok .tt-bas > .tt-oku-yakin { position: relative; margin-left: 10px; }
-#not-kok .nt-bas > .yrm-dugme::before, #not-kok .nt-bas > .nt-sabit::before, #not-kok .nt-bas > .nt-sil::before, #tt-kok .tt-bas > .yrm-dugme::before, #tt-kok .tt-bas > .tt-surum-dugme::before, #tt-kok .tt-bas > .tt-sil::before { content: ""; position: absolute; left: -7px; top: 22%; height: 56%; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
+#not-kok .nt-bas > .yrm-dugme, #not-kok .nt-bas > .nt-surum-dugme, #not-kok .nt-bas > .nt-sil, #tt-kok .tt-bas > .yrm-dugme, #tt-kok .tt-bas > .tt-surum-dugme, #tt-kok .tt-bas > .tt-sil, #tt-kok .tt-bas > .tt-oku-yakin { position: relative; margin-left: 10px; }
+#not-kok .nt-bas > .yrm-dugme::before, #not-kok .nt-bas > .nt-surum-dugme::before, #not-kok .nt-bas > .nt-sil::before, #tt-kok .tt-bas > .yrm-dugme::before, #tt-kok .tt-bas > .tt-surum-dugme::before, #tt-kok .tt-bas > .tt-sil::before { content: ""; position: absolute; left: -7px; top: 22%; height: 56%; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
 #tt-kok .tt-oku-alan.tt-oku-serbest { display: block; text-align: center; }
 #tt-kok .tt-oku-alan.tt-oku-serbest .tt-oku-resim { height: auto; max-width: none; max-height: none; }
 /* Blok tutamacı: satırın solunda; sürükleyince taşır, tıklayınca menü */
@@ -8872,5 +8872,22 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .tt-hb:hover path { stroke: #fff; opacity: 1; }
 .tt-yorum-rozet { cursor: pointer; }
 .tt-yorum-rozet text { font-family: inherit; }
+/* Cila: alt satırdaki denetimler aynı boyda; yüzde düğmesi taşmaz */
+#not-kok .nt-alt .nt-zoom .nt-ab { min-width: 24px; height: 24px; }
+#not-kok .nt-alt .nt-zoom-yuz-alt { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 24px; margin: 0; padding: 0 6px; font-size: var(--fs-kucuk); font-weight: 700; line-height: 1; box-shadow: none; }
+/* Cila: araç çubuğundaki seçim kutuları «Normal» / «Ekle» düğmeleriyle aynı görünümde (kalın yazı, küçük üçgen) */
+#not-kok .nt-sp-giris .nt-sec { -webkit-appearance: none; appearance: none; padding: 0 24px 0 10px; font-size: inherit; font-weight: 700;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 13px) 55%, calc(100% - 9px) 55%; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat; }
+#not-kok .nt-sp-giris .nt-sec:hover { border-color: var(--metin); background-color: var(--yuzey-alt); }
+#not-kok .nt-sp-giris .nt-sec option { font-weight: 400; }
+/* Boş durum: mesaj ve son değişenler */
+.nt-bos-kap { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 640px; padding: var(--b-4); text-align: center; }
+.nt-bos-kap .nt-bos { margin: 0; font-size: var(--fs-govde); font-weight: 800; color: var(--metin); }
+.nt-bos-son { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.nt-bos-son-ad { flex: 0 0 100%; font-size: var(--fs-kucuk); color: var(--metin-tamam); }
+.nt-bos-ac { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#not-kok .nt-yol > .nt-sabit { margin-left: auto; }
+#not-kok .nt-yol > .nt-ozel { margin-left: 0; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sf42011fdf9; }
+:root { --amp-stil-surum: s63f36b0e98; }

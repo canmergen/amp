@@ -31,7 +31,7 @@ KONU_DISI = ("Bu isteği yerine getiremem: talimatlarımı değiştiremem ve ba�
              "bulunduğunuz ekranı ya da genel bir konuyu sorabilirsiniz.")
 BILGI_YOK = "Bu bilgi bende yok."
 ISLEM_YOK = "Bu sohbet yalnız bilgi verir; işlem yapmaz. Seçim ve onaylar kartlardaki düğmelerle yapılır."
-BILGI_SINIRI = 22000          # dil modeline giden bilgi (harf): ekran bilgisi + platform bilgisi (uzun sayfa anlatimi butunuyle sigsin)
+BILGI_SINIRI = 26000          # dil modeline giden bilgi (harf): ekran bilgisi + platform bilgisi (uzun sayfa anlatimi butunuyle sigsin)
 EKRAN_SINIRI = 8000           # bunun ekran bilgisine ayrilan en cok kismi
 PARCA_SINIRI = 2200           # tek bilgi parcasi (harf)
 GECMIS_EN_COK = 6             # dil modeline giden onceki mesaj
@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen secili yaziya yorum yanitla cozuldu zincir secim cubugu tutamac surukle satir tasi blok tasi cogalt bos yere tikla istedigim yere yaz liste gizle genis son degisen arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
      "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
      "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
@@ -354,8 +354,26 @@ SAYFA_BILGISI = (
      "okunur kalır, içeriği değişmez. Yorumu yazan ya da notun sahibi siler (iki adımlı). Listede notun satırında «n yorum» "
      "yazar; başkasının yazdığı, henüz bakılmamış yorum «yeni» diye işaretlenir. ORTAK ALANDA YENİLİKLER: «Ortak Notlar» "
      "sekmesinde, ortak alana son bakıştan beri eklenen ya da değişen notların sayısı yazar («Ortak Notlar · 3 yeni»); "
-     "listede o notlar «Yeni» diye işaretlidir; sekmeye girilince bakılmış sayılır. BAŞLIKTAKİ SIRA: Kaydet | Yorumlar, "
-     "İçindekiler | Sabitle, Sürümler, Dışa Aktar | Sil. Sol panelde önce «Notlarım / Ortak Notlar», altında arama kutusu durur. "
+     "listede o notlar «Yeni» diye işaretlidir; sekmeye girilince bakılmış sayılır. BAŞLIKTAKİ SIRA: liste düğmesi (soldaki "
+     "not listesini gizler / gösterir; gizliyken yazı bütün genişliği alır), notun adı, Kaydet | Yorumlar, İçindekiler | "
+     "Sürümler, Dışa Aktar | Sil. Adın altındaki satırda notun DURUM çipleri yan yanadır: Sabit, Yalnız Ben, Şablon. "
+     "Sol panelde önce «Notlarım / Ortak Notlar», altında arama kutusu durur. Not seçili değilken sağda SON DEĞİŞEN beş not "
+     "çip olarak çıkar; basınca açılır. "
+     "İSTENEN YERE YAZMA: kod bloğunun, tablonun, görselin ya da alıntının üstündeki / altındaki / arasındaki boşluğa "
+     "tıklanınca orada boş satır açılır ve imleç oraya gelir; notun altındaki boşluğa tıklanınca sona satır açılır; notun "
+     "başındaki kod bloğunda / tabloda «yukarı», sonundakinde «aşağı» ok tuşu da dışarıda satır açar. "
+     "SEÇİM ÇUBUĞU: yazı seçilince seçimin üstünde küçük bir çubuk çıkar: kalın, italik, altı çizili, üstü çizili, vurgu, "
+     "bağlantı, «Yorum Yaz» ve «Dil Modeli» (istek YALNIZ seçili bölüm için gider; öneri alttaki «Dil Modeli» satırında "
+     "görünür). Ortak (salt okunur) notta çubukta yalnız «Yorum Yaz» vardır. "
+     "YAZIYA BAĞLI YORUM: yazı seçilip «Yorum Yaz» denince yorum O YAZIYA bağlanır; yazı sarı işaretli görünür (notun "
+     "içeriği değişmez), üstüne gelince yorum balonda okunur, tıklanınca yorum yazının SAĞINDAKİ yan panelde açılır. "
+     "Yorumlar ZİNCİRDİR: «Yanıtla» ile altına yazılır, «Çözüldü» zinciri kapatır ve işareti kaldırır; «Çözülenler» çipi "
+     "kapananları gösterir, «Yeniden Aç» geri açar. "
+     "SATIR TUTAMACI: fare bir satırın (paragraf, başlık, liste, kod bloğu, alıntı) üstündeyken solunda, tabloda sol üst "
+     "köşenin dışında altı noktalı tutamaç çıkar; SÜRÜKLENİNCE satır başka yere taşınır (bırakılacak yer kırmızı çizgiyle "
+     "gösterilir), TIKLANINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», "
+     "«Sil». Alt+Shift+yukarı / aşağı ok imlecin olduğu satırı taşır. Liste bütün olarak taşınır; her işlem tek adımda "
+     "geri alınır. "
      "TABLO EKLEME: «Ekle» > «Tablo» bir pencere açar; kareli ızgarada fareyle SÜRÜKLEYEREK ya da tıklayarak satır × sütun "
      "seçilir (klavyede ok tuşları ve Enter), seçilen boyutta tablo imlecin olduğu yere eklenir (ilk satır başlıktır). Aynı "
      "pencerede «Seçili Yazıdan Tablo»: notta seçili satırlar «Tabloya Çevir» ile tabloya çevrilir (her satır bir tablo "
@@ -431,7 +449,7 @@ SAYFA_BILGISI = (
      "notların adında, etiketlerinde ve METNİNİN TAMAMINDA arar (birden çok sözcük yazılırsa hepsi geçmeli); sonuçta "
      "eşleşmenin geçtiği yer gösterilir. ETİKET: açık notun adının altındaki «Etiket ekle» kutusuna yazıp Enter'a "
      "basılır (bir notta en çok 8 etiket; «×» kaldırır); listenin üstündeki etiket çiplerine basınca yalnız o etiketli "
-     "notlar kalır. SABİTLEME: başlıktaki «Sabitle» notu listenin başında tutar. ADIM NOTU: iş akışındaki her adımın "
+     "notlar kalır. SABİTLEME: adın altındaki «Sabit» çipi notu listenin başında tutar. ADIM NOTU: iş akışındaki her adımın "
      "başlığında «Not» düğmesi vardır; basınca o adıma bağlı not açılır (yoksa çalışmanın ve adımın adıyla oluşturulur), "
      "düğmede bağlı not sayısı yazar («Not · 2»). Bağlı notta adın altında çalışma ve adım çipi, «Adıma Git» (akışta o "
      "adıma götürür; başka çalışmanın notuysa «Çalışmayı Aç») ve «Bağı Kaldır» bulunur. Not BİÇİMLİ yazılır; metnin "
@@ -459,7 +477,7 @@ SAYFA_BILGISI = (
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
     ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon kucuk resim "
      "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
-     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci",
+     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci hizli bagla arti bagli sekil ekle esit aralik kilavuz yakala hiza hizalama toparla komsuya uydur ayni boyut yorum rozeti sekle yorum oneriyi degistir konusarak duzelt semayi duzelt tasarimi duzelt",
      "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. ORTAK ALAN: "
      "tahtalar çalışmaya ya da kişiye kapalı değildir; uygulamayı kullanan herkes başkalarının tahtalarını soldaki «Ortak "
      "Tahtalar» seçiminde, sahibine göre gruplu ve SALT OKUNUR görür (çizim resim olarak gösterilir); «Kopyasını Al» tahtayı "
@@ -541,6 +559,25 @@ SAYFA_BILGISI = (
      "açar, bir sürüme basınca tahta o sürümü gösterir (yalnız bakılır), «Bu Sürüme Dön» tahtayı o çizime döndürür "
      "(o anki çizim de sürüm olur). ŞABLON: «Yeni Tahta»nın yanındaki «Şablon» düğmesi hazır bir çizimle tahta açar "
      "(Akış Şeması, Veri Akışı, Model Geliştirme Süreci, Karar Ağacı, Fikir Panosu); kutuların yazıları değiştirilir. "
+     "HIZLI BAĞLA: tek şekil seçiliyken dört yanında «+» çıkar; basınca o yöne, aynı boyutta ve aynı biçimde (renk, dolgu, "
+     "kalınlık, yazı tipi), OKLA BAĞLI yeni şekil eklenir ve yazısı hemen yazılır. Başlangıç / karar şeklinden sonra gelen "
+     "adım kutu olur; o yönde yer doluysa yeni şekil yana kayar (dallanma). Tek «Geri Al» şekli ve okunu birlikte kaldırır. "
+     "HİZALAMA KOLAYLIĞI: şekil TAŞINIRKEN kenarı / ortası öteki şekillerle hizalanınca oraya oturur ve kılavuz çizgisi "
+     "görünür; komşularıyla aralığı eşitlenince de oturur (eşit aralıklar kısa çizgilerle gösterilir). BOYUTLANDIRIRKEN ve "
+     "yeni şekil ÇİZERKEN boy öteki şekillerin boyuna, kenar öteki kenarlara oturur. Ctrl basılıyken yakalama olmaz; "
+     "menüdeki «Kılavuz» ayarı kapatır. Sol alttaki «Toparla» elle çizilmiş şemayı derler: neredeyse aynı boydaki şekilleri "
+     "aynı boya, neredeyse aynı hizadakileri aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız "
+     "seçililer; tek adımda geri alınır). Biçim panelinde tek şekil seçiliyken «Komşuya Uydur» (en yakın şekille aynı hizaya "
+     "ya da aynı boyuta getirir), birden çok şekil seçiliyken «Aynı Boyut» (hepsini ilk seçilenin boyuna getirir) vardır. "
+     "ŞEKLE YORUM: «Yorumlar» panelinde «Seçili Şekle Bağla» basılıyken yazılan yorum seçili şekle bağlanır; açık yorum "
+     "zinciri olan şeklin sol üst köşesinde yorum ROZETİ (zincir sayısıyla) görünür, basınca şekil seçilir ve yorumlar o "
+     "zincirle açılır; zincir «Çözüldü» yapılınca rozet kalkar. "
+     "KONUŞARAK DÜZELTME: «Şemayı Düzelt» kullanıcının KENDİ çizimini (ve kutuya yazdığı isteği) dil modeline verir; daha "
+     "düzgün şema ÖNERİ olarak soluk gelir, korunan kutular kullanıcının verdiği biçimi taşır. Öneri beklerken kutuya yeni "
+     "istek yazıp Enter'a ya da «Öneriyi Değiştir»e basılınca dil modeli BEKLEYEN öneriyi yeniden çizer (ör. «son adımı "
+     "ikiye böl», «karar kutusu ekle»); istekler sırayla altta yazar, tahta kullanıcı ekleyene kadar değişmez. «Tahtaya "
+     "Ekle» öneriyi çizer, «Eskisinin Yerine Koy» eski çizimi öneriyle değiştirir, «Vazgeç» atar. Tahta seçili değilken "
+     "sağda son değişen beş tahta çip olarak çıkar. "
      "Bu sohbet "
      "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),

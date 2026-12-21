@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sf42011fdf9", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "s63f36b0e98", html: "hd706cb411d" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32302,7 +32302,9 @@ function ntYolCiz() {
     if (ust) kap.append(ayrac(), gpDugme(ust.ad, "nt-yol-ust", () => ntAc(ust.id), "Üst sayfayı aç: «" + ust.ad + "»"), gpDugme("Ayır", "nt-yol-ayir", () => ntKlasorIstek("tasi", { id: a.id, ust: "" }), "Notu üst sayfasından ayır (not silinmez)"));
     kap.append(ayrac(), elYap("b", "nt-yol-bu", (ntEl(".nt-ad") || {}).value || a.ad), elYap("span", "nt-yol-bosluk", ""));
     const cip = (ad, sinif, acik, ipucu, tikla) => { const c = elYap("button", "gl-cip gl-cip-tik " + sinif + (acik ? " secili" : ""), ad); c.type = "button"; c.title = ipucu; c.setAttribute("aria-pressed", acik ? "true" : "false"); c.onclick = tikla; return c; };
-    kap.append(cip("Yalnız Ben", "nt-ozel", !!satir.ozel, satir.ozel ? "Bu notu yalnız siz görüyorsunuz; basınca ortak alanda herkes görür (salt okunur)" : "Bu notu ortak alanda herkes görebilir (salt okunur); basınca yalnız siz görürsünüz", () => ntIsaret({ ozel: !satir.ozel })),
+    /* (notun DURUM çipleri yan yana: Sabit, Yalnız Ben, Şablon; başlıkta yalnız işlemler kalır) */
+    kap.append(cip("Sabit", "nt-sabit", !!a.sabit, a.sabit ? "Not listenin başında sabit; basınca sabitleme kalkar" : "Notu listenin başına sabitle", () => ntOzellik({ sabit: !a.sabit })),
+        cip("Yalnız Ben", "nt-ozel", !!satir.ozel, satir.ozel ? "Bu notu yalnız siz görüyorsunuz; basınca ortak alanda herkes görür (salt okunur)" : "Bu notu ortak alanda herkes görebilir (salt okunur); basınca yalnız siz görürsünüz", () => ntIsaret({ ozel: !satir.ozel })),
         cip("Şablon", "nt-sablon-isaret", !!satir.sablon, satir.sablon ? "Bu not şablon menüsünde çıkıyor; basınca şablonluktan çıkar" : "Notu şablon yap: «Şablon» menüsünde herkese çıkar, seçen kendi kopyasını alır", () => ntIsaret({ sablon: !satir.sablon })));
     if (NT.tasiAcik) {
         const st = elYap("div", "nt-tasi-satir"); st.setAttribute("role", "group"); st.setAttribute("aria-label", "Notun taşınacağı klasör");
@@ -32503,7 +32505,7 @@ function ntAdimaGit(bag) {
 }
 function ntEtiketCiz() {
     const kap = ntEl(".nt-etiket-satir"), a = NT.acik, sb = ntEl(".nt-sabit");
-    if (sb && a) { sb.textContent = a.sabit ? "Sabit" : "Sabitle"; sb.setAttribute("aria-pressed", a.sabit ? "true" : "false"); sb.classList.toggle("secili", !!a.sabit); sb.title = a.sabit ? "Sabitlemeyi kaldır" : "Notu listenin başına sabitle"; }
+    if (sb && a) { sb.setAttribute("aria-pressed", a.sabit ? "true" : "false"); sb.classList.toggle("secili", !!a.sabit); sb.title = a.sabit ? "Not listenin başında sabit; basınca sabitleme kalkar" : "Notu listenin başına sabitle"; }
     if (!kap || !a) return;
     const odakta = document.activeElement && document.activeElement.classList.contains("nt-etiket-giris");
     kap.textContent = "";
@@ -35498,7 +35500,7 @@ function ntDmCiz() {
         satir.appendChild(b);
     });
     const giris = document.createElement("input");
-    giris.type = "text"; giris.className = "nt-dm-giris"; giris.maxLength = NT.sinir.talimat; giris.placeholder = "Kendi isteğiniz (ör. İngilizceye çevir)";
+    giris.type = "text"; giris.className = "nt-dm-giris"; giris.maxLength = NT.sinir.talimat; giris.placeholder = "Kendi isteğinizi yazın"; giris.title = "Dil modelinden kendi isteğiniz (ör. daha resmi yaz, tabloya dök)";
     giris.setAttribute("aria-label", "Dil modelinden kendi isteğiniz");
     giris.disabled = !!NT.dm;
     const iste = gpDugme("İste", "nt-dm-btn nt-dm-serbest", () => { if (giris.value.trim()) ntDm("serbest", giris.value); else giris.focus(); });
@@ -35733,6 +35735,17 @@ function ntOkuCiz(sag, oa) {
     sag.append(bas, metin, ntAltKur(metin));
     ntYorumKatKur(sag, metin);
 }
+/* BOŞ DURUM (not / tahta seçili değilken): ne yapılacağını söyler; altında SON DEĞİŞEN beş kayıt tek tıkla açılır. */
+function gpBosDurum(mesaj, sonAd, liste, ac) {
+    const kap = elYap("div", "nt-bos-kap");
+    kap.appendChild(elYap("div", "nt-bos", mesaj));
+    const son = (liste || []).slice().sort((x, y) => (y.zaman || 0) - (x.zaman || 0)).slice(0, 5);
+    if (son.length) { const st = elYap("div", "nt-bos-son"); st.setAttribute("role", "group"); st.setAttribute("aria-label", sonAd);
+        st.appendChild(elYap("span", "nt-bos-son-ad", sonAd));
+        son.forEach(x => { const c = elYap("button", "gl-cip gl-cip-tik nt-bos-ac", x.ad); c.type = "button"; c.dataset.id = x.id; c.title = "«" + x.ad + "»: " + gpTarih(x.zaman); c.onclick = () => ac(x); st.appendChild(c); });
+        kap.appendChild(st); }
+    return kap;
+}
 function ntCiz() {
     const kok = document.getElementById("not-kok");
     if (!kok) return;
@@ -35810,7 +35823,7 @@ function ntCiz() {
         sag.appendChild(sr);
     }
     if (oa) ntOkuCiz(sag, oa);
-    else if (!a) sag.appendChild(elYap("div", "nt-bos", !NT.yuklendi ? "Notlar yükleniyor" : NT.notlar.length ? "Soldan bir not seçin" : "Henüz not yok; «Yeni Not» ile başlayın"));
+    else if (!a) sag.appendChild(gpBosDurum(!NT.yuklendi ? "Notlar yükleniyor" : NT.notlar.length ? "Soldan bir not seçin" : "Henüz not yok; «Yeni Not» ile başlayın", "Son değişen notlar", NT.yuklendi ? NT.notlar : [], n => ntAc(n.id)));
     else {
         const bas = elYap("div", "nt-bas");
         const ad = document.createElement("input");
@@ -35820,9 +35833,9 @@ function ntCiz() {
         /* Ctrl+S: notu şimdi kaydet (tarayıcının «sayfayı kaydet» penceresi açılmaz) */
         sag.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) { e.preventDefault(); ntKaydet(true); } });
         ad.onblur = () => { if (!ad.value.trim()) ad.value = a.ad; };
-        const listeDg = elYap("button", "tt-dg tt-liste-btn nt-liste-btn"); listeDg.type = "button"; listeDg.title = "Not listesini göster / gizle"; listeDg.setAttribute("aria-label", "Not listesi"); listeDg.setAttribute("aria-pressed", NT.genis ? "false" : "true"); listeDg.appendChild(ttIkon("liste"));
+        const listeDg = elYap("button", "tt-dg tt-liste-btn nt-liste-btn" + (NT.genis ? "" : " secili")); listeDg.type = "button"; listeDg.title = "Not listesini göster / gizle"; listeDg.setAttribute("aria-label", "Not listesi"); listeDg.setAttribute("aria-pressed", NT.genis ? "false" : "true"); listeDg.appendChild(ttIkon("liste"));
         listeDg.onclick = () => { NT.genis = !NT.genis; try { localStorage.setItem("amp_not_genis", NT.genis ? "1" : "0"); } catch (e) { /* saklanamadı */ }
-            govde.classList.toggle("tt-genis", NT.genis); listeDg.setAttribute("aria-pressed", NT.genis ? "false" : "true"); ntZoomUygula(); ntSayfalaBekle(); if (typeof yrmYerlestir === "function") yrmYerlestir("not"); };
+            govde.classList.toggle("tt-genis", NT.genis); listeDg.classList.toggle("secili", !NT.genis); listeDg.setAttribute("aria-pressed", NT.genis ? "false" : "true"); ntZoomUygula(); ntSayfalaBekle(); if (typeof yrmYerlestir === "function") yrmYerlestir("not"); };
         bas.append(listeDg, ad, elYap("span", "kts-cip nt-durum", ""), gpDugme("Kaydet", "nt-kaydet", () => ntKaydet(true), "Notu şimdi kaydet (Ctrl+S). Yazdıklarınız ayrıca kendiliğinden de kaydedilir"));
         const yeniden = gpDugme("Yeniden Dene", "nt-yeniden", () => ntKaydet(true), "Kaydı yeniden dene");
         yeniden.hidden = true;
@@ -35831,9 +35844,9 @@ function ntCiz() {
         /* SÜRÜMLER: notun sunucuda saklanan önceki halleri */
         const sur = gpDugme("Sürümler", "nt-surum-dugme", () => { NT.surumAcik = !NT.surumAcik; if (!NT.surumAcik) NT.surum = null; ntSurumCiz(); ntSurumDugmeYaz(); });
         /* BAŞLIKTAKİ İŞLEMLER amaca göre gruplu (aralarında ince ayraç): kayıt | ekip ve gezinme (Yorumlar, İçindekiler) |
-           notun kendisi (Sabitle, Sürümler, Dışa Aktar) | Sil. Tahta başlığı da aynı sıradadır. */
+           notun kendisi (Sürümler, Dışa Aktar) | Sil. Notun DURUMU (Sabit, Yalnız Ben, Şablon) alt satırdaki çiplerdedir. Tahta başlığı da aynı sıradadır. */
         bas.append(yrmDugme("not"), gpDugme("İçindekiler", "nt-ic-dugme", () => { NT.icAcik = !NT.icAcik; ntIcCiz(); }, "Notun başlıklarını listele; başlığa basınca oraya gidilir"),
-            gpDugme("Sabitle", "nt-sabit", () => ntOzellik({ sabit: !a.sabit }), "Notu listenin başına sabitle"), sur,
+            sur,
             gpDugme("Dışa Aktar", "nt-disari-dugme", () => { NT.disariAcik = !NT.disariAcik; ntDisariCiz(); }, "Notu Word belgesi olarak indir ya da PDF için yazdır"));
         if (NT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu not silinsin mi?"),
             gpDugme("Evet, Sil", "nt-sil-evet gp-ana-btn", () => { NT.silOnay = false; const id = a.id, ad_ = a.ad;
@@ -38586,7 +38599,8 @@ function ttDmCiz() {
     const giris = document.createElement("input");
     giris.type = "text"; giris.className = "nt-dm-giris tt-dm-giris"; giris.maxLength = TT.sinir.talimat; giris.value = yazi;
     const konus = !!TT.oneri && TT.oneri.kaynak !== "calisma";       /* (bekleyen öneri varken yazılan istek ÖNERİYİ değiştirir) */
-    giris.placeholder = konus ? "Öneride neyi değiştireyim? (ör. son adımı ikiye böl, karar kutusu ekle)" : "Çizilecek akışı anlatın ya da var olan şema için isteğinizi yazın (ör. veri yüklenir, temizlenir; uygunsa model kurulur)";
+    giris.placeholder = konus ? "Öneride neyi değiştireyim? (ör. karar kutusu ekle)" : "Akışı anlatın ya da şema için isteğinizi yazın";
+    giris.title = konus ? "Bekleyen öneri bu isteğe göre yeniden çizilir; tahtaya siz ekleyene kadar konmaz" : "Ör. veri yüklenir, temizlenir; uygunsa model kurulur. Var olan şema için: «Şemayı Düzelt» isteğinizi uygular";
     giris.setAttribute("aria-label", "Dil modeline çizdirilecek akışın anlatımı");
     giris.disabled = !!TT.dm || !!TT.surum;
     const iste = gpDugme("Şema Önerdir", "tt-dm-btn", () => { if (giris.value.trim()) ttDm(giris.value); else giris.focus(); }, "Dil modeli kutuları ve okları önerir; yerleşimi kod hesaplar");
@@ -38980,7 +38994,7 @@ function ttSayfaCiz() {
     const oa = TT.ortakAcik || null, a = oa ? null : TT.acik;
     const dg = (ikon, sinif, ipucu, tikla, ad) => { const b = elYap("button", "tt-dg " + sinif); b.type = "button"; b.title = ipucu; b.setAttribute("aria-label", ad || ipucu); b.appendChild(ttIkon(ikon)); b.onclick = tikla; return b; };
     if (oa) ttOkuCiz(sag, oa);
-    else if (!a) sag.appendChild(elYap("div", "nt-bos", !TT.yuklendi ? "Tahtalar yükleniyor" : TT.tahtalar.length ? "Soldan bir tahta seçin" : "Henüz tahta yok; «Yeni Tahta» ile başlayın"));
+    else if (!a) sag.appendChild(gpBosDurum(!TT.yuklendi ? "Tahtalar yükleniyor" : TT.tahtalar.length ? "Soldan bir tahta seçin" : "Henüz tahta yok; «Yeni Tahta» ile başlayın", "Son değişen tahtalar", TT.yuklendi ? TT.tahtalar : [], t => ttAc(t.id)));
     else {
         const bas = elYap("div", "nt-bas tt-bas");
         const ad = document.createElement("input");
@@ -39103,8 +39117,8 @@ function ttSayfaCiz() {
 const AS_KL = (() => {
     const D = (y, ana) => ["dugme", y, ana], C = (y, s) => ["cip", y, s], T = (...t) => ["tus"].concat(t), S = k => ["serit", k], I = k => ["tt", k], Y = y => ["yazi", y], P = (k, y) => ["panel", k, y], TK = k => ["tk", k];
     const notlar = {
-        harita: [["sol", "1", "Sol Panel", "Notlar, klasörler, arama"], ["bas", "2", "Not Başlığı", "Ad, kaydet, sürümler, dışa aktar, sil"], ["yer", "3", "Yer, Etiketler, İşaretler", "Klasör, üst sayfa, etiket, Yalnız Ben, Şablon"],
-            ["serit", "4", "Araç Çubuğu", "Stil, yazı tipi, biçim, liste, hizalama, Ekle, Bul"], ["yazi", "5", "Yazı Alanı", "Notun kendisi; «/» ile hızlı ekleme"], ["alt", "6", "Alt Satır ve Dil Modeli", "Sayaç, Mod, geri al, yakınlaştırma, öneriler"]],
+        harita: [["sol", "1", "Sol Panel", "Notlar, klasörler, arama"], ["bas", "2", "Not Başlığı", "Liste, ad, kaydet, yorumlar, sürümler, dışa aktar, sil"], ["yer", "3", "Yer, Etiketler, İşaretler", "Klasör, üst sayfa, etiket, Sabit, Yalnız Ben, Şablon"],
+            ["serit", "4", "Araç Çubuğu", "Stil, yazı tipi, biçim, liste, hizalama, Ekle, Bul"], ["yazi", "5", "Yazı Alanı", "Notun kendisi; seçim çubuğu, satır tutamacı, «/» menüsü"], ["alt", "6", "Alt Satır ve Dil Modeli", "Sayaç, Mod, geri al, yakınlaştırma, öneriler"]],
         bolumler: [
             { no: "1", ad: "Sol Panel", satirlar: [
                 [[D("Yeni Not", 1)], "Yeni Not", "Boş bir not açar ve imleci notun adına koyar; adı yazıp Enter'a basınca yazı alanına geçilir. Not, açık klasör seçimi yoksa «Klasörsüz»e düşer."],
@@ -39117,14 +39131,15 @@ const AS_KL = (() => {
                 [[D("Düzenle")], "Düzenle (klasör başlığında)", "Fareyle klasörün üstüne gelince görünür. Basınca üç seçenek açılır: «Bu Klasöre Not» (o klasörde yeni not), «Yeniden Adlandır» (ad kutusu açılır) ve «Sil» (iki adımlıdır; klasör silinir, içindeki notlar SİLİNMEZ, «Klasörsüz»e düşer)."],
                 [[Y("Not adı · tarih")], "Not satırı", "Basınca not sağda açılır (açık nottaki bekleyen değişiklik önce kaydedilir). Alt sayfalar üst notunun altında girintili durur. Altındaki küçük işaretler: «Sabit», «Yalnız Ben», «Şablon» ve etiketler."],
                 [[D("Yapılacaklar · 2")], "Yapılacaklar", "Bütün notlarınızdaki İŞARETLENMEMİŞ yapılacakları tek listede gösterir. Bir işe basınca o not açılır ve iş görünür yere getirilir. «Notlara Dön» listeye döner."],
-                [[D("Silinenler · 1")], "Silinenler", "Silinen notları gösterir (30 gün saklanır). «Geri Getir» notu geri getirir; «Kalıcı Sil» iki adımlıdır ve geri alınamaz."] ] },
+                [[D("Silinenler · 1")], "Silinenler", "Silinen notları gösterir (30 gün saklanır). «Geri Getir» notu geri getirir; «Kalıcı Sil» iki adımlıdır ve geri alınamaz."],
+                [[C("Not adı")], "Son değişen notlar", "Not seçili değilken sağda son değişen beş not çip olarak çıkar; basınca o not açılır."] ] },
             { no: "2", ad: "Not Başlığı", satirlar: [
+                [[I("liste")], "Not listesi", "Soldaki not listesini gizler; yazı bütün genişliği alır. Yeniden basınca liste geri gelir (tercih bu tarayıcıda saklanır)."],
                 [[Y("Notun Adı")], "Notun adı", "Üstteki büyük yazıdır; tıklayıp değiştirirsiniz. Ad değişince listedeki satır ve o nota giden sayfa çipleri de yeni adı gösterir."],
                 [[C("Kaydedildi · 14:33", 1)], "Kayıt durumu", "Yeşil «Kaydedildi» son kaydın saatini gösterir. Yazarken «Kaydediliyor» olur; kayıt başarısızsa kırmızı «Kaydedilemedi» ve yanında «Yeniden Dene» çıkar."],
                 [[D("Kaydet"), T("Ctrl", "S")], "Kaydet", "Notu beklemeden kaydeder. Yazdıklarınız ayrıca kısa aralıklarla kendiliğinden kaydedilir; bu düğme yalnız emin olmak içindir."],
-                [[D("Yorumlar · 2")], "Yorumlar", "Nota yazılan yorumları başlığın altında açar; sayı düğmede yazar. Altındaki kutuya yorumunuzu yazıp «Gönder»e (Ctrl+Enter) basın. Ortak notlarınıza başkaları da yorum yazabilir (not salt okunur kalır, içeriği değişmez). Yorumu yazan ya da notun sahibi siler (iki adımlı). Başkasının yazdığı, bakmadığınız yorum varsa düğmenin altı işaretlidir; listedeki satırda «n yorum · yeni» yazar."],
+                [[D("Yorumlar · 2")], "Yorumlar", "Yorumları yazının SAĞINDA açar; sayı düğmede yazar. Her yorum bir ZİNCİRDİR: «Yanıtla» ile altına yazılır, iş bitince «Çözüldü» zinciri kapatır («Çözülenler» çipi kapananları gösterir, «Yeniden Aç» geri açar). Alttaki kutuya nota dair genel yorumunuzu yazıp «Gönder»e (Ctrl+Enter) basın; belli bir yazıya yorum için yazıyı seçip «Yorum Yaz» deyin. Ortak notlarınıza başkaları da yorum yazabilir (not salt okunur kalır, içeriği değişmez). Yorumu yazan ya da notun sahibi siler (iki adımlı). Bakmadığınız yeni yorum varsa düğmenin altı işaretlidir; listedeki satırda «n yorum · yeni» yazar."],
                 [[D("İçindekiler")], "İçindekiler", "Nottaki başlıkları (Başlık 1 – 3) düzeyine göre girintili listeler. Bir başlığa basınca yazı o başlığa kayar."],
-                [[D("Sabitle")], "Sabitle", "Notu listenin başında tutar; düğme siyah «Sabit» olur. Yeniden basınca sabitleme kalkar."],
                 [[D("Sürümler · 3")], "Sürümler", "Notun sunucuda saklanan önceki hallerini (en çok 10) listeler. Bir sürüme basınca o hal salt okunur gösterilir; «Bu Sürüme Dön» notu o hale getirir (o anki hal de sürüm olarak saklanır)."],
                 [[D("Dışa Aktar")], "Dışa Aktar", "İki seçenek açar: «Word Belgesi» notu .doc olarak indirir; «PDF (Yazdır)» tarayıcının yazdırma penceresini açar, oradan «PDF olarak kaydet» seçilir. Word modundaki sayfa yönü, kenar boşluğu, üst / alt bilgi ve sayfa numarası çıktıya yansır."],
                 [[D("Sil")], "Sil", "İki adımlıdır: «Bu not silinsin mi?» sorusuna «Evet, Sil» denince not Silinenler'e taşınır ve üstte «Geri Getir» şeridi çıkar."] ] },
@@ -39132,6 +39147,7 @@ const AS_KL = (() => {
                 [[D("Klasörsüz")], "Klasör adı", "Notun klasörünü gösterir. Basınca klasörler çip olarak açılır; bir çipe basınca not HEMEN o klasöre taşınır («Klasörsüz» çipi klasörden çıkarır)."],
                 [[D("Üst Not"), D("Ayır")], "Üst sayfa ve Ayır", "Not bir alt sayfaysa üst notunun adı yazar; basınca üst not açılır. «Ayır» notu üst sayfasından ayırır (not silinmez, listede kendi başına durur)."],
                 [[Y("Etiket ekle")], "Etiket ekle", "Etiketi yazıp Enter'a basın (en çok 8 etiket). Daha önce kullandığınız etiketler öneri olarak çıkar. Etiketin yanındaki × o etiketi kaldırır; boş kutuda Backspace son etiketi kaldırır."],
+                [[C("Sabit")], "Sabit", "Notu listenin başında tutar. Yeniden basınca sabitleme kalkar."],
                 [[C("Yalnız Ben")], "Yalnız Ben", "Basılı değilken notu ortak alanda herkes OKUYABİLİR. Basınca not ortak alandan çıkar; yalnız siz görürsünüz. Yeniden basınca yine ortak olur."],
                 [[C("Şablon")], "Şablon", "Notu şablon yapar: herkesin «Şablon» menüsünde çıkar, seçen kendi kopyasını alır. Yeniden basınca şablonluktan çıkar."],
                 [[D("Alt sayfa adı")], "Alt sayfalar / Bu nota bağlananlar", "Notun alt sayfaları ve bu nota sayfa çipi koymuş öteki notlar burada listelenir; basınca o not açılır."],
@@ -39166,6 +39182,11 @@ const AS_KL = (() => {
                 [[S("sayfabag")], "Sayfa Bağlantısı", "Notlarınızı çip olarak listeler (adıyla süzülür). Seçtiğiniz nota giden SAYFA ÇİPİ imlecin olduğu yere konur; çipe tek tıklayınca o not açılır."],
                 [[S("sayfasonu"), T("Ctrl", "Enter")], "Sayfa Sonu", "İmlecin olduğu paragraftan sonra yeni sayfa başlatır. Word modunda sonraki yazı yeni kâğıtta başlar; Word ve PDF çıktısında da sayfa kesilir."] ] },
             { no: "5", ad: "Yazı Alanı", satirlar: [
+                [[Y("boş yere tıklama")], "İstediğiniz yere yazma", "Kod bloğunun, tablonun, görselin ya da alıntının ÜSTÜNDEKİ / ALTINDAKİ / ARASINDAKİ boşluğa tıklayınca orada boş satır açılır ve imleç oraya gelir; notun altındaki boşluğa tıklayınca sona satır açılır. Notun başındaki kod bloğunda / tabloda «yukarı», sonundakinde «aşağı» ok tuşu da dışarıda satır açar."],
+                [[Y("K"), Y("İ"), D("Yorum Yaz"), D("Dil Modeli")], "Seçim çubuğu", "Yazı seçince seçimin ÜSTÜNDE çıkar: kalın, italik, altı çizili, üstü çizili, vurgu, bağlantı. «Yorum Yaz» yorumu O YAZIYA bağlar. «Dil Modeli» isteği (Özetle, Yazımı Düzelt, Çevir ...) YALNIZ seçili bölüm için gönderir; öneri alttaki Dil Modeli satırında görünür. Ortak (salt okunur) notta çubukta yalnız «Yorum Yaz» vardır."],
+                [[Y("işaretli yazı")], "Yoruma bağlı yazı", "Yorum yazılan yazı sarı işaretli görünür (notun içeriği değişmez). Üstüne gelince yorum balonda okunur; tıklayınca yorum sağdaki panelde açılır. Zincir «Çözüldü» yapılınca işaret kalkar."],
+                [[Y("⋮⋮")], "Satır tutamacı", "Fare bir satırın (paragraf, başlık, liste, kod bloğu, alıntı) üstündeyken SOLUNDA, tabloda sol üst köşenin dışında çıkar. SÜRÜKLEYİNCE satır başka yere taşınır; bırakılacak yer kırmızı çizgiyle gösterilir. TIKLAYINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», «Sil». Liste bütün olarak taşınır."],
+                [[T("Alt", "Shift", "↑ / ↓")], "Satırı klavyeyle taşıma", "İmlecin olduğu satırı / bloğu bir yukarı ya da bir aşağı taşır; imleç yerinde kalır."],
                 [[T("/")], "Hızlı ekleme menüsü", "Boş satırın başında «/» yazınca blok türleri listelenir: Başlık 1 – 3, madde / numaralı / yapılacak listesi, tablo, kod bloğu, alıntı, ayraç çizgisi, görsel, Tasarım Tahtası, çalışma özeti, yapışkan not, sayfa sonu. Yazmaya devam ederek süzün, ok tuşlarıyla seçin, Enter ile ekleyin, Esc ile kapatın."],
                 [[TK("alt"), TK("sag")], "Tablonun «+» çubukları", "Fare tablonun üstündeyken (ya da imleç tablodayken) tablonun ALTINDA ve SAĞINDA çıkar. Tıklayınca sona bir satır / sütun ekler. SÜRÜKLEYİNCE birden çok ekler; geri sürükleyince yalnız sondaki BOŞ satır / sütunlar kalkar (dolu olan silinmez). Sürüklerken tablonun boyutu yazar."],
                 [[TK("kose")], "Tablonun köşe tutamağı", "Çapraz sürükleyince satır ve sütun BİRLİKTE eklenir ya da boş olanlar kalkar; tıklayınca birer tane ekler."],
@@ -39194,7 +39215,7 @@ const AS_KL = (() => {
                 [[D("Maddelere Ayır")], "Maddelere Ayır", "Yazıyı maddelere böler; yine öneri olarak gelir."],
                 [[D("Eylem Maddeleri")], "Eylem Maddeleri", "Nottaki yapılacakları çıkarır (iş, sorumlu, tarih). Öneriyi kod denetler: notta geçmeyen sayı ya da kişi varsa uyarı yazar."],
                 [[D("Çevir")], "Çevir", "Türkçe yazıyı İngilizceye, İngilizce yazıyı Türkçeye çevirir (dili yazıdan anlar). BİÇİM KORUNUR: her başlık, paragraf, madde ve tablo hücresi kendi yerinde çevrilir; kod blokları çevrilmez. Bir bölüm seçtiyseniz yalnız o bölüm çevrilir."],
-                [[Y("Kendi isteğiniz"), D("İste")], "Kendi isteğiniz", "İsteğinizi yazıp «İste»ye basın (ör. «daha resmi yaz»). «İptal» süren isteği durdurur."],
+                [[Y("Kendi isteğinizi yazın"), D("İste")], "Kendi isteğiniz", "İsteğinizi yazıp «İste»ye basın (ör. «daha resmi yaz»). «İptal» süren isteği durdurur."],
                 [[Y("Notlarınıza sorun"), D("Notlarıma Sor")], "Notlarıma Sor (sayfanın sağ üstü)", "Sorunuz bütün notlarınızda aranır; cevap bulunan bölümlere dayanılarak yazılır ve altında hangi notlardan alındığı gösterilir. Kaynağa basınca o not açılır. Cevap hiçbir nota yazılmaz."] ] },
             { no: "", ad: "Ortak Notlar", satirlar: [
                 [[C("Ortak Notlar", 1)], "Ortak Notlar", "Başkalarının «Yalnız Ben» yapmadığı notlarını sahibinin adı altında listeler."],
@@ -39216,13 +39237,14 @@ const AS_KL = (() => {
                 [[Y("Tahtalarda ara")], "Arama kutusu", "Tahtaları adına göre süzer (ortak tahtalarda sahibinin adına göre de); arama sırasında klasör ağacı yerine eşleşen tahtalar düz listede görünür."],
                 [[Y("küçük resim · ad · öğe sayısı")], "Tahta satırı", "Her tahta kayıtlı çiziminin küçük resmiyle görünür. Basınca tahta açılır. Sürükleyip bir klasör başlığına bırakırsanız o klasöre taşınır."],
                 [[D("Düzenle")], "Düzenle (klasör başlığında)", "«Bu Klasöre Tahta», «Yeniden Adlandır» ve «Sil» (klasör silinir, tahtalar silinmez)."],
-                [[D("Silinenler · 1")], "Silinenler", "Silinen tahtalar 30 gün saklanır: «Geri Getir» ya da «Kalıcı Sil»."] ] },
+                [[D("Silinenler · 1")], "Silinenler", "Silinen tahtalar 30 gün saklanır: «Geri Getir» ya da «Kalıcı Sil»."] ,
+                [[C("Tahta adı")], "Son değişen tahtalar", "Tahta seçili değilken sağda son değişen beş tahta çip olarak çıkar; basınca o tahta açılır."] ] },
             { no: "2", ad: "Tahta Başlığı", satirlar: [
                 [[I("liste")], "Tahta listesi", "Sol paneli gizler / gösterir; gizliyken çizim alanı genişler."],
                 [[Y("Tahtanın Adı")], "Tahtanın adı", "Tıklayıp değiştirirsiniz; Enter ile çıkılır."],
                 [[C("Kaydedildi · 14:33", 1), D("Kaydet")], "Kayıt durumu ve Kaydet", "Çizdikçe kendiliğinden kaydedilir; «Kaydet» (Ctrl+S) beklemeden kaydeder."],
                 [[C("5 öğe")], "Öğe sayısı", "Tahtadaki şekil, ok ve yazıların toplamı (bir tahta en çok 1.500 öğe alır)."],
-                [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları başlığın altında açar (çizim alanı küçülür, kapanınca geri gelir). Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
+                [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları başlığın altında açar (çizim alanı küçülür, kapanınca geri gelir). «Seçili Şekle Bağla» basılıyken yazdığınız yorum seçili ŞEKLE bağlanır: şeklin sol üst köşesinde yorum rozeti çıkar. Yorumlar zincirdir: «Yanıtla» ile sürer, «Çözüldü» ile kapanır. Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
                 [[D("Sürümler")], "Sürümler", "Tahtanın saklanan önceki çizimlerini listeler; bir sürüme basınca o çizim gösterilir, «Bu Sürüme Dön» tahtayı o hale getirir."],
                 [[D("Sil")], "Sil", "İki adımlıdır; tahta Silinenler'e taşınır."] ] },
             { no: "3", ad: "Klasör ve İşaretler", satirlar: [
@@ -39250,10 +39272,15 @@ const AS_KL = (() => {
                 [[Y("Saydamlık")], "Saydamlık", "Seçili öğeyi yarı saydam yapar."],
                 [[I("enone"), I("one"), I("arkaya"), I("enarkaya")], "Katman", "Öğeyi en öne, bir öne, bir arkaya, en arkaya alır."],
                 [[I("hsol"), I("hyorta"), I("hsag"), I("dyatay")], "Hizala ve dağıt", "Birden çok öğe seçiliyken kenarlarını ya da ortalarını hizalar, aralarını eşitler."],
+                [[I("ayniboy"), I("toparla")], "Aynı Boyut ve Toparla (çoklu seçimde)", "«Aynı Boyut» seçili şekilleri İLK seçtiğinizin boyuna getirir. «Toparla» seçili şekillerde neredeyse aynı olan boyları, hizaları ve aralıkları eşitler."],
+                [[I("komsuhiza"), I("ayniboy")], "Komşuya Uydur (tek şekilde)", "Seçili şekli EN YAKIN şekille aynı hizaya getirir (üstünde / altındaysa aynı sütuna, yanındaysa aynı satıra) ya da onunla aynı boyuta getirir."],
                 [[I("cogalt"), I("cop"), I("grupla"), I("bag")], "İşlemler", "Çoğaltır, siler, gruplar / grubu çözer, bağlantı ekler (web adresi, akıştaki bir adım, bir not ya da başka bir tahta; şeklin köşesindeki bağlantı rozetine basınca oraya gidilir)."] ] },
             { no: "7", ad: "Çizim Alanı", satirlar: [
                 [[Y("tıklama")], "Seçmek", "Şekle tıklayınca seçilir; boş yerde sürükleyince alan içindekiler seçilir; Shift + tıklama seçime ekler."],
                 [[Y("sürükleme")], "Taşımak, boyutlamak, döndürmek", "Seçili şekli sürükleyince taşınır; köşe tutamaçları boyutlar (Shift oranı korur); üstteki yuvarlak tutamaç döndürür. Alt + sürükleme kopyasını taşır."],
+                [[Y("+")], "Hızlı bağla", "Tek şekil seçiliyken dört yanında «+» çıkar. Basınca o yöne, aynı boyutta ve aynı biçimde (renk, dolgu, kalınlık, yazı tipi), OKLA BAĞLI yeni şekil eklenir ve yazısı hemen yazılır. Başlangıç / karar şeklinden sonra gelen adım kutu olur. O yönde yer doluysa yeni şekil yana kayar (dallanma). Tek «Geri Al» şekli ve okunu birlikte kaldırır."],
+                [[Y("kılavuz çizgisi")], "Hizalama ve eşit aralık", "Şekli TAŞIRKEN kenarı / ortası öteki şekillerle hizalanınca oraya oturur ve kılavuz çizgisi görünür; komşularıyla aralığı eşitlenince de oturur (eşit aralıklar kısa çizgilerle gösterilir). BOYUTLANDIRIRKEN ve yeni şekil ÇİZERKEN boy öteki şekillerin boyuna, kenar öteki kenarlara oturur. Ctrl basılıyken yakalama olmaz; menüdeki «Kılavuz» ayarı kapatır."],
+                [[Y("yorum rozeti")], "Şekildeki yorum rozeti", "Açık yorum zinciri olan şeklin sol üst köşesinde, zincir sayısıyla görünür. Basınca şekil seçilir ve yorumlar o zincirle açılır. Zincir «Çözüldü» yapılınca rozet kalkar; indirilen resimde rozet yoktur."],
                 [[Y("çift tıklama")], "Yazı yazmak", "Şekle çift tıklayınca içine yazı yazılır; boş yere çift tıklayınca serbest yazı açılır. Esc ya da dışarı tıklamak yazıyı bitirir."],
                 [[I("ok")], "Ok bağlamak", "Okun ucunu bir şeklin üstünde bırakırsanız ok o şekle BAĞLANIR: şekli taşıyınca ok da gelir. Okun ortasındaki noktayı sürükleyince köşe eklenir (kırık ok)."],
                 [[Y("sağ tıklama")], "Sağ tık menüsü", "Kopyala, Kes, Yapıştır, Çoğalt, Sil; öne / arkaya; Grupla, Kilitle; Biçimi Kopyala / Yapıştır; Seçimi PNG İndir; Kitaplığa Ekle; boş yerde: Sığdır, Otomatik Düzen, Çerçeve (adlı bölüm)."],
@@ -39262,12 +39289,14 @@ const AS_KL = (() => {
             { no: "8", ad: "Görünüm (sol alt)", satirlar: [
                 [[I("eksi"), I("arti")], "Uzaklaştır / Yakınlaştır", "Çizimi küçültür / büyütür; ortadaki yüzdeye basınca %100 olur."],
                 [[I("sigdir")], "Sığdır", "Bütün çizimi görünen alana sığdırır (Shift + 1)."],
-                [[I("geri"), I("ileri")], "Geri Al / Yinele", "Son çizim adımını geri alır / yeniden yapar (Ctrl+Z, Ctrl+Y)."] ] },
+                [[I("geri"), I("ileri")], "Geri Al / Yinele", "Son çizim adımını geri alır / yeniden yapar (Ctrl+Z, Ctrl+Y)."],
+                [[I("toparla")], "Toparla", "Elle çizilmiş şemayı derler: neredeyse aynı boydaki şekilleri aynı boya, neredeyse aynı hizadakileri aynı hizaya, yakın aralıkları eşit aralığa getirir (seçim varsa yalnız seçililer). Ne yaptığı altta yazar; tek adımda geri alınır."] ] },
             { no: "9", ad: "Dil Modeli", satirlar: [
-                [[Y("Çizilecek akışı anlatın"), D("Şema Önerdir")], "Şema Önerdir", "Akışı yazıyla anlatın; dil modeli kutuları ve okları önerir, yerleşimi platform hesaplar. Öneri önce gösterilir: «Tahtaya Ekle» çizer, «Eskisinin Yerine Koy» var olanı değiştirir, «Vazgeç» atar."],
+                [[Y("Akışı anlatın"), D("Şema Önerdir")], "Şema Önerdir", "Akışı yazıyla anlatın; dil modeli kutuları ve okları önerir, yerleşimi platform hesaplar. Öneri önce soluk gösterilir: «Tahtaya Ekle» çizer, «Vazgeç» atar."],
+                [[Y("Öneride neyi değiştireyim?"), D("Öneriyi Değiştir")], "Öneri üzerinde konuşma", "Öneri beklerken kutuya yeni isteğinizi yazıp Enter'a (ya da «Öneriyi Değiştir»e) basın: ör. «son adımı ikiye böl», «karar kutusu ekle». Dil modeli BEKLEYEN öneriyi yeniden çizer; tahtanız siz ekleyene kadar değişmez. İstekleriniz sırayla altta yazar. Dil modeli cevap veremezse önceki öneri durur."],
                 [[D("Çalışmadan Çiz")], "Çalışmadan Çiz", "Açık çalışmanın iş akışını ve her adımda YAPILANLARI çizer (her faz bir çerçeve, her adım bir kart). Bilgiler çalışmanın kaydından okunur; karttaki bağlantıya basınca akışta o adıma gidilir."],
                 [[D("Şemayı Açıkla")], "Şemayı Açıkla", "Tahtadaki şemayı yazıyla anlatır; açıklama «Yapışkan Not Olarak Ekle» ile tahtaya konur."],
-                [[D("Şemayı Düzelt")], "Şemayı Düzelt", "Kod önce bulguları çıkarır (bağsız kutu, çıkışı olmayan karar ...); dil modeli düzeltilmiş şemayı öneri olarak getirir."] ] },
+                [[D("Şemayı Düzelt")], "Şemayı Düzelt", "Kendi çiziminizi dil modeline verir: kod önce bulguları çıkarır (bağsız kutu, çıkışı olmayan karar ...), kutuya yazdığınız istek de eklenir; dil modeli daha düzgün şemayı ÖNERİ olarak getirir. Korunan kutular sizin verdiğiniz biçimi (renk, dolgu, kalınlık, yazı tipi) taşır. «Eskisinin Yerine Koy» eski çizimi öneriyle değiştirir (tek adımda geri alınır); öneriyi konuşarak değiştirebilirsiniz."] ] },
             { no: "", ad: "Ortak Tahtalar", satirlar: [
                 [[C("Sahibi: ad.soyad"), C("Salt okunur")], "Açılan ortak tahta", "Çizim alana sığdırılmış resim olarak gösterilir; çizilemez, araçlar ve kısayollar kapalıdır."],
                 [[D("−"), D("Sığdır"), D("+")], "Yakınlaştırma (ortak tahtada)", "«+» çizimi önce gerçek boyuna (%100), sonra %150, %200, %300, %400'e büyütür; «−» küçültür (en az %25). Alana sığmayan çizim kaydırılır. Ortadaki düğme çizimi yeniden alana sığdırır. Ctrl + fare tekerleği de çalışır."],
