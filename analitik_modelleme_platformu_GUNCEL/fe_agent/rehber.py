@@ -331,10 +331,14 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
-     "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). NOTLARIMA SOR: "
+     "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
+     "notun başlığındaki «Dışa Aktar» düğmesi iki seçenek açar: «Word (.doc)» notu biçimleri, tabloları ve görselleriyle "
+     "Word belgesi olarak indirir; «PDF (yazdır)» yazdırma penceresini açar, hedef olarak «PDF olarak kaydet» seçilir. "
+     "TABLO YAPIŞTIRMA: Excel'den kopyalanan hücreler nota TABLO olarak yapışır; sekmeyle ayrılmış en az iki satırlık düz "
+     "metin de tablo olur. NOTLARIMA SOR: "
      "başlık satırının sağındaki kutuya soru yazılıp «Notlarıma Sor» denir (Enter da olur); soru BÜTÜN notlarda aranır, "
      "ilgili bölümleri kod seçer, dil modeli yalnız o bölümlerden cevap yazar. Cevaptaki numaralar ve alttaki «Kaynak» "
      "çipleri cevabın dayandığı notu gösterir; basınca o not açılır ve bölüm işaretlenir. Cevapta bakılan bölümlerde "

@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s1df8b9b1db", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s298ffa6a6e", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32104,7 +32104,7 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
 const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false,
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
-             soru: "", sor: null, sorNo: 0, yanit: null, sorHata: "",
+             soru: "", sor: null, sorNo: 0, yanit: null, sorHata: "", disariAcik: false, disariIs: false,
              araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
@@ -32927,6 +32927,127 @@ function ntGorselSec(g) {
     ntAracDurum();
 }
 /* Düzenleyicinin olayları */
+/* Sekmeyle ayrılmış düz metin (Excel, sorgu aracı ya da metin dosyasından kopyalanan satırlar) -> tablo. En az iki satır
+   ve her satırda en az bir sekme gerekir; değilse "" döner (yazı olduğu gibi yapıştırılır). Eksik hücreler boş bırakılır. */
+function ntSekmedenTablo(duz) {
+    const satirlar = String(duz || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+    if (satirlar.length < 2 || satirlar.length > 500 || !satirlar.every(s_ => s_.indexOf("\t") !== -1)) return "";
+    const hucreler = satirlar.map(s_ => s_.split("\t")), en = Math.max.apply(null, hucreler.map(h => h.length));
+    if (en < 2 || en > 50) return "";
+    const kac = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return "<table><tbody>" + hucreler.map(h => "<tr>" + Array.from({ length: en }, (_, i) => "<td>" + (kac((h[i] || "").trim()) || "<br>") + "</td>").join("") + "</tr>").join("") + "</tbody></table><p><br></p>";
+}
+/* ---- DIŞA AKTARMA: açık not Word belgesi (.doc) olarak indirilir ya da yazdırılır (yazdırma penceresinden «PDF olarak kaydet»).
+   Belge KENDİ BAŞINA durur: biçimler öğelerin üstüne satır içi stil olarak yazılır (uygulamanın stil dosyasına bağlı değildir).
+   Word dosyası «tek dosyalı web sayfası» biçimindedir (MHTML): görseller dosyanın İÇİNDE taşınır; dış kütüphane yoktur. ---- */
+const NT_DISARI_YT = { arial: "Arial, sans-serif", calibri: "Calibri, sans-serif", verdana: "Verdana, sans-serif", tahoma: "Tahoma, sans-serif", times: "'Times New Roman', serif", georgia: "Georgia, serif", courier: "'Courier New', monospace", consolas: "Consolas, monospace" };
+const NT_DISARI_RENK = { kirmizi: "#D51115", turuncu: "#B45309", yesil: "#15803D", mavi: "#1D4ED8", mor: "#6D28D9", gri: "#6B7280" };
+const NT_DISARI_VURGU = { "": "#FDE047", yesil: "#86EFAC", mavi: "#93C5FD", pembe: "#F9A8D4", gri: "#D4D4D8" };
+const NT_DISARI_ARALIK = { "1": "1.2", "1.15": "1.4", "1.5": "1.8", "2": "2.4" };
+/* Notun dışa aktarılacak içeriği: { kok (biçimleri satır içi yazılmış, bağımsız bir kutu), gorseller [{ el, adres }] }. */
+function ntDisariDom() {
+    const el = ntMetinEl();
+    if (!el || !NT.acik) return null;
+    const k = document.createElement("div"), ekle = (e, stil) => { e.setAttribute("style", ((e.getAttribute("style") || "") + ";" + stil).replace(/^;/, "")); };
+    k.innerHTML = ntTemizHtml(ntSerile(el));
+    k.querySelectorAll("[data-yt]").forEach(e => { if (NT_DISARI_YT[e.dataset.yt]) ekle(e, "font-family:" + NT_DISARI_YT[e.dataset.yt]); });
+    k.querySelectorAll("[data-boy]").forEach(e => { if (/^\d+$/.test(e.dataset.boy)) ekle(e, "font-size:" + e.dataset.boy + "pt"); });
+    k.querySelectorAll("[data-renk]").forEach(e => { if (NT_DISARI_RENK[e.dataset.renk]) ekle(e, "color:" + NT_DISARI_RENK[e.dataset.renk]); });
+    k.querySelectorAll("mark").forEach(e => { const y = document.createElement("span"); while (e.firstChild) y.appendChild(e.firstChild); ekle(y, "background:" + (NT_DISARI_VURGU[e.dataset.vurgu || ""] || NT_DISARI_VURGU[""])); e.replaceWith(y); });
+    k.querySelectorAll("[data-hiza]").forEach(e => ekle(e, "text-align:" + ({ orta: "center", sag: "right", iki: "justify" }[e.dataset.hiza] || "left")));
+    k.querySelectorAll("[data-aralik]").forEach(e => { if (NT_DISARI_ARALIK[e.dataset.aralik]) ekle(e, "line-height:" + NT_DISARI_ARALIK[e.dataset.aralik]); });
+    k.querySelectorAll("[data-girinti]").forEach(e => ekle(e, "margin-left:" + (+e.dataset.girinti * 24) + "pt"));
+    k.querySelectorAll('ul[data-tur="yap"]').forEach(u => { ekle(u, "list-style:none;padding-left:0;margin-left:0");
+        [...u.children].forEach(li => { const tik = li.dataset.tik === "1"; li.insertBefore(document.createTextNode(tik ? "\u2611 " : "\u2610 "), li.firstChild); if (tik) ekle(li, "color:#6B7280;text-decoration:line-through"); }); });
+    k.querySelectorAll("table").forEach(t => { t.setAttribute("border", "1"); t.setAttribute("cellspacing", "0"); t.setAttribute("cellpadding", "5"); ekle(t, "border-collapse:collapse;width:100%;margin:0 0 8pt"); });
+    k.querySelectorAll("td, th").forEach(h => ekle(h, "border:1px solid #000;padding:4pt 6pt;text-align:center;vertical-align:middle" + (h.tagName === "TH" ? ";background:#F2F2F2;font-weight:bold" : "")));
+    k.querySelectorAll("blockquote").forEach(e => ekle(e, "margin:0 0 6pt;padding:2pt 0 2pt 9pt;border-left:3pt solid #000;color:#555"));
+    k.querySelectorAll("pre").forEach(e => ekle(e, "margin:0 0 6pt;padding:6pt 8pt;border:1px solid #999;background:#F7F7F7;font-family:Consolas,'Courier New',monospace;font-size:10pt;white-space:pre-wrap"));
+    k.querySelectorAll("code").forEach(e => ekle(e, "font-family:Consolas,'Courier New',monospace;font-size:10pt"));
+    k.querySelectorAll("a").forEach(e => ekle(e, "color:#1D4ED8;text-decoration:underline"));
+    const gorseller = [];
+    k.querySelectorAll("img[data-gorsel]").forEach(g => { const canli = [...el.querySelectorAll("img[data-gorsel]")].find(x => x.dataset.gorsel === g.dataset.gorsel);
+        gorseller.push({ el: g, adres: canli ? canli.src : "", en: +(g.dataset.en || 100) }); ekle(g, "max-width:100%"); g.setAttribute("alt", "Görsel"); });
+    k.querySelectorAll("*").forEach(e => { [...e.attributes].forEach(n => { if (/^data-/.test(n.name)) e.removeAttribute(n.name); }); });
+    return { kok: k, gorseller: gorseller };
+}
+const ntDisariKac = t => String(t || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const NT_DISARI_GOVDE = "font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#000";
+function ntBase64(bayt) { let s_ = ""; for (let i = 0; i < bayt.length; i += 0x8000) s_ += String.fromCharCode.apply(null, bayt.subarray(i, i + 0x8000)); return btoa(s_); }
+const ntSatirla = b64 => b64.replace(/(.{76})/g, "$1\r\n");
+/* Word belgesi: MHTML. Parçalar: [html, görsel 1, görsel 2, ...]; html görsellere «gorselN.uzantı» adıyla bakar. */
+function ntWordBelgesi(ad, d, veriler) {
+    const sinir = "----=_AMP_NOT_" + Date.now().toString(36), taban = "file:///C:/not/";
+    d.gorseller.forEach((g, i) => { const v = veriler[i];
+        if (!v) { g.el.remove(); return; }
+        g.el.setAttribute("src", "gorsel" + (i + 1) + "." + v.uzanti); g.el.setAttribute("width", String(Math.round(624 * Math.max(25, Math.min(100, g.en)) / 100))); });
+    const html = "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"><title>" + ntDisariKac(ad)
+        + "</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>@page { margin: 2cm; } p { margin: 0 0 6pt; } h1 { font-size: 20pt; margin: 0 0 10pt; } h2 { font-size: 16pt; margin: 10pt 0 6pt; } h3 { font-size: 13pt; margin: 8pt 0 4pt; }</style></head><body style=\"" + NT_DISARI_GOVDE + "\"><h1>" + ntDisariKac(ad) + "</h1>" + d.kok.innerHTML + "</body></html>";
+    let m = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"" + sinir + "\"; type=\"text/html\"\r\n\r\n--" + sinir + "\r\nContent-Type: text/html; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: " + taban + "not.htm\r\n\r\n" + ntSatirla(ntBase64(new TextEncoder().encode(html))) + "\r\n";
+    veriler.forEach((v, i) => { if (v) m += "\r\n--" + sinir + "\r\nContent-Type: " + v.tur + "\r\nContent-Transfer-Encoding: base64\r\nContent-Location: " + taban + "gorsel" + (i + 1) + "." + v.uzanti + "\r\n\r\n" + ntSatirla(v.b64) + "\r\n"; });
+    return m + "\r\n--" + sinir + "--\r\n";
+}
+function ntWordIndir() {
+    const d = ntDisariDom(), ae = ntEl(".nt-ad");
+    if (!d || NT.disariIs) return Promise.resolve(false);
+    const ad = (ae && ae.value.trim()) || NT.acik.ad || "Not";
+    NT.disariIs = true; ntDisariCiz();
+    /* görseller sunucudan okunur ve dosyanın içine konur; okunamayan görsel belgede yer almaz */
+    return Promise.all(d.gorseller.map(g => !g.adres ? null : fetch(g.adres).then(r => r.ok ? r.blob() : null).then(b => !b || !/^image\/(png|jpeg|gif|webp)$/.test(b.type) ? null : b.arrayBuffer().then(ab => ({ tur: b.type, uzanti: b.type.split("/")[1].replace("jpeg", "jpg"), b64: ntBase64(new Uint8Array(ab)) }))).catch(() => null)))
+        .then(veriler => { ttIndir(new Blob([ntWordBelgesi(ad, d, veriler)], { type: "application/msword" }), ttDosyaAdi(ad).replace(/^tahta$/, "not") + ".doc");
+            NT.disariIs = false; NT.disariAcik = false;
+            if (veriler.some((v, i) => !v && d.gorseller[i].adres)) { NT.hata = "Bazı görseller okunamadı; Word belgesi o görseller olmadan indirildi."; ntCiz(); } else ntDisariCiz();
+            return true; })
+        .catch(() => { NT.disariIs = false; ntDisariCiz(); return false; });
+}
+/* Yazdırma: notun bağımsız kopyası sayfanın sonuna konur, yazdırmada YALNIZ o görünür (stil: @media print). Yazdırma
+   penceresinde hedef olarak «PDF olarak kaydet» seçilir. Pencere kapanınca kopya kaldırılır. */
+function ntYazdirHazirla() {
+    const d = ntDisariDom(), ae = ntEl(".nt-ad");
+    if (!d) return null;
+    const ad = (ae && ae.value.trim()) || NT.acik.ad || "Not";
+    ntYazdirTemizle();
+    const kap = document.createElement("div"), bas = document.createElement("h1");
+    kap.id = "nt-yazdir"; kap.setAttribute("style", NT_DISARI_GOVDE);
+    bas.textContent = ad; bas.setAttribute("style", "font-size:20pt;margin:0 0 10pt");
+    d.gorseller.forEach(g => { if (g.adres) { g.el.setAttribute("src", g.adres); g.el.style.width = Math.max(25, Math.min(100, g.en)) + "%"; } else g.el.remove(); });
+    kap.append(bas, d.kok);
+    document.body.appendChild(kap);
+    document.documentElement.classList.add("nt-yazdiriliyor");
+    NT.yazdirBaslik = document.title; document.title = ad;
+    return kap;
+}
+function ntYazdirTemizle() {
+    const kap = document.getElementById("nt-yazdir");
+    if (kap) kap.remove();
+    document.documentElement.classList.remove("nt-yazdiriliyor");
+    if (NT.yazdirBaslik !== undefined) { document.title = NT.yazdirBaslik; NT.yazdirBaslik = undefined; }
+}
+function ntPdfYazdir() {
+    const kap = ntYazdirHazirla();
+    if (!kap) return Promise.resolve(false);
+    NT.disariAcik = false; ntDisariCiz();
+    const bitir = () => { window.removeEventListener("afterprint", bitir); clearTimeout(zaman); ntYazdirTemizle(); };
+    const zaman = setTimeout(bitir, 10 * 60 * 1000);       /* (yazdırma bitti olayı gelmezse kopya sonsuza dek kalmasın) */
+    window.addEventListener("afterprint", bitir);
+    /* görseller yüklensin (en çok 2 saniye beklenir), sonra yazdırma penceresi açılır */
+    const bekle = Promise.all([...kap.querySelectorAll("img")].map(g => g.complete ? (g.naturalWidth ? null : g.remove()) : new Promise(c => { g.onload = c; g.onerror = () => { g.remove(); c(); }; })));      /* (okunamayan görsel çıktıda yer almaz) */
+    return Promise.race([bekle, new Promise(c => setTimeout(c, 2000))]).then(() => {
+        try { window.print(); } catch (e) { bitir(); NT.hata = "Yazdırma penceresi açılamadı."; ntCiz(); return false; }
+        return true; });
+}
+function ntDisariCiz() {
+    const st = ntEl(".nt-disari-satir"), b = ntEl(".nt-disari-dugme");
+    if (b) b.setAttribute("aria-expanded", NT.disariAcik ? "true" : "false");
+    if (!st) return;
+    st.hidden = !NT.disariAcik;
+    st.textContent = "";
+    if (!NT.disariAcik) return;
+    const cip = (yazi, sinif, ipucu, tikla) => { const c = elYap("button", "gl-cip gl-cip-tik " + sinif, yazi); c.type = "button"; c.title = ipucu; c.disabled = !!NT.disariIs; c.onclick = tikla; st.appendChild(c); };
+    cip("Word (.doc)", "nt-disari-word", "Notu Word belgesi olarak indir (biçimler, tablolar ve görseller dahil)", ntWordIndir);
+    cip("PDF (yazdır)", "nt-disari-pdf", "Yazdırma penceresini aç; hedef olarak «PDF olarak kaydet» seçilir", ntPdfYazdir);
+    if (NT.disariIs) st.appendChild(elYap("span", "kts-cip mavi nt-disari-is", "Belge hazırlanıyor"));
+}
 function ntDuzenleyiciKur(el) {
     try { document.execCommand("defaultParagraphSeparator", false, "p"); } catch (e) { /* eski tarayıcı */ }
     el.addEventListener("input", e => {
@@ -32974,9 +33095,18 @@ function ntDuzenleyiciKur(el) {
         const cd = e.clipboardData;
         if (!cd) return;
         const dosyalar = [...(cd.files || [])].filter(f => /^image\//.test(f.type || ""));
-        if (dosyalar.length) { e.preventDefault(); dosyalar.forEach(ntGorselYukle); return; }
-        const html = cd.getData("text/html");
-        if (!html) return;                                            /* düz metin: tarayıcı kendisi yapıştırır */
+        const html = cd.getData("text/html"), tabloVar = /<table[\s>]/i.test(html || "");
+        /* (Excel hücreleri kopyalanınca panoda hem TABLO hem de hücrelerin RESMİ olur: tablo öne alınır) */
+        if (dosyalar.length && !tabloVar) { e.preventDefault(); dosyalar.forEach(ntGorselYukle); return; }
+        if (!html) {                                                  /* düz metin: sekmeyle ayrılmış satırlar TABLO olur; değilse tarayıcı kendisi yapıştırır */
+            const tablo = ntSekmedenTablo(cd.getData("text/plain"));
+            if (!tablo) return;
+            e.preventDefault();
+            ntGecmisIsle();
+            try { document.execCommand("insertHTML", false, tablo); } catch (err) { /* yapıştırılamadı */ }
+            ntIcerikDegisti(true); ntGecmisIsle();
+            return;
+        }
         e.preventDefault();
         ntGecmisIsle();
         const temiz = ntTemizHtml(html);
@@ -33464,7 +33594,8 @@ function ntCiz() {
         /* «Sil» iki adımlıdır (native confirm() yok). */
         /* SÜRÜMLER: notun sunucuda saklanan önceki halleri */
         const sur = gpDugme("Sürümler", "nt-surum-dugme", () => { NT.surumAcik = !NT.surumAcik; if (!NT.surumAcik) NT.surum = null; ntSurumCiz(); ntSurumDugmeYaz(); });
-        bas.append(gpDugme("Sabitle", "nt-sabit", () => ntOzellik({ sabit: !a.sabit }), "Notu listenin başına sabitle"), sur);
+        bas.append(gpDugme("Sabitle", "nt-sabit", () => ntOzellik({ sabit: !a.sabit }), "Notu listenin başına sabitle"), sur,
+            gpDugme("Dışa Aktar", "nt-disari-dugme", () => { NT.disariAcik = !NT.disariAcik; ntDisariCiz(); }, "Notu Word belgesi olarak indir ya da PDF için yazdır"));
         if (NT.silOnay) bas.append(elYap("b", "gp-sil-soru nt-sil-soru", "Bu not silinsin mi?"),
             gpDugme("Evet, Sil", "nt-sil-evet gp-ana-btn", () => { NT.silOnay = false; const id = a.id, ad_ = a.ad;
                 /* (silmeden önce bekleyen değişiklik kaydedilir: geri getirilen not son haliyle gelsin) */
@@ -33502,7 +33633,9 @@ function ntCiz() {
         surPanel.hidden = true;
         const etiketSatir = elYap("div", "nt-etiket-satir");
         etiketSatir.setAttribute("role", "group"); etiketSatir.setAttribute("aria-label", "Notun etiketleri");
-        sag.append(bas, etiketSatir, surPanel, arac, bagForm, renkForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
+        const disariSatir = elYap("div", "nt-disari-satir");
+        disariSatir.hidden = true; disariSatir.setAttribute("role", "group"); disariSatir.setAttribute("aria-label", "Dışa aktarma biçimi");
+        sag.append(bas, disariSatir, etiketSatir, surPanel, arac, bagForm, renkForm, aracBilgi, dosya, metin, alt, elYap("div", "nt-dm"));
         sag.dataset.taslak = taslak !== undefined ? "1" : "";
     }
     govde.append(sol, sag);
@@ -33511,6 +33644,7 @@ function ntCiz() {
     ntDurumYaz();
     ntDmCiz();
     ntSorCiz();
+    ntDisariCiz();
     ntSurumDugmeYaz();
     ntEtiketCiz();
     ntSurumCiz();

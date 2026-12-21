@@ -7343,3 +7343,23 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
     düzeltilen şekilleri ve aralarındaki okları siler, öneriyi onların sol üst köşesine koyar (kilitli öğe silinmez; tek
     adımda geri alınır).
 - Hiçbiri tahtaya kendiliğinden yazmaz; kayıt kullanıcının düğmesiyle olur.
+
+## Notlar: dışa aktarma (Word, PDF) ve tablo yapıştırma
+
+- Notun başlığında «Dışa Aktar» düğmesi; basınca iki çip açılır (`app.js` → `ntDisariCiz`):
+  - «Word (.doc)» (`ntWordIndir`): not, adı başlık olacak biçimde Word belgesi olarak iner. Dosya «tek dosyalı web
+    sayfası» biçimindedir (MHTML): görseller sunucudan okunur ve dosyanın İÇİNE konur. Biçimler (hiza, renk, yazı tipi /
+    boyu, vurgu, girinti, satır aralığı, tablo kenarlıkları, yapılacak kutuları) satır içi stil olarak yazılır; dış
+    kütüphane yoktur. Okunamayan görsel belgede yer almaz ve bu ekranda söylenir.
+  - «PDF (yazdır)» (`ntPdfYazdir`): notun bağımsız kopyası sayfaya konur ve yazdırma penceresi açılır; yazdırmada YALNIZ
+    not görünür (`style.css` → `@media print`, `#nt-yazdir`). Hedef olarak «PDF olarak kaydet» seçilir. Pencere
+    kapanınca kopya kaldırılır.
+  - Dışa aktarma notu değiştirmez.
+- DOĞRULANAMAYAN: Word dosyasının yapısı ve içeriği testle denetlendi, ama gerçek Word'de AÇILARAK denenmedi. Yazdırma
+  penceresi Dataiku'nun webapp çerçevesinde engelliyse açılmaz (uygulama bunu algılayamaz); test tarayıcıda yapıldı.
+- Tablo yapıştırma (`ntDuzenleyiciKur` → `paste`):
+  - Panoda tablo (HTML) varsa TABLO olarak yapışır. Excel hücreleri kopyalanınca panoda ayrıca hücrelerin resmi de
+    olur; tablo öne alınır (önceden resim olarak yapışıyordu). Excel'in sınıf / renk / genişlik bilgileri atılır.
+  - Panoda yalnız düz metin varsa ve en az iki satırı sekmeyle ayrılmışsa tablo olur (`ntSekmedenTablo`; en çok 500
+    satır, 50 sütun; eksik hücre boş kalır). Tek satır ya da sekmesiz metin olduğu gibi yapışır.
+  - Yalnız resim varsa eskisi gibi görsel olarak yüklenir.
