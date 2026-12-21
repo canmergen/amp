@@ -36222,8 +36222,10 @@ function ttDm(talimat) {
     ttDmCiz(); ttCiz();
     ttIstek("dm", { id: TT.acik.id, talimat: talimat }).then(j => ttOneriKoy(j, no, false));
 }
-/* «Çalışmadan Çiz»: açık çalışmanın iş akışı (fazlar, adımlar, hangisi tamamlandı / sürüyor) sunucuda KODLA şemaya çevrilir
-   (dil modeli yok; tasarim.calisma_semasi). Sonuç yine ÖNERİDİR: soluk görünür, «Tahtaya Ekle» ile çizilir. */
+/* «Çalışmadan Çiz»: açık çalışmanın iş akışı VE HER ADIMDA YAPILANLAR sunucuda KODLA şemaya çevrilir (dil modeli yok;
+   tasarim.calisma_semasi + calisma_ozeti). Başkasına anlatılacak düzeydedir: üstte çalışmanın özeti, her faz bir ÇERÇEVE
+   (Sunum'da birer durak), her adım bir kart (başlık: durumu renkle; altında not: ne yapılır + kayıttan «Yapılanlar»).
+   Sonuç yine ÖNERİDİR: soluk görünür, «Tahtaya Ekle» ile çizilir. */
 function ttCalismaSema() {
     if (!TT.acik || TT.dm) return;
     const no = ++TT.dmNo;
@@ -36334,7 +36336,7 @@ function ttDmCiz() {
     iste.disabled = !!TT.dm || !!TT.surum;
     giris.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); iste.onclick(); } };
     /* ÇALIŞMADAN ÇİZ: dil modeli değil, kod (açık çalışmanın adımları ve durumları) */
-    const calisma = gpDugme("Çalışmadan Çiz", "tt-calisma-sema", ttCalismaSema, "Açık çalışmanın iş akışını (fazlar, adımlar, hangisi tamamlandı) şema olarak öner; dil modeli kullanılmaz");
+    const calisma = gpDugme("Çalışmadan Çiz", "tt-calisma-sema", ttCalismaSema, "Açık çalışmanın iş akışını ve her adımda yapılanları şema olarak öner; bilgiler çalışmanın kaydından okunur, dil modeli kullanılmaz");
     calisma.disabled = !!TT.dm || !!TT.surum || !OTURUM_ID;
     /* VAR OLAN ŞEMA: açıkla / düzelt (kapsam çipi neyin gideceğini söyler) */
     const kapsam = elYap("span", "kts-cip gri tt-dm-kapsam", "");
@@ -36347,8 +36349,8 @@ function ttDmCiz() {
     const o = TT.oneri;
     if (o) {
         const s2 = elYap("div", "nt-dm-satir tt-oneri");
-        s2.append(elYap("b", "tt-oneri-ad", o.kaynak === "calisma" ? (o.ad || "Çalışma") + " · iş akışı" : o.kaynak === "duzelt" ? "Dil modelinin düzeltme önerisi" : "Dil modelinin önerisi"),
-            elYap("span", "kts-cip gri tt-oneri-sayi", (o.kaynak === "duzelt" ? ftBinlik(o.eski_kutu) + " kutu · " + ftBinlik(o.eski_ok) + " ok → " : "") + ftBinlik(o.kutu) + " kutu · " + ftBinlik(o.ok) + " ok"));
+        s2.append(elYap("b", "tt-oneri-ad", o.kaynak === "calisma" ? (o.ad || "Çalışma") + " · iş akışı ve yapılanlar" : o.kaynak === "duzelt" ? "Dil modelinin düzeltme önerisi" : "Dil modelinin önerisi"),
+            elYap("span", "kts-cip gri tt-oneri-sayi", o.kaynak === "calisma" ? ftBinlik(o.kutu) + " adım · " + ftBinlik(o.cerceve || 0) + " çerçeve · " + ftBinlik(o.ok) + " ok" : (o.kaynak === "duzelt" ? ftBinlik(o.eski_kutu) + " kutu · " + ftBinlik(o.eski_ok) + " ok → " : "") + ftBinlik(o.kutu) + " kutu · " + ftBinlik(o.ok) + " ok"));
         if (o.yeni_sayilar && o.yeni_sayilar.length) { const u = elYap("span", "nt-oneri-uyari tt-oneri-uyari", ""); u.append(elYap("b", "", "Denetleyin"), elYap("span", "", (o.kaynak === "duzelt" ? "Şu sayılar şemanızda ve isteğinizde yok: " : "Şu sayılar anlatımınızda yok: ") + o.yeni_sayilar.join(" · "))); s2.appendChild(u); }
         if (o.kaynak === "duzelt") s2.appendChild(gpDugme("Eskisinin Yerine Koy", "tt-oneri-yerine", ttOneriYerineKoy, "Düzeltilen şekiller ve aralarındaki oklar silinir, yerine öneri çizilir; «Geri al» (Ctrl+Z) ile dönülür"));
         s2.append(gpDugme("Tahtaya Ekle", "tt-oneri-ekle gp-ana-btn", () => { const og = TT.oneri.ogeler; TT.oneri = null; ttDmCiz(); ttEkle(og); }, "Soluk görünen şemayı tahtaya çiz"),

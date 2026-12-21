@@ -657,50 +657,122 @@ def sablon_ogeleri(kod):
     return dogrula(ogeler)
 
 
-def calisma_semasi(durum, calisma=""):
-    """ACIK CALISMANIN IS AKISI, tahtaya cizilecek sema olarak (dil modeli YOK: adimlar ve durumlari calismanin
-    kaydindan okunur). Her faz bir sutundur: ustte fazin basligi, altinda adimlari (sirayla, oklarla bagli); fazlar
-    soldan saga oklarla baglanir. Adimin durumu renkle gosterilir: tamamlanan yesil dolgulu, su anki adim sari dolgulu
-    ve kalin cerceveli, siradaki gri ve kesik cizgili; ustte uc kutuluk aciklama (lejant) durur.
-    Doner: dm ile ayni bicim ({"ogeler", "kutu", "ok", "genislik", "yukseklik", "yeni_sayilar", "zaman"}) + "kaynak",
-    "ad". ONERIDIR: tahtaya kendiliginden cizilmez."""
-    from fe_agent import akis_kayit as K
-    durum = durum if isinstance(durum, dict) else {}
-    mod = durum.get("mod")
-    try:
-        aktif = int(durum.get("i") or 0)
-    except (TypeError, ValueError):
-        aktif = 0
-    ad = re.sub(r"^v(\d{1,6})$", r"Çalışma \1", str(calisma or "")) or "Çalışma"
-    G, H, BAS_H, BX, BY, UST = 240.0, 70.0, 70.0, 70.0, 30.0, 130.0
-    kim = lambda: uuid.uuid4().hex[:10]     # noqa: E731
-    bicim = {"tamam": {"renk": "yesil", "dolgu": True, "zemin": "yesil"}, "aktif": {"renk": "siyah", "kalin": 4, "dolgu": True, "zemin": "sari"}, "sirada": {"renk": "gri", "dolgu": False, "cizgi": "kesik"}}
-    ogeler = [{"id": kim(), "tur": "yazi", "renk": "siyah", "x": 0, "y": 0, "metin": "%s · İş Akışı" % ad, "boy": 32}]
-    for n, (kod, etiket) in enumerate((("tamam", "Tamamlandı"), ("aktif", "Şu anki adım"), ("sirada", "Sırada"))):
-        ogeler.append(dict({"id": kim(), "tur": "kutu", "kalin": 2, "x": n * 190.0, "y": 60.0, "g": 170.0, "h": 40.0, "metin": etiket}, **bicim[kod]))
-    oklar, onceki_faz, sekil = [], None, 0
+# «CALISMADAN CIZ»: olculer (tahta birimi). Kartin govdesindeki yazinin yuksekligi SUNUCUDA tahmin edilir (tarayicidaki
+# olcum burada yok): CS_HARF bir satira sigan harf sayisidir ve TEDBIRLI secilmistir (yazi kutudan tasmasin; test olcer).
+CS_KART_G, CS_BAS_H, CS_SUTUN, CS_ARA_X, CS_ARA_Y, CS_PAY, CS_CERCEVE_ARA = 400.0, 60.0, 3, 80.0, 70.0, 40.0, 100.0
+CS_BOY, CS_HARF, CS_KUNYE_G, CS_KUNYE_HARF, CS_DIS = 14, 44, 2 * 400.0 + 80.0, 96, 40.0
+CS_BICIM = {"tamam": {"renk": "yesil", "dolgu": True, "zemin": "yesil"}, "aktif": {"renk": "siyah", "kalin": 4, "dolgu": True, "zemin": "sari"},
+            "sirada": {"renk": "gri", "dolgu": False, "cizgi": "kesik"}}
+CS_LEJANT = (("tamam", "Tamamlandı"), ("aktif", "Şu anki adım"), ("sirada", "Sırada"))
 
-    def ok(a, b):
-        oklar.append({"id": kim(), "tur": "ok", "renk": "siyah", "kalin": 2, "x1": 0, "y1": 0, "x2": 1, "y2": 1, "bas": a, "son": b, "metin": ""})
-    for fi, f in enumerate(K.faz_agaci(mod, durum)):
-        x = fi * (G + BX)
-        faz_id = kim()
-        ogeler.append({"id": faz_id, "tur": "altigen", "renk": "siyah", "kalin": 2, "x": x, "y": UST, "g": G, "h": BAS_H, "metin": "%s %s" % (f["no"], f["baslik"]), "dolgu": True, "zemin": "gri"})
-        sekil += 1
-        if onceki_faz:
-            ok(onceki_faz, faz_id)
-        onceki_faz, onceki = faz_id, faz_id
-        for ai, a in enumerate(f["adimlar"]):
-            hal = "tamam" if a["sira"] < aktif else "aktif" if a["sira"] == aktif else "sirada"
-            kod = K.adim_kodu(a["anahtar"], mod) or a["no"]
-            adim_id = kim()
-            ogeler.append(dict({"id": adim_id, "tur": "kutu", "kalin": 2, "x": x, "y": UST + BAS_H + BY + ai * (H + BY), "g": G, "h": H, "metin": "%s %s" % (kod, a["baslik"])}, **bicim[hal]))
-            sekil += 1
-            ok(onceki, adim_id)
-            onceki = adim_id
-    ogeler = dogrula(ogeler + oklar)
-    sekiller = [o for o in ogeler if o["tur"] in SEKILLER]
-    return {"ogeler": ogeler, "kutu": sekil, "ok": len(oklar), "genislik": max(o["x"] + o["g"] for o in sekiller), "yukseklik": max(o["y"] + o["h"] for o in sekiller),
+
+def _satir_say(metin, harf):
+    """Yazinin, satira en cok «harf» harf sigan bir kutuda kac satir tutacagi (sozcuk aralarindan bolunur; tek basina
+    sigmayan sozcuk harf harf bolunur; bos satir da satirdir)."""
+    n = 0
+    for par in str(metin or "").split("\n"):
+        n += 1
+        uz = 0
+        for soz in par.split():
+            while len(soz) > harf:
+                if uz:
+                    n += 1
+                    uz = 0
+                n += 1
+                soz = soz[harf:]
+            if uz and uz + 1 + len(soz) > harf:
+                n += 1
+                uz = len(soz)
+            else:
+                uz += (1 if uz else 0) + len(soz)
+    return n
+
+
+def _govde_yuk(metin, harf=CS_HARF, boy=CS_BOY):
+    return float(int(_satir_say(metin, harf) * boy * 1.3 + 30))
+
+
+def _kart_metni(a):
+    """Adim kartinin govdesi: adimda ne yapilir (adimin aciklamasi) + kayittan okunan «yapilanlar». Yapiskan notun yazi
+    sinirini asarsa sondaki «yapilan» satirlari dusurulur (yarim satir yazilmaz)."""
+    yapilan = list(a["yapilanlar"])
+    while True:
+        par = ([a["aciklama"]] if a["aciklama"] else []) + (["Yapılanlar:\n" + "\n".join("• " + x for x in yapilan)] if yapilan else [])
+        metin = "\n\n".join(par)
+        if len(metin) <= METIN_EN_UZUN["not"] or not yapilan:
+            return metin[:METIN_EN_UZUN["not"]]
+        yapilan.pop()
+
+
+def calisma_semasi(durum, calisma=""):
+    """ACIK CALISMANIN IS AKISI VE YAPILANLAR, tahtaya cizilecek sema olarak (dil modeli YOK: adimlar, durumlari ve her
+    adimda yapilanlar calismanin kaydindan okunur; bkz. calisma_ozeti). Baskasina ANLATILACAK duzeydedir:
+      * Ustte «Çalışmanın Özeti» cercevesi: baslik, calismanin kunyesi (ilerleme, veri, hedef, model ...) ve renk aciklamasi.
+      * Her faz bir CERCEVEDIR (adi: faz numarasi, basligi ve ne ise yaradigi). Cerceveler alt alta durur: «Sunum»
+        cerceveleri bu sirayla, birer birer gosterir.
+      * Her adim bir KARTTIR: ustte adimin numarasi ve adi (durumu renkle: tamamlanan yesil dolgulu, su anki adim sari ve
+        kalin cerceveli, siradaki gri ve kesik cizgili), altinda yapiskan not: adimda ne yapilir + «Yapılanlar» (her not
+        kendi yazisi kadar yuksektir: yazi notun ustunden baslar).
+        Kartlar satirda soldan saga uc tanedir; oklar adimlari sirayla baglar (satir sonunda kirik ok alt satira iner;
+        fazin son adimi sonraki fazin ilk adimina cercevelerin solundan dolanan kirik okla baglanir).
+    Doner: dm ile ayni bicim ({"ogeler", "kutu" (adim karti), "ok", "genislik", "yukseklik", "yeni_sayilar", "zaman"}) +
+    "kaynak", "ad", "cerceve". ONERIDIR: tahtaya kendiliginden cizilmez."""
+    from fe_agent import calisma_ozeti as CO
+    durum = durum if isinstance(durum, dict) else {}
+    agac = CO.fazlar(durum)
+    ad = CO.calisma_adi(calisma)
+    kim = lambda: uuid.uuid4().hex[:10]     # noqa: E731
+    G = 2 * CS_PAY + CS_SUTUN * CS_KART_G + (CS_SUTUN - 1) * CS_ARA_X
+    cerceveler, ogeler, oklar = [], [], []
+    # ---- 1) ozet cercevesi ----
+    kunye = "\n".join(CO.kunye(durum, calisma, agac))[:METIN_EN_UZUN["not"]]
+    kunye_h = max(_govde_yuk(kunye, CS_KUNYE_HARF), 3 * 44.0 + 2 * 14.0)
+    ogeler.append({"id": kim(), "tur": "yazi", "renk": "siyah", "x": CS_PAY, "y": CS_PAY, "metin": "%s · İş Akışı ve Yapılanlar" % ad, "boy": 32})
+    ogeler.append({"id": kim(), "tur": "not", "renk": "siyah", "kalin": 2, "x": CS_PAY, "y": CS_PAY + 64.0, "g": CS_KUNYE_G, "h": kunye_h, "metin": kunye, "dolgu": False,
+                   "hiza": "sol", "boy": CS_BOY})
+    for n, (kod, etiket) in enumerate(CS_LEJANT):
+        ogeler.append(dict({"id": kim(), "tur": "kutu", "kalin": 2, "x": CS_PAY + 2 * (CS_KART_G + CS_ARA_X), "y": CS_PAY + 64.0 + n * 58.0, "g": CS_KART_G, "h": 44.0, "metin": etiket}, **CS_BICIM[kod]))
+    y = CS_PAY + 64.0 + kunye_h + CS_PAY
+    cerceveler.append({"id": kim(), "tur": "cerceve", "renk": "gri", "kalin": 2, "x": 0.0, "y": 0.0, "g": G, "h": y, "metin": "Çalışmanın Özeti"})
+    y += CS_CERCEVE_ARA
+    # ---- 2) her faz bir cerceve; her adim bir kart ----
+    onceki, kart_say = None, 0          # onceki: (cikis yapan sekil, sutun, alt kenar) = bir onceki kart
+    for f in agac:
+        ust = y
+        fad = "%s %s" % (f["no"], f["baslik"]) + ((": " + f["ozet"]) if f["ozet"] else "")
+        if len(fad) > CERCEVE_AD_UZUN:
+            fad = fad[:CERCEVE_AD_UZUN - 1].rstrip() + "…"
+        sy = ust + CS_PAY
+        for r in range(0, len(f["adimlar"]), CS_SUTUN):
+            satir = f["adimlar"][r:r + CS_SUTUN]
+            metinler = [_kart_metni(a) for a in satir]
+            govde_h = max([_govde_yuk(m) for m in metinler if m] or [0.0])
+            for c, (a, metin) in enumerate(zip(satir, metinler)):
+                x = CS_PAY + c * (CS_KART_G + CS_ARA_X)
+                bas_id, govde_id = kim(), kim()
+                ogeler.append(dict({"id": bas_id, "tur": "kutu", "kalin": 2, "x": x, "y": sy, "g": CS_KART_G, "h": CS_BAS_H, "metin": "%s %s" % (a["kod"], a["baslik"])}, **CS_BICIM[a["hal"]]))
+                if metin:
+                    ogeler.append(dict({"id": govde_id, "tur": "not", "renk": "gri", "kalin": 1, "x": x, "y": sy + CS_BAS_H + 6.0, "g": CS_KART_G, "h": _govde_yuk(metin), "metin": metin,
+                                        "dolgu": False, "hiza": "sol", "boy": CS_BOY}, **({"cizgi": "kesik"} if a["hal"] == "sirada" else {})))
+                kart_say += 1
+                if onceki:
+                    o = {"id": kim(), "tur": "ok", "renk": "siyah", "kalin": 2, "x1": 0, "y1": 0, "x2": 1, "y2": 1, "bas": onceki[0] if c == 0 else onceki[3], "son": bas_id, "metin": ""}
+                    ox = CS_PAY + onceki[1] * (CS_KART_G + CS_ARA_X) + CS_KART_G / 2.0
+                    if c == 0 and r == 0:                # (FAZ degisimi: kirik ok onceki kartin altindan iner, cercevelerin SOLUNDAN dolanir, bu kartin soluna girer;
+                        ara_y = ust - CS_CERCEVE_ARA / 2.0      #  boylece cercevenin adinin ustunden gecmez)
+                        o["ara"] = [[ox, ara_y], [-CS_DIS, ara_y], [-CS_DIS, sy + CS_BAS_H / 2.0]]
+                    elif c == 0:                         # (SATIR degisimi: kirik ok onceki kartin altindan iner, sola gider, bu kartin ustune girer)
+                        ara_y = sy - CS_ARA_Y / 2.0
+                        o["ara"] = [[ox, ara_y], [x + CS_KART_G / 2.0, ara_y]]
+                    oklar.append(o)
+                # (cikis: alt satira / faza inen ok GOVDEDEN, ayni satirdaki ok BASLIKTAN cikar)
+                onceki = (govde_id if metin else bas_id, c, 0.0, bas_id)
+            sy += CS_BAS_H + (6.0 + govde_h if govde_h else 0.0) + CS_ARA_Y
+        alt = sy - CS_ARA_Y + CS_PAY if f["adimlar"] else ust + 2 * CS_PAY
+        cerceveler.append({"id": kim(), "tur": "cerceve", "renk": "gri", "kalin": 2, "x": 0.0, "y": ust, "g": G, "h": alt - ust, "metin": fad})
+        y = alt + CS_CERCEVE_ARA
+    ogeler = dogrula(cerceveler + ogeler + oklar)
+    return {"ogeler": ogeler, "kutu": kart_say, "ok": len(oklar), "cerceve": len(cerceveler), "genislik": G, "yukseklik": y - CS_CERCEVE_ARA,
             "yeni_sayilar": [], "zaman": time.time(), "kaynak": "calisma", "ad": ad}
 
 

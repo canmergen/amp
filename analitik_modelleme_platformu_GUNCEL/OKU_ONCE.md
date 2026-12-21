@@ -7468,3 +7468,20 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   `app.js`: kart çizimi yüklenemezse yalnız `yok` sınıfı eklenir (çizgi ikon kopyalanmaz). `style.css`:
   `svg.ikon.yedekli.gorselsiz` ve `.as-kart-cizgi` kuralları silindi.
 - **Dokunulmayanlar.** «Görünüm» seçicisindeki üç simge, satırlardaki ok / kilit işaretleri ve asistan düğmesi aynı.
+
+
+## Tasarım Tahtası: «Çalışmadan Çiz» ayrıntılı (iş akışı + her adımda yapılanlar)
+
+- **Ne değişti.** «Çalışmadan Çiz» artık yalnız adım kutularını değil, başkasına anlatılacak düzeyde bir şema çizer
+  (`tasarim.calisma_semasi`): üstte «Çalışmanın Özeti» çerçevesi (başlık, künye, üç durumlu renk açıklaması); her faz bir
+  **çerçeve** (adı: faz numarası, başlığı, ne işe yaradığı); her adım bir **kart**: başlık kutusu (durumu renkle) ve
+  altında yapışkan not: adımın açıklaması (ne yapılır) + «Yapılanlar». Kartlar satırda üç tanedir; satır değişiminde iki
+  köşeli, faz değişiminde çerçevelerin solundan dolanan üç köşeli kırık ok kullanılır. Çerçeveler alt alta durur:
+  «Sunum» fazları sırayla gösterir.
+- **Bilgilerin kaynağı** (`fe_agent/calisma_ozeti.py`, dil modeli YOK): sayılar Model Özeti'nin (`dokuman.URETICILER`)
+  aynı alanlarından okunur (iki yerde farklı sayı çıkmaz); Kaynak Tablolar adımında tabloların kaydı da okunur (kaç
+  kolonla çalışıldığı, roller, hazırlık adımı sayısı, sade veri seti ve örneklem satırı). Değeri olmayan alan yazılmaz;
+  sıradaki adımda kayıt olsa bile «Yapılanlar» yazılmaz (eski denemeden kalmış olabilir); bozuk kayıt o adımı boş bırakır.
+- **Yazı yüksekliği** sunucuda tahmin edilir (`CS_HARF`: satıra sığan harf, tedbirli); arayüz testi tarayıcının
+  ölçümüyle hiçbir yazının kutudan taşmadığını denetler.
+- **Sınırlar.** Bir adımda en çok 8 satır, satır en çok 110 harf; Kaynak Tablolar adımında en çok 5 tablo tek tek yazılır.
