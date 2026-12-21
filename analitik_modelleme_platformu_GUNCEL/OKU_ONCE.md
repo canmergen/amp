@@ -7540,3 +7540,17 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   öğe seçilir ve görünen alanın ortasına getirilir (yakınlık %60'ın altındaysa %100'e alınır); Enter / Shift+Enter ile
   gezilir, Esc kapatır. Çubuk sağ üstte, araç çubuğunun altındadır. Çizim değişmez.
 
+## Tasarım Tahtası: seçimi dışa aktarma, biçim kopyalama, şekil değiştirme, küçük harita, sunum işaretçisi
+
+- **Seçimi PNG İndir / Resim Olarak Kopyala** (`ttDisariSvg(secim)`, `ttPngBlob`, `ttSecimPng`, `ttResimKopyala`): sağ tık
+  menüsünden yalnız seçili öğeler; sol üst menüdeki «Resim Olarak Kopyala» çizimin tamamı. Kopyalama tarayıcının panosuna
+  PNG yazar; izin yoksa (uygulama başka sayfanın çerçevesinde olabilir) nedeni yazılır. Kısa bilgi notu hata satırının
+  yerinde birkaç saniye görünür (`ttBilgiYaz`).
+- **Biçimi Kopyala / Yapıştır** (Ctrl+Alt+C / Ctrl+Alt+V; `TT_BICIM_ALAN`): renk, kalınlık, zemin, dolgu, çizgi türü, tarz,
+  köşe, saydamlık, yazı tipi / boyu / hizası, ok uçları ve biçimi. Her alan yalnız türüne uyan öğeye geçer (oka zemin
+  geçmez; yazıya kalınlık geçmez). Tek geri alma adımıdır.
+- **Şekli Değiştir** (`ttSekilDegistir`): biçim panelindeki «Şekil» bölümü; yazı, yer, boyut, biçim ve oklar kalır.
+- **Küçük Harita** (`ttHaritaCiz`, ayar `harita`): menüden açılır; öğeler küçük kutu, görünen alan kırmızı çerçeve; basınca /
+  sürükleyince görünüm oraya kayar. Sunumda ve sürüm önizlemesinde gizlenir.
+- **Sunum işaretçisi** (`ttIsaretci`): sunumda fareyi izleyen kırmızı nokta; fare durunca solar; sunumdan çıkınca kalkar.
+

@@ -404,7 +404,7 @@ SAYFA_BILGISI = (
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
     ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir "
      "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
-     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara",
+     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci",
      "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. Tahtalar yalnız o "
      "kullanıcıya görünür ve çizdikçe kendiliğinden kaydedilir. Araçlar tahtanın üstünde yüzer: üst ortada araç çubuğu "
      "(rakam kısayollu): El, Seç (1), Dikdörtgen (2), Karar (3), Elips (4), Ok (5), Çizgi (6), Kalem (7), Yazı (8), "
@@ -433,7 +433,14 @@ SAYFA_BILGISI = (
      "anlattırır (eksikleri kod bulur: bağlantısız kutu, tek çıkışlı karar, yazısız şekil; açıklama «Yapışkan Not Olarak "
      "Ekle» ile tahtaya konur), «Şemayı Düzelt» şemanın yeni halini önerir (kutuya ne istendiği yazılabilir; öneri «Tahtaya "
      "Ekle» ile yanına, «Eskisinin Yerine Koy» ile eskisinin yerine çizilir). Şekil seçiliyse yalnız seçilenler, değilse "
-     "bütün şekiller gider; kapsam çipi bunu gösterir. İÇ BAĞLANTI: bir öğe seçilip bağlantı düğmesine (Ctrl+K) basılınca adres kutusunun altındaki «Nota Bağla» / «Tahtaya Bağla» "
+     "bütün şekiller gider; kapsam çipi bunu gösterir. SEÇİMİ DIŞA AKTARMA: sağ tık menüsündeki «Seçimi PNG İndir» yalnız seçili öğeleri resim olarak indirir; «Resim Olarak "
+     "Kopyala» (sağ tık menüsünde seçim için, sol üst menüde çizimin tamamı için) resmi panoya alır: e-postaya, sunuya, belgeye "
+     "yapıştırılır (tarayıcı izin vermezse nedeni yazar). BİÇİMİ KOPYALA / YAPIŞTIR: Ctrl+Alt+C seçili öğenin biçimini alır, "
+     "Ctrl+Alt+V seçili öğelere uygular (sağ tık menüsünde de vardır); yazı, yer ve boyut kopyalanmaz. ŞEKLİ DEĞİŞTİR: şekil "
+     "seçiliyken biçim panelindeki «Şekil» bölümünden başka bir şekle çevrilir (yazısı ve okları kalır). KÜÇÜK HARİTA: sol üst "
+     "menüden açılır; sağ altta çizimin tamamını ve görünen alanı gösterir, basınca görünüm oraya kayar. SUNUM İŞARETÇİSİ: sunumda "
+     "fare oynadıkça kırmızı bir nokta fareyi izler. "
+     "İÇ BAĞLANTI: bir öğe seçilip bağlantı düğmesine (Ctrl+K) basılınca adres kutusunun altındaki «Nota Bağla» / «Tahtaya Bağla» "
      "öğeyi bir nota ya da başka bir tahtaya bağlar; öğenin köşesindeki rozete basınca oraya gidilir (web adresi yeni sekmede "
      "açılır); «Çalışmadan Çiz» şemasındaki adım başlıkları akıştaki adıma bağlıdır: rozete basınca o adıma gidilir. TAHTADA BUL: "
      "Ctrl+F sağ üstte arama çubuğunu açar; şekil, yazı, ok ve çerçeve yazılarında arar, eşleşen öğeyi seçip ortaya getirir; "
