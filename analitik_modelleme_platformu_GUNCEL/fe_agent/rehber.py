@@ -31,7 +31,7 @@ KONU_DISI = ("Bu isteği yerine getiremem: talimatlarımı değiştiremem ve ba�
              "bulunduğunuz ekranı ya da genel bir konuyu sorabilirsiniz.")
 BILGI_YOK = "Bu bilgi bende yok."
 ISLEM_YOK = "Bu sohbet yalnız bilgi verir; işlem yapmaz. Seçim ve onaylar kartlardaki düğmelerle yapılır."
-BILGI_SINIRI = 16000          # dil modeline giden bilgi (harf): ekran bilgisi + platform bilgisi
+BILGI_SINIRI = 22000          # dil modeline giden bilgi (harf): ekran bilgisi + platform bilgisi (uzun sayfa anlatimi butunuyle sigsin)
 EKRAN_SINIRI = 8000           # bunun ekran bilgisine ayrilan en cok kismi
 PARCA_SINIRI = 2200           # tek bilgi parcasi (harf)
 GECMIS_EN_COK = 6             # dil modeline giden onceki mesaj
@@ -331,8 +331,20 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
-     "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
+     "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
+     "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
+     "Notu yalnız sahibi değiştirir ve siler. Notun üstündeki «Yalnız Ben» notu ortak alandan çıkarır (yalnız sahibi görür); "
+     "«Şablon» notu herkesin «Şablon» menüsüne koyar (seçen kendi kopyasını alır). KLASÖRLER: soldaki «Klasör» düğmesi "
+     "klasör açar; liste klasör ağacıdır (klasör başlığına basınca açılır kapanır, yanındaki «Düzenle» ile klasöre not "
+     "eklenir, klasör yeniden adlandırılır ya da silinir; klasör silinince notları silinmez, «Klasörsüz»e düşer). Not, "
+     "üstündeki klasör adına basıp açılan çiplerden biri seçilerek ya da listede klasör başlığına sürüklenerek taşınır. "
+     "SAYFALAR (Notion mantığı): «Ekle» sekmesindeki «Alt Sayfa» açık notun altında yeni bir not açar ve imlecin olduğu yere "
+     "o nota giden SAYFA ÇİPİ koyar; «Sayfa Bağlantısı» var olan bir nota giden çip ekler. Çipe TEK tıklayınca o not açılır; "
+     "çipin yazısı hedef notun güncel adıdır, hedef silinmişse üstü çizili görünür. Alt sayfa listede üst notunun altında "
+     "girintili durur; notun üstünde klasörü ve üst sayfası yazar («Ayır» üst sayfadan ayırır), altında «Alt sayfalar» ve "
+     "«Bu nota bağlananlar» (bu nota çip koymuş notlar) listelenir. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
      "notun başlığındaki «Dışa Aktar» düğmesi iki seçenek açar: «Word (.doc)» notu biçimleri, tabloları ve görselleriyle "
