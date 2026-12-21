@@ -8730,7 +8730,7 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 #not-kok .nt-sp-stil, #not-kok .nt-sp-ekle { left: 12px; top: calc(100% + 4px); }
 #not-kok .nt-sp-ekle { left: auto; right: 12px; }
 #not-kok .nt-sp-ekle > .nt-ag { padding: 0 6px; }
-#not-kok .nt-sp-ekle .nt-ab.nt-ab-buyuk { min-width: 0; padding-left: 7px; padding-right: 7px; }
+#not-kok .nt-sp-ekle .nt-ab.nt-ab-buyuk { min-width: 0; padding-left: 5px; padding-right: 5px; }      /* (on bir düğme tek satıra sığsın) */
 #not-kok .nt-sp-duzen { right: 12px; bottom: calc(100% + 6px); }
 #not-kok .nt-sp-stil[hidden], #not-kok .nt-sp-ekle[hidden], #not-kok .nt-sp-duzen[hidden], #not-kok .nt-sp-tablo[hidden] { display: none; }
 #not-kok .nt-alt { position: relative; gap: 10px; }
@@ -8924,4 +8924,4 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .nt-bt-kat.kapali svg { transform: rotate(-90deg); }
 .nt-bt-kat[hidden] { display: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s79f65b98ad; }
+:root { --amp-stil-surum: sbe32cded5c; }
