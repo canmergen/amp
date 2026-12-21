@@ -7605,3 +7605,10 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Görünüm.** Notlar'daki düzen (ince çizgiler, büyük kutusuz ad, düz düğmeler, hafif liste satırları) tahta sayfasının sol paneline ve başlığına da uygulanır.
 - **Testler.** `tasarim16_ui.js` 19 denetim; sunucu `ortak_test.py` (tahta bölümü).
 
+## Ana Sayfa: «Notlar» ve «Tasarım Tahtası» kılavuzu
+
+- **Ne.** Ana sayfadaki «Notlar» ve «Tasarım Tahtası» kartlarının «Ayrıntı»sı artık sayfadaki her düğmeyi anlatır: önce **Sayfanın Düzeni** (numaralı bölgelerle sayfanın haritası; bölgeye basınca o bölümün tablosuna gidilir), sonra her bölge için **«Görünüm | Adı | Basınca Ne Olur»** tablosu (Notlar 77 satır, Tahta 62 satır).
+- **Nasıl (`AS_KL`, `asKilavuzCiz`, `asKlOrnek`, `AS_KL_ARAC`; app.js'in sonunda).** Kart açılınca çizilir (sayfa açılışını ağırlaştırmaz), bir kez. «Görünüm» sütunundaki düğmeler sayfadaki gerçek düğmelerin basılmayan kopyasıdır: şerit düğmeleri `NT_SERIT`ten, tahta araçları `TT_ARACLAR` ve `TT_IKON`dan üretilir; sayfadaki simge değişince kılavuzdaki de değişir. Açıklama metinleri elle yazılmıştır.
+- **Yeni düğme eklenince.** Şeride düğme eklenip kılavuza yazılmazsa `anasayfa2_ui.js` yakalar (şerit tanımındaki her komut kılavuzda aranır).
+- **Testler.** `anasayfa2_ui.js` 14 denetim.
+

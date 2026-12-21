@@ -8675,5 +8675,31 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 #tt-kok .tt-yol > .nt-tasi-satir { flex: 1 1 100%; }
 #tt-kok .tt-oku-alan { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--yuzey-alt); overflow: auto; }
 #tt-kok .tt-oku-resim { height: 100%; width: auto; max-width: 100%; max-height: 100%; object-fit: contain; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 8px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+/* ---- ANA SAYFA: NOTLAR ve TASARIM TAHTASI KILAVUZU (sayfanın haritası + «Görünüm | Adı | Basınca Ne Olur» tabloları) ---- */
+.as-kl-harita { display: grid; gap: 10px; padding: 16px; border: 2px solid var(--metin); border-radius: 12px; background: var(--yuzey-alt); }
+.as-kl-harita-notlar { grid-template-columns: minmax(200px, 1fr) 3fr; grid-template-rows: auto auto auto minmax(120px, auto) auto; grid-template-areas: "sol bas" "sol yer" "sol serit" "sol yazi" "sol alt"; }
+.as-kl-harita-tasarim { grid-template-columns: minmax(200px, 1fr) 1fr 2fr 1fr; grid-template-rows: auto auto auto minmax(110px, auto) auto auto; grid-template-areas: "sol bas bas bas" "sol yer yer yer" "sol menu arac panel" "sol tahta tahta panel" "sol gor gor panel" "sol dm dm dm"; }
+.as-kl-bolge { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 8px; background: var(--yuzey); color: var(--metin); font: inherit; text-align: left; cursor: pointer; }
+.as-kl-bolge:hover, .as-kl-bolge:focus-visible { border-color: var(--kirmizi); outline: none; box-shadow: 0 0 0 2px var(--kirmizi-acik); }
+.as-kl-bolge-ad { font-weight: 800; }
+.as-kl-bolge-oz { flex: 1 1 100%; color: var(--metin-tamam); font-size: var(--fs-kucuk); }
+.as-kl-no { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box; border-radius: 13px; background: var(--kirmizi); color: #fff; font-size: 14px; font-weight: 800; line-height: 1; }
+.as-alt-baslik .as-kl-no { margin-right: -4px; }
+.dg-tablo.as-kl-tablo { width: 100%; table-layout: fixed; }
+.dg-tablo.as-kl-tablo th, .dg-tablo.as-kl-tablo td { text-align: center; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; padding: 10px 12px; line-height: 1.55; }
+.dg-tablo.as-kl-tablo th:nth-child(1) { width: 24%; } .dg-tablo.as-kl-tablo th:nth-child(2) { width: 18%; } .dg-tablo.as-kl-tablo th:nth-child(3) { width: 58%; }
+.as-kl-ad { font-weight: 800; }
+.as-kl-gor > * { display: inline-flex; vertical-align: middle; margin: 3px; }
+.as-kl-kopya { pointer-events: none; }
+.as-kl-tablo .gl-cip { margin: 3px; }
+.as-kl-tablo .nt-ab { min-width: 34px; height: 34px; border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); background: var(--yuzey); color: var(--metin); }
+.as-kl-tablo .nt-ab svg { width: 20px; height: 20px; }
+.as-kl-tablo .nt-ab.nt-ab-buyuk { flex-direction: column; gap: 4px; height: 62px; min-width: 80px; padding: 4px 10px; font-weight: 600; }
+.as-kl-tablo .nt-ab.nt-ab-buyuk svg { width: 28px; height: 28px; stroke-width: 1.6; }
+.as-kl-tt { align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 8px; background: var(--yuzey); color: var(--metin); }
+.as-kl-yazi { padding: 3px 10px; border: 1px dashed var(--cizgi, rgba(0, 0, 0, 0.4)); border-radius: 6px; color: var(--metin-tamam); font-size: var(--fs-kucuk); font-weight: 600; }
+.as-kl-tuslar { align-items: center; gap: 2px; color: var(--metin-tamam); font-size: var(--fs-kucuk); white-space: nowrap; }
+.as-kl-tus { display: inline-block; margin: 0 2px; padding: 2px 8px; border: 1px solid var(--metin); border-bottom-width: 3px; border-radius: 6px; background: var(--yuzey); color: var(--metin); font: inherit; font-size: var(--fs-kucuk); font-weight: 700; }
+@media (max-width: 900px) { .as-kl-harita-notlar, .as-kl-harita-tasarim { grid-template-columns: 1fr; grid-template-areas: none; } .as-kl-bolge { grid-area: auto !important; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s0f2642033c; }
+:root { --amp-stil-surum: sba1aa69759; }
