@@ -7313,3 +7313,15 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - «Yeni Not», «Yeni Tahta», «Evet, Sil» gibi kırmızı düğmelerde (Gösterge Paneli, Notlar, Tasarım Tahtası) fare
   üzerine gelince genel düğme kuralı zemini açık renge çeviriyor, beyaz yazı görünmez oluyordu (Gösterge Paneli'nden
   beri vardı). Artık üzerine gelince zemin koyu kırmızı olur, yazı beyaz kalır (`style.css` → `.gp-ana-btn.dg-toplu-btn:hover`).
+
+## Tasarım Tahtası: sunum görünümü
+
+- Sol üstteki menüde «Sunum» (`app.js` → `ttSunumAc`). Tahta bütün ekranı kaplar; başlık, dil modeli satırı, araç adaları
+  ve yuvarlak asistan düğmesi gizlenir. Altta sunum çubuğu: önceki, «2 / 5 · çerçevenin adı», sonraki, çık.
+- Duraklar ÇERÇEVELERDİR, okuma sırasıyla (üstten alta; aynı sıradakiler soldan sağa). Çerçeve yoksa tek durak bütün
+  çizimdir. Her durak ekrana sığdırılır (yakınlık en çok %400); geçiş kısa bir kaydırmayla olur (işletim sisteminde
+  «hareketi azalt» açıksa anında).
+- Gezinme: sağ / aşağı ok, Boşluk, Enter, tahtaya tıklama = sonraki; sol / yukarı ok = önceki; Home / End; Esc = çık.
+- Sunumda çizim DEĞİŞTİRİLEMEZ: şekil sürüklenmez, düzenleme kısayolları ve sağ tık menüsü çalışmaz; sürükleyince tahta
+  kayar. Sunumdaki kaydırma / yakınlık kaydedilmez; çıkınca tahta sunumdan önceki görünümüne döner (sunum sürerken
+  kayıt olursa da önceki görünüm yazılır). Başka sayfaya geçilirse sunum kapanır.

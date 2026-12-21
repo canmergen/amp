@@ -8258,6 +8258,14 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-kitap-bos { padding: 6px 10px; font-size: var(--fs-kucuk); color: var(--metin-tamam); text-align: center; }
 .tt-kitap-hata { margin: 2px 6px; padding: 4px 8px; font-size: var(--fs-kucuk); border: 1px solid var(--kirmizi-cizgi); border-radius: 6px; background: var(--kirmizi-acik); color: var(--kirmizi); }
 .tt-acilir-sekil { max-width: 360px; }
+/* SUNUM GÖRÜNÜMÜ: tahta bütün ekranı kaplar; başlık, dil modeli satırı ve araç adaları gizlenir; altta sunum çubuğu */
+#tt-kok .tt-sag.tt-sunumda { position: fixed; inset: 0; z-index: 940; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+#tt-kok .tt-sunumda > .tt-bas, #tt-kok .tt-sunumda > .tt-dm, #tt-kok .tt-sunumda > .tt-surum-panel { display: none; }
+#tt-kok .tt-sunumda .tt-kat > .tt-ada:not(.tt-sunum-cubuk) { display: none; }
+#tt-kok .tt-sunumda .tt-alan { cursor: default; }
+.tt-sunum-cubuk { left: 50%; bottom: 14px; transform: translateX(-50%); align-items: center; gap: 4px; padding: 4px 8px; max-width: calc(100% - 24px); }
+.tt-sunum-yer { min-width: 64px; max-width: 420px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: var(--fs-kucuk); font-weight: 700; font-variant-numeric: tabular-nums; }
+body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmenin görünürlüğü satır içi stille verilir) */
 .tt-menu-ayrac { flex: 0 0 auto; height: 2px; margin: 4px 2px; background: var(--kenar-guclu); border-radius: 1px; }
 .tt-menu-zemin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 34px; padding: 2px 10px; font-size: var(--fs-kucuk); font-weight: 600; }
 .tt-menu-zemin > .tt-menu-ad { flex: 0 0 52px; }
@@ -8284,4 +8292,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s7c9e57e491; }
+:root { --amp-stil-surum: s1df8b9b1db; }
