@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s20672a67de", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "sd22b2e7453", html: "h8bce73bf09" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33162,6 +33162,7 @@ function ntListeYap(tur) {
     return true;
 }
 function ntIcerikDegisti(gecmissiz) {
+    clearTimeout(YRM.isaretZ); YRM.isaretZ = setTimeout(() => { if (YRM.araliklar.length || yrmHedef("not")) ntYorumIsaretle(); }, 400);      /* (yoruma bağlı yazı işaretleri) */
     const el = ntMetinEl();
     if (!el) return;
     if (NT.bul.acik) { clearTimeout(NT.bul.zaman); NT.bul.zaman = setTimeout(() => ntBulTara(true), 200); }      /* (yazı değişti: eşleşmeler yeniden bulunur) */
@@ -33841,7 +33842,7 @@ function ntKenarTus(e) {
    başkasının yazdığı, henüz bakmadığım yorum «yeni» diye işaretlenir (bakılan an bu tarayıcıda saklanır).
    YENİLİKLER: ortak listede, ortak alana son bakışımdan beri eklenen / değişen kayıtlar «Yeni» diye işaretlenir; sekmede
    sayısı yazar. tur: "not" | "tahta". */
-const YRM = { acik: "", liste: {}, taslak: {}, hata: "", silOnay: "", bekleyen: "", sinir: { uzun: 1000, en_cok: 200 } };
+const YRM = { acik: "", liste: {}, taslak: {}, baglam: {}, araliklar: [], hata: "", silOnay: "", bekleyen: "", sessiz: "", yanit: "", secili: "", cozGoster: false, sekle: false, isaretZ: null, sinir: { uzun: 1000, en_cok: 200, alinti: 300 } };
 const YRM_SAKLA = "amp_yorum_goruldu", ORTAK_BAKIS = { not: "amp_ortak_bakis_not", tahta: "amp_ortak_bakis_tahta" };
 const yrmO = tur => tur === "not" ? NT : TT, yrmEl = (tur, s) => (tur === "not" ? ntEl : ttEl)(s);
 const yrmAnahtar = (tur, sahip, id) => tur + "/" + (sahip || "") + "/" + id;
@@ -33874,11 +33875,11 @@ function yrmIslem(tur, islem, ek) {
         if (j.tamam && Array.isArray(j.yorumlar)) {
             YRM.liste[anahtar] = j.yorumlar; YRM.hata = "";
             if (j.yorum_sinir) YRM.sinir = j.yorum_sinir;
-            if (islem === "yorum_ekle") delete YRM.taslak[anahtar];
+            if (islem === "yorum_ekle") { delete YRM.taslak[anahtar]; if (ek && ek.ust) delete YRM.taslak[anahtar + "#" + ek.ust]; else delete YRM.baglam[anahtar]; YRM.yanit = ""; }
             /* (listedeki sayı ve «yeni» işareti: sunucuya yeniden sormadan güncellenir) */
             const st = yrmSatir(tur, h), son = j.yorumlar[j.yorumlar.length - 1];
             if (st) { if (son) { st.yorum = j.yorumlar.length; st.yorum_son = son.zaman; st.yorum_benim = !!son.benim; } else { delete st.yorum; delete st.yorum_son; delete st.yorum_benim; } }
-            yrmGorulduYaz(anahtar, son ? son.zaman : 0);
+            if (YRM.acik === anahtar) yrmGorulduYaz(anahtar, son ? son.zaman : 0);      /* (panel açıkken bakılmış sayılır; sessiz okumada değil) */
         } else YRM.hata = j.hata || "Yorumlar okunamadı.";
         YRM.silOnay = "";
         if (tur === "not") ntListeCiz(); else ttListeCiz();
@@ -33891,48 +33892,182 @@ function yrmAcKapat(tur) {
     if (!h) return;
     const anahtar = yrmAnahtar(tur, h.sahip, h.id);
     YRM.hata = ""; YRM.silOnay = "";
-    if (YRM.acik === anahtar) { YRM.acik = ""; yrmCiz(tur, true); return; }
+    if (YRM.acik === anahtar) { YRM.acik = ""; YRM.secili = ""; YRM.yanit = ""; yrmCiz(tur, true); return; }
     YRM.acik = anahtar;
     yrmCiz(tur, true);
     yrmIslem(tur, "yorumlar");
 }
-/* Düğmenin yazısı ve panel. Panel yoksa başlığın altına konur. zorla değilse ve kullanıcı yorum yazıyorsa panel yeniden
-   çizilmez (kendiliğinden kayıt listeyi yenilerken yazı kutusunun odağı kaybolmasın). */
+function yrmGonder(tur, giris, gonder) {
+    const h = yrmHedef(tur), v = giris.value.trim();
+    if (!h) return;
+    if (!v) { giris.focus(); return; }
+    const anahtar = yrmAnahtar(tur, h.sahip, h.id), b = YRM.baglam[anahtar], ek = { metin: v };
+    if (tur === "not" && b) { ek.alinti = b.alinti; ek.sira = b.sira; }
+    if (tur === "tahta" && YRM.sekle) { const sk = ttSecililer().filter(ttSekilMi); if (sk.length === 1) { ek.hedef = sk[0].id; ek.alinti = String(sk[0].metin || "").replace(/\s+/g, " ").trim() || "Şekil"; } }
+    gonder.disabled = true;
+    yrmIslem(tur, "yorum_ekle", ek);
+}
+/* Alıntıya basınca: notta yazıdaki yerine gidilir ve işaretlenir; tahtada şekil seçilir. */
+function yrmAlintiyaGit(tur, y) {
+    YRM.secili = y.id;
+    if (tur === "tahta") { if (y.hedef && TT.acik && ttOge(y.hedef)) { TT.secili = [y.hedef]; TT.arac = "sec"; ttCiz(); } yrmCiz(tur, true); return; }
+    ntYorumIsaretle();
+    const a = YRM.araliklar.find(x => x.id === y.id), m = ntMetinEl();
+    if (a && m) { const r = a.aralik.getBoundingClientRect(), mr = m.getBoundingClientRect(); if (r.top < mr.top + 20 || r.bottom > mr.bottom - 20) m.scrollTop += (r.top - mr.top - mr.height / 3) / (mr.height / (m.offsetHeight || 1)); }
+    yrmCiz(tur, true);
+}
+/* Düğmenin yazısı ve panel. Notlarda panel yazının SAĞINDA durur (yazı ve yorum birlikte görünür); tahtada başlığın altında.
+   zorla değilse ve kullanıcı yorum yazıyorsa panel yeniden çizilmez (kendiliğinden kayıt listeyi yenilerken odak kaybolmasın).
+   Yorumlar ZİNCİRDİR: baş yorum + yanıtları; zincir «Çözüldü» yapılınca gizlenir («Çözülenler» çipi gösterir). */
 function yrmCiz(tur, zorla) {
     const h = yrmHedef(tur), dg = yrmEl(tur, ".yrm-dugme");
     const anahtar = h ? yrmAnahtar(tur, h.sahip, h.id) : "", acik = !!h && YRM.acik === anahtar, st = h ? yrmSatir(tur, h) : null, liste = YRM.liste[anahtar];
-    const adet = acik && liste ? liste.length : st ? st.yorum || 0 : 0;
+    const adet = liste ? liste.length : st ? st.yorum || 0 : 0;
     if (dg) { dg.textContent = "Yorumlar" + (adet ? " · " + ftBinlik(adet) : ""); dg.setAttribute("aria-expanded", acik ? "true" : "false"); dg.classList.toggle("secili", acik);
         dg.classList.toggle("yrm-yeni", !acik && !!st && !!st.yorum && !st.yorum_benim && (st.yorum_son || 0) > (yrmGoruldu()[anahtar] || 0)); }
+    /* (yorumu olan not açılınca yorumlar SESSİZCE okunur: yazıdaki işaretler panel açılmadan da görünsün) */
+    if (tur === "not" && h && !liste && st && st.yorum && YRM.sessiz !== anahtar && YRM.bekleyen !== anahtar) { YRM.sessiz = anahtar; yrmIslem(tur, "yorumlar"); }
     let p = yrmEl(tur, ".yrm-panel");
     const bas = yrmEl(tur, tur === "not" ? ".nt-bas" : ".tt-bas");
     if (!p && bas && h) { p = yrmPanelYap(); const yol = tur === "tahta" ? yrmEl(tur, ".tt-yol") : null; (yol && yol.parentNode === bas.parentNode ? yol : bas).insertAdjacentElement("afterend", p); }
-    if (!p) return;
+    if (!p) { if (tur === "not") ntYorumIsaretle(); return; }
     if (!zorla && acik && !p.hidden && p.dataset.anahtar === anahtar && p.contains(document.activeElement)) return;
     p.hidden = !acik; p.dataset.anahtar = anahtar; p.textContent = "";
+    p.classList.toggle("yrm-yan", tur === "not");
+    if (tur === "not") { yrmYerlestir(); ntYorumIsaretle(); }
     if (!acik) return;
+    const zincirler = (liste || []).filter(y => !y.ust).map(b => ({ bas: b, yanitlar: liste.filter(y => y.ust === b.id) })), cozulen = zincirler.filter(z => z.bas.cozuldu).length;
     const ust = elYap("div", "yrm-ust");
-    ust.append(elYap("b", "yrm-baslik", "Yorumlar"), elYap("span", "kts-cip gri yrm-sayi", liste ? ftBinlik(liste.length) + " yorum" : "Okunuyor"), gpDugme("Kapat", "yrm-kapat", () => yrmAcKapat(tur), "Yorumları kapat"));
+    ust.append(elYap("b", "yrm-baslik", "Yorumlar"), elYap("span", "kts-cip gri yrm-sayi", liste ? ftBinlik(liste.length) + " yorum" : "Okunuyor"));
+    if (cozulen) { const c = elYap("button", "gl-cip gl-cip-tik yrm-cozulenler" + (YRM.cozGoster ? " secili" : ""), "Çözülenler · " + ftBinlik(cozulen)); c.type = "button"; c.setAttribute("aria-pressed", YRM.cozGoster ? "true" : "false"); c.title = "Çözüldü yapılan yorum zincirlerini göster / gizle"; c.onclick = () => { YRM.cozGoster = !YRM.cozGoster; yrmCiz(tur, true); }; ust.appendChild(c); }
+    ust.appendChild(gpDugme("Kapat", "yrm-kapat", () => yrmAcKapat(tur), "Yorumları kapat"));
     p.appendChild(ust);
-    const l = elYap("div", "yrm-liste");
-    if (liste && !liste.length) l.appendChild(elYap("div", "yrm-bos", "Henüz yorum yok"));
-    (liste || []).forEach(y => { const k = elYap("div", "yrm" + (y.benim ? " yrm-benim" : "")), u = elYap("div", "yrm-kim");
+    const l = elYap("div", "yrm-liste"), silDugme = (kap, y) => { if (!y.silinebilir) return;
+        if (YRM.silOnay === y.id) kap.append(elYap("b", "gp-sil-soru yrm-sil-soru", y.ust ? "Yanıt silinsin mi?" : "Yorum silinsin mi?"), gpDugme("Evet, Sil", "yrm-sil-evet gp-ana-btn", () => yrmIslem(tur, "yorum_sil", { yorum: y.id })), gpDugme("Vazgeç", "yrm-sil-vazgec", () => { YRM.silOnay = ""; yrmCiz(tur, true); }));
+        else kap.appendChild(gpDugme("Sil", "yrm-sil", () => { YRM.silOnay = y.id; yrmCiz(tur, true); }, y.ust ? "Yanıtı sil" : "Yorumu ve yanıtlarını sil")); };
+    const gorunen = zincirler.filter(z => !z.bas.cozuldu || YRM.cozGoster);
+    if (liste && !gorunen.length) l.appendChild(elYap("div", "yrm-bos", zincirler.length ? "Açık yorum yok" : "Henüz yorum yok"));
+    gorunen.forEach(z => { const y = z.bas, k = elYap("div", "yrm" + (y.benim ? " yrm-benim" : "") + (y.cozuldu ? " yrm-cozuldu" : "") + (YRM.secili === y.id ? " yrm-secili" : "")), u = elYap("div", "yrm-kim"), is_ = elYap("div", "yrm-islem");
         k.dataset.id = y.id;
+        if (y.alinti) { const kopuk = tur === "not" && !y.cozuldu && !YRM.araliklar.some(a => a.id === y.id), al = elYap("button", "yrm-alinti" + (kopuk ? " yrm-kopuk" : ""), "“" + y.alinti + "”");
+            al.type = "button"; al.title = tur === "tahta" ? "Yorumun yazıldığı şekli seç" : kopuk ? "Bu yazı notta artık yok (değiştirilmiş ya da silinmiş)" : "Yazıdaki yerine git"; al.onclick = () => yrmAlintiyaGit(tur, y); k.appendChild(al); }
         u.append(elYap("b", "yrm-ad", y.benim ? "Siz" : y.ad), elYap("span", "yrm-zaman", gpTarih(y.zaman)));
-        if (y.silinebilir) { if (YRM.silOnay === y.id) u.append(elYap("b", "gp-sil-soru yrm-sil-soru", "Yorum silinsin mi?"), gpDugme("Evet, Sil", "yrm-sil-evet gp-ana-btn", () => yrmIslem(tur, "yorum_sil", { yorum: y.id })), gpDugme("Vazgeç", "yrm-sil-vazgec", () => { YRM.silOnay = ""; yrmCiz(tur, true); }));
-            else u.appendChild(gpDugme("Sil", "yrm-sil", () => { YRM.silOnay = y.id; yrmCiz(tur, true); }, "Yorumu sil")); }
+        if (y.cozuldu) u.appendChild(elYap("span", "kts-cip yesil yrm-cozuldu-cip", "Çözüldü"));
         k.append(u, elYap("div", "yrm-metin", y.metin));
+        z.yanitlar.forEach(yn => { const yk = elYap("div", "yrm-yanit" + (yn.benim ? " yrm-benim" : "")), yu = elYap("div", "yrm-kim"); yk.dataset.id = yn.id;
+            yu.append(elYap("b", "yrm-ad", yn.benim ? "Siz" : yn.ad), elYap("span", "yrm-zaman", gpTarih(yn.zaman))); silDugme(yu, yn);
+            yk.append(yu, elYap("div", "yrm-metin", yn.metin)); k.appendChild(yk); });
+        if (YRM.yanit === y.id) { const yz = elYap("div", "yrm-yaz yrm-yanit-yaz"), g2 = document.createElement("textarea"), gd = gpDugme("Gönder", "yrm-yanit-gonder gp-ana-btn", () => { const v = g2.value.trim(); if (!v) { g2.focus(); return; } gd.disabled = true; yrmIslem(tur, "yorum_ekle", { metin: v, ust: y.id }); }, "Yanıtı gönder (Ctrl+Enter)");
+            g2.className = "yrm-giris yrm-yanit-giris"; g2.rows = 2; g2.maxLength = YRM.sinir.uzun || 1000; g2.placeholder = "Yanıt yazın"; g2.setAttribute("aria-label", "Yanıtınız"); g2.value = YRM.taslak[anahtar + "#" + y.id] || "";
+            g2.oninput = () => { YRM.taslak[anahtar + "#" + y.id] = g2.value; };
+            g2.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); gd.click(); } if (e.key === "Escape") { YRM.yanit = ""; yrmCiz(tur, true); } e.stopPropagation(); };
+            yz.append(g2, gd, gpDugme("Vazgeç", "yrm-yanit-vazgec", () => { YRM.yanit = ""; yrmCiz(tur, true); }));
+            k.appendChild(yz); }
+        else { is_.appendChild(gpDugme("Yanıtla", "yrm-yanitla", () => { YRM.yanit = y.id; YRM.silOnay = ""; yrmCiz(tur, true); const g_ = yrmEl(tur, ".yrm-yanit-giris"); if (g_) g_.focus(); }, "Bu yoruma yanıt yaz"));
+            if (y.cozulebilir) is_.appendChild(gpDugme(y.cozuldu ? "Yeniden Aç" : "Çözüldü", "yrm-coz", () => yrmIslem(tur, "yorum_coz", { yorum: y.id, cozuldu: !y.cozuldu }), y.cozuldu ? "Zinciri yeniden aç" : "Konu kapandı: zincir gizlenir, yazıdaki işareti kalkar (silinmez; «Çözülenler»den görülür)"));
+            silDugme(is_, y);
+            k.appendChild(is_); }
         l.appendChild(k); });
     p.appendChild(l);
-    const yaz = elYap("div", "yrm-yaz"), giris = document.createElement("textarea"), gonder = gpDugme("Gönder", "yrm-gonder gp-ana-btn", () => { const v = giris.value.trim(); if (!v) { giris.focus(); return; } gonder.disabled = true; yrmIslem(tur, "yorum_ekle", { metin: v }); }, "Yorumu gönder (Ctrl+Enter)");
-    giris.className = "yrm-giris"; giris.rows = 2; giris.maxLength = YRM.sinir.uzun || 1000; giris.placeholder = "Yorum yazın"; giris.setAttribute("aria-label", "Yorumunuz"); giris.value = YRM.taslak[anahtar] || "";
+    /* YENİ YORUM: notta seçili yazıya (bağlam çipi), tahtada seçili şekle bağlanabilir */
+    const bg = YRM.baglam[anahtar];
+    if (tur === "not" && bg) { const br = elYap("div", "yrm-baglam"), x = gpDugme("Bağı Kaldır", "yrm-baglam-kaldir", () => { delete YRM.baglam[anahtar]; yrmCiz(tur, true); }, "Yorumu seçili yazıya bağlama (notun geneline yaz)");
+        br.append(elYap("span", "yrm-alinti yrm-baglam-alinti", "“" + bg.alinti + "”"), x); p.appendChild(br); }
+    if (tur === "tahta") { const c = elYap("button", "gl-cip gl-cip-tik yrm-sekle" + (YRM.sekle ? " secili" : ""), "Seçili Şekle Bağla"); c.type = "button"; c.setAttribute("aria-pressed", YRM.sekle ? "true" : "false"); c.title = "Açıkken: tahtada tek şekil seçiliyse yorum o şekle bağlanır (yorumdaki alıntıya basınca şekil seçilir)"; c.onclick = () => { YRM.sekle = !YRM.sekle; yrmCiz(tur, true); };
+        const br = elYap("div", "yrm-baglam"); br.appendChild(c); p.appendChild(br); }
+    const yaz = elYap("div", "yrm-yaz"), giris = document.createElement("textarea"), gonder = gpDugme("Gönder", "yrm-gonder gp-ana-btn", () => yrmGonder(tur, giris, gonder), "Yorumu gönder (Ctrl+Enter)");
+    giris.className = "yrm-giris yrm-yeni-giris"; giris.rows = 2; giris.maxLength = YRM.sinir.uzun || 1000; giris.placeholder = tur === "not" && bg ? "Seçili yazıya yorum yazın" : "Yorum yazın"; giris.setAttribute("aria-label", "Yorumunuz"); giris.value = YRM.taslak[anahtar] || "";
     giris.oninput = () => { YRM.taslak[anahtar] = giris.value; };
     giris.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); gonder.click(); } e.stopPropagation(); };
     gonder.disabled = YRM.bekleyen === anahtar && !liste;
     yaz.append(giris, gonder);
     p.appendChild(yaz);
     if (YRM.hata) { const hk = elYap("div", "gl-olcum-uyari yrm-hata"); hk.append(elYap("b", "", "Yorum işlenemedi"), elYap("span", "", YRM.hata)); p.appendChild(hk); }
-    l.scrollTop = l.scrollHeight;
+    const sc = YRM.secili ? l.querySelector('.yrm[data-id="' + YRM.secili + '"]') : null;
+    if (sc) sc.scrollIntoView({ block: "nearest" }); else l.scrollTop = l.scrollHeight;
+}
+/* Notlarda yan panelin yeri: yazı alanının tam yanında (üstü ve boyu yazı alanıyla aynı). */
+function yrmYerlestir() {
+    const p = ntEl(".yrm-panel"), m = ntMetinEl(), sag = ntEl(".nt-sag");
+    if (!sag) return;
+    const acik = !!p && !p.hidden && !!m;
+    if (sag.classList.contains("yrm-acik") !== acik) { sag.classList.toggle("yrm-acik", acik); ntSayfalaBekle(); ntTkYerlestir(); }
+    if (acik) { p.style.top = m.offsetTop + "px"; p.style.height = m.offsetHeight + "px"; }
+}
+window.addEventListener("resize", () => { if (acikSayfa() === "notlar") yrmYerlestir(); });
+/* ---- NOTTA YAZIYA BAĞLI YORUM: alıntı yazıda ARANIR ve işaretlenir. Notun içeriği DEĞİŞMEZ (işaret tarayıcının vurgu
+   katmanıyla çizilir; kayda, dışa aktarmaya girmez). Yazı değişip alıntı bulunamazsa yorum alıntısıyla panelde kalır. ---- */
+function ntYaziHaritasi(el) {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), harf = [], dugum = [], ofset = [];
+    let n, bosluk = true;
+    while ((n = w.nextNode())) { const v = n.nodeValue; for (let i = 0; i < v.length; i++) { const b = /\s/.test(v[i]); if (b && bosluk) continue; harf.push(b ? " " : v[i]); dugum.push(n); ofset.push(i); bosluk = b; } }
+    return { yazi: harf.join(""), dugum: dugum, ofset: ofset };
+}
+function ntYaziYerleri(hr, alinti) { const yer = []; let i = -1; while (alinti && (i = hr.yazi.indexOf(alinti, i + 1)) !== -1 && yer.length < 500) yer.push(i); return yer; }
+function ntYorumIsaretle() {
+    const el = ntMetinEl(), h = yrmHedef("not"), var_ = typeof CSS !== "undefined" && !!CSS.highlights && typeof Highlight !== "undefined";
+    YRM.araliklar = [];
+    if (var_) { CSS.highlights.delete("nt-yorum"); CSS.highlights.delete("nt-yorum-secili"); }
+    const liste = el && h ? YRM.liste[yrmAnahtar("not", h.sahip, h.id)] : null, acik = (liste || []).filter(y => !y.ust && y.alinti && !y.cozuldu);
+    if (!acik.length) return;
+    const hr = ntYaziHaritasi(el);
+    acik.forEach(y => { const yer = ntYaziYerleri(hr, y.alinti); if (!yer.length) return;
+        const b = yer[Math.min(y.sira || 0, yer.length - 1)], s = b + y.alinti.length - 1, r = document.createRange();
+        r.setStart(hr.dugum[b], hr.ofset[b]); r.setEnd(hr.dugum[s], hr.ofset[s] + 1);
+        YRM.araliklar.push({ id: y.id, aralik: r, yorum: y, yanit: liste.filter(x => x.ust === y.id).length }); });
+    if (!var_ || !YRM.araliklar.length) return;
+    const duz = YRM.araliklar.filter(a => a.id !== YRM.secili), sec = YRM.araliklar.find(a => a.id === YRM.secili);
+    if (duz.length) CSS.highlights.set("nt-yorum", new Highlight(...duz.map(a => a.aralik)));
+    if (sec) CSS.highlights.set("nt-yorum-secili", new Highlight(sec.aralik));
+}
+function ntYorumNoktada(x, y) {
+    for (const a of YRM.araliklar || []) { const l = a.aralik.getClientRects(); for (let i = 0; i < l.length; i++) { const r = l[i]; if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return a; } }
+    return null;
+}
+/* Seçili yazının alıntısı ve yazıdaki kaçıncı geçişi olduğu. */
+function ntYorumSecimi() {
+    const el = ntMetinEl(), s = window.getSelection();
+    if (!el || !s.rangeCount || s.isCollapsed) return null;
+    const r = s.getRangeAt(0);
+    if (!el.contains(r.commonAncestorContainer)) return null;
+    const alinti = r.toString().replace(/\s+/g, " ").trim().slice(0, (YRM.sinir && YRM.sinir.alinti) || 300).trim();
+    if (!alinti) return null;
+    const on = document.createRange(); on.selectNodeContents(el); on.setEnd(r.startContainer, r.startOffset);
+    const bas = on.toString().replace(/\s+/g, " ").replace(/^ /, "").length, yer = ntYaziYerleri(ntYaziHaritasi(el), alinti);
+    let sira = 0; yer.forEach((v, i) => { if (Math.abs(v - bas) < Math.abs(yer[sira] - bas)) sira = i; });
+    return { alinti: alinti, sira: sira, aralik: r };
+}
+/* «Yorum Yaz» düğmesi (seçimin yanında) ve yorum balonu (işaretli yazının üstüne gelince). */
+function ntYorumKatKur(sag, metin) {
+    const dg = gpDugme("Yorum Yaz", "nt-yorum-sec gp-ana-btn", () => { const v = ntYorumSecimi(), h = yrmHedef("not"); if (!v || !h) return;
+        const anahtar = yrmAnahtar("not", h.sahip, h.id);
+        YRM.baglam[anahtar] = { alinti: v.alinti, sira: v.sira }; YRM.secili = ""; dg.hidden = true;
+        if (YRM.acik !== anahtar) { YRM.acik = anahtar; YRM.hata = ""; yrmCiz("not", true); yrmIslem("not", "yorumlar").then(() => { const g = ntEl(".yrm-yeni-giris"); if (g) g.focus(); }); }
+        else yrmCiz("not", true);
+        const g = ntEl(".yrm-yeni-giris"); if (g) g.focus(); }, "Seçili yazıya yorum yaz");
+    dg.hidden = true; dg.addEventListener("mousedown", e => e.preventDefault());
+    const balon = elYap("div", "nt-yorum-balon"); balon.hidden = true; balon.setAttribute("role", "tooltip");
+    sag.append(dg, balon);
+    const koy = (e_, x, y) => { const o = ekranOlcegi(), k = sag.getBoundingClientRect(); e_.style.left = Math.max(4, (x - k.left) / o) + "px"; e_.style.top = Math.max(4, (y - k.top) / o) + "px"; };
+    const secimBak = () => { const v = !NT.dm ? ntYorumSecimi() : null; if (!v) { dg.hidden = true; return; }
+        const l = v.aralik.getClientRects(), r = l.length ? l[l.length - 1] : v.aralik.getBoundingClientRect(), mr = metin.getBoundingClientRect();
+        if (r.bottom < mr.top || r.top > mr.bottom) { dg.hidden = true; return; }
+        dg.hidden = false; koy(dg, Math.min(r.right + 6, mr.right - 110 * ekranOlcegi()), r.bottom + 4); };
+    metin.addEventListener("mouseup", () => setTimeout(secimBak, 0));
+    metin.addEventListener("keyup", e => { if (e.shiftKey || /^Arrow|Home|End/.test(e.key)) secimBak(); });
+    metin.addEventListener("scroll", () => { dg.hidden = true; balon.hidden = true; }, { passive: true });
+    document.addEventListener("selectionchange", () => { if (dg.isConnected && !dg.hidden && !ntYorumSecimi()) dg.hidden = true; });
+    metin.addEventListener("mousemove", e => { const a = e.buttons ? null : ntYorumNoktada(e.clientX, e.clientY);
+        if (!a) { if (!balon.hidden) balon.hidden = true; metin.classList.remove("nt-yorum-ustunde"); return; }
+        if (balon.dataset.id !== a.id || balon.hidden) { balon.textContent = ""; balon.dataset.id = a.id;
+            balon.append(elYap("b", "", a.yorum.benim ? "Siz" : a.yorum.ad), elYap("span", "nt-yorum-balon-metin", a.yorum.metin.length > 220 ? a.yorum.metin.slice(0, 220) + " ..." : a.yorum.metin));
+            if (a.yanit) balon.appendChild(elYap("span", "kts-cip gri", ftBinlik(a.yanit) + " yanıt")); }
+        balon.hidden = false; metin.classList.add("nt-yorum-ustunde");
+        const r = a.aralik.getBoundingClientRect(); koy(balon, e.clientX + 10, r.bottom + 6); });
+    metin.addEventListener("mouseleave", () => { balon.hidden = true; });
+    /* (işaretli yazıya TIKLAMA: yorum panelde açılır) */
+    metin.addEventListener("click", e => { const a = window.getSelection().isCollapsed ? ntYorumNoktada(e.clientX, e.clientY) : null, h = yrmHedef("not"); if (!a || !h) return;
+        YRM.secili = a.id; YRM.acik = yrmAnahtar("not", h.sahip, h.id); balon.hidden = true; yrmCiz("not", true); });
 }
 /* ---- ORTAK ALANDA YENİLİKLER ---- */
 function ortakBakisOku(tur) { try { return parseFloat(localStorage.getItem(ORTAK_BAKIS[tur])) || 0; } catch (e) { return 0; } }
@@ -35430,6 +35565,7 @@ function ntOkuCiz(sag, oa) {
     ntCipleriGuncelle(metin);
     metin.addEventListener("click", e => { const a_ = e.target && e.target.closest ? e.target.closest("a") : null; if (!a_) return; e.preventDefault(); const h_ = a_.getAttribute("href") || ""; if (NT_BAG.test(h_)) ntBagAc(h_); });
     sag.append(bas, metin, ntAltKur(metin));
+    ntYorumKatKur(sag, metin);
 }
 function ntCiz() {
     const kok = document.getElementById("not-kok");
@@ -35571,6 +35707,7 @@ function ntCiz() {
         ntCipleriGuncelle(metin);
         ntDuzenleyiciKur(metin);
         ntTkKur(sag, metin);
+        ntYorumKatKur(sag, metin);
         const alt = ntAltKur(metin, true);
         const surPanel = elYap("div", "nt-surum-panel");
         surPanel.hidden = true;

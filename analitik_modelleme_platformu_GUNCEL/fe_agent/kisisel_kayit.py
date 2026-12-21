@@ -44,7 +44,9 @@ KULLANICI_DOSYASI = hafiza_duzeni.KISISEL_KLASOR + "/kullanicilar.json"
 LISTE_ISARETLERI = ("klasor", "ust", "ozel", "sablon", "yorum", "yorum_son", "yorum_k")    # yalniz LISTEDE (dizin satirinda) duran alanlar: kayit yazilirken korunur
 YORUM_EN_COK = 200              # bir kayitta saklanan en cok yorum
 YORUM_UZUN = 1000               # bir yorumun en cok harfi
-YORUM_ISLEMLERI = ("yorumlar", "yorum_ekle", "yorum_sil")
+YORUM_ALINTI_UZUN = 300         # yorumun baglandigi (secili) yazinin saklanan en cok harfi
+YORUM_ISLEMLERI = ("yorumlar", "yorum_ekle", "yorum_sil", "yorum_coz")
+_YORUM_HEDEF = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 _TANINAN = set()                # bu surecte kullanici listesine yazildigi bilinenler: (klasor adi, gorunen ad)
 _KULLANICI = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 _KIMLIK = re.compile(r"^[a-f0-9]{8,32}$")
@@ -446,15 +448,30 @@ class Defter(object):
             ks._hafiza_dosya_yaz("%s/%s" % (self._klasor(sahip), self.dizin_adi), json.dumps(tum, ensure_ascii=False))
 
     def _yorum_gorunum(self, kullanici, sahip, liste):
-        return [{"id": x["id"], "ad": x.get("ad") or x.get("k") or "", "metin": str(x.get("metin") or ""), "zaman": x.get("zaman"),
-                 "benim": x.get("k") == kullanici, "silinebilir": x.get("k") == kullanici or sahip == kullanici} for x in liste]
+        cikti = []
+        for x in liste:
+            y = {"id": x["id"], "ad": x.get("ad") or x.get("k") or "", "metin": str(x.get("metin") or ""), "zaman": x.get("zaman"),
+                 "benim": x.get("k") == kullanici, "silinebilir": x.get("k") == kullanici or sahip == kullanici}
+            for alan in ("alinti", "sira", "hedef", "ust"):
+                if x.get(alan) not in (None, ""):
+                    y[alan] = x[alan]
+            if not x.get("ust"):                    # (zincirin basi: «Çözüldü» yapilabilir)
+                y["cozuldu"] = bool(x.get("cozuldu"))
+                y["cozulebilir"] = y["silinebilir"]
+            cikti.append(y)
+        return cikti
 
     def yorumlar(self, kullanici, sahip, kimlik):
-        """Kaydin yorumlari, eskiden yeniye. Her yorum: {"id", "ad", "metin", "zaman", "benim", "silinebilir"}."""
+        """Kaydin yorumlari, eskiden yeniye. Her yorum: {"id", "ad", "metin", "zaman", "benim", "silinebilir"} ve varsa
+        "alinti" + "sira" (yorumun baglandigi yazi ve o yazinin kayittaki kacinci gecisi), "hedef" (tahtada sekil
+        kimligi), "ust" (yanitlanan yorum). Zincirin basinda "cozuldu" ve "cozulebilir" de vardir."""
         sahip = self._yorum_sahibi(kullanici, sahip, kimlik)
         return self._yorum_gorunum(kullanici, sahip, self._yorum_oku(sahip, kimlik))
 
-    def yorum_ekle(self, kullanici, sahip, kimlik, metin):
+    def yorum_ekle(self, kullanici, sahip, kimlik, metin, alinti=None, sira=None, hedef=None, ust=None):
+        """Yorum ekler. alinti / sira: yorum kayittaki bir YAZIYA baglanir (kaydin icerigi DEGISMEZ: ekran alintiyi
+        yazida arayip isaretler; yazi sonradan degisirse yorum alintisiyla kalir). hedef: tahtada bir sekil. ust: bir
+        yorumun YANITI (yalniz zincirin basina yanit yazilir; yanit alinti tasimaz; cozulmus zincir yanitla yeniden acilir)."""
         sahip = self._yorum_sahibi(kullanici, sahip, kimlik)
         metin = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t\r\f\v]+", " ", str(metin or "")).strip())[:YORUM_UZUN].strip()
         if not metin:
@@ -463,12 +480,26 @@ class Defter(object):
             liste = self._yorum_oku(sahip, kimlik)
             if len(liste) >= YORUM_EN_COK:
                 raise AdimHatasi("Bir kayıtta en çok %d yorum saklanır; eski yorumları silin." % YORUM_EN_COK)
-            liste.append({"id": uuid.uuid4().hex[:12], "k": kullanici, "ad": self.sahip_adi(kullanici), "metin": metin, "zaman": time.time()})
+            y = {"id": uuid.uuid4().hex[:12], "k": kullanici, "ad": self.sahip_adi(kullanici), "metin": metin, "zaman": time.time()}
+            if ust:
+                bas = next((x for x in liste if x["id"] == str(ust) and not x.get("ust")), None)
+                if not bas:
+                    raise AdimHatasi("Yanıtlanan yorum bulunamadı; silinmiş olabilir.")
+                y["ust"] = bas["id"]
+                bas.pop("cozuldu", None)
+            else:
+                al = re.sub(r"\s+", " ", str(alinti or "")).strip()[:YORUM_ALINTI_UZUN].strip()
+                if al:
+                    y["alinti"] = al
+                    y["sira"] = sira if isinstance(sira, int) and not isinstance(sira, bool) and 0 <= sira < 10000 else 0
+                if isinstance(hedef, str) and _YORUM_HEDEF.match(hedef):
+                    y["hedef"] = hedef
+            liste.append(y)
             self._yorum_yaz(sahip, kimlik, liste)
         return self._yorum_gorunum(kullanici, sahip, liste)
 
     def yorum_sil(self, kullanici, sahip, kimlik, yorum):
-        """Yorumu YAZAN ya da kaydin SAHIBI siler."""
+        """Yorumu YAZAN ya da kaydin SAHIBI siler. Zincirin basi silinince yanitlari da silinir."""
         sahip = self._yorum_sahibi(kullanici, sahip, kimlik)
         with ks._KILIT:
             liste = self._yorum_oku(sahip, kimlik)
@@ -477,7 +508,24 @@ class Defter(object):
                 raise AdimHatasi("Yorum bulunamadı; silinmiş olabilir.")
             if x.get("k") != kullanici and sahip != kullanici:
                 raise AdimHatasi("Bu yorumu yalnız yazan ya da kaydın sahibi silebilir.")
-            liste = [y for y in liste if y is not x]
+            liste = [y for y in liste if y is not x and y.get("ust") != x["id"]]
+            self._yorum_yaz(sahip, kimlik, liste)
+        return self._yorum_gorunum(kullanici, sahip, liste)
+
+    def yorum_coz(self, kullanici, sahip, kimlik, yorum, cozuldu=True):
+        """Zincir «Çözüldü» yapilir / yeniden acilir (zinciri baslatan ya da kaydin sahibi). Yorumlar SILINMEZ."""
+        sahip = self._yorum_sahibi(kullanici, sahip, kimlik)
+        with ks._KILIT:
+            liste = self._yorum_oku(sahip, kimlik)
+            x = next((y for y in liste if y["id"] == str(yorum or "") and not y.get("ust")), None)
+            if not x:
+                raise AdimHatasi("Yorum bulunamadı; silinmiş olabilir.")
+            if x.get("k") != kullanici and sahip != kullanici:
+                raise AdimHatasi("Bu yorumu yalnız yazan ya da kaydın sahibi çözüldü yapabilir.")
+            if cozuldu:
+                x["cozuldu"] = True
+            else:
+                x.pop("cozuldu", None)
             self._yorum_yaz(sahip, kimlik, liste)
         return self._yorum_gorunum(kullanici, sahip, liste)
 
@@ -486,10 +534,12 @@ class Defter(object):
         govde = govde or {}
         sahip, kimlik = str(govde.get("sahip") or ""), str(govde.get("id") or "")
         if ad == "yorum_ekle":
-            liste = self.yorum_ekle(kullanici, sahip, kimlik, govde.get("metin"))
+            liste = self.yorum_ekle(kullanici, sahip, kimlik, govde.get("metin"), alinti=govde.get("alinti"), sira=govde.get("sira"), hedef=govde.get("hedef"), ust=govde.get("ust"))
+        elif ad == "yorum_coz":
+            liste = self.yorum_coz(kullanici, sahip, kimlik, govde.get("yorum"), govde.get("cozuldu") is not False)
         elif ad == "yorum_sil":
             liste = self.yorum_sil(kullanici, sahip, kimlik, govde.get("yorum"))
         else:
             liste = self.yorumlar(kullanici, sahip, kimlik)
-        return {"yorumlar": liste, "yorum_sinir": {"uzun": YORUM_UZUN, "en_cok": YORUM_EN_COK}}
+        return {"yorumlar": liste, "yorum_sinir": {"uzun": YORUM_UZUN, "en_cok": YORUM_EN_COK, "alinti": YORUM_ALINTI_UZUN}}
 
