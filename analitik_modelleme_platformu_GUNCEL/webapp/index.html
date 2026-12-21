@@ -95,13 +95,13 @@
         <button class="ust-sekme" data-ust="dashboard" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli</button>
       </div>
       <!-- NOTLAR: kullanıcının kendi notları (app.js: NOTLAR; fe_agent/notlar.py). Çizim (notlar.png) klasörde yoksa
-           çizgi ikon görünür kalır (.yedekli). -->
+           öteki satırlardaki gibi yeri boş kalır (çizgi ikon gösterilmez). -->
       <div class="ust-kume tekli">
-        <button class="ust-sekme" data-ust="notlar" type="button"><svg class="ikon yedekli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"></path><path d="M15 3v4h4M8.5 11h7M8.5 15h7M8.5 19h4"></path></svg>Notlar</button>
+        <button class="ust-sekme" data-ust="notlar" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"></path><path d="M15 3v4h4M8.5 11h7M8.5 15h7M8.5 19h4"></path></svg>Notlar</button>
       </div>
       <!-- TASARIM TAHTASI: serbest çizim tahtaları (app.js: TASARIM TAHTASI; fe_agent/tasarim.py). -->
       <div class="ust-kume tekli">
-        <button class="ust-sekme" data-ust="tasarim" type="button"><svg class="ikon yedekli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"></rect><rect x="13" y="14" width="8" height="6" rx="1.5"></rect><path d="M7 10v4a3 3 0 0 0 3 3h3"></path><path d="M11 15l2 2-2 2"></path></svg>Tasarım Tahtası</button>
+        <button class="ust-sekme" data-ust="tasarim" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="6" rx="1.5"></rect><rect x="13" y="14" width="8" height="6" rx="1.5"></rect><path d="M7 10v4a3 3 0 0 0 3 3h3"></path><path d="M11 15l2 2-2 2"></path></svg>Tasarım Tahtası</button>
       </div>
       <!-- Sayfa satırlarının sonunda ince çizgi. -->
       <div class="sol-cizgi" role="separator"></div>
@@ -293,16 +293,16 @@
             <p>Modelden bağımsız olarak verinizi gösterge panellerinde analiz
               edin, durumu izleyin ve dilediğiniz konuyu inceleyin.</p>
           </article>
-          <!-- İkinci sıra: iki kart ORTADA (üstteki üç kartla aynı boyda). Çizimi klasörde olmayan kartta sol bardaki
-               çizgi ikon gösterilir (app.js: data-as-yedek). -->
+          <!-- İkinci sıra: iki kart ORTADA (üstteki üç kartla aynı boyda). Çizimi klasörde olmayan kartta öteki
+               kartlardaki gibi çizim yeri boş kalır (çizgi ikon gösterilmez). -->
           <article class="as-kart" data-ayrinti="notlar" role="button" tabindex="0" aria-expanded="false">
-            <img class="as-kart-ikon" data-as-ikon="notlar" data-as-yedek="notlar" alt="">
+            <img class="as-kart-ikon" data-as-ikon="notlar" alt="">
             <h3>Notlar</h3>
             <p>Çalışırken notlarınızı tutun; yazdıkça kendiliğinden kaydedilir.
               Dil modeli özetler, toparlar ve maddelere ayırır.</p>
           </article>
           <article class="as-kart" data-ayrinti="tasarim" role="button" tabindex="0" aria-expanded="false">
-            <img class="as-kart-ikon" data-as-ikon="tasarim_tahtasi" data-as-yedek="tasarim" alt="">
+            <img class="as-kart-ikon" data-as-ikon="tasarim_tahtasi" alt="">
             <h3>Tasarım Tahtası</h3>
             <p>Kutu, ok ve yazıyla şema çizin. Akışı yazıyla anlatın;
               dil modeli şemayı önersin, yerleşimi platform hesaplasın.</p>
@@ -703,4 +703,4 @@
 
 </div>
 <!-- DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) -->
-<span id="amp-html-surum" data-surum="ha9808fa0ed" hidden></span>
+<span id="amp-html-surum" data-surum="h29c9c3c803" hidden></span>

@@ -6821,9 +6821,9 @@ benzeri) tasarım yapılsın; dil modeli desteği de olsun.
 - **Kendiliğinden kayıt.** Son değişiklikten kısa süre sonra (not 0,9 sn; tahta 1,2 sn; yalnız kaydırma 2,5 sn); başka
   kayda / sayfaya geçerken hemen. Aynı anda tek kayıt isteği gider. Durum çipi: «Kaydedildi» (yeşil), «Kaydediliyor»
   (gri), «Kaydedilemedi» (kırmızı; «Yeniden Dene»). «Sil» iki adımlıdır.
-- **Sol bar.** «Notlar» ve «Tasarım Tahtası» satırları. Bu satırların çizimi (PNG) klasörde yok; o yüzden çizgi ikon
-  görünür kalır (`svg.ikon.yedekli.gorselsiz`). `backend.GORSELLER`'e `notlar.png` ve `tasarim_tahtasi.png` adları
-  eklendi: bu adlarla çizim klasöre konursa öteki satırlardaki gibi çizim gelir.
+- **Sol bar.** «Notlar» ve «Tasarım Tahtası» satırları. Çizimi (PNG) klasörde olmayan satırda öteki satırlardaki
+  gibi çizim yeri boş kalır; çizgi ikon GÖSTERİLMEZ (eski `yedekli` sınıfı kaldırıldı). `backend.GORSELLER`'deki
+  dosya adlarıyla (`notes.png`, `excalidraw.png`) çizim klasöre konursa öteki satırlardaki gibi çizim gelir.
 - **Asistan** bu sayfalarda da açıktır ve sayfaların nasıl kullanıldığını anlatır (`rehber.SAYFA_BILGISI`); notun metnini
   ve tahtadaki çizimi GÖRMEZ.
 
@@ -6871,8 +6871,8 @@ Kullanıcının isteği: Ana Sayfa'daki «Çalışma Alanları»na iki yeni alan
 - **Düzen.** Üstte üç kart (Model Platformu, Asistanla Sohbet, Gösterge Paneli), altta iki kart (Notlar, Tasarım
   Tahtası) ORTADA; beşi de aynı boyda, aralarındaki boşluk aynı (`.as-kartlar`: altı sütunlu ızgara, her kart iki sütun;
   4. ve 5. kart 2. ve 4. sütundan başlar). 1.100 pikselden dar ekranda kartlar sığdıkları kadar yan yana dizilir.
-- **İkon.** Bu iki kartın çizimi klasörde yok: sol bardaki çizgi ikonun aynısı gösterilir (`data-as-yedek`,
-  `.as-kart-cizgi`). Klasöre `notlar.png` / `tasarim_tahtasi.png` konursa öteki kartlardaki gibi çizim gelir.
+- **İkon.** Çizimi klasörde olmayan kartta öteki kartlardaki gibi çizim yeri boş kalır; çizgi ikon GÖSTERİLMEZ
+  (eski `data-as-yedek` / `.as-kart-cizgi` kaldırıldı). Klasöre `notes.png` / `excalidraw.png` konursa çizim gelir.
 - **Açıklama.** Karta basınca altında o alanın açıklaması açılır (`.as-ayrinti[data-alan="notlar" | "tasarim"]`).
 - **Sığdırma.** Sayfa yine tek ekrana sığar: ikinci sıra geldiği için üstteki görsel daha küçük çizilir
   (`anaSayfaSigdir`; en az yüzde 30 genişlik).
@@ -7458,3 +7458,13 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Bilinen sınır: resimde uygulamanın özel yazı tipi yerine tarayıcının olağan yazı tipi görünür (tarayıcı, resme
   çevrilen parçaya sayfanın yazı tipi dosyasını vermez). Tarayıcı bu çevirmeyi desteklemiyorsa «Kart resme çevrilemedi»
   yazar. Test, test tarayıcısında (Chromium) yapıldı.
+
+## Sol bar ve Ana Sayfa kartları: çizgi ikonlar kaldırıldı
+
+- **Ne değişti.** «Notlar» ve «Tasarım Tahtası» için çizim (PNG) yüklenemediğinde sol bardaki satırda ve Ana Sayfa'daki
+  kartta gösterilen yedek çizgi ikon kaldırıldı. Artık bütün satırlar ve beş kart aynı davranır: çizim varsa çizim
+  gelir, yoksa yeri boş kalır (yazılar aynı hizada, kartlardaki çizim yerleri aynı boyda).
+- **Kod.** `index.html`: iki satırdaki `svg.ikon` artık `yedekli` değil; kartlardaki `data-as-yedek` kaldırıldı.
+  `app.js`: kart çizimi yüklenemezse yalnız `yok` sınıfı eklenir (çizgi ikon kopyalanmaz). `style.css`:
+  `svg.ikon.yedekli.gorselsiz` ve `.as-kart-cizgi` kuralları silindi.
+- **Dokunulmayanlar.** «Görünüm» seçicisindeki üç simge, satırlardaki ok / kilit işaretleri ve asistan düğmesi aynı.

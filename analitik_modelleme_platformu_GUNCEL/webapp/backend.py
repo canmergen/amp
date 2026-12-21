@@ -37,12 +37,12 @@ GORSEL_FOLDER = "LLM_WEBAPP_GORSEL"
 GORSELLER = {
     # Sol barın tepesindeki kurum logosu
     "kurum_logo": "kurum_logo.png",
-    # Sol bar ikonları (çizim); yüklenemeyenin yerinde çizgi ikon kalır
+    # Sol bar ikonları (çizim); yüklenemeyenin yeri boş kalır (çizgi ikon gösterilmez)
     "anasayfa":        "anasayfa.png",
     "model_platformu": "model_platformu.png",
     "model_akisi":     "model_akisi.png",
     "gosterge_paneli": "gosterge_paneli.png",
-    # Notlar ve Tasarim Tahtasi: sol bardaki satirin ve Ana Sayfa'daki kartin cizimi (dosya klasorde yoksa cizgi ikon gorunur)
+    # Notlar ve Tasarim Tahtasi: sol bardaki satirin ve Ana Sayfa'daki kartin cizimi (dosya klasorde yoksa yeri bos kalir; cizgi ikon gosterilmez)
     "notlar":          "notes.png",
     "tasarim_tahtasi": "excalidraw.png",
     "degiskenler":     "degiskenler.png",

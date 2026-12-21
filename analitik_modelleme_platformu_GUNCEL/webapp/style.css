@@ -4485,9 +4485,6 @@ mark.dg-acik-yeni { background: transparent; color: inherit; text-decoration: un
 #kabuk #sol-bar #sifirla-btn > svg.sifirla-ikon {
   visibility: hidden; flex-shrink: 0; width: 40px; height: 40px;
 }
-/* Çizimi klasörde OLMAYAN yeni satırlar (Notlar, Tasarım Tahtası): çizgi ikon görünür kalır (yer boş kalmasın).
-   Klasöre çizim eklenirse (backend.py: GORSELLER) öteki satırlardaki gibi çizim gelir. */
-#kabuk #sol-bar .ust-sekme > svg.ikon.yedekli.gorselsiz { visibility: visible; box-sizing: border-box; padding: 7px; color: var(--metin); }
 #kabuk #sol-bar .ust-kume-ad > svg.ikon { width: 42px; height: 42px; }
 #kabuk #sol-bar .ust-kume.acilir > .ust-sekme > svg.ikon { width: 34px; height: 34px; }
 #kabuk #sol-bar #tema-btn > svg.ikon, #kabuk #sol-bar #calismalar-btn > svg.sifirla-ikon,
@@ -4716,8 +4713,6 @@ mark.dg-acik-yeni { background: transparent; color: inherit; text-decoration: un
   .as-kartlar { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .as-kartlar > .as-kart, .as-kartlar > .as-kart:nth-child(4), .as-kartlar > .as-kart:nth-child(5) { grid-column: auto; }
 }
-/* Çizimi olmayan kartın çizgi ikonu (sol bardaki ikonun aynısı) */
-#kabuk svg.as-kart-ikon.as-kart-cizgi { box-sizing: border-box; padding: 16%; color: var(--murekkep, var(--metin)); filter: none; mix-blend-mode: normal; height: auto; }
 .as-kart {
   container-type: inline-size;
   display: grid; grid-template-columns: 34% minmax(0, 1fr); grid-template-rows: auto 1fr;
@@ -8352,4 +8347,4 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s93a5c4e6fa; }
+:root { --amp-stil-surum: s9e5eadebf7; }
