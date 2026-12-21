@@ -3019,6 +3019,7 @@ def not_islem_endpoint():
     """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi (silinenler,
     surumler), gorsel eklenmesi ve dil modeli yardimi (oneri olarak doner; kayda yazilmaz).
     Govde: {islem, id, ad, icerik, metin, istek, talimat, kaynak, no, veri, sablon, etiketler, sabit, sorgu, bag, calisma}.
+    «calisma_ozeti»: acik calismanin adim adim ozeti (kayittan; nota YAZILMAZ, sayfa imlecin oldugu yere koyar).
     Not bir calismanin bir adimina baglanabilir (bag; «bagli»: calismanin bagli notlari). Notlar
     calismadan bagimsiz ve KULLANICIYA OZELDIR: klasor, istegi yapan kullanicinin adindan turetilir (_kullanici_on_eki);
     istemciden kullanici bilgisi ALINMAZ."""
@@ -3030,12 +3031,15 @@ def not_islem_endpoint():
         # ADIMA BAGLI NOT: calismayi SUNUCU dogrular (kullanicinin kendi calismasi mi) ve olusturma anini ekler;
         # istemciden gelen "_calisma" alani kullanilmaz.
         istek.pop("_calisma", None)
+        istek.pop("_durum", None)
         bag = istek.get("bag") if isinstance(istek.get("bag"), dict) else {}
         cid = _temiz(istek.get("calisma") or bag.get("calisma"))
         if cid and _v_mi(cid):
             try:
-                _oturum_anahtari(cid)
+                anahtar = _oturum_anahtari(cid)
                 istek["_calisma"] = {"id": cid, "olusturma": str((_calisma_kaydi_oku().get(cid) or {}).get("olusturma") or "")}
+                if str(istek.get("islem") or "") == "calisma_ozeti":    # («Çalışma Özeti Ekle»: calismanin durumu SUNUCUDAN)
+                    istek["_durum"] = _durum_al(anahtar)
             except Exception:                           # pylint: disable=broad-except
                 pass                                    # (baskasinin / silinmis calisma: bag kurulmaz, bagli liste bos doner)
         try:

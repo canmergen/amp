@@ -797,6 +797,18 @@ def dm(kullanici, kimlik, istek, talimat="", metin=None):
             "kaynak_uzunluk": len(kaynak), "hedef_dil": hedef_dil, "zaman": time.time()}
 
 
+def calisma_ozeti(durum, calisma=""):
+    """ACIK CALISMANIN OZETI, nota eklenecek bicimde (dil modeli YOK; bilgiler calismanin kaydindan: calisma_ozeti.py;
+    Tasarim Tahtasi'ndaki «Çalışmadan Çiz» ile AYNI kaynak). Doner: {"ad", "kunye": [satir], "fazlar": [{"no", "baslik",
+    "ozet", "adimlar": [{"kod", "baslik", "aciklama", "hal", "yapilanlar"}]}]}. Hicbir nota YAZILMAZ: sayfa, imlecin
+    oldugu yere baslik + tablo olarak koyar; kullanici duzenler."""
+    from fe_agent import calisma_ozeti as CO
+    agac = CO.fazlar(durum)
+    return {"ad": CO.calisma_adi(calisma), "kunye": CO.kunye(durum, calisma, agac),
+            "fazlar": [{"no": f["no"], "baslik": f["baslik"], "ozet": f["ozet"],
+                        "adimlar": [{"kod": a["kod"], "baslik": a["baslik"], "aciklama": a["aciklama"], "hal": a["hal"], "yapilanlar": a["yapilanlar"]} for a in f["adimlar"]]} for f in agac]}
+
+
 def islem(kullanici, ad, govde):
     """Notlar sayfasindan gelen tek istek. Doner: {"notlar", "acik"?, "oneri"?, "sinir"}."""
     govde = govde or {}
@@ -829,6 +841,11 @@ def islem(kullanici, ad, govde):
     elif ad == "sor":
         cikti["yanit"] = sor(kullanici, govde.get("soru"))
         kimlik = ""
+    elif ad == "calisma_ozeti":
+        if not isinstance(govde.get("_durum"), dict):       # (calismayi backend dogrular ve durumunu ekler)
+            raise AdimHatasi("Açık çalışma okunamadı; önce Model Platformu'nda bir çalışma açın.")
+        cikti["ozet"] = calisma_ozeti(govde["_durum"], (govde.get("_calisma") or {}).get("id"))
+        kimlik = ""                             # (acik not geri GONDERILMEZ: ekrandaki hali gecerlidir)
     elif ad == "surum":
         cikti["surum"] = surum(kullanici, kimlik, govde.get("no"))
     elif ad == "surum_don":

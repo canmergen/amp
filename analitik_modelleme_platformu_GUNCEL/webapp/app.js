@@ -32474,6 +32474,48 @@ function ntTahtaFormCiz() {
         c.addEventListener("mousedown", e => e.preventDefault()); c.onclick = () => ntTahtaEkle(t.id); kap.appendChild(c); });
     kap.appendChild(gpDugme("Vazgeç", "nt-tahta-vazgec", () => { NT.tahtaForm = ""; ntTahtaFormCiz(); }));
 }
+/* ---- «ÇALIŞMA ÖZETİ EKLE»: açık çalışmanın adımları ve her adımda YAPILANLAR, imlecin olduğu yere başlık + tablo olarak
+   konur (sunucu: notlar.calisma_ozeti; dil modeli YOK, bilgiler çalışmanın kaydından; Tasarım Tahtası'ndaki «Çalışmadan
+   Çiz» ile aynı kaynak). Eklenen bölüm sıradan not içeriğidir: düzenlenir, «Geri al» ile geri alınır. Sonradan
+   kendiliğinden GÜNCELLENMEZ (o andaki durumun kaydıdır). ---- */
+const NT_HAL_AD = { tamam: "Tamamlandı", aktif: "Şu anki adım", sirada: "Sırada" };
+function ntCalismaOzetiHtml(o) {
+    const kac = t => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    let h = "<h2>" + kac(o.ad) + " · İş Akışı ve Yapılanlar</h2>";
+    if ((o.kunye || []).length) h += "<ul>" + o.kunye.map(x => "<li>" + kac(x) + "</li>").join("") + "</ul>";
+    (o.fazlar || []).forEach(f => {
+        h += "<h3>" + kac(f.no + " " + f.baslik) + "</h3>" + (f.ozet ? "<p>" + kac(f.ozet) + "</p>" : "");
+        h += "<table><tbody><tr><th>Adım</th><th>Durum</th><th>Ne Yapılır</th><th>Yapılanlar</th></tr>" + (f.adimlar || []).map(a =>
+            "<tr><td>" + kac(a.kod + " " + a.baslik) + "</td><td>" + kac(NT_HAL_AD[a.hal] || "") + "</td><td>" + (kac(a.aciklama) || "Yok") + "</td><td>"
+            + ((a.yapilanlar || []).map(kac).join("<br>") || "Yok") + "</td></tr>").join("") + "</tbody></table>";
+    });
+    return h + "<p><br></p>";
+}
+function ntCalismaOzeti() {
+    const el = ntMetinEl();
+    if (!el || !NT.acik || NT.calismaIs || NT.surum) return;
+    if (!OTURUM_ID) { NT.hata = "Açık çalışma yok; önce Model Platformu'nda bir çalışma açın."; ntCiz(); return; }
+    const id = NT.acik.id, yer = NT.imlec && el.contains(NT.imlec.commonAncestorContainer) ? NT.imlec.cloneRange() : null;
+    NT.calismaIs = true; ntAracDurum();
+    ntIstek("calisma_ozeti", { calisma: OTURUM_ID }).then(j => {
+        NT.calismaIs = false;
+        const e2 = ntMetinEl();
+        if (!NT.acik || NT.acik.id !== id || !e2) return;
+        if (!j.tamam || !j.ozet) { NT.hata = j.hata || "Çalışma özeti alınamadı."; ntCiz(); return; }
+        ntGecmisIsle();
+        /* imlecin bulunduğu BLOĞUN ardına (başlık / tablo bir paragrafın içine girmesin); imleç yoksa notun sonuna */
+        let blok = yer && e2.contains(yer.startContainer) ? yer.startContainer : null;
+        while (blok && blok.parentNode !== e2) blok = blok.parentNode;
+        const kap = document.createElement("div");
+        kap.innerHTML = ntCalismaOzetiHtml(j.ozet);
+        const parca = document.createDocumentFragment();
+        while (kap.firstChild) parca.appendChild(kap.firstChild);
+        if (blok && blok.nodeType === 1 && !blok.textContent.trim() && !blok.querySelector("img, table, hr")) blok.replaceWith(parca);      /* boş satırdaysa onun yerine */
+        else if (blok) blok.after(parca);
+        else e2.appendChild(parca);
+        ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum();
+    });
+}
 function ntTahtaFormAc() {
     if (NT.tahtaForm) { NT.tahtaForm = ""; ntTahtaFormCiz(); return; }
     NT.tahtaForm = "yukleniyor"; ntTahtaFormCiz();
@@ -32944,6 +32986,7 @@ function ntKomut(k) {
     if (k === "geri" || k === "ileri") { ntGeriAl(k === "geri" ? -1 : 1); return; }
     if (k === "gorsel") { const d = ntEl(".nt-dosya"); if (d) d.click(); return; }
     if (k === "tahta") { ntTahtaFormAc(); return; }
+    if (k === "calisma") { ntCalismaOzeti(); return; }
     if (k === "bul") { if (NT.bul.acik) ntBulKapat(); else ntBulAc(); return; }
     if (k === "renk" || k === "vurgu") { NT.palet = NT.palet === k ? "" : k; ntPaletCiz(); return; }
     if (k === "bag") {
@@ -33021,6 +33064,7 @@ const NT_SIMGE = {
     sol: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', orta: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>', sag: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
     bag: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
     tablo: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
+    calisma: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8l1.5 1.5L12 7M14 8.5h3M8 13l1.5 1.5L12 12M14 13.5h3M8 18h9"/>',
     gorsel: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-8 8"/>',
     temizle: '<path d="M5 6h11M10.5 6v12M8 18h5"/><path d="m15.5 13.5 5 5m0-5-5 5"/>',
     iki: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
@@ -33040,7 +33084,8 @@ const NT_ARAC = [["geri", "geri", "Geri al (Ctrl+Z)", 1], ["ileri", "ileri", "Yi
     ["alinti", "alinti", "Alıntı", 1], ["kod", "kod", "Kod", 1], ["ayrac", "ayrac", "Ayraç çizgisi", 1], null,
     ["sol", "sol", "Sola hizala", 1], ["orta", "orta", "Ortala", 1], ["sag", "sag", "Sağa hizala", 1], ["iki", "iki", "İki yana yasla", 1], null,
     ["sec:aralik"], ["girintiaz", "girintiaz", "Girintiyi azalt", 1], ["girintiart", "girintiart", "Girintiyi artır", 1], null,
-    ["bag", "bag", "Bağlantı (Ctrl+K)", 1], ["tablo", "tablo", "Tablo ekle", 1], ["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1], ["tahta", "tahta", "Tasarım Tahtası ekle (tahtanın güncel çizimi notta görünür)", 1], null,
+    ["bag", "bag", "Bağlantı (Ctrl+K)", 1], ["tablo", "tablo", "Tablo ekle", 1], ["gorsel", "gorsel", "Görsel ekle (yapıştırabilir ya da sürükleyebilirsiniz)", 1], ["tahta", "tahta", "Tasarım Tahtası ekle (tahtanın güncel çizimi notta görünür)", 1],
+    ["calisma", "calisma", "Çalışma özeti ekle (açık çalışmanın adımları ve her adımda yapılanlar; kayıttan okunur)", 1], null,
     ["temizle", "temizle", "Biçimi temizle", 1], ["bul", "bul", "Bul / değiştir (Ctrl+F)", 1], null, ["sec:en"]];
 /* Açılır liste: seçince yazıdaki son seçime uygulanır (sayfa eni notun kendisine) */
 function ntAracSecim(k) {
@@ -33163,7 +33208,7 @@ function ntKodKopyala(pr, dugme) {
 /* ---- «/» HIZLI EKLEME MENÜSÜ: boş satırın başında «/» yazınca blok türleri listelenir; yazdıkça süzülür. Ok tuşlarıyla
    gezilir, Enter (ya da tıklama) seçileni uygular ve «/…» yazısını siler; Esc menüyü kapatır (yazı kalır). ---- */
 const NT_EGIK = [["b1", "Başlık 1", "baslik h1"], ["b2", "Başlık 2", "baslik h2"], ["b3", "Başlık 3", "baslik h3"], ["madde", "Madde listesi", "liste madde"], ["numara", "Numaralı liste", "liste numara sirali"],
-    ["yap", "Yapılacak listesi", "liste yapilacak onay kutusu gorev"], ["tablo", "Tablo", "tablo"], ["kod", "Kod bloğu", "kod sql python"], ["alinti", "Alıntı", "alinti"], ["ayrac", "Ayraç çizgisi", "ayrac cizgi"], ["gorsel", "Görsel", "gorsel resim"], ["tahta", "Tasarım Tahtası", "tahta cizim sema"]];
+    ["yap", "Yapılacak listesi", "liste yapilacak onay kutusu gorev"], ["tablo", "Tablo", "tablo"], ["kod", "Kod bloğu", "kod sql python"], ["alinti", "Alıntı", "alinti"], ["ayrac", "Ayraç çizgisi", "ayrac cizgi"], ["gorsel", "Görsel", "gorsel resim"], ["tahta", "Tasarım Tahtası", "tahta cizim sema"], ["calisma", "Çalışma özeti", "calisma ozet adim akis"]];
 const ntEgikSade = t => String(t || "").toLocaleLowerCase("tr-TR").replace(/[çğıöşü]/g, h => ({ "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u" })[h]);
 function ntEgikKapat() { NT.egik = null; const m = ntEl(".nt-egik"); if (m) m.remove(); }
 /* İmleç, doğrudan notun içindeki bir paragrafın BAŞINDAKİ «/sözcük» yazısının sonundaysa menü açılır / süzülür; değilse kapanır. */

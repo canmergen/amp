@@ -7485,3 +7485,14 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Yazı yüksekliği** sunucuda tahmin edilir (`CS_HARF`: satıra sığan harf, tedbirli); arayüz testi tarayıcının
   ölçümüyle hiçbir yazının kutudan taşmadığını denetler.
 - **Sınırlar.** Bir adımda en çok 8 satır, satır en çok 110 harf; Kaynak Tablolar adımında en çok 5 tablo tek tek yazılır.
+
+## Notlar: «Çalışma Özeti Ekle»
+
+- **Ne yapar.** Araç çubuğundaki «Çalışma özeti ekle» düğmesi (ve «/» menüsündeki «Çalışma özeti») açık çalışmanın
+  özetini imlecin olduğu yere koyar: başlık, künye listesi, her faz için başlık + ne işe yaradığı + tablo (Adım, Durum,
+  Ne Yapılır, Yapılanlar). İmleç boş bir satırdaysa o satırın yerine, dolu bir paragraftaysa paragrafın ardına gelir.
+- **Kaynak.** `notlar.calisma_ozeti` → `calisma_ozeti.fazlar / kunye` (Tasarım Tahtası'ndaki «Çalışmadan Çiz» ile aynı;
+  dil modeli yok). Çalışmayı sunucu doğrular (`backend.not_islem`: `_durum` istemciden alınmaz).
+- **Davranış.** Hiçbir nota kendiliğinden yazılmaz; eklenen bölüm sıradan not içeriğidir (düzenlenir, «Geri al» tek
+  adımda kaldırır, Word / PDF'e aktarılır). Sonradan kendiliğinden güncellenmez. Yapılanı olmayan adımda «Yok» yazar.
+

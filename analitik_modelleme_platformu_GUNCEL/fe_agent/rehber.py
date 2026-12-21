@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
@@ -345,6 +345,10 @@ SAYFA_BILGISI = (
      "seçilir, «Kopyala» kodu panoya alır, «Koddan Çık» ya da Ctrl+Enter bloğun altında paragraf açar; blokta Enter "
      "satır açar, Tab dört boşluk yazar. HIZLI EKLEME: boş satırın başında «/» yazınca blok türleri listelenir (başlık, "
      "liste, yapılacak, tablo, kod, alıntı, ayraç, görsel, tahta); yazdıkça süzülür, ok tuşları ve Enter ile seçilir. "
+     "ÇALIŞMA ÖZETİ: araç çubuğundaki «Çalışma özeti ekle» düğmesi (ya da «/» menüsündeki «Çalışma özeti») açık çalışmanın "
+     "özetini imlecin olduğu yere koyar: başlık, künye (ilerleme, veri, hedef, model), her faz için bir tablo (Adım, Durum, Ne "
+     "Yapılır, Yapılanlar). Bilgiler çalışmanın kaydından okunur, dil modeli kullanılmaz; eklenen bölüm düzenlenebilir ve "
+     "sonradan kendiliğinden güncellenmez. "
      "NOTA TAHTA GÖMME: araç çubuğundaki «Tasarım Tahtası ekle» düğmesi tahtaları listeler; seçilen tahtanın güncel çizimi "
      "notta resim olarak görünür (tahta değişince resim de değişir); resme tıklanınca boyutu seçilir, «Tahtayı Aç» o "
      "tahtaya götürür, «Nottan Çıkar» yalnız nottaki resmi kaldırır. BUL / DEĞİŞTİR: araç çubuğundaki büyüteç düğmesi ya da notta Ctrl+F çubuğu açar; eşleşmeler "
