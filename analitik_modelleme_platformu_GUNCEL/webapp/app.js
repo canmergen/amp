@@ -23308,9 +23308,11 @@ function profilEsikKartiEkle(alan, blok) {
    sona tarayan iş yok). SAYFA YALNIZ SOHBET KUTUSUNU KAPLAR (başlangıç
    seçiminin durduğu alan): sol bar, üstteki iş akışı barı ve İş Akışı bölmesi yerinde kalır. Bu sürümde: tablo ekleme / çıkarma, tablo başına
    kolon açıklamaları (sözlük verisi, elle, dil modeli), kaynak özeti (tablonun tamamından) ve rol.
-   KAPAT: sayfayı kapatır ve başlangıç seçimine döner (yanlışlıkla basıldıysa); taslak çalışmanın klasöründe
-   saklıdır, yeniden açınca kaldığı yerden sürer. Sayılar ve öneri metinleri sunucudan; burada üretilmez. */
-let KAYNAK_SAYFA_ACIK = null;                 /* açık sayfa: { kapat } */
+   GİZLE: sayfayı YALNIZ GİZLER (hiçbir şey geri alınmaz, başlangıç seçimine DÖNÜLMEZ): alttaki akış görünür, karttaki
+   «Kaynak Tablolar Sayfasını Aç» sayfayı bıraktığı gibi (açık sekme, yazılanlar) geri getirir. Baz tabloyla devam
+   edilecekse «Başlangıç Seçimi» adımının «Geri Dön»üne basılır: akış o adıma döner, sayfa o zaman kalkar.
+   Sayılar ve öneri metinleri sunucudan; burada üretilmez. */
+let KAYNAK_SAYFA_ACIK = null;                 /* kurulu sayfa: { kapat, gizle, goster, gizli } */
 const KAYNAK_SAYFA_BOYU = 50;           /* açıklama tablosunda bir sayfadaki kolon */
 
 function kaynakSayfaKartiEkle(alan, blok) {
@@ -23319,7 +23321,7 @@ function kaynakSayfaKartiEkle(alan, blok) {
     kart.appendChild(elYap("div", "secim-aciklama", kilitli
         ? "Kaynak tablolar onaylandı" + ((alan.secili || []).length ? ": " + alan.secili.join(", ") + "." : ".")
         : "Kaynak tablolar bu alanda açılan sayfada eklenir: tablolar, ilk satırları ve kolon açıklamaları. "
-          + "Sayfayı kapatırsanız eklediğiniz her şey saklanır."));
+          + "Sayfayı gizlerseniz eklediğiniz her şey yerinde durur."));
     if (!kilitli) {
         const ac = elYap("button", "secim-onay", "Kaynak Tablolar Sayfasını Aç");
         ac.type = "button";
@@ -23334,7 +23336,7 @@ function kaynakSayfaKartiEkle(alan, blok) {
 }
 
 function kaynakSayfasiAc(alan, kart) {
-    if (KAYNAK_SAYFA_ACIK) return;
+    if (KAYNAK_SAYFA_ACIK) { KAYNAK_SAYFA_ACIK.goster(); return; }        /* (gizlenmişse bıraktığı gibi geri gelir) */
     const sayfa = elYap("div", "kts-sayfa");
     sayfa.setAttribute("role", "region");
     sayfa.setAttribute("aria-label", "Kaynak Tablolar");
@@ -23356,9 +23358,9 @@ function kaynakSayfasiAc(alan, kart) {
     const ustSol = elYap("div", "kts-ust-sol");
     ustSol.appendChild(elYap("b", "kts-baslik", "Kaynak Tablolar"));
     ustSol.appendChild(elYap("span", "kts-alt-baslik", "Baz tabloyu oluşturacak tabloları ekleyin; her tablonun ilk satırlarını ve kolon açıklamalarını burada görürsünüz."));
-    const kapatBtn = elYap("button", "dg-toplu-btn kts-kapat", "Kapat");
+    const kapatBtn = elYap("button", "dg-toplu-btn kts-kapat", "Gizle");
     kapatBtn.type = "button";
-    kapatBtn.title = "Sayfayı kapat ve başlangıç seçimine dön (eklediğiniz tablolar saklanır)";
+    kapatBtn.title = "Sayfayı gizle: eklediğiniz her şey yerinde durur, «Kaynak Tablolar Sayfasını Aç» ile geri gelir. Baz tabloyla devam etmek için «Başlangıç Seçimi» adımındaki «Geri Dön»e basın.";
     ust.append(ustSol, kapatBtn);
 
     const hataEl = elYap("div", "gl-olcum-uyari kts-hata");
@@ -28808,16 +28810,26 @@ function kaynakSayfasiAc(alan, kart) {
         if (yuva) yuva.classList.remove("kts-acik");
         KAYNAK_SAYFA_ACIK = null;
     };
-    kapatBtn.onclick = () => {
-        if (mesgul) return;
-        kapat();
-        /* Başlangıç seçimine dön: yanlışlıkla basıldıysa hiçbir şey seçilmemiş olur (taslak saklı). */
-        gonder("geri dön", false, { adim: "mod" });
+    /* GİZLE / GÖSTER: sayfa yerinde durur (süren işler ve yazılanlar dahil), yalnız görünmez olur. */
+    const gizle = () => {
+        if (kapandi || sayfa.hidden) return;
+        sayfa.hidden = true;
+        if (yuva) yuva.classList.remove("kts-acik");
+        if (KAYNAK_SAYFA_ACIK) KAYNAK_SAYFA_ACIK.gizli = true;
+        const ac_ = kart && kart.querySelector(".secim-onay");
+        if (ac_) { try { ac_.focus({ preventScroll: true }); } catch (e) { /* odak alınamadı */ } }
     };
+    const goster = () => {
+        if (kapandi || !sayfa.hidden) return;
+        sayfa.hidden = false;
+        if (yuva) yuva.classList.add("kts-acik");
+        if (KAYNAK_SAYFA_ACIK) KAYNAK_SAYFA_ACIK.gizli = false;
+    };
+    kapatBtn.onclick = gizle;
 
     if (yuva) { yuva.appendChild(sayfa); yuva.classList.add("kts-acik"); }
     else { sayfa.classList.add("kts-tam"); document.body.appendChild(sayfa); }
-    KAYNAK_SAYFA_ACIK = { kapat: kapat };
+    KAYNAK_SAYFA_ACIK = { kapat: kapat, gizle: gizle, goster: goster, gizli: false };
     ekleDurumu();
     istek("durum");
     sozlukDosyaYukle(false);
@@ -32121,7 +32133,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s526259a413", html: "h29c9c3c803" };
+const AMP_DOSYA_SURUM = { stil: "s54345fe4fa", html: "h29c9c3c803" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32256,7 +32268,14 @@ function ntAdimaGit(bag) {
     if (!bag) return;
     if (bag.calisma !== OTURUM_ID) { calismayaGec(bag.calisma); return; }
     sayfaAc("calisma");
-    const el = document.querySelector("#sohbet [data-adim=\"" + String(bag.adim).replace(/[^a-z0-9_]/g, "") + "\"]");
+    const adim = String(bag.adim).replace(/[^a-z0-9_]/g, "");
+    /* «Kaynak Tablolar» sayfası akışın ÜSTÜNDE durur. Hedef o adımsa sayfa açılır (gizliyse geri gelir); hedef BAŞKA bir
+       adımsa sayfa gizlenir ki altındaki adım görünsün (yoksa her bağlantı aynı sayfada biterdi). */
+    if (adim === "ham_veri") {
+        const ac = document.querySelector("#sohbet .kts-kart:not(.kilitli) .secim-onay");
+        if (KAYNAK_SAYFA_ACIK) KAYNAK_SAYFA_ACIK.goster(); else if (ac) ac.click();
+    } else if (KAYNAK_SAYFA_ACIK) KAYNAK_SAYFA_ACIK.gizle();
+    const el = document.querySelector("#sohbet [data-adim=\"" + adim + "\"]");
     if (el) el.scrollIntoView({ block: "start" });
 }
 function ntEtiketCiz() {

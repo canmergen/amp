@@ -6897,6 +6897,7 @@ col.gl-ad-k-ad { width: 34%; } col.gl-ad-k-nerede { width: 17%; } col.gl-ad-k-ko
   display: flex; flex-direction: column;
   background: var(--zemin); color: var(--metin); font-family: var(--font); font-size: var(--fs-govde);
   font-weight: var(--fw-normal); line-height: 1.4; }
+.kts-sayfa[hidden] { display: none; }                  /* «Gizle»: sayfa yerinde durur, yalnız görünmez */
 .kts-sayfa button, .kts-sayfa input, .kts-sayfa select, .kts-sayfa textarea { font-family: inherit; }
 /* Altta kalan sohbet görünmez ve odak almaz (yer kaplamaya devam eder: ızgara bozulmaz). */
 #sohbet-alani.kts-acik > #sohbet, #sohbet-alani.kts-acik > #giris-bolge { visibility: hidden; }
@@ -8450,4 +8451,4 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .as-kart p { grid-column: 1; grid-row: 3; font-size: 14.5px; line-height: 1.45; }
 .as-kart::after { grid-column: 1; grid-row: 4; justify-self: center; margin-top: 2px; padding: 2px 14px; font-size: 12.5px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s526259a413; }
+:root { --amp-stil-surum: s54345fe4fa; }
