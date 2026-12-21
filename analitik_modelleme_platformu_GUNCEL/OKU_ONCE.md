@@ -7381,3 +7381,18 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 
 - Not uzadıkça yazı alanı, altındaki «Dil Modeli» satırını sıkıştırıyor, satırın altı kesiliyordu (Notlar sayfasından
   beri vardı). Yazı alanı artık yalnız kalan yeri alır ve kendi içinde kayar (`style.css` → `.nt-metin { flex-basis: 0 }`).
+
+## Notlar: tabloda hücre birleştirme / ayırma
+
+- İmleç tablodayken araç çubuğundaki «Tablo» araçlarına üç düğme eklendi: «Sağla Birleştir», «Altla Birleştir»,
+  «Hücreyi Ayır». Düğmeler yalnız yapılabilecekken açıktır.
+- Birleştirme kuralı (dikdörtgen bozulmasın): sağdaki hücre aynı satırda başlamalı ve aynı yükseklikte olmalı; alttaki
+  hücre aynı sütunda başlamalı ve aynı genişlikte olmalı. Komşunun yazısı birleşen hücreye taşınır (ikisi de doluysa
+  araya satır sonu). Daha büyük bir alan için düğmeye art arda basılır.
+- «Hücreyi Ayır»: hücre tek hücreye iner, yazısı ilk hücrede kalır, kapladığı öteki yerlere boş hücre konur.
+- Birleşik hücre `colspan` / `rowspan` ile tutulur (2 - 50). İstemci (`ntTemizDugum`) ve sunucu (`not_icerik.temizle`)
+  yalnız bu aralıktaki değerleri saklar.
+- Satır / sütun ekleme ve silme tablonun IZGARASI üzerinden yeniden yazıldı (`ntTabloIzgara`, `ntTablo`): araya giren
+  birleşik hücre uzar / genişler, silinen satırdan / sütundan geçen birleşik hücre kısalır / daralır; birleşik hücrenin
+  başladığı satır silinirse hücre alt satıra iner. Hücresi kalmayan satır kaldırılır (`ntTabloDuzelt`).
+- Word ve PDF çıktısında birleşik hücreler korunur. Her işlem «Geri al» (Ctrl+Z) ile geri alınır.

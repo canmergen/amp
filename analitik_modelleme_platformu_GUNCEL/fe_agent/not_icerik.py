@@ -10,6 +10,7 @@ NE
   IZINLI: p, br, h1-h3, strong / b, em / i, u, s, sup, sub, mark, span, code, pre, blockquote, ul, ol, li, hr,
           a (href: http, https, mailto), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
   NITELIK: a[href]; img[data-gorsel, data-en]; ul[data-tur="yap"] (yapilacak listesi); li[data-tik="0|1"];
+           td / th[colspan, rowspan] (birlestirilmis hucre; 2 - 50);
            p, h1-h3[data-hiza (orta, sag, iki), data-aralik (satir araligi), data-girinti (1-6)];
            span[data-yt (yazi tipi), data-boy (yazi boyu), data-renk (yazi rengi)]; mark[data-vurgu (vurgu rengi)].
            Degerler SABIT listelerden secilir (YAZI_TIPLERI, YAZI_BOYLARI, ...); listede olmayan deger ve baska her
@@ -41,6 +42,7 @@ HIZALAR = frozenset(("orta", "sag", "iki"))
 ESLE = {"div": "p", "strike": "s", "del": "s", "h4": "h3", "h5": "h3", "h6": "h3"}
 BOS = frozenset(("br", "hr", "img"))
 # icerigiyle birlikte atilanlar (yazisi da alinmaz)
+BIRLESIM_EN_COK = 50            # bir tablo hucresinin kaplayabildigi en cok satir / sutun (colspan / rowspan)
 ATILAN = frozenset("script style iframe object embed noscript template svg math head title meta link form select textarea button canvas audio video".split())
 BLOK = frozenset("p h1 h2 h3 pre blockquote ul ol li table thead tbody tr th td hr".split())
 PARAGRAF = frozenset(("p", "h1", "h2", "h3"))
@@ -102,6 +104,11 @@ class _Temizleyici(HTMLParser):
                 return                      # bicimi olmayan span: etiket atilir, yazisi kalir
         elif tag == "mark" and a.get("data-vurgu") in VURGU_RENKLERI:
             nitelik = ' data-vurgu="%s"' % a["data-vurgu"]
+        elif tag in ("td", "th"):           # birlestirilmis hucre: kapladigi sutun / satir sayisi
+            for ad in ("colspan", "rowspan"):
+                v = str(a.get(ad) or "")
+                if v.isdigit() and 2 <= int(v) <= BIRLESIM_EN_COK:
+                    nitelik += ' %s="%d"' % (ad, int(v))
         if tag in BLOK:
             # acik paragraf / baslik icinde yeni blok baslamaz: once o kapanir (ic ice <p> olmaz)
             for i in range(len(self.yigin) - 1, -1, -1):
