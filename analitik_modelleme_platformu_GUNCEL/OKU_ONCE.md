@@ -7264,3 +7264,19 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Sınırlar: en çok 40 kayıt, bir kayıtta en çok 80 öğe, ad en çok 40 karakter. Resimler kitaplığa alınmaz (resmin dosyası
   tahtaya bağlıdır). Kilit kaydedilmez; öğeler tahtadaki doğrulamadan (`dogrula`) geçer.
 - Kitaplık yalnız sayfa açılırken ve değişince gönderilir (her kayıtta gönderilmez).
+
+## Tasarım Tahtası: kırık (köşeli) ok ve çizgi
+
+- Ok / çizgi artık köşeli olabilir. Öğede `ara: [[x, y], ...]` alanı köşeleri tutar (en çok 12; `tasarim.ARA_EN_COK`,
+  `app.js` → `TT_ARA_EN_COK`). Alanı olmayan eski çizgi eskisi gibi çizilir.
+- Köşe ekleme: biçim panelinde «Ok Biçimi» → «Kırık» (çizginin ortasına, yana doğru bir köşe koyar) ya da çizgiye sağ
+  tık → «Köşe Ekle» (tıklanan yere en yakın parçaya). Seçili kırık çizgide her parçanın ortasındaki küçük tutamak
+  sürüklenince oraya yeni köşe eklenir.
+- Köşe taşıma: köşedeki tutamak sürüklenir (ızgara açıksa ızgaraya oturur).
+- Köşe kaldırma: tutamağa çift tıklama, sağ tık → «Köşeyi Kaldır» ya da köşeyi iki komşusunu birleştiren doğrunun üstüne
+  bırakma. Son köşe de kalkınca çizgi düz çizgiye döner.
+- «Ok Biçimi» ile ilişkisi: köşeli çizgide «Eğri» köşeleri KORUR ve çizgiyi köşelerden geçen eğri yapar; «Düz» ve
+  «Dirsekli» köşeleri kaldırır. «Kırık» yalnız var olan çizgiye uygulanır; yeni çizilen çizgilerin ayarı olmaz.
+- Bağlı okta uç, şeklin KOMŞU köşeye bakan kenarından çıkar (`ttOkUclari`); bağlı şekil taşınınca uç şekli izler, köşeler
+  yerinde kalır. Çizgi taşınınca, döndürülünce, çevrilince, ölçeklenince, çoğaltılınca köşeler birlikte gelir.
+- Sunucu (`tasarim._bicim`): köşeler doğrulanır; köşeli çizgide kavis ve «dirsek» saklanmaz; bozuk köşe listesi atılır.

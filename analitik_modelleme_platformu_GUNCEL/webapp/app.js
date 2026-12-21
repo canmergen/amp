@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s1760ae583b", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "sb958a15939", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33796,6 +33796,8 @@ const ttUc = (o, hangi) => o["uc_" + hangi] || (hangi === "son" && o.tur === "ok
 function ttOkUclari(o) {
     const b = o.bas ? ttOge(o.bas) : null, s = o.son ? ttOge(o.son) : null;
     const p1 = b ? ttMerkez(b) : [o.x1, o.y1], p2 = s ? ttMerkez(s) : [o.x2, o.y2];
+    /* KIRIK çizgi (ara noktalı): bağlı uç, şeklin kenarında KOMŞU köşeye bakan yerden çıkar */
+    if (o.ara && o.ara.length) { const ilk = o.ara[0], son = o.ara[o.ara.length - 1]; return [b ? ttKenar(b, ilk[0], ilk[1]) : p1, s ? ttKenar(s, son[0], son[1]) : p2]; }
     if (o.egri === "dirsek" && (b || s)) {                /* dirsekli ok: bağlı uç, şeklin baskın yöndeki kenarının ORTASINDAN çıkar */
         const yatay = Math.abs(p2[0] - p1[0]) >= Math.abs(p2[1] - p1[1]), uzak = 1e6;
         const yan = (sekil, oteki) => yatay ? ttKenar(sekil, ttMerkez(sekil)[0] + (oteki[0] >= ttMerkez(sekil)[0] ? uzak : -uzak), ttMerkez(sekil)[1]) : ttKenar(sekil, ttMerkez(sekil)[0], ttMerkez(sekil)[1] + (oteki[1] >= ttMerkez(sekil)[1] ? uzak : -uzak));
@@ -33806,11 +33808,38 @@ function ttOkUclari(o) {
 /* Okun / çizginin çizilecek yolu: { a, b, nk (dirsek noktaları), k (eğrinin denetim noktası), orta (yazının yeri), tb / ts (uçlardaki yön) }. */
 function ttCizgiGeo(o) {
     const u = ttOkUclari(o), a = u[0], b = u[1], dx = b[0] - a[0], dy = b[1] - a[1], boy = Math.hypot(dx, dy) || 1, yon = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+    /* KIRIK çizgi: cok = [baş, köşeler..., son]; yumusak: köşelerden geçen eğri («Eğri» seçiliyse). Yazı yolun ORTASINDA (uzunlukça). */
+    if (o.ara && o.ara.length) { const nk = [a].concat(o.ara, [b]), uz = []; let top = 0;
+        for (let i = 0; i < nk.length - 1; i++) { uz.push(Math.hypot(nk[i + 1][0] - nk[i][0], nk[i + 1][1] - nk[i][1])); top += uz[i]; }
+        let kalan = top / 2, orta = nk[0];
+        for (let i = 0; i < uz.length; i++) { if (kalan <= uz[i] || i === uz.length - 1) { const t = uz[i] ? Math.min(1, kalan / uz[i]) : 0; orta = [nk[i][0] + (nk[i + 1][0] - nk[i][0]) * t, nk[i][1] + (nk[i + 1][1] - nk[i][1]) * t]; break; } kalan -= uz[i]; }
+        return { a: a, b: b, cok: nk, yumusak: o.egri === "egri", orta: orta, tb: yon(nk[1], a), ts: yon(nk[nk.length - 2], b), boy: top || 1 }; }
     if (o.egri === "egri" && o.kavis) { const orta = [(a[0] + b[0]) / 2 - dy / boy * o.kavis, (a[1] + b[1]) / 2 + dx / boy * o.kavis], k = [(a[0] + b[0]) / 2 - dy / boy * o.kavis * 2, (a[1] + b[1]) / 2 + dx / boy * o.kavis * 2];
         return { a: a, b: b, k: k, orta: orta, tb: yon(k, a), ts: yon(k, b), boy: boy }; }
     if (o.egri === "dirsek" && Math.abs(dx) > 1 && Math.abs(dy) > 1) { const yatay = Math.abs(dx) >= Math.abs(dy), nk = yatay ? [a, [(a[0] + b[0]) / 2, a[1]], [(a[0] + b[0]) / 2, b[1]], b] : [a, [a[0], (a[1] + b[1]) / 2], [b[0], (a[1] + b[1]) / 2], b];
         return { a: a, b: b, nk: nk, orta: [(nk[1][0] + nk[2][0]) / 2, (nk[1][1] + nk[2][1]) / 2], tb: yon(nk[1], a), ts: yon(nk[2], b), boy: boy }; }
     return { a: a, b: b, orta: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tb: yon(b, a), ts: yon(a, b), boy: boy };
+}
+/* KIRIK çizginin köşeleri (o.ara): en çok TT_ARA_EN_COK. Son köşe de kalkınca çizgi düz çizgiye döner. */
+const TT_ARA_EN_COK = 12;
+function ttKoseKaldir(o, i) {
+    if (!o || !o.ara) return;
+    o.ara.splice(i, 1);
+    if (!o.ara.length) { delete o.ara; if (o.egri === "egri" && !o.kavis) delete o.egri; }
+}
+/* (x, y) noktasına en yakın parçaya köşe ekler (sağ tık menüsü: «Köşe Ekle»). */
+function ttKoseEkle(o, x, y) {
+    if (!o || !ttCizgiMi(o) || (o.ara || []).length >= TT_ARA_EN_COK) return false;
+    const u = ttOkUclari(o), nk = [u[0]].concat(o.ara || [], [u[1]]);
+    let en = Infinity, yer = 0;
+    for (let i = 0; i < nk.length - 1; i++) { const q = nk[i], w = nk[i + 1], l2 = Math.pow(w[0] - q[0], 2) + Math.pow(w[1] - q[1], 2) || 1, t = Math.max(0, Math.min(1, ((x - q[0]) * (w[0] - q[0]) + (y - q[1]) * (w[1] - q[1])) / l2)), m = Math.hypot(x - (q[0] + (w[0] - q[0]) * t), y - (q[1] + (w[1] - q[1]) * t));
+        if (m < en) { en = m; yer = i; } }
+    ttIslemBas();
+    if (o.egri === "dirsek" || (o.egri === "egri" && !(o.ara && o.ara.length))) delete o.egri;
+    delete o.kavis;
+    o.ara = (o.ara || []).slice(); o.ara.splice(yer, 0, [ttYuvarla(ttIzgara(x)), ttYuvarla(ttIzgara(y))]);
+    ttOklariGuncelle(); ttDegisti(); ttCiz();
+    return true;
 }
 /* Bağlı okların kayıtlı uçları şekillerin yeni yerine göre güncellenir (bağ koparsa uç son yerinde kalır). */
 function ttOklariGuncelle() {
@@ -33844,7 +33873,7 @@ function ttKutu(o) {
     if (ttKutuluMu(o)) return [o.x, o.y, o.g, o.h];
     if (o.tur === "yazi") { const l = String(o.metin || " ").split("\n"); return [o.x, o.y, Math.max(20, Math.max.apply(null, l.map(t => ttGenislik(t, o.boy, o.yt)))), l.length * o.boy * 1.3]; }
     if (o.tur === "kalem") { const xs = o.noktalar.map(n => n[0]), ys = o.noktalar.map(n => n[1]), x = Math.min.apply(null, xs), y = Math.min.apply(null, ys); return [x, y, Math.max.apply(null, xs) - x, Math.max.apply(null, ys) - y]; }
-    const c = ttCizgiGeo(o), nk = c.nk || (c.k ? [c.a, c.orta, c.b] : [c.a, c.b]), xs = nk.map(n => n[0]), ys = nk.map(n => n[1]), x = Math.min.apply(null, xs), y = Math.min.apply(null, ys);
+    const c = ttCizgiGeo(o), nk = c.cok || c.nk || (c.k ? [c.a, c.orta, c.b] : [c.a, c.b]), xs = nk.map(n => n[0]), ys = nk.map(n => n[1]), x = Math.min.apply(null, xs), y = Math.min.apply(null, ys);
     return [x, y, Math.max.apply(null, xs) - x, Math.max.apply(null, ys) - y];
 }
 /* Öğenin ekranda kapladığı (döndürme dahil) dikdörtgen. */
@@ -33866,7 +33895,7 @@ const ttSekilAltinda = (x, y, haric) => { const l = TT.acik.ogeler; for (let i =
 /* Öğeyi (dx, dy) kadar öteler; «eski» verilirse o halinden başlar (sürüklemede birikme olmasın). */
 function ttOtele(o, dx, dy, eski) {
     const e = eski || o;
-    if (ttCizgiMi(o)) { o.x1 = ttYuvarla(e.x1 + dx); o.y1 = ttYuvarla(e.y1 + dy); o.x2 = ttYuvarla(e.x2 + dx); o.y2 = ttYuvarla(e.y2 + dy); }
+    if (ttCizgiMi(o)) { o.x1 = ttYuvarla(e.x1 + dx); o.y1 = ttYuvarla(e.y1 + dy); o.x2 = ttYuvarla(e.x2 + dx); o.y2 = ttYuvarla(e.y2 + dy); if (e.ara) o.ara = e.ara.map(n => [ttYuvarla(n[0] + dx), ttYuvarla(n[1] + dy)]); }
     else if (o.tur === "kalem") o.noktalar = e.noktalar.map(n => [ttYuvarla(n[0] + dx), ttYuvarla(n[1] + dy)]);
     else { o.x = ttYuvarla(e.x + dx); o.y = ttYuvarla(e.y + dy); }
 }
@@ -34098,7 +34127,10 @@ function ttOgeCiz(o, C, soluk) {
         const c = ttCizgiGeo(o), ub = ttUc(o, "bas"), us = ttUc(o, "son"), u = 8 + o.kalin * 2.5, kis = t => Math.min(t === "ok" ? u * 0.8 : t === "karo" ? u * 1.1 : t === "nokta" ? u * 0.38 : 0, c.boy / 3);
         const a = [c.a[0] - c.tb[0] * kis(ub), c.a[1] - c.tb[1] * kis(ub)], b = [c.b[0] - c.ts[0] * kis(us), c.b[1] - c.ts[1] * kis(us)];
         let duz, el = "";
-        if (c.k) { duz = "M" + ttP(a) + "Q" + ttP(c.k) + " " + ttP(b);
+        if (c.cok) { const nk = [a].concat(c.cok.slice(1, -1), [b]);
+            if (c.yumusak) { duz = ttYumusak(nk, false); el = ttElEgri(r, nk, sert, false, gecis); }
+            else { duz = "M" + nk.map(ttP).join("L"); for (let i = 0; i < nk.length - 1; i++) el += ttElCizgi(r, nk[i], nk[i + 1], sert, gecis); } }
+        else if (c.k) { duz = "M" + ttP(a) + "Q" + ttP(c.k) + " " + ttP(b);
             for (let i = 0; i < gecis; i++) { const sap = sert * (i ? 1.4 : 0.8), j = p => [p[0] + (r() - 0.5) * 2 * sap, p[1] + (r() - 0.5) * 2 * sap]; el += "M" + ttP(j(a)) + "Q" + ttP(j(c.k)) + " " + ttP(j(b)); } }
         else if (c.nk) { const nk = [a, c.nk[1], c.nk[2], b], q = Math.min(8, Math.hypot(nk[1][0] - nk[0][0], nk[1][1] - nk[0][1]) / 2, Math.hypot(nk[2][0] - nk[1][0], nk[2][1] - nk[1][1]) / 2, Math.hypot(nk[3][0] - nk[2][0], nk[3][1] - nk[2][1]) / 2);
             const yak = (p, h) => { const l = Math.hypot(h[0] - p[0], h[1] - p[1]) || 1; return [p[0] + (h[0] - p[0]) * q / l, p[1] + (h[1] - p[1]) * q / l]; };
@@ -34138,7 +34170,11 @@ function ttSecimCiz(dunya, C, g) {
     const donme = (cx, ust) => { tg.appendChild(ttSvg("line", { x1: cx, y1: ust - p, x2: cx, y2: ust - p - 18 / g.z, stroke: C.secim, "stroke-width": kal, "pointer-events": "none" })); koy("don", cx, ust - p - 18 / g.z - tut / 2, true); };
     if (tek && ttCizgiMi(tek)) { const c = ttCizgiGeo(tek);
         koy("bas", c.a[0], c.a[1], true); koy("son", c.b[0], c.b[1], true);
-        if (!c.nk && c.boy * g.z > 40) koy("kavis", c.orta[0], c.orta[1], true); }
+        /* KIRIK çizgi: her köşede sürüklenen tutamak; her parçanın ortasında yeni köşe ekleyen küçük tutamak */
+        if (c.cok) { tek.ara.forEach((n, i) => koy("ara" + i, n[0], n[1], true).classList.add("tt-tut-ara"));
+            if (tek.ara.length < TT_ARA_EN_COK) for (let i = 0; i < c.cok.length - 1; i++) { const q = c.cok[i], w = c.cok[i + 1];
+                if (Math.hypot(w[0] - q[0], w[1] - q[1]) * g.z > 44) { const y_ = koy("yeni" + i, (q[0] + w[0]) / 2, (q[1] + w[1]) / 2, true); y_.classList.add("tt-tut-yeni"); y_.setAttribute("r", tut / 3.2); } } }
+        else if (!c.nk && c.boy * g.z > 40) koy("kavis", c.orta[0], c.orta[1], true); }
     else if (tek && ttKutuluMu(tek)) { const o = tek, x0 = o.x - p, y0 = o.y - p, x1 = o.x + o.g + p, y1 = o.y + o.h + p, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
         ttDonmeYaz(tg, o.aci, ttMerkez(o));
         if (o.g * g.z > 56) { koy("k", xm, y0); koy("g", xm, y1); }
@@ -34293,12 +34329,19 @@ function ttCubukYaz() {
 const ttAlanUyar = (alan, o) => alan === "opak" ? true : alan === "renk" ? o.tur !== "resim" : alan === "kalin" || alan === "cizgi" ? o.tur !== "yazi" && o.tur !== "resim" : alan === "tarz" ? ttSekilMi(o) || ttCizgiMi(o)
     : alan === "zemin" || alan === "dolgu_tur" || alan === "kose" ? ttSekilMi(o) : alan === "yt" || alan === "boy" || alan === "hiza" ? ttSekilMi(o) || o.tur === "yazi" : ttCizgiMi(o);
 const ttAlanOku = (o, alan) => alan === "zemin" ? (o.dolgu ? o.zemin || o.renk : "") : alan === "tarz" ? o.tarz || 0 : alan === "opak" ? o.opak || 100 : alan === "boy" ? ttYaziBoy(o) : alan === "hiza" ? o.hiza || (o.tur === "yazi" ? "sol" : "orta")
-    : alan === "uc_bas" ? ttUc(o, "bas") : alan === "uc_son" ? ttUc(o, "son") : alan === "renk" || alan === "kalin" ? o[alan] : o[alan] || "";
+    : alan === "uc_bas" ? ttUc(o, "bas") : alan === "uc_son" ? ttUc(o, "son") : alan === "egri" && o.ara && o.ara.length ? (o.egri === "egri" ? "egri" : "kirik") : alan === "renk" || alan === "kalin" ? o[alan] : o[alan] || "";
 function ttAlanYaz(o, alan, deger) {
     if (alan === "zemin") { if (deger) { o.dolgu = true; o.zemin = deger; } else { o.dolgu = false; delete o.zemin; } }
     else if (alan === "hiza") { const v = (ttSekilMi(o) ? deger === "orta" : deger === "sol") ? "" : deger; if (v) o.hiza = v; else delete o.hiza; }
-    else if (alan === "egri") { if (deger) o.egri = deger; else delete o.egri;
-        if (deger === "egri") { if (!o.kavis) o.kavis = ttYuvarla(Math.max(20, Math.hypot(o.x2 - o.x1, o.y2 - o.y1) * 0.2)); } else delete o.kavis; }
+    else if (alan === "egri") {
+        /* «Kırık»: çizgiye bir köşe eklenir (ortasında, yana doğru); köşesi olan çizgide «Eğri» köşelerden geçen eğri yapar;
+           «Düz» ve «Dirsekli» köşeleri kaldırır. */
+        if (deger === "kirik") { delete o.egri; delete o.kavis;
+            if (!(o.ara && o.ara.length)) { const u = ttOkUclari(o), ex = u[1][0] - u[0][0], ey = u[1][1] - u[0][1], boy = Math.hypot(ex, ey) || 1, sap = Math.max(16, Math.min(60, boy * 0.2));
+                o.ara = [[ttYuvarla((u[0][0] + u[1][0]) / 2 - ey / boy * sap), ttYuvarla((u[0][1] + u[1][1]) / 2 + ex / boy * sap)]]; } }
+        else if (deger === "egri" && o.ara && o.ara.length) { o.egri = "egri"; delete o.kavis; }
+        else { delete o.ara; if (deger) o.egri = deger; else delete o.egri;
+            if (deger === "egri") { if (!o.kavis) o.kavis = ttYuvarla(Math.max(20, Math.hypot(o.x2 - o.x1, o.y2 - o.y1) * 0.2)); } else delete o.kavis; } }
     else if (alan === "opak") { if (deger >= 100) delete o.opak; else o.opak = deger; }
     else if (alan === "renk" || alan === "kalin" || alan === "boy" || alan === "uc_bas" || alan === "uc_son") o[alan] = deger;
     else if (deger) o[alan] = deger; else delete o[alan];
@@ -34307,7 +34350,7 @@ function ttAlanYaz(o, alan, deger) {
 }
 /* Biçim seçimi: seçili öğelere uygulanır ve yeni çizilecek öğelerin ayarı olur. birlesik: sürgü sürüklenirken tek geri alma adımı. */
 function ttBicim(alan, deger, birlesik) {
-    TT.bicim[alan] = deger;
+    if (!(alan === "egri" && deger === "kirik")) TT.bicim[alan] = deger;      /* («Kırık» yalnız var olan çizgiye uygulanır; yeni çizgilerin ayarı olmaz) */
     ttTercihYaz();
     const sec = ttSecililer().filter(o => !o.kilit && ttAlanUyar(alan, o));
     if (sec.length) { if (!birlesik) ttIslemBas(); sec.forEach(o => ttAlanYaz(o, alan, deger)); ttDegisti(); }
@@ -34400,7 +34443,8 @@ function ttPanelCiz(zorla) {
         const ucAd = { yok: "Uç yok", ok: "Dolu ok ucu", acik: "Açık ok ucu", nokta: "Nokta uç", cubuk: "Çubuk uç", karo: "Karo uç" };
         [["Başlangıç Ucu", "uc_bas", "tt-uc-bas", true], ["Bitiş Ucu", "uc_son", "tt-uc-son", false]].forEach(u => { const s = bolum(u[0]), v = deger(u[1]);
             TT.sinir.uclar.forEach(t => { const b = dugme(s, ttUcOrnek(t), u[2], ucAd[t] || t, v === t, () => ttBicim(u[1], t)); b.dataset.deger = t; if (u[3]) b.classList.add("tt-ters"); }); });
-        secenek("Ok Biçimi", "egri", "tt-egri", [["", "Düz", ttOrnek([["path", { d: "M4 15L16 5" }]])], ["egri", "Eğri", ttOrnek([["path", { d: "M4 15C5 7 11 5 16 5" }]])], ["dirsek", "Dirsekli", ttOrnek([["path", { d: "M4 15h6V5h6" }]])]]);
+        secenek("Ok Biçimi", "egri", "tt-egri", [["", "Düz", ttOrnek([["path", { d: "M4 15L16 5" }]])], ["egri", "Eğri", ttOrnek([["path", { d: "M4 15C5 7 11 5 16 5" }]])], ["dirsek", "Dirsekli", ttOrnek([["path", { d: "M4 15h6V5h6" }]])]]
+            .concat(sec.some(o => ttCizgiMi(o) && !o.kilit) ? [["kirik", "Kırık (köşeli): köşeler sürüklenir, parçanın ortasındaki küçük tutamak yeni köşe ekler", ttOrnek([["path", { d: "M3.5 15L8 6l4.5 8L16.5 5" }]])]] : []));
     }
     if (yazili) {
         const ys = bolum("Yazı Tipi"), yv = deger("yt");
@@ -34579,7 +34623,7 @@ function ttCevir(yatay) {
     ttIslemBas();
     const cx = s[0] + s[2] / 2, cy = s[1] + s[3] / 2, ay = p => yatay ? [2 * cx - p[0], p[1]] : [p[0], 2 * cy - p[1]];
     sec.forEach(o => {
-        if (ttCizgiMi(o)) { const a = ay([o.x1, o.y1]), b = ay([o.x2, o.y2]); o.x1 = ttYuvarla(a[0]); o.y1 = ttYuvarla(a[1]); o.x2 = ttYuvarla(b[0]); o.y2 = ttYuvarla(b[1]); if (o.kavis) o.kavis = -o.kavis; }
+        if (ttCizgiMi(o)) { const a = ay([o.x1, o.y1]), b = ay([o.x2, o.y2]); o.x1 = ttYuvarla(a[0]); o.y1 = ttYuvarla(a[1]); o.x2 = ttYuvarla(b[0]); o.y2 = ttYuvarla(b[1]); if (o.kavis) o.kavis = -o.kavis; if (o.ara) o.ara = o.ara.map(n => ay(n).map(ttYuvarla)); }
         else if (o.tur === "kalem") o.noktalar = o.noktalar.map(n => ay(n).map(ttYuvarla));
         else { const k = ttKutu(o), m = ay([k[0] + k[2] / 2, k[1] + k[3] / 2]), a = ttAciDuzelt(-(o.aci || 0) + (!yatay && ttSekilMi(o) ? Math.PI : 0));
             o.x = ttYuvarla(m[0] - k[2] / 2); o.y = ttYuvarla(m[1] - k[3] / 2);
@@ -34773,6 +34817,9 @@ function ttBas(e) {
             if (tut === "don") { const k = tek ? ttKutu(tek) : ttSinir(sec), m = [k[0] + k[2] / 2, k[1] + k[3] / 2]; TT.is = Object.assign(ortak, { tur: "dondur", merkez: m, a0: Math.atan2(p.y - m[1], p.x - m[0]) }); }
             else if (tut === "bas" || tut === "son") TT.is = Object.assign(ortak, { tur: "uc", tut: tut, id: tek.id });
             else if (tut === "kavis") TT.is = Object.assign(ortak, { tur: "kavis", id: tek.id });
+            else if (/^ara\d+$/.test(tut)) TT.is = Object.assign(ortak, { tur: "ara", id: tek.id, i: +tut.slice(3) });
+            else if (/^yeni\d+$/.test(tut)) { const i = +tut.slice(4);      /* parçanın ortasındaki tutamak: oraya yeni köşe eklenir ve sürüklenir */
+                tek.ara.splice(i, 0, [ttYuvarla(p.x), ttYuvarla(p.y)]); TT.is = Object.assign(ortak, { tur: "ara", id: tek.id, i: i, yeni: true }); ttCiz(); }
             else if (tut[0] === "o") TT.is = Object.assign(ortak, { tur: "olcek", tut: tut, kutu: tek ? ttKutu(tek) : ttSinir(sec) });
             else TT.is = Object.assign(ortak, { tur: "boyut", tut: tut, id: tek.id });
             return;
@@ -34853,7 +34900,7 @@ function ttOyna(e) {
         TT.secili.forEach(id => {
             const o = ttOge(id), es = eski.get(id);
             if (!o || !es) return;
-            if (ttCizgiMi(o)) { const a = olc([es.x1, es.y1]), b = olc([es.x2, es.y2]); o.x1 = ttYuvarla(a[0]); o.y1 = ttYuvarla(a[1]); o.x2 = ttYuvarla(b[0]); o.y2 = ttYuvarla(b[1]); if (es.kavis) o.kavis = ttYuvarla(es.kavis * f); }
+            if (ttCizgiMi(o)) { const a = olc([es.x1, es.y1]), b = olc([es.x2, es.y2]); o.x1 = ttYuvarla(a[0]); o.y1 = ttYuvarla(a[1]); o.x2 = ttYuvarla(b[0]); o.y2 = ttYuvarla(b[1]); if (es.kavis) o.kavis = ttYuvarla(es.kavis * f); if (es.ara) o.ara = es.ara.map(n => olc(n).map(ttYuvarla)); }
             else if (o.tur === "kalem") o.noktalar = es.noktalar.map(n => olc(n).map(ttYuvarla));
             else if (o.tur === "yazi") { const kk = ttKutu(es), m = olc([kk[0] + kk[2] / 2, kk[1] + kk[3] / 2]); o.x = ttYuvarla(m[0] - kk[2] / 2); o.y = ttYuvarla(m[1] - kk[3] / 2); }
             else { const m = olc([es.x + es.g / 2, es.y + es.h / 2]); o.g = ttYuvarla(Math.max(4, es.g * f)); o.h = ttYuvarla(Math.max(4, es.h * f)); o.x = ttYuvarla(m[0] - o.g / 2); o.y = ttYuvarla(m[1] - o.h / 2); }
@@ -34866,6 +34913,7 @@ function ttOyna(e) {
             const o = ttOge(id), es = eski.get(id);
             if (!o || !es) return;
             if (ttCizgiMi(o)) { const a = ttDon([es.x1, es.y1], m, da), b = ttDon([es.x2, es.y2], m, da); o.x1 = ttYuvarla(a[0]); o.y1 = ttYuvarla(a[1]); o.x2 = ttYuvarla(b[0]); o.y2 = ttYuvarla(b[1]);
+                if (es.ara) o.ara = es.ara.map(n => ttDon(n, m, da).map(ttYuvarla));
                 ["bas", "son"].forEach(uc => { if (es[uc] && !sec.has(es[uc])) o[uc] = ""; }); }
             else if (o.tur === "kalem") o.noktalar = es.noktalar.map(n => ttDon(n, m, da).map(ttYuvarla));
             else { const kk = ttKutu(es), c = ttDon([kk[0] + kk[2] / 2, kk[1] + kk[3] / 2], m, da), a = ttAciDuzelt((es.aci || 0) + da);
@@ -34875,8 +34923,12 @@ function ttOyna(e) {
     } else if (is_.tur === "uc") {
         const o = ttOge(is_.id);
         o[is_.tut] = "";                                 /* sürüklenen uç serbest; bırakılınca altındaki şekle bağlanır */
-        const q = e.shiftKey ? ttAciYapis(is_.tut === "bas" ? [o.x2, o.y2] : [o.x1, o.y1], [p.x, p.y]) : [ttIzgara(p.x), ttIzgara(p.y)];
+        const komsu = o.ara && o.ara.length ? (is_.tut === "bas" ? o.ara[0] : o.ara[o.ara.length - 1]) : is_.tut === "bas" ? [o.x2, o.y2] : [o.x1, o.y1];
+        const q = e.shiftKey ? ttAciYapis(komsu, [p.x, p.y]) : [ttIzgara(p.x), ttIzgara(p.y)];
         if (is_.tut === "bas") { o.x1 = ttYuvarla(q[0]); o.y1 = ttYuvarla(q[1]); } else { o.x2 = ttYuvarla(q[0]); o.y2 = ttYuvarla(q[1]); }
+    } else if (is_.tur === "ara") {
+        const o = ttOge(is_.id);
+        if (o && o.ara && o.ara[is_.i]) o.ara[is_.i] = [ttYuvarla(ttIzgara(p.x)), ttYuvarla(ttIzgara(p.y))];
     } else if (is_.tur === "kavis") {
         /* ortadaki tutamak: çizgi, tutamağın çekildiği yöne doğru eğrilir; yerine bırakılırsa düzleşir */
         const o = ttOge(is_.id), u = ttOkUclari(o), ex = u[1][0] - u[0][0], ey = u[1][1] - u[0][1], boy = Math.hypot(ex, ey) || 1, kv = ((p.x - (u[0][0] + u[1][0]) / 2) * -ey + (p.y - (u[0][1] + u[1][1]) / 2) * ex) / boy;
@@ -34931,6 +34983,15 @@ function ttBirakFare(e) {
         ttDegisti(); ttCiz();
         return;
     }
+    if (!is_.oynadi && is_.tur === "ara") {
+        /* köşe tutamağı sürüklenmedi: yeni eklenen köşe geri alınır; var olan köşeye ÇİFT TIKLAMA köşeyi kaldırır */
+        if (is_.yeni) TT.acik.ogeler = JSON.parse(is_.ani);
+        else { const simdi = Date.now(), kim = "ara:" + is_.id + ":" + is_.i, cift = TT.sonTik && TT.sonTik.id === kim && simdi - TT.sonTik.zaman < 450;
+            TT.sonTik = cift ? null : { id: kim, zaman: simdi };
+            if (cift) { ttIslemBas(); ttKoseKaldir(ttOge(is_.id), is_.i); ttOklariGuncelle(); ttDegisti(); } }
+        ttCiz();
+        return;
+    }
     if (!is_.oynadi) {
         if (is_.kopya) { TT.acik.ogeler = JSON.parse(is_.ani); const asil = ttOge(is_.id); TT.secili = asil ? ttGrupUyeleri(asil) : []; }      /* Alt ile tıklandı ama sürüklenmedi: kopya kalmaz */
         /* ÇİFT TIKLAMA: aynı öğeye, sürüklemeden, kısa arayla İKİ TAM tıklama yazısını açar. (Fare tahtaya «yakalandığı»
@@ -34946,6 +35007,12 @@ function ttBirakFare(e) {
     }
     TT.sonTik = null;
     if (is_.tur === "boyut" || is_.tur === "olcek") TT.secili.forEach(id => { const o = ttOge(id); if (o) ttMetneSigdir(o); });      /* şekil, yazısının sığmayacağı kadar küçültülemez */
+    if (is_.tur === "ara") {                             /* köşe, iki komşusunu birleştiren doğrunun üstüne bırakılırsa kalkar (çizgi orada düzleşir) */
+        const o = ttOge(is_.id), nk = ttCizgiGeo(o).cok, q = nk && nk[is_.i], n = nk && nk[is_.i + 1], w = nk && nk[is_.i + 2];
+        if (q && n && w) { const l = Math.hypot(w[0] - q[0], w[1] - q[1]) || 1, uzak = Math.abs((n[0] - q[0]) * (w[1] - q[1]) - (n[1] - q[1]) * (w[0] - q[0])) / l, t = ((n[0] - q[0]) * (w[0] - q[0]) + (n[1] - q[1]) * (w[1] - q[1])) / (l * l);
+            if (uzak * TT.acik.gorunum.z < 5 && t > 0 && t < 1) ttKoseKaldir(o, is_.i); }
+        ttOklariGuncelle();
+    }
     if (is_.tur === "uc") { const o = ttOge(is_.id), ucX = is_.tut === "bas" ? o.x1 : o.x2, ucY = is_.tut === "bas" ? o.y1 : o.y2, s = ttSekilAltinda(ucX, ucY, is_.tut === "bas" ? o.son : o.bas); if (s && !s.kilit) o[is_.tut] = s.id; }
     if (ttAni() !== is_.ani) { ttGecmiseYaz(is_.ani); ttDegisti(); }
     ttCiz();
@@ -35090,7 +35157,8 @@ function ttOgeTemiz(o) {
     if (ttSekilMi(o)) { if (!al(["x", "y", "g", "h"]) || o.g < 4 || o.h < 4) return null; t.metin = yazi(s.metin[o.tur] || 500); t.dolgu = !!o.dolgu; }
     else if (o.tur === "resim") { if (!al(["x", "y", "g", "h"]) || o.g < 4 || o.h < 4 || !/^[a-f0-9]{16}$/.test(String(o.gorsel || ""))) return null; t.gorsel = o.gorsel; delete t.kalin; }
     else if (o.tur === "yazi") { if (!al(["x", "y"])) return null; t.metin = yazi(s.metin.yazi); if (!t.metin.trim()) return null; t.boy = s.yazi_boylari.indexOf(o.boy) !== -1 ? o.boy : 18; }
-    else if (ttCizgiMi(o)) { if (!al(["x1", "y1", "x2", "y2"])) return null; t.bas = ""; t.son = ""; t.metin = yazi(s.metin.ok); }
+    else if (ttCizgiMi(o)) { if (!al(["x1", "y1", "x2", "y2"])) return null; t.bas = ""; t.son = ""; t.metin = yazi(s.metin.ok);
+        if (Array.isArray(o.ara) && o.ara.length && o.ara.length <= TT_ARA_EN_COK && o.ara.every(q => Array.isArray(q) && q.length === 2 && sayi(q[0]) && sayi(q[1]))) t.ara = o.ara.map(q => [ttYuvarla(q[0]), ttYuvarla(q[1])]); }
     else { const n = o.noktalar; if (!Array.isArray(n) || n.length < 2 || n.length > s.nokta || !n.every(q => Array.isArray(q) && q.length === 2 && sayi(q[0]) && sayi(q[1]))) return null; t.noktalar = n.map(q => [ttYuvarla(q[0]), ttYuvarla(q[1])]); }
     ["aci", "opak", "tarz", "tohum", "kavis"].forEach(ad => { if (sayi(o[ad]) || (ad === "tohum" && typeof o[ad] === "number" && isFinite(o[ad]))) t[ad] = o[ad]; });
     ["grup", "cizgi", "bag", "zemin", "dolgu_tur", "kose", "yt", "hiza", "uc_bas", "uc_son", "egri"].forEach(ad => { if (typeof o[ad] === "string" && o[ad] && o[ad].length <= 2000) t[ad] = o[ad]; });
@@ -35263,6 +35331,9 @@ function ttMenuCiz() {
             if (sec.length > 1) satir("grupla", "Grupla", "Ctrl+G", ttGrupla, { sinif: "tt-b-grupla" });
             if (sec.some(o => o.grup)) satir("coz", "Grubu Çöz", "", ttGrupCoz, { sinif: "tt-b-coz" });
             satir("kilit", "Kilitle", "", () => ttKilit(true), { sinif: "tt-b-kilitle" });
+            if (sec.length === 1 && ttCizgiMi(sec[0])) {
+                if (m.kose >= 0 && (sec[0].ara || [])[m.kose]) satir("eksi", "Köşeyi Kaldır", "", () => { ttIslemBas(); ttKoseKaldir(sec[0], m.kose); ttOklariGuncelle(); ttDegisti(); ttCiz(); }, { sinif: "tt-b-kose-kaldir" });
+                else satir("arti", "Köşe Ekle", "", () => ttKoseEkle(sec[0], nokta.x, nokta.y), { sinif: "tt-b-kose", kapali: (sec[0].ara || []).length >= TT_ARA_EN_COK }); }
             if (ttKitaplikUygun(sec)) { ayrac(); satir("arti", "Kitaplığa Ekle", "", () => { const ilk_ = sec.find(o => o.metin); TT.menu = { tur: "sekil", kitapAd: true, kitapAdDeger: ilk_ ? String(ilk_.metin).split("\n")[0].slice(0, TT.sinir.kitaplik_ad || 40) : "" }; }, { sinif: "tt-b-kitaplik", acikKal: true }); }
         } else if (kilitli) satir("kilitacik", "Kilidi Aç", "", () => ttKilit(false), { sinif: "tt-b-kilit-ac" });
         else { satir("tumu", "Tümünü Seç", "Ctrl+A", ttTumunuSec, { sinif: "tt-b-tumu", kapali: !TT.acik.ogeler.length }); satir("sigdir", "Sığdır", "", () => ttSigdir(), { sinif: "tt-b-sigdir" });
@@ -35606,10 +35677,12 @@ function ttSayfaCiz() {
             if (TT.is || TT.surum || (e.target.closest && e.target.closest(".tt-ada"))) return;
             ttYaziKapat(true);
             const p = ttYer(e), hedef = e.target.closest ? e.target.closest("[data-id]") : null, o = hedef && !hedef.classList.contains("tt-soluk") ? ttOge(hedef.getAttribute("data-id")) : null;
+            /* (seçimin bir tutamağına sağ tıklanırsa seçim durur; köşe tutamağıysa menüde «Köşeyi Kaldır» çıkar) */
+            const tutAd = e.target.getAttribute ? e.target.getAttribute("data-tut") || "" : "";
             if (o && TT.secili.indexOf(o.id) === -1) TT.secili = o.kilit ? [o.id] : ttGrupUyeleri(o);
-            else if (!o) TT.secili = [];
+            else if (!o && !tutAd) TT.secili = [];
             TT.arac = "sec";
-            TT.menu = { tur: "baglam", x: p.sx, y: p.sy, dx: p.x, dy: p.y };
+            TT.menu = { tur: "baglam", x: p.sx, y: p.sy, dx: p.x, dy: p.y, kose: /^ara\d+$/.test(tutAd) ? +tutAd.slice(3) : -1 };
             ttCiz(); ttMenuCiz();
         });
         alan.addEventListener("wheel", e => { if (!TT.acik || (e.target.closest && e.target.closest(".tt-ada"))) return; e.preventDefault();

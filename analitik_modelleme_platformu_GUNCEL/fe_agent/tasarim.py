@@ -63,6 +63,7 @@ TAHTA_EN_COK = 200
 AD_EN_UZUN = 80
 OGE_EN_COK = 1500
 NOKTA_EN_COK = 2000             # serbest cizimde bir ogedeki en cok nokta
+ARA_EN_COK = 12                 # kirik cizginin (ok / cizgi) en cok kosesi
 METIN_EN_UZUN = {"kutu": 500, "elips": 500, "karo": 500, "ucgen": 500, "silindir": 500, "paralel": 500, "altigen": 500, "not": 1000,
                  "yazi": 2000, "ok": 200, "cizgi": 200}
 KONUM_SINIRI = 200000.0         # koordinatlarin mutlak sinir degeri
@@ -203,6 +204,14 @@ def _bicim(o, t, tur):
                 t[ad] = o[ad]
         secim("egri", ("egri", "dirsek"))
         sayi("kavis", -5000, 5000, 0)
+        # KIRIK cizgi: ara noktalar (koseler). Gecerliyse yazilir; koseli cizgide «dirsek» ve kavis olmaz («egri»: koselerden
+        # gecen egri).
+        ara = o.get("ara")
+        if isinstance(ara, list) and 0 < len(ara) <= ARA_EN_COK and all(isinstance(n, (list, tuple)) and len(n) == 2 for n in ara):
+            t["ara"] = [[_sayi(n[0], "x"), _sayi(n[1], "y")] for n in ara]
+            t.pop("kavis", None)
+            if t.get("egri") == "dirsek":
+                t.pop("egri")
 
 
 def dogrula(ogeler):
@@ -728,8 +737,8 @@ def kitaplik_ekle(kullanici, ad, ogeler):
     for o in temiz:
         o.pop("kilit", None)
         if o["tur"] in CIZGILER:
-            xs += [o["x1"], o["x2"]]
-            ys += [o["y1"], o["y2"]]
+            xs += [o["x1"], o["x2"]] + [n[0] for n in o.get("ara") or []]
+            ys += [o["y1"], o["y2"]] + [n[1] for n in o.get("ara") or []]
         elif o["tur"] == "kalem":
             xs += [n[0] for n in o["noktalar"]]
             ys += [n[1] for n in o["noktalar"]]
@@ -740,6 +749,8 @@ def kitaplik_ekle(kullanici, ad, ogeler):
     for o in temiz:
         if o["tur"] in CIZGILER:
             o.update(x1=round(o["x1"] - dx, 2), y1=round(o["y1"] - dy, 2), x2=round(o["x2"] - dx, 2), y2=round(o["y2"] - dy, 2))
+            if o.get("ara"):
+                o["ara"] = [[round(n[0] - dx, 2), round(n[1] - dy, 2)] for n in o["ara"]]
         elif o["tur"] == "kalem":
             o["noktalar"] = [[round(n[0] - dx, 2), round(n[1] - dy, 2)] for n in o["noktalar"]]
         else:
