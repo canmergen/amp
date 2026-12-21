@@ -57,6 +57,9 @@ GORSEL_EN_COK = 60              # bir notta saklanan en cok gorsel
 GORSEL_KLASORU = "gorseller"
 _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
 
+_CALISMA_KIMLIK = re.compile(r"^v\d{1,6}$")
+_ADIM_ANAHTAR = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
+ADIM_AD_EN_UZUN = 80
 ETIKET_EN_COK = 8               # bir notun en cok etiketi
 ETIKET_EN_UZUN = 24
 ARAMA_SONUC_EN_COK = 60
@@ -138,9 +141,32 @@ def _etiketler(v):
     return cikti[:ETIKET_EN_COK]
 
 
+def _bag(b):
+    """Notun bir calismanin bir adimina BAGI: {"calisma" (v7), "olusturma" (calismanin olusturma ani: ayni numara
+    silinip yeniden verilirse eski notlar yeni calismaya gecmesin), "adim" (adimin anahtari), "adim_ad"}; gecersizse None."""
+    if not isinstance(b, dict) or not _CALISMA_KIMLIK.match(str(b.get("calisma") or "")) or not _ADIM_ANAHTAR.match(str(b.get("adim") or "")):
+        return None
+    return {"calisma": str(b["calisma"]), "olusturma": str(b.get("olusturma") or "")[:40], "adim": str(b["adim"]),
+            "adim_ad": re.sub(r"\s+", " ", str(b.get("adim_ad") or "")).strip()[:ADIM_AD_EN_UZUN]}
+
+
+def _bag_kur(bag, calisma):
+    """Istekten gelen bag. calisma: BACKEND'in dogruladigi calisma ({"id", "olusturma"}; kullanicinin kendi calismasi).
+    Calisma dogrulanmadiysa ya da adim okunamiyorsa reddedilir."""
+    if not isinstance(calisma, dict) or not isinstance(bag, dict) or calisma.get("id") != bag.get("calisma"):
+        raise AdimHatasi("Bu çalışma açılamadı; not adıma bağlanamadı.")
+    b = _bag(dict(bag, olusturma=calisma.get("olusturma")))
+    if not b:
+        raise AdimHatasi("Adım bilgisi okunamadı; not adıma bağlanamadı.")
+    return b
+
+
 def _ozet(kayit):
     metin = str(kayit.get("metin") or "")
-    return {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN], "etiketler": _etiketler(kayit.get("etiketler")), "sabit": bool(kayit.get("sabit"))}
+    o = {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN], "etiketler": _etiketler(kayit.get("etiketler")), "sabit": bool(kayit.get("sabit"))}
+    if _bag(kayit.get("bag")):
+        o["bag"] = _bag(kayit.get("bag"))
+    return o
 
 
 def _gorsel_yolu(kullanici, kimlik, gorsel):
@@ -175,16 +201,34 @@ def liste(kullanici):
     return sorted(DEFTER.liste(kullanici), key=lambda x: (not x.get("sabit"), -(x.get("zaman") or 0)))
 
 
-def ozellik(kullanici, kimlik, etiketler=None, sabit=None):
-    """Notun etiketlerini / sabitlemesini degistirir. Icerik degismez: surum olusmaz, «son degisiklik» zamani ilerlemez."""
+def ozellik(kullanici, kimlik, etiketler=None, sabit=None, bagi_kaldir=False):
+    """Notun etiketlerini / sabitlemesini degistirir; bagi_kaldir: notun adima bagini kaldirir. Icerik degismez: surum
+    olusmaz, «son degisiklik» zamani ilerlemez."""
     with _KILIT:
         k = DEFTER.oku(kullanici, kimlik)
         yeni_etiket = _etiketler(k.get("etiketler")) if etiketler is None else _etiketler(etiketler)
         yeni_sabit = bool(k.get("sabit")) if sabit is None else bool(sabit)
-        if yeni_etiket == _etiketler(k.get("etiketler")) and yeni_sabit == bool(k.get("sabit")):
+        if yeni_etiket == _etiketler(k.get("etiketler")) and yeni_sabit == bool(k.get("sabit")) and not (bagi_kaldir and k.get("bag")):
             return k
         k["etiketler"], k["sabit"] = yeni_etiket, yeni_sabit
+        if bagi_kaldir:
+            k.pop("bag", None)
         return DEFTER.yaz(kullanici, k, zaman_koru=True)
+
+
+def bagli(kullanici, calisma):
+    """Bir calismanin adimlarina BAGLI notlar: [{"id", "ad", "zaman", "adim", "adim_ad"}], son degisen ustte. calisma:
+    backend'in dogruladigi {"id", "olusturma"}. Calismanin numarasi silinip yeniden verildiyse (olusturma ani farkli)
+    eski calismanin notlari SAYILMAZ."""
+    if not isinstance(calisma, dict) or not _CALISMA_KIMLIK.match(str(calisma.get("id") or "")):
+        return []
+    cikti = []
+    for n in DEFTER.liste(kullanici):
+        b = n.get("bag") or {}
+        if b.get("calisma") != calisma["id"] or (b.get("olusturma") and calisma.get("olusturma") and b["olusturma"] != str(calisma["olusturma"])):
+            continue
+        cikti.append({"id": n["id"], "ad": n.get("ad"), "zaman": n.get("zaman"), "adim": b.get("adim"), "adim_ad": b.get("adim_ad")})
+    return cikti
 
 
 _ARAMA = {}                     # (kullanici, not kimligi) -> (zaman, sadelesmis metin): notlar her aramada yeniden okunmasin
@@ -252,13 +296,16 @@ SABLONLAR = (
 )
 
 
-def olustur(kullanici, ad=None, sablon=None):
-    """Yeni not. sablon: SABLONLAR'dan bir kod (not, sablonun baslik iskeletiyle ve adiyla acilir); yoksa bos not."""
+def olustur(kullanici, ad=None, sablon=None, bag=None):
+    """Yeni not. sablon: SABLONLAR'dan bir kod (not, sablonun baslik iskeletiyle ve adiyla acilir); yoksa bos not.
+    bag: notun baglanacagi adim (_bag_kur'dan gecmis)."""
     s = next((x for x in SABLONLAR if x[0] == sablon), None)
     kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad or (s[1] if s else None), AD_EN_UZUN, VARSAYILAN_AD), "metin": "", "olusturma": time.time()}
     if s:
         kayit["icerik"] = not_icerik.temizle(s[2])
         kayit["metin"] = _metin(not_icerik.duz_metin(kayit["icerik"]))
+    if _bag(bag):
+        kayit["bag"] = _bag(bag)
     return DEFTER.yaz(kullanici, kayit)["id"]
 
 
@@ -272,7 +319,7 @@ def ac(kullanici, kimlik):
     sur = _surumler(k)
     metin = str(k.get("metin") or "")
     return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": metin, "icerik": _icerik(k), "duzen": _duzen(k.get("duzen")), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
-            "etiketler": _etiketler(k.get("etiketler")), "sabit": bool(k.get("sabit")),
+            "etiketler": _etiketler(k.get("etiketler")), "sabit": bool(k.get("sabit")), "bag": _bag(k.get("bag")),
             "surumler": [{"no": i, "zaman": x.get("zaman"), "uzunluk": len(x["metin"]), "onizleme": re.sub(r"\s+", " ", x["metin"]).strip()[:ONIZLEME_EN_UZUN]}
                          for i, x in reversed(list(enumerate(sur)))]}
 
@@ -507,7 +554,7 @@ def islem(kullanici, ad, govde):
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":
-        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"))
+        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"), _bag_kur(govde.get("bag"), govde.get("_calisma")) if govde.get("bag") else None)
     elif ad == "kaydet":
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"), govde.get("duzen"))
     elif ad == "gorsel_ekle":
@@ -522,7 +569,10 @@ def islem(kullanici, ad, govde):
     elif ad == "geri_getir":
         geri_getir(kullanici, kimlik)
     elif ad == "ozellik":
-        ozellik(kullanici, kimlik, govde.get("etiketler"), govde.get("sabit"))
+        ozellik(kullanici, kimlik, govde.get("etiketler"), govde.get("sabit"), bagi_kaldir=govde.get("bag") is False)
+    elif ad == "bagli":
+        cikti["bagli"] = bagli(kullanici, govde.get("_calisma"))
+        kimlik = ""
     elif ad == "ara":
         cikti["sorgu"] = str(govde.get("sorgu") or "")
         cikti["sonuc"] = ara(kullanici, cikti["sorgu"])

@@ -331,14 +331,17 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). ARAMA: «Notlarda ara» kutusu "
      "notların adında, etiketlerinde ve METNİNİN TAMAMINDA arar (birden çok sözcük yazılırsa hepsi geçmeli); sonuçta "
      "eşleşmenin geçtiği yer gösterilir. ETİKET: açık notun adının altındaki «Etiket ekle» kutusuna yazıp Enter'a "
      "basılır (bir notta en çok 8 etiket; «×» kaldırır); listenin üstündeki etiket çiplerine basınca yalnız o etiketli "
-     "notlar kalır. SABİTLEME: başlıktaki «Sabitle» notu listenin başında tutar. Not BİÇİMLİ yazılır; metnin "
+     "notlar kalır. SABİTLEME: başlıktaki «Sabitle» notu listenin başında tutar. ADIM NOTU: iş akışındaki her adımın "
+     "başlığında «Not» düğmesi vardır; basınca o adıma bağlı not açılır (yoksa çalışmanın ve adımın adıyla oluşturulur), "
+     "düğmede bağlı not sayısı yazar («Not · 2»). Bağlı notta adın altında çalışma ve adım çipi, «Adıma Git» (akışta o "
+     "adıma götürür; başka çalışmanın notuysa «Çalışmayı Aç») ve «Bağı Kaldır» bulunur. Not BİÇİMLİ yazılır; metnin "
      "üstündeki araç çubuğunda: geri al / yinele (Ctrl+Z, Ctrl+Y; adım adım), yazı tipi, yazı boyu, düz metin ve üç "
      "başlık düzeyi, kalın, italik, altı çizili, üstü çizili, üst / alt simge, yazı rengi, vurgu rengi, satır aralığı, "
      "girinti, iki yana yaslama, sayfa eni (tam / orta / dar), madde listesi, numaralı liste, yapılacak listesi (kutusuna basınca "

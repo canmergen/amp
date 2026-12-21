@@ -2021,6 +2021,21 @@ body { background-color: #FFFFFF; }
   box-shadow: var(--golge-1);
   transition: background .15s, border-color .15s, color .15s;
 }
+/* ADIM NOTU: başlıktaki «Not» düğmesi («Geri Dön» ile aynı biçim; bağlı not varsa kırmızı çerçeveli) */
+.blok-not {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 5px;
+  height: var(--btn-h-kucuk); padding: 0 var(--b-3);
+  font-size: var(--fs-govde); font-weight: var(--fw-kalin);
+  background: var(--yuzey-alt); color: var(--metin);
+  border: 1px solid var(--kenar-guclu); border-radius: var(--r-kucuk);
+  cursor: pointer; white-space: nowrap;
+  box-shadow: var(--golge-1);
+  transition: background .15s, border-color .15s, color .15s;
+}
+.blok-not.var { color: var(--kirmizi); border-color: var(--kirmizi-cizgi); }
+.blok-not:hover { background: var(--kirmizi-acik); color: var(--kirmizi); border-color: var(--kirmizi-cizgi); }
+.blok-not:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: 2px; }
 .blok-geri .geri-ok { font-size: 13px; line-height: 1; }
 .blok-geri:hover:not(:disabled) {
   background: var(--kirmizi-acik); color: var(--kirmizi);
@@ -7899,6 +7914,8 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .nt-oge-etiketler { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .nt-etiket { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 7px; border-radius: 999px; background: var(--yuzey-alt); box-shadow: inset 0 0 0 1px var(--kenar-guclu); font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-etiket-satir { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: var(--b-2) var(--b-3); border-bottom: 2px solid var(--metin); }
+.nt-bag { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-oge-bag { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-etiket-satir .nt-etiket-duz { font-size: var(--fs-kucuk); line-height: 24px; padding: 0 4px 0 10px; }
 .nt-etiket-sil { flex: 0 0 auto; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--metin); font: inherit; font-weight: 800; line-height: 18px; cursor: pointer; }
 .nt-etiket-sil:hover { background: var(--kirmizi-acik); color: var(--kirmizi); }
@@ -8222,4 +8239,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s724dcc72d0; }
+:root { --amp-stil-surum: s3d367d1267; }

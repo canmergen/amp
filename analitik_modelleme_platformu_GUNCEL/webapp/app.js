@@ -513,6 +513,7 @@ function sayfaAc(ad) {
     if (ad === "dashboard") gostergeAc();          /* Gösterge Paneli her açılışta tazelenir */
     if (onceki === "notlar" && ad !== "notlar") ntBirak();     /* Notlar'dan çıkarken bekleyen değişiklik hemen kaydedilir */
     if (ad === "notlar") notlarAc();
+    if (ad === "calisma" && onceki !== "calisma" && OTURUM_ID) adimNotlariYukle();      /* (Notlar'da not eklenmiş / silinmiş olabilir) */
     if (onceki === "tasarim" && ad !== "tasarim") ttBirak();   /* Tasarım Tahtası'ndan çıkarken bekleyen değişiklik hemen kaydedilir */
     if (ad === "tasarim") tasarimAc();
     /* Çalışma sayfası açılışta gizli (Ana Sayfa önde): sohbet gizliyken
@@ -6824,6 +6825,55 @@ function avatarYap(rol) {
    bloktan ÇIKIP o adıma döner, o yüzden başlık hizasında. */
 /* "Geri Dön": o adıma DOĞRUDAN döner. Hem blok başlığında hem de
    gruplu blokların alt başlıklarında aynı düğme kullanılıyor. */
+/* ==================== ADIM NOTLARI ====================
+   Akıştaki her adımın başlığında «Not» düğmesi: o adıma BAĞLI kişisel notu açar (yoksa oluşturur). Not, Notlar
+   sayfasındaki sıradan bir nottur (fe_agent/notlar.py; alanı "bag": çalışma + adım). ADIM_NOT: açık çalışmanın bağlı
+   notları (sunucudan; işlem «bagli»). Düğmede sayısı yazar («Not · 2»). */
+const ADIM_NOT = { calisma: "", liste: [], no: 0 };
+function adimNotlariTazele() {
+    document.querySelectorAll(".blok-not").forEach(b => {
+        const n = ADIM_NOT.calisma === OTURUM_ID ? ADIM_NOT.liste.filter(x => x.adim === b.dataset.adim).length : 0;
+        b.lastChild.textContent = n ? "Not · " + ftBinlik(n) : "Not";
+        b.classList.toggle("var", n > 0);
+        b.title = n ? "Bu adıma bağlı " + ftBinlik(n) + " notunuz var; açmak için basın" : "Bu adım için not alın (not yalnız size görünür)";
+    });
+}
+function adimNotlariYukle() {
+    const calisma = OTURUM_ID, no = ++ADIM_NOT.no;
+    if (!calisma) return Promise.resolve();
+    return ntIstek("bagli", { calisma: calisma }).then(j => {
+        if (no !== ADIM_NOT.no) return;
+        ADIM_NOT.calisma = calisma;
+        ADIM_NOT.liste = j.tamam && j.bagli ? j.bagli : [];
+        adimNotlariTazele();
+    });
+}
+/* Adımın notu: bağlı not varsa en son değişeni açılır (Notlar listesi o adımın notlarına süzülür); yoksa çalışma ve
+   adım adıyla yeni not oluşturulur. */
+function adimNotuAc(adim, baslik) {
+    const calisma = OTURUM_ID, var_ = ADIM_NOT.calisma === calisma ? ADIM_NOT.liste.filter(x => x.adim === adim) : [];
+    if (!calisma || !adim) return;
+    NT.bagSuz = { calisma: calisma, adim: adim, adim_ad: baslik };
+    NT.ara = ""; NT.araSonuc = null; NT.etiketSuz = []; NT.copAcik = false;
+    if (var_.length) { NT.bekleyenAc = var_[0].id; sayfaAc("notlar"); return; }
+    ntIstek("olustur", { ad: (calismaAdiYaz(calisma) + " · " + baslik).slice(0, 80), bag: { calisma: calisma, adim: adim, adim_ad: baslik } }).then(j => {
+        if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; NT.oneri = null; NT.dm = null; NT.dmHata = ""; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; NT.bekleyenAc = j.acik.id; adimNotlariYukle(); }
+        else { NT.hata = j.hata; NT.bagSuz = null; NT.hataKoru = true; }
+        sayfaAc("notlar");
+    });
+}
+function adimNotDugmesiYap(b) {
+    const d = document.createElement("button");
+    d.type = "button";
+    d.className = "blok-not";
+    d.dataset.adim = b.adim;
+    d.appendChild(elYap("span", "", "Not"));
+    d.onclick = () => adimNotuAc(b.adim, tireSade(b.baslik || ""));
+    const n = ADIM_NOT.calisma === OTURUM_ID ? ADIM_NOT.liste.filter(x => x.adim === b.adim).length : 0;
+    if (n) { d.lastChild.textContent = "Not · " + ftBinlik(n); d.classList.add("var"); }
+    d.title = n ? "Bu adıma bağlı " + ftBinlik(n) + " notunuz var; açmak için basın" : "Bu adım için not alın (not yalnız size görünür)";
+    return d;
+}
 function geriDugmesiYap(b) {
     const geri = document.createElement("button");
     geri.type = "button";
@@ -6880,6 +6930,7 @@ function blokBasligiEkle(kap, blok) {
        aynı işareti taşımalı, ikisi de birer adım bloğu. */
     if (b.adim) kap.dataset.adim = b.adim;
 
+    if (b.adim) bas.appendChild(adimNotDugmesiYap(b));        /* adıma bağlı not (bkz. ADIM NOTLARI) */
     /* HER BLOKTA GERİ DÖN, ilk adım dahil. */
     if (b.adim && b.geri !== false) bas.appendChild(geriDugmesiYap(b));
     kap.appendChild(bas);
@@ -7093,6 +7144,7 @@ function grupKabiAl(blok) {
         /* ROZET YUVASI: kartın "✓ Girdiler Onaylandı" göstergesi buraya
            taşınıyor. */
         bas.appendChild(elYap("span", "alt-rozet"));
+        if (blok.adim) bas.appendChild(adimNotDugmesiYap(blok));
         if (blok.geri !== false) bas.appendChild(geriDugmesiYap(blok));
         bolum.appendChild(bas);
         kok.appendChild(bolum);
@@ -29956,6 +30008,7 @@ function calismaAc(kimlik) {
             gecmisiCiz(d.gecmis, metin);
         }
         yanitUygula(d, metin);
+        adimNotlariYukle();          /* adım başlıklarındaki «Not» düğmelerinin sayıları */
     })
     .catch(e => {
         balonEkle("bot", "Bağlantı hatası: " + e, true);
@@ -32001,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s724dcc72d0", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s3d367d1267", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32051,7 +32104,7 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
 const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false,
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
-             araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false,
+             araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
@@ -32074,10 +32127,14 @@ const ntEl = sinif => document.querySelector("#not-kok " + sinif);
 function notlarAc() {
     if (!NT.yuklendi) ntCiz();
     ntIstek("liste").then(j => {
-        const ilk = !NT.yuklendi;
+        const ilk = !NT.yuklendi, hedef = NT.bekleyenAc, hataKoru = NT.hataKoru;
         NT.yuklendi = true;
-        NT.hata = j.tamam ? "" : j.hata;
-        if (ilk && j.tamam && NT.notlar.length) ntAc(NT.notlar[0].id);
+        NT.bekleyenAc = null; NT.hataKoru = false;
+        NT.hata = j.tamam ? hataKoru ? NT.hata : "" : j.hata;       /* (adım notu oluşturulamadıysa nedeni sayfa açılınca da görünür) */
+        /* (bir adımın «Not» düğmesinden gelindiyse o not açılır; ilk açılıştaki «ilk notu aç» onun önüne geçmez) */
+        if (hedef && j.tamam && NT.notlar.some(n => n.id === hedef)) { if (NT.acik && NT.acik.id === hedef) ntCiz(); else ntAc(hedef); }
+        else if (hataKoru) ntCiz();
+        else if (ilk && j.tamam && NT.notlar.length) ntAc(NT.notlar[0].id);
         else if (ilk) ntCiz();
         else ntListeCiz();
     });
@@ -32114,11 +32171,21 @@ function ntOzellik(ek) {
     if (!a) return Promise.resolve();
     return ntIstek("ozellik", Object.assign({ id: a.id }, ek)).then(j => {
         if (!NT.acik || NT.acik.id !== a.id) return;
-        if (j.tamam && j.acik) { a.etiketler = j.acik.etiketler || []; a.sabit = !!j.acik.sabit; NT.hata = ""; } else NT.hata = j.hata;
+        if (j.tamam && j.acik) { a.etiketler = j.acik.etiketler || []; a.sabit = !!j.acik.sabit; a.bag = j.acik.bag || null; NT.hata = ""; } else NT.hata = j.hata;
+        if (ek.bag === false) { NT.bagSuz = null; adimNotlariYukle(); }
         NT.araSonuc = null; ntAraIste();
         if (NT.hata) { ntCiz(); return; }
         ntEtiketCiz(); ntListeCiz();
     });
+}
+/* Notun bağlı olduğu adıma gider: aynı çalışmadaysa akış sayfası açılır ve adımın bloğu görünür yere kaydırılır; başka
+   çalışmadaysa o çalışma açılır. */
+function ntAdimaGit(bag) {
+    if (!bag) return;
+    if (bag.calisma !== OTURUM_ID) { calismayaGec(bag.calisma); return; }
+    sayfaAc("calisma");
+    const el = document.querySelector("#sohbet [data-adim=\"" + String(bag.adim).replace(/[^a-z0-9_]/g, "") + "\"]");
+    if (el) el.scrollIntoView({ block: "start" });
 }
 function ntEtiketCiz() {
     const kap = ntEl(".nt-etiket-satir"), a = NT.acik, sb = ntEl(".nt-sabit");
@@ -32127,6 +32194,14 @@ function ntEtiketCiz() {
     const odakta = document.activeElement && document.activeElement.classList.contains("nt-etiket-giris");
     kap.textContent = "";
     const etiketler = a.etiketler || [], sinir = NT.sinir.etiket || 8;
+    /* ADIM BAĞI: not bir çalışmanın bir adımına bağlıysa çipi, «Adıma Git» (başka çalışmadaysa «Çalışmayı Aç») ve bağı kaldırma */
+    if (a.bag) {
+        const buCalisma = a.bag.calisma === OTURUM_ID, c = elYap("span", "nt-bag");
+        c.append(elYap("span", "kts-cip mavi nt-bag-cip", calismaAdiYaz(a.bag.calisma) + " · " + a.bag.adim_ad),
+            gpDugme(buCalisma ? "Adıma Git" : "Çalışmayı Aç", "nt-bag-git", () => ntAdimaGit(a.bag), buCalisma ? "Akışta bu adıma git" : calismaAdiYaz(a.bag.calisma) + " çalışmasını aç"),
+            gpDugme("Bağı Kaldır", "nt-bag-kaldir", () => ntOzellik({ bag: false }), "Notu adımdan ayır (not silinmez)"));
+        kap.appendChild(c);
+    }
     etiketler.forEach(e => { const c = elYap("span", "nt-etiket nt-etiket-duz"); c.appendChild(elYap("span", "", e));
         const x = elYap("button", "nt-etiket-sil", "×"); x.type = "button"; x.title = "«" + e + "» etiketini kaldır"; x.setAttribute("aria-label", "«" + e + "» etiketini kaldır");
         x.onclick = () => ntOzellik({ etiketler: etiketler.filter(y => y !== e) });
@@ -33001,19 +33076,24 @@ function ntListeCiz() {
        HEPSİNİ taşıyan notlar kalır. */
     const ara = NT.ara.trim().toLocaleLowerCase("tr-TR"), sozler = ara.split(/\s+/).filter(Boolean);
     NT.etiketSuz = NT.etiketSuz.filter(e => NT.notlar.some(n => (n.etiketler || []).indexOf(e) !== -1));
-    const etiketli = NT.notlar.filter(n => NT.etiketSuz.every(e => (n.etiketler || []).indexOf(e) !== -1));
+    const bs = NT.bagSuz;                                 /* ADIM SÜZGECİ: bir adımın «Not» düğmesinden gelindiyse yalnız o adımın notları */
+    const etiketli = NT.notlar.filter(n => NT.etiketSuz.every(e => (n.etiketler || []).indexOf(e) !== -1) && (!bs || (n.bag && n.bag.calisma === bs.calisma && n.bag.adim === bs.adim)));
     const sunucu = NT.araSonuc && NT.araSonuc.sorgu === NT.ara.trim() ? NT.araSonuc.sonuc : null, parca = {};
     if (sunucu) sunucu.forEach(x => { parca[x.id] = x; });
     const uygun = sunucu ? sunucu.map(x => etiketli.find(n => n.id === x.id)).filter(Boolean)
         : etiketli.filter(n => { const yazi = (n.ad + " " + (n.onizleme || "") + " " + (n.etiketler || []).join(" ")).toLocaleLowerCase("tr-TR"); return sozler.every(s_ => yazi.indexOf(s_) !== -1); });
-    if (say) say.textContent = ara || NT.etiketSuz.length ? ftBinlik(uygun.length) + " / " + ftBinlik(NT.notlar.length) + " not" : ftBinlik(NT.notlar.length) + " not";
+    if (say) say.textContent = ara || NT.etiketSuz.length || bs ? ftBinlik(uygun.length) + " / " + ftBinlik(NT.notlar.length) + " not" : ftBinlik(NT.notlar.length) + " not";
     const suz = ntEl(".nt-etiket-suz");
     if (suz) {
         suz.textContent = "";
         const sayim = {};
         NT.notlar.forEach(n => (n.etiketler || []).forEach(e => { sayim[e] = (sayim[e] || 0) + 1; }));
         const hepsi = Object.keys(sayim).sort((x, y) => sayim[y] - sayim[x] || x.localeCompare(y, "tr")).slice(0, 30);
-        suz.hidden = !hepsi.length || NT.copAcik;
+        suz.hidden = (!hepsi.length && !bs) || NT.copAcik;
+        if (bs) { const b = elYap("button", "gl-cip gl-cip-tik nt-bag-suz secili", calismaAdiYaz(bs.calisma) + " · " + bs.adim_ad + " ×");
+            b.type = "button"; b.title = "Yalnız bu adımın notları gösteriliyor; bütün notları görmek için basın"; b.setAttribute("aria-pressed", "true");
+            b.onclick = () => { NT.bagSuz = null; ntListeCiz(); };
+            suz.appendChild(b); }
         hepsi.forEach(e => { const b = elYap("button", "gl-cip gl-cip-tik nt-etiket-sec" + (NT.etiketSuz.indexOf(e) !== -1 ? " secili" : ""), e + " · " + ftBinlik(sayim[e]));
             b.type = "button"; b.dataset.etiket = e; b.title = "«" + e + "» etiketli notları göster"; b.setAttribute("aria-pressed", NT.etiketSuz.indexOf(e) !== -1 ? "true" : "false");
             b.onclick = () => { NT.etiketSuz = NT.etiketSuz.indexOf(e) === -1 ? NT.etiketSuz.concat([e]) : NT.etiketSuz.filter(x => x !== e); ntListeCiz(); };
@@ -33050,6 +33130,7 @@ function ntListeCiz() {
         if (p_ && p_.bas >= 0 && p_.uz > 0) on.append(document.createTextNode(p_.parca.slice(0, p_.bas)), elYap("mark", "nt-ara-vurgu", p_.parca.slice(p_.bas, p_.bas + p_.uz)), document.createTextNode(p_.parca.slice(p_.bas + p_.uz)));
         else on.textContent = (p_ && p_.parca) || n.onizleme || "Boş not";
         b.append(adSatir, on);
+        if (n.bag) b.appendChild(elYap("span", "kts-cip mavi nt-oge-bag", calismaAdiYaz(n.bag.calisma) + " · " + n.bag.adim_ad));
         if ((n.etiketler || []).length) { const es = elYap("span", "nt-oge-etiketler"); n.etiketler.slice(0, 3).forEach(e => es.appendChild(elYap("span", "nt-etiket", e))); if (n.etiketler.length > 3) es.appendChild(elYap("span", "nt-etiket nt-etiket-cok", "+" + ftBinlik(n.etiketler.length - 3))); b.appendChild(es); }
         b.appendChild(elYap("span", "nt-oge-tarih", gpTarih(n.zaman)));
         b.onclick = () => { if (!NT.acik || NT.acik.id !== n.id) ntAc(n.id); };

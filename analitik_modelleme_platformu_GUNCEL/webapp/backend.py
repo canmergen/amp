@@ -3018,7 +3018,8 @@ def gosterge_islem_endpoint():
 def not_islem_endpoint():
     """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi (silinenler,
     surumler), gorsel eklenmesi ve dil modeli yardimi (oneri olarak doner; kayda yazilmaz).
-    Govde: {islem, id, ad, icerik, metin, istek, talimat, kaynak, no, veri}. Notlar
+    Govde: {islem, id, ad, icerik, metin, istek, talimat, kaynak, no, veri, sablon, etiketler, sabit, sorgu, bag, calisma}.
+    Not bir calismanin bir adimina baglanabilir (bag; «bagli»: calismanin bagli notlari). Notlar
     calismadan bagimsiz ve KULLANICIYA OZELDIR: klasor, istegi yapan kullanicinin adindan turetilir (_kullanici_on_eki);
     istemciden kullanici bilgisi ALINMAZ."""
     from fe_agent.akis_durum import AdimHatasi
@@ -3026,6 +3027,17 @@ def not_islem_endpoint():
         istek = request.get_json(force=True) or {}
         from fe_agent import notlar
         kullanici = _kullanici_on_eki()
+        # ADIMA BAGLI NOT: calismayi SUNUCU dogrular (kullanicinin kendi calismasi mi) ve olusturma anini ekler;
+        # istemciden gelen "_calisma" alani kullanilmaz.
+        istek.pop("_calisma", None)
+        bag = istek.get("bag") if isinstance(istek.get("bag"), dict) else {}
+        cid = _temiz(istek.get("calisma") or bag.get("calisma"))
+        if cid and _v_mi(cid):
+            try:
+                _oturum_anahtari(cid)
+                istek["_calisma"] = {"id": cid, "olusturma": str((_calisma_kaydi_oku().get(cid) or {}).get("olusturma") or "")}
+            except Exception:                           # pylint: disable=broad-except
+                pass                                    # (baskasinin / silinmis calisma: bag kurulmaz, bagli liste bos doner)
         try:
             return jsonify(dict(notlar.islem(kullanici, str(istek.get("islem") or "liste"), istek), tamam=True))
         except AdimHatasi as e:

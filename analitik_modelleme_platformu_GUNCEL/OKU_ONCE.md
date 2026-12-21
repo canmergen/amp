@@ -7188,3 +7188,21 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   Panosu. Kutular ve oklar şablonda tanımlıdır; yerleşimi kod hesaplar (`yerlesim`), el çizimi tarzında gelir, çizim
   görünen alana sığdırılır. Şemada yeni kutu türleri: `veri` (silindir), `girdi` (paralelkenar), `hazirlik` (altıgen).
 - İşlem `olustur` artık `sablon` alır; cevapta `sablonlar` (kod, ad) gelir.
+
+## Adıma bağlı not (akıştaki adım başlığında «Not» düğmesi)
+
+- İş akışındaki her adım bloğunun başlığında, «Geri Dön»ün önünde **«Not»** düğmesi (`adimNotDugmesiYap`; iki başlık
+  kurucusunda: `blokBasligiEkle` ve gruplu bloktaki `.alt-bas`). Basınca o adıma bağlı not Notlar sayfasında açılır;
+  yoksa «Çalışma N · adım adı» adıyla oluşturulur. Düğmede bağlı not sayısı yazar («Not · 2», kırmızı çerçeveli).
+- Not, Notlar'daki sıradan bir nottur; kayıtta `bag` alanı taşır: `{calisma (v7), olusturma, adim (adımın anahtarı,
+  ör. "kural"), adim_ad}`. Adımın NUMARASI saklanmaz (moda göre değişir), anahtarı saklanır.
+- Çalışmayı **sunucu doğrular** (`/not_islem`: `_oturum_anahtari` ile kullanıcının kendi çalışması mı) ve çalışmanın
+  oluşturma anını ekler; istemciden gelen değer kullanılmaz. Çalışma numarası silinip yeniden verilirse (oluşturma anı
+  farklı) eski çalışmanın notları yeni çalışmanın adımlarında SAYILMAZ (`notlar.bagli`).
+- Notlar'da: bağlı notta çip (çalışma · adım), «Adıma Git» (akış sayfasını açar, adımın bloğuna kaydırır; başka
+  çalışmanın notunda «Çalışmayı Aç») ve «Bağı Kaldır» (not silinmez). Düğmeden gelindiğinde liste o adımın notlarına
+  süzülür (süzgeç çipine basınca kalkar); listede bağlı notlar çalışma · adım çipiyle görünür.
+- Bağlı notlar çalışma açılınca ve akış sayfasına dönülünce yeniden sorulur (işlem `bagli`).
+- Kapsam: akıştaki ADIM düzeyi. Kaynak Tablolar sayfasının içindeki numaralı bölümlere ayrı not düğmesi konmadı (o
+  bölümler sık yeniden çizilir); o sayfanın adımı («Kaynak Tablolar») için not, adımın akıştaki başlığından alınır.
+- Testler: `adimnot_ui` (14), `notlar_test` (119).
