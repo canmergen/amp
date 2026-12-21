@@ -31621,6 +31621,41 @@ function gpCoklu(k, v) {
     v.coklu.forEach(x => { const o = elYap("div", "gp-coklu-oge"); o.append(elYap("b", "gp-coklu-ad", x.baslik), gpKartIcerik({ id: k.id, tur: k.tur, veri: x.veri })); g.appendChild(o); });
     return g;
 }
+/* ---- KARTI TAHTAYA EKLE: Gösterge Paneli kartı (başlığı ve çizimiyle) RESME çevrilir ve seçilen Tasarım Tahtası'na konur.
+   Resim, kartın o andaki görünümüdür (sonradan kendiliğinden güncellenmez). Dış kütüphane yok: kartın kopyası, hesaplanmış
+   biçimleri öğelerin üstüne yazılarak tarayıcının kendi çizimine verilir (SVG içine gömülü sayfa parçası) ve PNG'ye çevrilir.
+   Döner: PNG veri adresi (çevrilemezse reddedilir). ---- */
+function gpKartResmi(kart) {
+    return new Promise((coz, red) => {
+        const en = Math.ceil(kart.offsetWidth), yuk = Math.ceil(kart.offsetHeight);
+        if (!en || !yuk) { red(new Error("bos")); return; }
+        const kopya = kart.cloneNode(true), asil = [kart].concat([...kart.querySelectorAll("*")]), kop = [kopya].concat([...kopya.querySelectorAll("*")]);
+        asil.forEach((e, i) => { const cs = getComputedStyle(e); let t = "";
+            for (let j = 0; j < cs.length; j++) { const ad = cs[j]; if (ad.indexOf("transition") === 0 || ad.indexOf("animation") === 0 || ad === "cursor") continue; t += ad + ":" + cs.getPropertyValue(ad) + ";"; }
+            kop[i].setAttribute("style", t); });
+        /* (düğmeler, ad kutusu ve açık veri formu resme girmez) */
+        kopya.querySelectorAll(".gp-kart-dugme, .gp-ad-sil, .gp-veri-acilir, .gp-tahta-sec, input, select, textarea").forEach(x => x.remove());
+        kopya.style.margin = "0"; kopya.style.width = en + "px"; kopya.style.height = yuk + "px"; kopya.style.boxShadow = "none"; kopya.style.gridColumn = "auto"; kopya.style.gridRow = "auto";
+        const sar = document.createElement("div");
+        sar.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+        sar.appendChild(kopya);
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + en + '" height="' + yuk + '"><foreignObject x="0" y="0" width="100%" height="100%">' + new XMLSerializer().serializeToString(sar) + "</foreignObject></svg>";
+        const im = new Image();
+        im.onload = () => { try { const kat = 2, c = document.createElement("canvas"); c.width = en * kat; c.height = yuk * kat;
+            const x = c.getContext("2d"); x.fillStyle = "#ffffff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); coz(c.toDataURL("image/png")); } catch (e) { red(e); } };
+        im.onerror = () => red(new Error("cizilemedi"));
+        im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+}
+/* Kart, seçilen tahtaya gönderilir: Tasarım Tahtası sayfası o tahtayla açılır ve resim tahtaya eklenir (orada «Geri al» ile alınır). */
+function gpKartiTahtayaKoy(kart, tahtaId) {
+    GP.tahtaIs = true; gpCiz();
+    return gpKartResmi(document.querySelector('#gp-kok .gp-kart[data-id="' + kart.id + '"]') || document.createElement("div")).then(veri => {
+        GP.tahtaIs = false; GP.tahtaSec = null; GP.tahtaHata = "";
+        TT.bekleyenResim = veri; TT.bekleyenAc = tahtaId;
+        sayfaAc("tasarim");
+    }).catch(() => { GP.tahtaIs = false; GP.tahtaHata = "Kart resme çevrilemedi; tarayıcı bu işlemi desteklemiyor olabilir."; gpCiz(); });
+}
 function gpKartIcerik(k) {
     const v = k.veri || {}, g = elYap("div", "gp-kart-govde");
     if (v.olcumler) return gpOlcumler(v);
@@ -31979,6 +32014,8 @@ function gpPanoCiz(kok) {
         /* AD: kullanıcı karta kendi adını verir (boş bırakırsa ad kalkar) */
         dugmeler.appendChild(gpDugme("Ad", "gp-kart-ad", () => { GP.adDuzenle = GP.adDuzenle === k.id ? null : k.id; gpCiz(); const g_ = document.querySelector(".gp-ad-kutu"); if (g_) { g_.focus(); g_.select(); } }, "«" + kAd + "» kartına ad ver"));
         if (kolonlu) dugmeler.appendChild(gpDugme("Veri", "gp-kart-veri", () => { GP.duzenle = GP.duzenle === k.id ? null : k.id; gpCiz(); }, "«" + kAd + "» kartının verisini seç"));
+        /* TAHTA: kartın resmi bir Tasarım Tahtası'na konur (tahta seçilir) */
+        dugmeler.appendChild(gpDugme("Tahta", "gp-kart-tahta", () => { if (GP.tahtaSec === k.id) { GP.tahtaSec = null; gpCiz(); return; } GP.tahtaSec = k.id; GP.tahtaHata = ""; GP.tahtaListe = null; gpCiz(); ttIstek("liste").then(() => { GP.tahtaListe = TT.tahtalar.slice(0, 40); if (GP.tahtaSec === k.id) gpCiz(); }); }, "«" + kAd + "» kartını resim olarak bir Tasarım Tahtası'na ekle"));
         dugmeler.appendChild(gpDugme("×", "gp-kart-sil", () => { a.kartlar.splice(i, 1); gpKaydet(); }, "«" + kAd + "» kartını kaldır"));
         bas.appendChild(dugmeler);
         bas.ondragstart = e => { GP.suruklenen = k.id; kart.classList.add("gp-suruklenen"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", k.id); } catch (x) { /* yok */ } };
@@ -32007,6 +32044,18 @@ function gpPanoCiz(kok) {
             const kaldir = gpDugme("×", "gp-ad-sil", () => { k.ad = ""; k.adsiz = true; gpKaydet(); }, "Kartın adını kaldır");
             satir.append(elYap("b", "gp-kart-baslik", k.baslik), kaldir);
             kart.appendChild(satir);
+        }
+        if (GP.tahtaSec === k.id) {                      /* tahta seçme satırı: kullanıcının tahtaları çip olarak */
+            const ts = elYap("div", "gp-tahta-sec");
+            ts.setAttribute("role", "group"); ts.setAttribute("aria-label", "Kartın ekleneceği tahta");
+            ts.appendChild(elYap("b", "", "Tahta"));
+            if (GP.tahtaIs) ts.appendChild(elYap("span", "kts-cip mavi gp-tahta-is", "Kart hazırlanıyor"));
+            else if (!GP.tahtaListe) ts.appendChild(elYap("span", "kts-cip mavi", "Tahtalar okunuyor"));
+            else if (!GP.tahtaListe.length) ts.appendChild(elYap("span", "gp-tahta-bos", "Henüz tahtanız yok; önce Tasarım Tahtası'nda bir tahta açın"));
+            else GP.tahtaListe.forEach(t_ => { const c = elYap("button", "gl-cip gl-cip-tik gp-tahta-cip", t_.ad); c.type = "button"; c.title = "Kartı «" + t_.ad + "» tahtasına ekle"; c.onclick = () => gpKartiTahtayaKoy(k, t_.id); ts.appendChild(c); });
+            if (GP.tahtaHata) ts.appendChild(elYap("span", "nt-arac-hata gp-tahta-hata", GP.tahtaHata));
+            if (!GP.tahtaIs) ts.appendChild(gpDugme("Vazgeç", "gp-tahta-vazgec", () => { GP.tahtaSec = null; gpCiz(); }));
+            kart.appendChild(ts);
         }
         /* kolonu henüz seçilmemiş kartta form kartın İÇİNDE; «Veri» ile açılınca kartın ALTINDA açılır (kart görünmeye devam
            eder: seçim eklenip çıkarıldıkça sonuç hemen görülür) */
@@ -32054,7 +32103,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s76127327c1", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s93a5c4e6fa", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -36465,7 +36514,10 @@ function tasarimAc() {
         TT.bekleyenAc = null;
         TT.hata = j.tamam ? "" : j.hata;
         /* (bir nottaki gömülü tahtadan gelindiyse o tahta açılır) */
-        if (hedef && j.tamam && TT.tahtalar.some(t => t.id === hedef)) { if (TT.acik && TT.acik.id === hedef) { ttListeCiz(); ttCiz(); } else ttAc(hedef); }
+        /* (Gösterge Paneli'nden kart gönderildiyse, tahta açıldıktan sonra kartın resmi tahtaya eklenir) */
+        const resimKoy = () => { const v = TT.bekleyenResim; TT.bekleyenResim = null; if (!v || !TT.acik || TT.acik.id !== hedef) return;
+            fetch(v).then(r => r.blob()).then(b => ttResimEkle(new File([b], "kart.png", { type: "image/png" }))).catch(() => { TT.hata = "Kartın resmi tahtaya eklenemedi."; ttHataYaz(); }); };
+        if (hedef && j.tamam && TT.tahtalar.some(t => t.id === hedef)) { if (TT.acik && TT.acik.id === hedef) { ttListeCiz(); ttCiz(); resimKoy(); } else ttAc(hedef).then(resimKoy); }
         else if (ilk && j.tamam && TT.tahtalar.length) ttAc(TT.tahtalar[0].id);
         else if (ilk) ttSayfaCiz();
         else { ttListeCiz(); ttCiz(); }

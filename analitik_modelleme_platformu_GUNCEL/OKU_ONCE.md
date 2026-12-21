@@ -7444,3 +7444,17 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
     tamamı soluk görünür; tam boyun dışına çıkılamaz. Esc, yeniden «Kırp» ya da seçimi bırakmak kipi bitirir.
   - Kip dışında boyutlandırınca resim ölçeklenir, oranlar aynı kalır. «Sıfırla» kırpmayı kaldırır.
   - Sunucu (`tasarim.dogrula`) bozuk / sınır dışı kırpmayı atar (resim tam görünür). Dışa aktarılan çizimde korunur.
+
+## Gösterge Paneli: kartı Tasarım Tahtası'na ekleme
+
+- Kart başlığında «Tahta» düğmesi vardır. Basınca kartın içinde tahta seçme satırı açılır (kullanıcının tahtaları çip
+  olarak; hiç tahta yoksa ne yapılacağı yazar). Tahta seçilince:
+  1. Kart (başlığı ve çizimiyle) RESME çevrilir (`app.js` → `gpKartResmi`): kartın kopyası, hesaplanmış biçimleri
+     öğelerin üstüne yazılarak tarayıcının kendi çizimine verilir ve PNG yapılır. Dış kütüphane yoktur. Düğmeler resme
+     girmez.
+  2. Tasarım Tahtası sayfası o tahtayla açılır ve resim tahtaya eklenir (`TT.bekleyenResim`, `tasarimAc`); orada taşınır,
+     boyutlanır, kırpılır, «Geri al» ile alınır.
+- Resim kartın O ANDAKİ görünümüdür; pano değişince tahtadaki resim kendiliğinden güncellenmez. Pano değişmez.
+- Bilinen sınır: resimde uygulamanın özel yazı tipi yerine tarayıcının olağan yazı tipi görünür (tarayıcı, resme
+  çevrilen parçaya sayfanın yazı tipi dosyasını vermez). Tarayıcı bu çevirmeyi desteklemiyorsa «Kart resme çevrilemedi»
+  yazar. Test, test tarayıcısında (Chromium) yapıldı.

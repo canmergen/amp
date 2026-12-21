@@ -8113,6 +8113,11 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 ::highlight(nt-kaynak) { background-color: var(--kirmizi-acik); color: var(--kirmizi); }
 /* (kod yazısı EŞ ARALIKLI olmalı: sayfadaki genel yazı tipi kuralı «#kabuk *» bunu eziyordu; burada daha özgül yazılır) */
 #kabuk .nt-icerik pre, #kabuk .nt-icerik pre *, #kabuk .nt-icerik code, #kabuk .nt-icerik code * { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+/* GÖSTERGE PANELİ: kartı tahtaya ekleme satırı (kartın içinde, başlığın altında) */
+.gp-tahta-sec { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: 6px var(--b-3); border-bottom: 1px solid var(--kenar-guclu); background: var(--yuzey-alt); }
+.gp-tahta-sec b { font-weight: 800; }
+.gp-tahta-sec .gl-cip { margin: 0; }
+.gp-tahta-bos { color: var(--metin-tamam); }
 /* NOTA GÖMÜLÜ TAHTA: tahtanın güncel çizimi (kalın çerçeveyle, görsellerden ayırt edilir) */
 .nt-icerik img[data-tahta] { border: 2px solid var(--metin); border-radius: 8px; background: #ffffff; width: 100%; }
 .nt-icerik img[data-tahta][data-en="25"] { width: 25%; }
@@ -8347,4 +8352,4 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s76127327c1; }
+:root { --amp-stil-surum: s93a5c4e6fa; }

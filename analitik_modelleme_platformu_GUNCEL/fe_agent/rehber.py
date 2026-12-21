@@ -484,12 +484,14 @@ def _gosterge_parcalari():
              "hesap başlatılır; tablo bir kez taranır, süzme yeniden tarama gerektirmez. Hesap yokken tablonun kolon "
              "özetinden çizilebilen kartlar özetten gelir. Yüzdelikler (medyan, çeyrekler) yaklaşık, sayımlar, "
              "oranlar, toplam, ortalama ve korelasyon kesindir. Kişisel veri ve kimlik benzeri kolonların grafiği "
-             "çizilmez. «Süzme» kartı dönem, segment ya da hedef kolonunun değerlerine göre bütün kartları süzer.")
+             "çizilmez. «Süzme» kartı dönem, segment ya da hedef kolonunun değerlerine göre bütün kartları süzer. Kart "
+             "başlığındaki «Tahta» düğmesi kartı resim olarak bir Tasarım Tahtası'na ekler: tahta seçilir, o tahta açılır "
+             "ve kartın o andaki görünümü tahtaya konur (sonradan kendiliğinden güncellenmez).")
     gruplar = {}
     for p in G.PALET:
         gruplar.setdefault(p["grup"], []).append("%s (%s)" % (p["ad"], p["aciklama"]))
     turler = " ".join("%s: %s." % (g, "; ".join(l)) for g, l in gruplar.items())
-    return [{"baslik": "Gösterge Paneli: ne işe yarar, nasıl kullanılır", "anahtar": "gosterge paneli pano kart hesap kapsam suzme surukle", "metin": genel, "sayfa": "dashboard"},
+    return [{"baslik": "Gösterge Paneli: ne işe yarar, nasıl kullanılır", "anahtar": "gosterge paneli pano kart hesap kapsam suzme surukle tahtaya ekle resim", "metin": genel, "sayfa": "dashboard"},
             {"baslik": "Gösterge Paneli: kart (analiz) türleri", "anahtar": "gosterge paneli kart turleri grafik histogram dagilim korelasyon tek degisken analizi", "metin": turler, "sayfa": "dashboard"}]
 
 
