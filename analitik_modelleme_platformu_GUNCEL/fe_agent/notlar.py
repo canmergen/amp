@@ -57,6 +57,10 @@ GORSEL_EN_COK = 60              # bir notta saklanan en cok gorsel
 GORSEL_KLASORU = "gorseller"
 _GORSEL_KIMLIK = re.compile(r"^[a-f0-9]{16}$")
 
+ETIKET_EN_COK = 8               # bir notun en cok etiketi
+ETIKET_EN_UZUN = 24
+ARAMA_SONUC_EN_COK = 60
+ARAMA_SOZ_EN_COK = 6
 SURUM_EN_COK = 10               # bir notun saklanan en cok onceki surumu
 SURUM_ARALIK = 120              # iki surum arasinda en az bu kadar saniye (buyuk silmede beklenmez)
 
@@ -114,9 +118,29 @@ def _ceviri_gorevi(kaynak):
             "tarihleri ve büyük harfle / alt çizgiyle yazılmış adları (tablo, kolon, kod) DEĞİŞTİRME." % DILLER[hedef][1]), hedef
 
 
+_TR_KUCUK = str.maketrans("Iİ", "ıi")
+
+
+def _kucuk(metin):
+    """Arama icin kucuk harf (Turkce I / İ dogru cevrilir; uzunluk degismez: bulunan yer asil metinde de aynidir)."""
+    return str(metin or "").translate(_TR_KUCUK).lower()
+
+
+def _etiketler(v):
+    """Etiket listesi: bosluklar sadelesir, virgul / diyez atilir, en cok ETIKET_EN_UZUN harf; ayni etiket (buyuk /
+    kucuk harf ayirmadan) bir kez; en cok ETIKET_EN_COK."""
+    cikti, gorulen = [], set()
+    for x in (v if isinstance(v, (list, tuple)) else []):
+        e = " ".join(str(x or "").replace(",", " ").replace("#", " ").replace("\x00", "").split())[:ETIKET_EN_UZUN].strip()
+        if e and _kucuk(e) not in gorulen:
+            gorulen.add(_kucuk(e))
+            cikti.append(e)
+    return cikti[:ETIKET_EN_COK]
+
+
 def _ozet(kayit):
     metin = str(kayit.get("metin") or "")
-    return {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN]}
+    return {"uzunluk": len(metin), "onizleme": re.sub(r"\s+", " ", metin).strip()[:ONIZLEME_EN_UZUN], "etiketler": _etiketler(kayit.get("etiketler")), "sabit": bool(kayit.get("sabit"))}
 
 
 def _gorsel_yolu(kullanici, kimlik, gorsel):
@@ -146,8 +170,70 @@ def _metin(metin):
 
 
 def liste(kullanici):
-    """[{"id", "ad", "zaman", "uzunluk", "onizleme"}], son degisen ustte."""
-    return DEFTER.liste(kullanici)
+    """[{"id", "ad", "zaman", "uzunluk", "onizleme", "etiketler", "sabit"}]: SABITLENENLER ustte; her iki bolumde son
+    degisen ustte."""
+    return sorted(DEFTER.liste(kullanici), key=lambda x: (not x.get("sabit"), -(x.get("zaman") or 0)))
+
+
+def ozellik(kullanici, kimlik, etiketler=None, sabit=None):
+    """Notun etiketlerini / sabitlemesini degistirir. Icerik degismez: surum olusmaz, «son degisiklik» zamani ilerlemez."""
+    with _KILIT:
+        k = DEFTER.oku(kullanici, kimlik)
+        yeni_etiket = _etiketler(k.get("etiketler")) if etiketler is None else _etiketler(etiketler)
+        yeni_sabit = bool(k.get("sabit")) if sabit is None else bool(sabit)
+        if yeni_etiket == _etiketler(k.get("etiketler")) and yeni_sabit == bool(k.get("sabit")):
+            return k
+        k["etiketler"], k["sabit"] = yeni_etiket, yeni_sabit
+        return DEFTER.yaz(kullanici, k, zaman_koru=True)
+
+
+_ARAMA = {}                     # (kullanici, not kimligi) -> (zaman, sadelesmis metin): notlar her aramada yeniden okunmasin
+
+
+def _arama_metni(kullanici, satir):
+    """Notun arama icin sadelesmis metni (bosluklar tek). Not degismediyse (zamani ayniysa) bellekten gelir."""
+    anahtar, zaman = (kullanici, satir["id"]), satir.get("zaman")
+    kayitli = _ARAMA.get(anahtar)
+    if kayitli and kayitli[0] == zaman:
+        return kayitli[1]
+    try:
+        metin = re.sub(r"\s+", " ", str(DEFTER.oku(kullanici, satir["id"]).get("metin") or "")).strip()
+    except AdimHatasi:
+        metin = ""
+    if len(_ARAMA) > 4000:
+        _ARAMA.clear()
+    _ARAMA[anahtar] = (zaman, metin)
+    return metin
+
+
+def ara(kullanici, sorgu):
+    """Butun notlarda arama: sorgudaki HER sozcuk notun adinda, etiketlerinde ya da METNININ TAMAMINDA gecmeli (buyuk /
+    kucuk harf ayirmaz). Doner: [{"id", "ad", "zaman", "sayi", "parca", "bas", "uz"}]: adinda gecenler ustte, sonra
+    metninde en cok gecen. parca: ilk eslesmenin cevresi; bas / uz: eslesen sozcugun parcadaki yeri (yoksa bas -1)."""
+    sozler = [x for x in _kucuk(sorgu).split() if x][:ARAMA_SOZ_EN_COK]
+    if not sozler or len("".join(sozler)) < 2:
+        return []
+    cikti = []
+    for n in liste(kullanici):
+        metin = _arama_metni(kullanici, n)
+        kucuk, ad = _kucuk(metin), _kucuk(n.get("ad"))
+        baslik = ad + " " + _kucuk(" ".join(n.get("etiketler") or []))
+        if not all(s in baslik or s in kucuk for s in sozler):
+            continue
+        yer = next((kucuk.find(s) for s in sozler if s in kucuk), -1)
+        soz = next((s for s in sozler if s in kucuk), "")
+        if yer >= 0:
+            bas = max(0, yer - 50)
+            parca = ("… " if bas else "") + metin[bas:yer + 90] + (" …" if yer + 90 < len(metin) else "")
+            konum = yer - bas + (2 if bas else 0)
+        else:
+            parca, konum = n.get("onizleme") or "", -1
+        cikti.append({"id": n["id"], "ad": n.get("ad"), "zaman": n.get("zaman"), "sayi": sum(kucuk.count(s) for s in sozler), "parca": parca, "bas": konum, "uz": len(soz) if yer >= 0 else 0,
+                      "_adda": all(s in ad for s in sozler)})
+    cikti.sort(key=lambda x: (not x["_adda"], -x["sayi"], -(x["zaman"] or 0)))
+    for x in cikti:
+        x.pop("_adda")
+    return cikti[:ARAMA_SONUC_EN_COK]
 
 
 def olustur(kullanici, ad=None):
@@ -165,6 +251,7 @@ def ac(kullanici, kimlik):
     sur = _surumler(k)
     metin = str(k.get("metin") or "")
     return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": metin, "icerik": _icerik(k), "duzen": _duzen(k.get("duzen")), "zaman": k.get("zaman"), "olusturma": k.get("olusturma"),
+            "etiketler": _etiketler(k.get("etiketler")), "sabit": bool(k.get("sabit")),
             "surumler": [{"no": i, "zaman": x.get("zaman"), "uzunluk": len(x["metin"]), "onizleme": re.sub(r"\s+", " ", x["metin"]).strip()[:ONIZLEME_EN_UZUN]}
                          for i, x in reversed(list(enumerate(sur)))]}
 
@@ -413,6 +500,12 @@ def islem(kullanici, ad, govde):
         kimlik = ""
     elif ad == "geri_getir":
         geri_getir(kullanici, kimlik)
+    elif ad == "ozellik":
+        ozellik(kullanici, kimlik, govde.get("etiketler"), govde.get("sabit"))
+    elif ad == "ara":
+        cikti["sorgu"] = str(govde.get("sorgu") or "")
+        cikti["sonuc"] = ara(kullanici, cikti["sorgu"])
+        kimlik = ""                             # (aramada acik not geri GONDERILMEZ)
     elif ad == "surum":
         cikti["surum"] = surum(kullanici, kimlik, govde.get("no"))
     elif ad == "surum_don":
@@ -426,6 +519,6 @@ def islem(kullanici, ad, govde):
     if kimlik:
         cikti["acik"] = ac(kullanici, kimlik)
     cikti["sinir"] = {"ad": AD_EN_UZUN, "metin": METIN_EN_UZUN, "talimat": TALIMAT_EN_UZUN, "dm_metin": DM_METIN_EN_UZUN, "not": NOT_EN_COK,
-                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "gorsel": GORSEL_EN_COK, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
+                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "etiket": ETIKET_EN_COK, "etiket_uzun": ETIKET_EN_UZUN, "gorsel": GORSEL_EN_COK, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
     cikti["istekler"] = [[k, a] for k, a, _g in ISTEKLER]
     return cikti

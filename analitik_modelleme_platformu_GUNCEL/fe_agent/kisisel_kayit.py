@@ -117,10 +117,12 @@ class Defter(object):
     def yeni_kimlik(self):
         return uuid.uuid4().hex[:12]
 
-    def yaz(self, kullanici, kayit):
-        """Kaydi ve listeyi yazar; kayit["zaman"] simdiki zaman olur. Doner: kayit."""
+    def yaz(self, kullanici, kayit, zaman_koru=False):
+        """Kaydi ve listeyi yazar; kayit["zaman"] simdiki zaman olur (zaman_koru=True: «son degisiklik» zamani
+        ilerlemez; icerik degil yalniz etiket / sabitleme gibi bir ozellik degistiginde). Doner: kayit."""
         klasor = self._klasor(kullanici)
-        kayit["zaman"] = time.time()
+        if not (zaman_koru and kayit.get("zaman")):
+            kayit["zaman"] = time.time()
         with ks._KILIT:
             tum = self._dizin(kullanici)
             dizin = [x for x in tum if x["id"] != kayit["id"]]
