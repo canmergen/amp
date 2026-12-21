@@ -36,7 +36,7 @@ SILINENLER ve SURUMLER (Notlar'daki duzenle ayni)
     silindiyse surum olarak saklanir (en cok SURUM_EN_COK; kayit cok buyurse en eski surumler atilir). Kullanici bir
     surumu gorup ona donebilir (surum / surum_don); donerken o anki cizim de surum olur.
 
-TAHTANIN ZEMINI (gorunum): "zemin" (krem / gri / mavi ya da "#rrggbb"; yoksa beyaz), "desen" (nokta / cizgi / kare; yoksa
+TAHTANIN ZEMINI (gorunum): "zemin" (krem / gri / mavi ya da "#rrggbb"; yoksa beyaz), "desen" (nokta / cizgi / kare / milim / izo; yoksa
   duz). Varsayilan deger kayda yazilmaz.
 
 DIL MODELI (dm): kullanici bir akisi / yapiyi yaziyla anlatir; dil modeli KUTULARI ve OKLARI JSON olarak verir
@@ -95,7 +95,7 @@ GORSEL_BEKLEME = 3600           # kullanilmayan gorsel en az bu kadar (saniye) s
 SURUM_EN_COK = 10               # bir tahtanin saklanan en cok onceki surumu
 SURUM_ARALIK = 180              # iki surum arasinda en az bu kadar saniye (buyuk silmede beklenmez)
 ZEMINLER = ("krem", "gri", "mavi")
-DESENLER = ("nokta", "cizgi", "kare")
+DESENLER = ("nokta", "cizgi", "kare", "milim", "izo")      # (milim: milimetrik kagit; izo: izometrik izgara)
 _KILIT = threading.RLock()      # kaydet / gorsel_ekle ayni kaydi okuyup yazar: sirayla calisir
 
 # dil modelinin semasi

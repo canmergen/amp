@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen secili yaziya yorum yanitla cozuldu zincir secim cubugu tutamac surukle satir tasi blok tasi cogalt bos yere tikla istedigim yere yaz liste gizle genis son degisen arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar yorum yorumlar yorum yaz ekip geri bildirim yeni yenilik degisen secili yaziya yorum yanitla cozuldu zincir secim cubugu tutamac surukle satir tasi blok tasi cogalt bos yere tikla istedigim yere yaz liste gizle genis son degisen cizgili defter kareli defter noktali milimetrik kagit rengi sayfa zemini arka plan arkaplan filigran taslak markdown md indir tarih ekle bugunun tarihi saat arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
      "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
      "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
@@ -374,6 +374,14 @@ SAYFA_BILGISI = (
      "gösterilir), TIKLANINCA menü açılır: «Yukarı Taşı», «Aşağı Taşı», «Çoğalt», «Üstüne Satır Aç», «Altına Satır Aç», "
      "«Sil». Alt+Shift+yukarı / aşağı ok imlecin olduğu satırı taşır. Liste bütün olarak taşınır; her işlem tek adımda "
      "geri alınır. "
+     "SAYFA ZEMİNİ: alt satırdaki «Mod» penceresinde «Sayfa Zemini» (Düz, Çizgili, Kareli, Noktalı, Milimetrik) yazı alanını "
+     "deftere çevirir; çizgili defterde satır çizgileri ve kenar çizgisi vardır, Not modunda yazı satır çizgilerine oturur. "
+     "«Kâğıt Rengi» (Beyaz, Krem, Sarı, Mavi, Yeşil, Pembe, Gri) kâğıdın rengini değiştirir. Word modunda ayrıca «Filigran» "
+     "kutusu vardır: yazılan kısa yazı (ör. TASLAK) her kâğıdın ortasına soluk ve eğik yazılır. Zemin notla saklanır ve ortak "
+     "notta da görünür; notun içeriği ve Word / PDF çıktısı değişmez (ekran görünümüdür). "
+     "TARİH EKLEME: Alt+Shift+D imlecin olduğu yere bugünün tarihini, Alt+Shift+T tarih ve saati yazar; «/» menüsünde de vardır. "
+     "MARKDOWN: «Dışa Aktar»daki «Markdown (.md)» notu düz yazı dosyası olarak indirir (başlık, liste, tablo, kod bloğu ve "
+     "bağlantılar korunur; görseller dosyaya girmez). "
      "TABLO EKLEME: «Ekle» > «Tablo» bir pencere açar; kareli ızgarada fareyle SÜRÜKLEYEREK ya da tıklayarak satır × sütun "
      "seçilir (klavyede ok tuşları ve Enter), seçilen boyutta tablo imlecin olduğu yere eklenir (ilk satır başlıktır). Aynı "
      "pencerede «Seçili Yazıdan Tablo»: notta seçili satırlar «Tabloya Çevir» ile tabloya çevrilir (her satır bir tablo "
@@ -477,7 +485,7 @@ SAYFA_BILGISI = (
      "yazamaz (kullanıcı kopyalar ya da sayfadaki «Dil Modeli» satırını kullanır).", "notlar"),
     ("Tasarım Tahtası sayfası: ne işe yarar, nasıl kullanılır", "tasarim tahtasi cizim sema kutu ok dikdortgen elips karar kalem yazi akis diyagram png svg sema onerdir klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon kucuk resim "
      "ucgen silindir paralelkenar altigen yapiskan not silgi izgara hizala dagit grupla kilitle dondur cevir el cizimi tarama dolgu zemin kisayol katman "
-     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci hizli bagla arti bagli sekil ekle esit aralik kilavuz yakala hiza hizalama toparla komsuya uydur ayni boyut yorum rozeti sekle yorum oneriyi degistir konusarak duzelt semayi duzelt tasarimi duzelt",
+     "resim gorsel ekran goruntusu arka plan arkaplan ozel renk rgb renk kodu desen kareli noktali cizgili ic baglanti nota bagla tahtaya bagla adima git tahtada bul ara secimi png indir resim olarak kopyala bicimi kopyala yapistir sekli degistir kucuk harita isaretci hizli bagla arti bagli sekil ekle esit aralik kilavuz yakala hiza hizalama toparla komsuya uydur ayni boyut yorum rozeti sekle yorum oneriyi degistir konusarak duzelt semayi duzelt tasarimi duzelt milimetrik izometrik kareli zemin desen arka plan arkaplan tab klavyeyle sekil ekle",
      "Tasarım Tahtası, akıştan bağımsız bir çizim sayfasıdır: kullanıcı şekil, ok ve yazıyla şema çizer. ORTAK ALAN: "
      "tahtalar çalışmaya ya da kişiye kapalı değildir; uygulamayı kullanan herkes başkalarının tahtalarını soldaki «Ortak "
      "Tahtalar» seçiminde, sahibine göre gruplu ve SALT OKUNUR görür (çizim resim olarak gösterilir); «Kopyasını Al» tahtayı "
@@ -578,6 +586,9 @@ SAYFA_BILGISI = (
      "ikiye böl», «karar kutusu ekle»); istekler sırayla altta yazar, tahta kullanıcı ekleyene kadar değişmez. «Tahtaya "
      "Ekle» öneriyi çizer, «Eskisinin Yerine Koy» eski çizimi öneriyle değiştirir, «Vazgeç» atar. Tahta seçili değilken "
      "sağda son değişen beş tahta çip olarak çıkar. "
+     "ZEMİN DESENLERİ: menüdeki «Desen» seçenekleri Düz, Noktalı, Çizgili, Kareli, Milimetrik (ince ve kalın kareler) ve "
+     "İzometrik (üç yönlü çizim ızgarası); desen tahtayla saklanır ve indirilen resme girer. KLAVYEYLE BAĞLI ŞEKİL: tek şekil "
+     "seçiliyken Tab sağına, Shift+Tab altına okla bağlı yeni şekil ekler ve yazısını açar. "
      "Bu sohbet "
      "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),

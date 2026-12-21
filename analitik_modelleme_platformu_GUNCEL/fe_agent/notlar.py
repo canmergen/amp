@@ -613,11 +613,16 @@ SAYFA_BILGI_UZUN = 120                      # ust bilgi / alt bilgi yazisinin en
 STIL_ADLARI = ("normal", "b1", "b2", "b3")
 
 
+SAYFA_DESENLERI = ("cizgili", "kareli", "noktali", "milim")      # defter deseni (yoksa duz)
+KAGIT_RENKLERI = ("krem", "sari", "mavi", "yesil", "pembe", "gri")   # kagit rengi (yoksa beyaz)
+FILIGRAN_UZUN = 40
+
 def _duzen(d):
     """Notun sayfa duzeni. {"en": "tam" | "orta" | "dar" | "a4"}; bozuk / eksik deger "tam" sayilir.
     SAYFA GORUNUMU ("a4") ayarlari yalniz VARSAYILANDAN FARKLIYSA yazilir: "yon": "yatay" (varsayilan dikey),
     "kenar": "dar" | "genis" (varsayilan normal), "ust" / "alt": ust bilgi / alt bilgi yazisi (tek satir, en cok
-    SAYFA_BILGI_UZUN harf), "no": True (alt bilgide sayfa numarasi). Ayarlar Word ve PDF'e aktarmada kullanilir."""
+    SAYFA_BILGI_UZUN harf), "no": True (alt bilgide sayfa numarasi). Ayarlar Word ve PDF'e aktarmada kullanilir.
+    SAYFA ZEMINI: "desen" (SAYFA_DESENLERI), "kagit" (KAGIT_RENKLERI), "filigran" (en cok FILIGRAN_UZUN harf)."""
     d = d if isinstance(d, dict) else {}
     c = {"en": d.get("en") if d.get("en") in SAYFA_ENLERI else "tam"}
     if d.get("yon") == "yatay":
@@ -630,6 +635,15 @@ def _duzen(d):
             c[ad] = v
     if d.get("no") is True:
         c["no"] = True
+    # SAYFA ZEMINI (iki modda da): "desen" (defter deseni), "kagit" (kagit rengi); "filigran": sayfanin ortasina soluk
+    # yazilan kisa yazi (Word modunda gorunur). Yalniz varsayilandan farkliysa yazilir. Ekran gorunumudur; icerik degismez.
+    if d.get("desen") in SAYFA_DESENLERI:
+        c["desen"] = d["desen"]
+    if d.get("kagit") in KAGIT_RENKLERI:
+        c["kagit"] = d["kagit"]
+    fg = re.sub(r"\s+", " ", d["filigran"]).strip()[:FILIGRAN_UZUN] if isinstance(d.get("filigran"), str) else ""
+    if fg:
+        c["filigran"] = fg
     # STILLER: notun kendi «Normal» ve «Başlık 1 - 3» ayarlari. Yalniz VARSAYILANDAN FARKLI olan yazilir:
     # "yt" (yazi tipi), "boy", "renk" (not_icerik'teki listelerden), "italik": True, "kalin": True (normal) / False (baslik).
     stil = d.get("stil") if isinstance(d.get("stil"), dict) else {}
