@@ -7250,3 +7250,17 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - Ekranda her madde tıklanır çiptir (seçili / değil). «Seçilenleri Nota Ekle» yalnız seçili maddeleri notun SONUNA onay
   kutulu liste olarak ekler: «iş (sorumlu · zaman)». Nota yazılan satırı kod kurar. «Geri al» (Ctrl+Z) ile dönülür.
 - Yapılacak iş yoksa «Bu notta yapılacak bir iş bulunamadı» denir.
+
+## Tasarım Tahtası: şekil kitaplığı (kendi şekil gruplarını kaydet, bütün tahtalarda kullan)
+
+- Araç çubuğunun sonundaki «Öteki şekiller ve kitaplık» düğmesinin menüsünde «Kitaplığım» bölümü vardır.
+  - «Seçimi Kitaplığa Ekle»: seçili şekiller adla kaydedilir (ad kutusunda ilk şeklin yazısı önerilir; Enter kaydeder).
+    Sağ tık menüsündeki «Kitaplığa Ekle» aynı işi yapar.
+  - Kayda basınca şekiller görünen alanın ortasına YENİ kimliklerle eklenir; oklar birlikte gelen şekillere bağlı kalır.
+  - Çöp simgesi kaydı siler; önce sorulur («Evet, Sil» / «Vazgeç»). Tahtalardaki şekillere dokunulmaz.
+- Kitaplık KULLANICIYA ÖZELDİR ve bütün tahtalarında aynıdır. Tek dosyada durur:
+  `/kisisel_kayitlar/<kullanıcı>/tasarim_tahtalari/sekil_kitapligi.json` (`fe_agent/tasarim.py` → `kitaplik`,
+  `kitaplik_ekle`, `kitaplik_sil`; `islem`: `kitaplik_ekle`, `kitaplik_sil`).
+- Sınırlar: en çok 40 kayıt, bir kayıtta en çok 80 öğe, ad en çok 40 karakter. Resimler kitaplığa alınmaz (resmin dosyası
+  tahtaya bağlıdır). Kilit kaydedilmez; öğeler tahtadaki doğrulamadan (`dogrula`) geçer.
+- Kitaplık yalnız sayfa açılırken ve değişince gönderilir (her kayıtta gönderilmez).

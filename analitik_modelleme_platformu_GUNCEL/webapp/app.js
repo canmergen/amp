@@ -32054,7 +32054,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s00efd850cf", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s1760ae583b", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -33638,6 +33638,7 @@ function ttIstek(islem, ek) {
             if (j.tahtalar) TT.tahtalar = j.tahtalar;
             if (j.silinenler) TT.silinenler = j.silinenler;
             if (j.sablonlar) TT.sablonlar = j.sablonlar;
+            if (j.kitaplik) TT.kitaplik = j.kitaplik;
             if (j.sinir) TT.sinir = Object.assign({}, TT.sinir, j.sinir);
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
             else if (j.hata === true) j.hata = j.cevap || "İşlem tamamlanamadı.";
@@ -34500,6 +34501,42 @@ function ttYapistir(nokta) {
     if (kaynak !== TT.acik.id && kop.some(o => o.tur === "resim")) ttResimleriAktar(kop, id => (TT.resim[ttResimAnahtar(id, kaynak)] || {}).veri).then(ogeler => { if (ogeler.length) ttEkle(ogeler); });
     else ttEkle(kop);
 }
+/* ---- ŞEKİL KİTAPLIĞI: kullanıcının kendi şekil grupları (sunucu: tasarim.kitaplik). Bütün tahtalarında kullanılır.
+   Seçim kitaplığa adla kaydedilir; kitaplıktaki kayıt görünen alanın ortasına eklenir (yeni kimliklerle; oklar bağlı kalır). */
+const ttKitaplikUygun = sec => sec.length > 0 && !sec.some(o => o.tur === "resim") && sec.length <= (TT.sinir.kitaplik_oge || 80);
+function ttKitapligaKaydet(ad) {
+    const sec = ttSecililer();
+    if (!TT.acik || !ttKitaplikUygun(sec) || TT.kitapIs) return Promise.resolve(false);
+    TT.kitapIs = true;
+    return ttIstek("kitaplik_ekle", { id: TT.acik.id, ad: ad, ogeler: sec.map(ttKopya) }).then(j => {
+        TT.kitapIs = false;
+        if (j.tamam) { TT.hata = ""; if (TT.menu && TT.menu.tur === "sekil") { TT.menu.kitapAd = false; TT.menu.kitapHata = ""; } }
+        else if (TT.menu && TT.menu.tur === "sekil") TT.menu.kitapHata = j.hata;
+        else TT.hata = j.hata;
+        ttHataYaz(); ttMenuCiz();
+        return !!j.tamam;
+    });
+}
+function ttKitapliktanSil(kayit) {
+    return ttIstek("kitaplik_sil", { id: TT.acik.id, kayit: kayit }).then(j => { if (TT.menu && TT.menu.tur === "sekil") { TT.menu.kitapSil = null; TT.menu.kitapHata = j.tamam ? "" : j.hata; } ttMenuCiz(); return !!j.tamam; });
+}
+function ttKitapliktanEkle(k) {
+    const alan = ttEl(".tt-alan"), g = TT.acik.gorunum, s = ttSinir(k.ogeler);
+    if (!s || TT.surum) return false;
+    const mx = ((alan ? alan.clientWidth : 800) / 2 - g.x) / g.z, my = ((alan ? alan.clientHeight : 500) / 2 - g.y) / g.z;
+    const kop = ttKopyalar(k.ogeler, ttYuvarla(ttIzgara(mx - s[0] - s[2] / 2)), ttYuvarla(ttIzgara(my - s[1] - s[3] / 2)));
+    kop.forEach(o => { if (o.tohum) o.tohum = ttTohum(); });
+    return ttEkle(kop);
+}
+/* Kitaplık kaydının küçük resmi: öğeler tahtadaki çizimle aynı kodla çizilir, kutuya sığdırılır. */
+function ttKitaplikResmi(k) {
+    const s = ttSinir(k.ogeler) || [0, 0, 10, 10], bosluk = Math.max(4, Math.max(s[2], s[3]) * 0.06);
+    const svg = ttSvg("svg", { viewBox: ttN(s[0] - bosluk) + " " + ttN(s[1] - bosluk) + " " + ttN(s[2] + 2 * bosluk) + " " + ttN(s[3] + 2 * bosluk), width: 46, height: 34, "class": "tt-kitap-resim", "aria-hidden": "true", focusable: "false", preserveAspectRatio: "xMidYMid meet" });
+    const C = ttRenkler();
+    k.ogeler.forEach(o => { try { svg.appendChild(ttOgeCiz(o, C, false)); } catch (e) { /* (çizilemeyen öğe küçük resimde atlanır) */ } });
+    svg.querySelectorAll(".tt-bag-rozet").forEach(x => x.remove());
+    return svg;
+}
 /* Katman sırası: "enone" / "enarkaya" en üste / en alta; "one" / "arkaya" bir sıra. (true / false: en üst / en alt.) */
 function ttSira(mod) {
     const sec = new Set(ttSecililer().filter(o => !o.kilit).map(o => o.id)), l = TT.acik.ogeler, once = ttAni();
@@ -35171,6 +35208,48 @@ function ttMenuCiz() {
         satir("klavye", "Kısayollar", "?", () => { TT.menu = { tur: "kisayol" }; }, { sinif: "tt-kisayol-ac", acikKal: true });
     } else if (m.tur === "sekil") {
         TT_EK_SEKIL.forEach(x => satir(x[0], x[1], "", () => ttAracKoy(x[0]), { sinif: "tt-ek-sekil", secili: TT.arac === x[0] ? true : undefined }).dataset.arac = x[0]);
+        /* KİTAPLIĞIM: seçimi adla kaydet; kayda basınca tahtaya eklenir; silme iki adımlıdır */
+        ayrac();
+        const kl = TT.kitaplik || [], kb = elYap("div", "tt-kitap-bas");
+        kb.append(elYap("span", "tt-bolum-ad", "Kitaplığım"), elYap("span", "tt-menu-kisayol tt-kitap-sayi", ftBinlik(kl.length) + " / " + ftBinlik(TT.sinir.kitaplik || 40)));
+        kap.appendChild(kb);
+        if (m.kitapAd) {
+            const f = elYap("div", "tt-kitap-form"), g_ = document.createElement("input");
+            g_.type = "text"; g_.className = "tt-kitap-ad"; g_.maxLength = TT.sinir.kitaplik_ad || 40; g_.placeholder = "Şeklin adı"; g_.value = m.kitapAdDeger || ""; g_.setAttribute("aria-label", "Kitaplığa eklenecek şeklin adı");
+            g_.oninput = () => { m.kitapAdDeger = g_.value; };
+            g_.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); ttKitapligaKaydet(g_.value); } else if (e.key === "Escape") { m.kitapAd = false; ttMenuCiz(); } };
+            const eb = elYap("button", "tt-menu-dugme tt-kitap-ekle-evet", "Ekle"), vb = elYap("button", "tt-menu-dugme tt-kitap-ekle-vazgec", "Vazgeç");
+            eb.type = "button"; vb.type = "button"; eb.disabled = !!TT.kitapIs;
+            eb.onclick = () => ttKitapligaKaydet(g_.value); vb.onclick = () => { m.kitapAd = false; m.kitapHata = ""; ttMenuCiz(); };
+            f.append(g_, eb, vb);
+            kap.appendChild(f);
+            m.odak = false;
+            setTimeout(() => { if (g_.isConnected) { g_.focus({ preventScroll: true }); g_.select(); } }, 0);
+        } else {
+            const uygun = ttKitaplikUygun(sec), dolu = kl.length >= (TT.sinir.kitaplik || 40);
+            const eb = satir("arti", "Seçimi Kitaplığa Ekle", "", () => { const ilk_ = sec.find(o => o.metin); m.kitapAd = true; m.kitapAdDeger = ilk_ ? String(ilk_.metin).split("\n")[0].slice(0, TT.sinir.kitaplik_ad || 40) : ""; m.kitapHata = ""; }, { sinif: "tt-kitap-ekle", acikKal: true, kapali: !uygun || dolu });
+            eb.title = !sec.length ? "Önce kitaplığa eklenecek şekilleri seçin" : sec.some(o => o.tur === "resim") ? "Resimler kitaplığa alınmaz" : dolu ? "Kitaplık dolu; önce bir şekli silin" : !uygun ? "Seçim kitaplık için çok büyük" : "Seçili şekilleri kitaplığınıza kaydedin; bütün tahtalarınızda kullanılır";
+        }
+        if (m.kitapHata) kap.appendChild(elYap("div", "tt-kitap-hata", m.kitapHata));
+        if (!kl.length) kap.appendChild(elYap("div", "tt-kitap-bos", "Kitaplıkta şekil yok"));
+        kl.forEach(k => {
+            const st = elYap("div", "tt-kitap-satir"); st.dataset.kayit = k.id;
+            if (m.kitapSil === k.id) {
+                st.classList.add("tt-kitap-onay");
+                const eb = elYap("button", "tt-menu-dugme tt-kitap-sil-evet", "Evet, Sil"), vb = elYap("button", "tt-menu-dugme tt-kitap-sil-vazgec", "Vazgeç");
+                eb.type = "button"; vb.type = "button";
+                eb.onclick = () => ttKitapliktanSil(k.id); vb.onclick = () => { m.kitapSil = null; ttMenuCiz(); };
+                st.append(elYap("b", "tt-kitap-soru", "«" + k.ad + "» silinsin mi?"), eb, vb);
+            } else {
+                const b = elYap("button", "tt-menu-oge tt-kitap-oge"); b.type = "button"; b.setAttribute("role", "menuitem"); b.title = "«" + k.ad + "» şeklini tahtaya ekle";
+                b.append(ttKitaplikResmi(k), elYap("span", "tt-menu-ad", k.ad), elYap("kbd", "tt-menu-kisayol", ftBinlik(k.ogeler.length) + " öğe"));
+                b.onclick = () => { kapat(); ttMenuCiz(); ttKitapliktanEkle(k); };
+                const sb = elYap("button", "tt-dg tt-kitap-sil"); sb.type = "button"; sb.title = "«" + k.ad + "» şeklini kitaplıktan sil"; sb.setAttribute("aria-label", sb.title); sb.appendChild(ttIkon("cop"));
+                sb.onclick = () => { m.kitapSil = k.id; ttMenuCiz(); };
+                st.append(b, sb);
+            }
+            kap.appendChild(st);
+        });
     } else if (m.tur === "baglam") {
         const nokta = { x: m.dx, y: m.dy }, kilitli = sec.some(o => o.kilit);
         if (sec.length && !kilitli) { satir("cogalt", "Kopyala", "Ctrl+C", ttKopyala, { sinif: "tt-b-kopyala" }); satir("silgi", "Kes", "Ctrl+X", () => { ttKopyala(); ttSil(); }, { sinif: "tt-b-kes" }); }
@@ -35184,6 +35263,7 @@ function ttMenuCiz() {
             if (sec.length > 1) satir("grupla", "Grupla", "Ctrl+G", ttGrupla, { sinif: "tt-b-grupla" });
             if (sec.some(o => o.grup)) satir("coz", "Grubu Çöz", "", ttGrupCoz, { sinif: "tt-b-coz" });
             satir("kilit", "Kilitle", "", () => ttKilit(true), { sinif: "tt-b-kilitle" });
+            if (ttKitaplikUygun(sec)) { ayrac(); satir("arti", "Kitaplığa Ekle", "", () => { const ilk_ = sec.find(o => o.metin); TT.menu = { tur: "sekil", kitapAd: true, kitapAdDeger: ilk_ ? String(ilk_.metin).split("\n")[0].slice(0, TT.sinir.kitaplik_ad || 40) : "" }; }, { sinif: "tt-b-kitaplik", acikKal: true }); }
         } else if (kilitli) satir("kilitacik", "Kilidi Aç", "", () => ttKilit(false), { sinif: "tt-b-kilit-ac" });
         else { satir("tumu", "Tümünü Seç", "Ctrl+A", ttTumunuSec, { sinif: "tt-b-tumu", kapali: !TT.acik.ogeler.length }); satir("sigdir", "Sığdır", "", () => ttSigdir(), { sinif: "tt-b-sigdir" });
             satir("izgara", "Izgara", "G", ttDesenDegis, { sinif: "tt-b-izgara", secili: !!TT.acik.gorunum.desen }); }
@@ -35494,7 +35574,7 @@ function ttSayfaCiz() {
         resimGiris.onchange = () => { const f = resimGiris.files && resimGiris.files[0]; resimGiris.value = ""; ttResimEkle(f); };
         araclar.append(dg("resim", "tt-resim-btn", "Resim ekle (I). Panodaki resim Ctrl+V ile, dosya sürükleyip bırakarak da eklenir", () => resimGiris.click(), "Resim ekle"), resimGiris);
         araclar.appendChild(elYap("span", "tt-ada-ayrac"));
-        const diger = dg("sekiller", "tt-arac tt-arac-diger", "Öteki şekiller: üçgen, silindir, paralelkenar, altıgen", () => ttMenuAc("sekil"), "Öteki şekiller");
+        const diger = dg("sekiller", "tt-arac tt-arac-diger", "Öteki şekiller (üçgen, silindir, paralelkenar, altıgen) ve şekil kitaplığınız", () => ttMenuAc("sekil"), "Öteki şekiller ve kitaplık");
         diger.dataset.arac = "diger"; diger.dataset.ikon = "sekiller"; diger.setAttribute("aria-haspopup", "menu");
         araclar.appendChild(diger);
         /* sol: biçim paneli (ttPanelCiz doldurur) */

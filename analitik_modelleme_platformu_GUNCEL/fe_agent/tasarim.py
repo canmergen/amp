@@ -679,6 +679,90 @@ def calisma_semasi(durum, calisma=""):
             "yeni_sayilar": [], "zaman": time.time(), "kaynak": "calisma", "ad": ad}
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# SEKIL KITAPLIGI: kullanicinin KENDI sekil gruplari (ornegin sik cizdigi bir blok). Butun tahtalarinda kullanilir.
+# Tek dosyada durur: <kullanicinin tahta klasoru>/sekil_kitapligi.json  ->  [{"id", "ad", "ogeler", "zaman"}] (yeni ustte).
+# Ogeler tahtadaki ogelerle AYNI bicimdedir (dogrula). Resim alinmaz: resmin dosyasi tahtaya baglidir.
+# ---------------------------------------------------------------------------------------------------------------------
+KITAPLIK_DOSYASI = "sekil_kitapligi.json"
+KITAPLIK_EN_COK = 40            # bir kullanicinin kitapligindaki en cok kayit
+KITAPLIK_OGE_EN_COK = 80        # bir kayittaki en cok oge
+KITAPLIK_AD_UZUN = 40
+KITAPLIK_VARSAYILAN_AD = "Adsız Şekil"
+_KITAPLIK_KIMLIK = re.compile(r"^[a-f0-9]{12}$")
+
+
+def _kitaplik_yolu(kullanici):
+    return "%s/%s" % (DEFTER._klasor(kullanici), KITAPLIK_DOSYASI)      # pylint: disable=protected-access
+
+
+def kitaplik(kullanici):
+    """Kullanicinin sekil kitapligi (yeni eklenen ustte). Bozuk kayit atlanir."""
+    d = ks._hafiza_dosya_oku(_kitaplik_yolu(kullanici))                 # pylint: disable=protected-access
+    cikti = []
+    for x in d if isinstance(d, list) else []:
+        if isinstance(x, dict) and _KITAPLIK_KIMLIK.match(str(x.get("id") or "")) and isinstance(x.get("ogeler"), list) and x["ogeler"]:
+            cikti.append({"id": x["id"], "ad": str(x.get("ad") or KITAPLIK_VARSAYILAN_AD), "ogeler": x["ogeler"], "zaman": x.get("zaman")})
+    return cikti[:KITAPLIK_EN_COK]
+
+
+def _kitaplik_yaz(kullanici, kayitlar):
+    if not ks._hafiza_dosya_yaz(_kitaplik_yolu(kullanici), json.dumps(kayitlar, ensure_ascii=False)):    # pylint: disable=protected-access
+        raise AdimHatasi("Şekil kitaplığı kaydedilemedi; yeniden deneyin.")
+
+
+def kitaplik_ekle(kullanici, ad, ogeler):
+    """Secili ogeleri kitapliga ekler; yeni kaydin kimligini doner. Ogeler dogrulanir; kilit alinmaz; konum sol ust
+    kose (0, 0) olacak bicimde kaydirilir (kayit tahtadaki yerinden bagimsizdir)."""
+    if not isinstance(ogeler, list) or not ogeler:
+        raise AdimHatasi("Kitaplığa eklenecek bir şekil seçin.")
+    if len(ogeler) > KITAPLIK_OGE_EN_COK:
+        raise AdimHatasi("Kitaplığa bir kerede en çok %d öğe eklenebilir (seçimde %d var)." % (KITAPLIK_OGE_EN_COK, len(ogeler)))
+    if any(isinstance(o, dict) and o.get("tur") == "resim" for o in ogeler):
+        raise AdimHatasi("Seçimde resim var; resimler kitaplığa alınmaz. Resmi seçimden çıkarıp yeniden deneyin.")
+    try:
+        temiz = dogrula(ogeler)
+    except AdimHatasi as e:
+        raise AdimHatasi(str(e).replace("Tahta kaydedilemedi", "Kitaplığa eklenemedi"))
+    xs, ys = [], []
+    for o in temiz:
+        o.pop("kilit", None)
+        if o["tur"] in CIZGILER:
+            xs += [o["x1"], o["x2"]]
+            ys += [o["y1"], o["y2"]]
+        elif o["tur"] == "kalem":
+            xs += [n[0] for n in o["noktalar"]]
+            ys += [n[1] for n in o["noktalar"]]
+        else:
+            xs.append(o["x"])
+            ys.append(o["y"])
+    dx, dy = min(xs), min(ys)
+    for o in temiz:
+        if o["tur"] in CIZGILER:
+            o.update(x1=round(o["x1"] - dx, 2), y1=round(o["y1"] - dy, 2), x2=round(o["x2"] - dx, 2), y2=round(o["y2"] - dy, 2))
+        elif o["tur"] == "kalem":
+            o["noktalar"] = [[round(n[0] - dx, 2), round(n[1] - dy, 2)] for n in o["noktalar"]]
+        else:
+            o.update(x=round(o["x"] - dx, 2), y=round(o["y"] - dy, 2))
+    ad = re.sub(r"\s+", " ", str(ad or "")).strip()[:KITAPLIK_AD_UZUN] or KITAPLIK_VARSAYILAN_AD
+    with _KILIT:
+        kayitlar = kitaplik(kullanici)
+        if len(kayitlar) >= KITAPLIK_EN_COK:
+            raise AdimHatasi("Kitaplıkta en çok %d şekil saklanır; önce kullanmadığınız birini silin." % KITAPLIK_EN_COK)
+        kimlik = uuid.uuid4().hex[:12]
+        _kitaplik_yaz(kullanici, [{"id": kimlik, "ad": ad, "ogeler": temiz, "zaman": time.time()}] + kayitlar)
+    return kimlik
+
+
+def kitaplik_sil(kullanici, kimlik):
+    with _KILIT:
+        kayitlar = kitaplik(kullanici)
+        kalan = [x for x in kayitlar if x["id"] != str(kimlik or "")]
+        if len(kalan) == len(kayitlar):
+            raise AdimHatasi("Kitaplıkta bu şekil bulunamadı; silinmiş olabilir.")
+        _kitaplik_yaz(kullanici, kalan)
+
+
 def dm(kullanici, kimlik, talimat):
     """Dil modeli sema onerir. Doner: {"ogeler", "kutu", "ok", "genislik", "yukseklik", "yeni_sayilar", "zaman"}.
     Kayda yazmaz."""
@@ -736,6 +820,10 @@ def islem(kullanici, ad, govde):
         cikti["oneri"] = calisma_semasi(govde["_durum"], govde.get("_calisma"))
     elif ad == "gorsel_ekle":
         cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
+    elif ad == "kitaplik_ekle":
+        cikti["kitaplik_yeni"] = kitaplik_ekle(kullanici, govde.get("ad"), govde.get("ogeler"))
+    elif ad == "kitaplik_sil":
+        kitaplik_sil(kullanici, govde.get("kayit"))
     elif ad == "ac":
         try:
             gorsel_temizle(kullanici, kimlik)
@@ -745,7 +833,9 @@ def islem(kullanici, ad, govde):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["tahtalar"] = liste(kullanici)
     cikti["silinenler"] = silinenler(kullanici)
-    if kimlik and ad in ("gorsel_ekle", "calisma_sema"):
+    if ad in ("liste", "ac", "olustur", "kitaplik_ekle", "kitaplik_sil"):
+        cikti["kitaplik"] = kitaplik(kullanici)     # (kitaplik yalniz sayfa acilirken ve degisince gonderilir)
+    if kimlik and ad in ("gorsel_ekle", "calisma_sema", "kitaplik_ekle", "kitaplik_sil"):
         pass                                        # (yukleme cevabinda tahta geri GONDERILMEZ)
     elif kimlik and ad != "kaydet":
         cikti["acik"] = ac(kullanici, kimlik)       # (kaydette tahta geri GONDERILMEZ: buyuk olabilir, ekrandaki hali gecerlidir)
@@ -756,6 +846,7 @@ def islem(kullanici, ad, govde):
                       "metin": METIN_EN_UZUN, "renkler": list(RENKLER), "kalinliklar": list(KALINLIKLAR), "yazi_boylari": list(YAZI_BOYLARI),
                       "sekiller": list(SEKILLER), "uclar": list(UCLAR),
                       "gorsel": GORSEL_EN_COK, "gorsel_boyut": not_icerik.GORSEL_EN_BUYUK,
-                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN}
+                      "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN,
+                      "kitaplik": KITAPLIK_EN_COK, "kitaplik_oge": KITAPLIK_OGE_EN_COK, "kitaplik_ad": KITAPLIK_AD_UZUN}
     cikti["sablonlar"] = [[x[0], x[1]] for x in SABLONLAR]
     return cikti
