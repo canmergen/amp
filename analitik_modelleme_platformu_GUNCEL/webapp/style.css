@@ -8914,5 +8914,14 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .nt-formul-hata { color: var(--kirmizi); font-size: var(--fs-kucuk); }
 .nt-formul-hata[hidden] { display: none; }
 .nt-formul-dugmeler { display: flex; gap: 6px; justify-content: flex-end; }
+/* Bölümü daraltma: gizlenen bloklar, daraltılmış başlığın işareti, başlığın yanındaki üçgen */
+#not-kok .nt-metin > [data-kat-gizli] { display: none !important; }
+#not-kok .nt-metin > [data-kat]::after { content: "⋯"; margin-left: 30px; color: var(--metin-tamam); font-weight: 400; }      /* (üçgenin sağında) */
+.nt-bt-kat { position: absolute; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--metin-soluk, #888); cursor: pointer; pointer-events: auto; opacity: 0.6; }
+.nt-bt-kat:hover { background: var(--metin); color: var(--yuzey); opacity: 1; }
+.nt-bt-kat svg { width: 11px; height: 11px; transition: transform 0.12s; }
+.nt-bt-kat.kapali { opacity: 1; color: var(--kirmizi); }
+.nt-bt-kat.kapali svg { transform: rotate(-90deg); }
+.nt-bt-kat[hidden] { display: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sb1bac09dd6; }
+:root { --amp-stil-surum: s79f65b98ad; }

@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sb1bac09dd6", html: "hf881bf0e11" };
+const AMP_DOSYA_SURUM = { stil: "s79f65b98ad", html: "hf881bf0e11" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32711,6 +32711,7 @@ function ntSerile(el) {
     if (ntBosMu(el)) return "";
     const k = el.cloneNode(true);
     k.querySelectorAll("img").forEach(g => ["src", "class", "alt", "title", "draggable", "style"].forEach(n => g.removeAttribute(n)));
+    k.querySelectorAll("[data-kat], [data-kat-gizli]").forEach(x => { x.removeAttribute("data-kat"); x.removeAttribute("data-kat-gizli"); });      /* (daraltma görünümdür: kayda girmez) */
     /* (formül: yalnız kaynağı yazılır; ekrandaki çizimi ve çalışma anı nitelikleri kayda girmez) */
     k.querySelectorAll("span[data-formul]").forEach(sp => { const v = ntFormulTemiz(sp.getAttribute("data-formul")); [...sp.attributes].forEach(n => { if (n.name !== "data-formul") sp.removeAttribute(n.name); }); sp.textContent = v; });
     return k.innerHTML;
@@ -32776,6 +32777,7 @@ function ntIcCiz() {
     basliklar.forEach(h => { const b = elYap("button", "nt-ic-oge", h.textContent.replace(/\s+/g, " ").trim()); b.type = "button"; b.dataset.duzey = String(+h.tagName[1] - enUst + 1);
         b.addEventListener("mousedown", e => e.preventDefault());
         b.onclick = () => { if (!h.isConnected) { ntIcCiz(); return; }
+            ntKatGoster(h);
             const m = ntMetinEl(), olcek = m.getBoundingClientRect().height / (m.offsetHeight || 1) || 1;       /* (sayfa ölçekli çizilir: ekran pikseli / ölçek = kaydırma birimi) */
             m.scrollTop += (h.getBoundingClientRect().top - m.getBoundingClientRect().top) / olcek - 12;
             m.focus({ preventScroll: true }); const r = document.createRange(); r.selectNodeContents(h); r.collapse(false); const sc = window.getSelection(); sc.removeAllRanges(); sc.addRange(r); ntAracDurum(); };
@@ -32939,6 +32941,7 @@ function ntSayfala() {
     /* birimler: üst düzey bloklar; listenin maddeleri ayrı birimdir (uzun liste sayfalara bölünebilsin) */
     const birimler = [];
     [...m.children].forEach((c, i) => {
+        if (c.hasAttribute("data-kat-gizli")) return;                                           /* (daraltılmış bölümün blokları yer tutmaz) */
         const maddeler = /^(UL|OL)$/.test(c.tagName) ? [...c.children].filter(x => x.tagName === "LI") : [];
         if (maddeler.length > 1) { const cy = yer(c); [...c.children].forEach((li, j) => { const ly = yer(li); birimler.push({ sec: j === 0 ? [i + 1] : [i + 1, j + 1], yer: j === 0 ? [cy[0], ly[0] + ly[1] - cy[0]] : ly }); }); }
         else birimler.push({ sec: [i + 1], yer: yer(c), kes: c.tagName === "HR" && c.getAttribute("data-sayfa") === "1" });
@@ -33202,6 +33205,7 @@ function ntIcerikDegisti(gecmissiz) {
     if (NT.icAcik) { clearTimeout(NT.icZaman); NT.icZaman = setTimeout(ntIcCiz, 250); }                          /* (başlıklar değişmiş olabilir) */
     ntSinirBak(el);
     ntFormulCiz(el);
+    if (el.querySelector(":scope > [data-kat], :scope > [data-kat-gizli]")) ntKatUygula(el);
     ntBlokDuzelt(el);
     ntYapNormalle(el);
     el.classList.toggle("bos", ntBosMu(el));
@@ -34150,17 +34154,82 @@ function ntYorumKatKur(sag, metin, yazilir) {
    menü açılır (yukarı / aşağı taşı, çoğalt, üstüne / altına satır aç, sil). Alt+Shift+↑ / ↓ imlecin olduğu bloğu taşır.
    Yalnız notun ÜST düzey blokları taşınır (liste bütün olarak; yapışkan notun kendi yeri vardır). Her işlem tek adımda
    geri alınır. Tutamaç notun içeriğine YAZILMAZ (yazının üstündeki katmandadır). */
+/* ==================== BÖLÜMÜ DARALTMA (katlanır başlık) ====================
+   Bir başlığın yanındaki üçgen (ya da satır tutamacının menüsü) o başlığın ALTINDAKİ bölümü gizler / açar: bölüm, aynı ya da
+   daha üst düzeydeki bir sonraki başlığa kadar olan bloklardır. Daraltılmış başlığın sonunda «⋯» görünür. Bu yalnız
+   GÖRÜNÜMDÜR: notun içeriği değişmez, kayda ve çıktılara (Word, PDF, Markdown) bölümün tamamı girer; hangi başlıkların
+   daraltıldığı bu tarayıcıda hatırlanır (başlığın yazısıyla). İmleç gizli bir bloğa girerse (ör. daraltılmış başlığın sonunda
+   Enter) bölüm kendiliğinden açılır. Daraltılmış başlık taşınınca / çoğaltılınca / silinince bölümü de onunla gider. */
+const NT_KAT_SAKLA = "amp_not_kat";
+const ntKatBaslikMi = c => !!c && /^H[123]$/.test(c.tagName);
+function ntKatOku() { try { const v = JSON.parse(localStorage.getItem(NT_KAT_SAKLA) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } }
+function ntKatYaz(el) {
+    if (!NT.acik) return;
+    try { const v = ntKatOku(), l = [...el.querySelectorAll(":scope > [data-kat]")].map(h => h.textContent.trim().slice(0, 120)).filter(Boolean);
+        if (l.length) v[NT.acik.id] = l; else delete v[NT.acik.id];
+        const k = Object.keys(v); if (k.length > 200) k.slice(0, k.length - 200).forEach(x => delete v[x]);
+        localStorage.setItem(NT_KAT_SAKLA, JSON.stringify(v)); } catch (e) { /* saklanamadı: bu oturumda geçerli */ }
+}
+/* Not açılınca: bu tarayıcıda daraltılmış bırakılan başlıklar yeniden daraltılır. */
+function ntKatYukle(el) {
+    if (!NT.acik) return;
+    const l = ntKatOku()[NT.acik.id];
+    if (Array.isArray(l) && l.length) [...el.children].forEach(c => { if (ntKatBaslikMi(c) && l.includes(c.textContent.trim().slice(0, 120))) c.setAttribute("data-kat", "1"); });
+    ntKatUygula(el);
+}
+/* Daraltılmış başlıkların bölümlerini gizler (gizlenecek blok imleci taşıyorsa o bölüm açılır). */
+function ntKatUygula(el) {
+    if (!el) return;
+    const cocuk = [...el.children], s = window.getSelection(), imlec = s.rangeCount && el.contains(s.anchorNode) && document.activeElement === el ? ntBlokUst(el, s.anchorNode) : null;
+    cocuk.forEach(c => c.removeAttribute("data-kat-gizli"));
+    for (let i = 0; i < cocuk.length;) {
+        const c = cocuk[i];
+        if (!c.hasAttribute("data-kat")) { i++; continue; }
+        if (!ntKatBaslikMi(c)) { c.removeAttribute("data-kat"); i++; continue; }
+        const sev = +c.tagName[1];
+        let j = i + 1, ac = false;
+        while (j < cocuk.length && !(ntKatBaslikMi(cocuk[j]) && +cocuk[j].tagName[1] <= sev)) { if (cocuk[j] === imlec) ac = true; j++; }
+        if (ac || j === i + 1) { c.removeAttribute("data-kat"); i++; continue; }      /* (imleç içeride ya da gizlenecek bir şey yok: açık kalır) */
+        for (let k = i + 1; k < j; k++) cocuk[k].setAttribute("data-kat-gizli", "1");
+        i = j;
+    }
+}
+const ntKatBolum = h => { const l = []; let x = h.nextElementSibling; while (x && x.hasAttribute("data-kat-gizli")) { l.push(x); x = x.nextElementSibling; } return l; };
+function ntKatDegistir(h) {
+    const el = ntMetinEl();
+    if (!el || !ntKatBaslikMi(h) || h.parentNode !== el) return;
+    if (h.hasAttribute("data-kat")) h.removeAttribute("data-kat");
+    else { h.setAttribute("data-kat", "1"); const s = window.getSelection(); if (s.rangeCount && el.contains(s.anchorNode) && ntBlokUst(el, s.anchorNode) !== h) ntImlecKoy(h, true); }      /* (imleç bölümün içindeyse başlığa alınır) */
+    ntKatUygula(el); ntKatYaz(el);
+    if (el.dataset.en === "a4") ntSayfalaBekle();
+    ntBtYerlestir();
+}
+/* Gizli bir bloğa gidilecekse (İçindekiler, bul) onu gizleyen bölümler açılır. */
+function ntKatGoster(dugum) {
+    const el = ntMetinEl(), b = el ? ntBlokUstHam(el, dugum) : null;
+    if (!b || !b.hasAttribute("data-kat-gizli")) return;
+    let x = b, guven = 0;
+    while (x && x.hasAttribute("data-kat-gizli") && guven++ < 20) { let h = x.previousElementSibling; while (h && !h.hasAttribute("data-kat")) h = h.previousElementSibling; if (!h) break; h.removeAttribute("data-kat"); ntKatUygula(el); }
+    ntKatYaz(el);
+    if (el.dataset.en === "a4") ntSayfalaBekle();
+}
 const NT_BT = { blok: null, surukle: null, menu: false, gizle: 0, metin: null, kat: null, suruklendi: false, dinle: false };
-const ntBtBlokMu = c => !!c && c.nodeType === 1 && !c.matches("blockquote[data-not]");
+const ntBtBlokMu = c => !!c && c.nodeType === 1 && !c.matches("blockquote[data-not]") && !c.hasAttribute("data-kat-gizli");
+function ntBlokUstHam(metin, n) { while (n && n !== metin && n.parentNode !== metin) n = n.parentNode; return n && n !== metin && n.nodeType === 1 ? n : null; }
 function ntBlokUst(metin, n) { while (n && n !== metin && n.parentNode !== metin) n = n.parentNode; return n && n !== metin && ntBtBlokMu(n) ? n : null; }
 const ntBtKomsu = (b, yon) => { let x = b; do { x = yon < 0 ? x.previousElementSibling : x.nextElementSibling; } while (x && !ntBtBlokMu(x)); return x; };
 function ntBtKur(sag, metin) {
-    const kat = elYap("div", "nt-bt"), tut = elYap("button", "nt-bt-tut"), cizgi = elYap("div", "nt-bt-cizgi"), golge = elYap("div", "nt-bt-golge"), menu = elYap("div", "nt-bt-menu");
+    const kat = elYap("div", "nt-bt"), tut = elYap("button", "nt-bt-tut"), cizgi = elYap("div", "nt-bt-cizgi"), golge = elYap("div", "nt-bt-golge"), menu = elYap("div", "nt-bt-menu"), ucgen = elYap("button", "nt-bt-kat");
+    ucgen.type = "button"; ucgen.hidden = true;
+    ucgen.innerHTML = '<svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 4h8l-4 5z"/></svg>';
+    ucgen.addEventListener("mousedown", e => e.preventDefault());
+    ucgen.addEventListener("mouseenter", () => clearTimeout(NT_BT.gizle)); ucgen.addEventListener("mouseleave", ntBtGizleBekle);
+    ucgen.onclick = () => { if (NT_BT.blok) ntKatDegistir(NT_BT.blok); };
     tut.type = "button"; tut.hidden = true; tut.title = "Sürükleyerek taşıyın; tıklayınca işlemler"; tut.setAttribute("aria-label", "Satırı taşı ya da işlem seç"); tut.setAttribute("aria-haspopup", "true"); tut.setAttribute("aria-expanded", "false");
     tut.innerHTML = '<svg viewBox="0 0 14 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.5"/><circle cx="10" cy="4" r="1.5"/><circle cx="4" cy="9" r="1.5"/><circle cx="10" cy="9" r="1.5"/><circle cx="4" cy="14" r="1.5"/><circle cx="10" cy="14" r="1.5"/></svg>';
     cizgi.hidden = true; golge.hidden = true; menu.hidden = true; menu.setAttribute("role", "menu");
-    kat.append(golge, cizgi, tut, menu); sag.appendChild(kat);
-    NT_BT.blok = null; NT_BT.surukle = null; NT_BT.menu = false; NT_BT.metin = metin; NT_BT.kat = { kat: kat, tut: tut, cizgi: cizgi, golge: golge, menu: menu };
+    kat.append(golge, cizgi, tut, ucgen, menu); sag.appendChild(kat);
+    NT_BT.blok = null; NT_BT.surukle = null; NT_BT.menu = false; NT_BT.metin = metin; NT_BT.kat = { kat: kat, tut: tut, cizgi: cizgi, golge: golge, menu: menu, ucgen: ucgen };
     metin.addEventListener("mousemove", e => { if (NT_BT.surukle || NT_BT.menu || e.buttons) return;
         if (NT_BT.blok && !tut.hidden) { const t = tut.getBoundingClientRect(), y = 14 * ekranOlcegi(); if (e.clientX >= t.left - y && e.clientX <= t.right + y && e.clientY >= t.top - y && e.clientY <= t.bottom + y) { clearTimeout(NT_BT.gizle); return; } }   /* (tutamaca giderken blok değişmesin) */
         let b = ntBlokUst(metin, e.target);
@@ -34177,18 +34246,25 @@ function ntBtKur(sag, metin) {
         document.addEventListener("mousedown", e => { const k = NT_BT.kat; if (NT_BT.menu && k && !k.kat.contains(e.target)) { NT_BT.menu = false; ntBtMenuCiz(); } });
         document.addEventListener("keydown", e => { if (e.key === "Escape" && NT_BT.menu) { NT_BT.menu = false; ntBtMenuCiz(); } }); }
 }
-function ntBtGizle() { clearTimeout(NT_BT.gizle); NT_BT.blok = null; NT_BT.menu = false; ntBtMenuCiz(); ntBtYerlestir(); }
+function ntBtGizle() { clearTimeout(NT_BT.gizle); NT_BT.blok = null; NT_BT.menu = false; ntBtMenuCiz(); ntBtYerlestir(); if (NT_BT.kat && NT_BT.kat.ucgen) NT_BT.kat.ucgen.hidden = true; }
 function ntBtGizleBekle() { clearTimeout(NT_BT.gizle); NT_BT.gizle = setTimeout(() => { if (!NT_BT.menu && !NT_BT.surukle) ntBtGizle(); }, 350); }
 function ntBtYerlestir() {
     const k = NT_BT.kat, m = NT_BT.metin, b = NT_BT.blok;
     if (!k || !m || !k.kat.isConnected) return;
-    if (!b || b.parentNode !== m) { k.tut.hidden = true; k.menu.hidden = true; NT_BT.blok = null; NT_BT.menu = false; return; }
+    if (!b || b.parentNode !== m) { k.tut.hidden = true; k.menu.hidden = true; if (k.ucgen) k.ucgen.hidden = true; NT_BT.blok = null; NT_BT.menu = false; return; }
     const o = ekranOlcegi(), kr = k.kat.getBoundingClientRect(), r = b.getBoundingClientRect(), mr = m.getBoundingClientRect();
     const olc = b.offsetHeight ? r.height / b.offsetHeight : o, ilk = Math.min(r.height, (parseFloat(getComputedStyle(b).lineHeight) || 24) * olc), G = 16 * o, Y = 22 * o;
     const tablo = b.tagName === "TABLE";
     const x = Math.max(mr.left + o, r.left - G - 2 * o), y = tablo ? r.top - Y + 3 * o : r.top + (ilk - Y) / 2;
     k.tut.hidden = y + Y / 2 < mr.top || y + Y / 2 > mr.bottom;
     k.tut.style.left = ((x - kr.left) / o) + "px"; k.tut.style.top = ((y - kr.top) / o) + "px";
+    /* BAŞLIKTA: yazının hemen sağında bölümü daraltan / açan üçgen (altında daraltılacak bir şey varsa) */
+    if (k.ucgen) { const bas = ntKatBaslikMi(b), kapali = bas && b.hasAttribute("data-kat"), sonraki = bas ? b.nextElementSibling : null, varMi = kapali || (!!sonraki && !(ntKatBaslikMi(sonraki) && +sonraki.tagName[1] <= +b.tagName[1]));
+        k.ucgen.hidden = !bas || !varMi || k.tut.hidden || !!NT_BT.surukle;
+        if (!k.ucgen.hidden) { const rg = document.createRange(); rg.selectNodeContents(b); const l = rg.getClientRects(), son = l.length ? l[l.length - 1] : r, U = 18 * o;
+            k.ucgen.style.left = ((Math.min(son.right + 6 * o, mr.right - U - 4 * o) - kr.left) / o) + "px"; k.ucgen.style.top = ((son.top + (son.height - U) / 2 - kr.top) / o) + "px";
+            k.ucgen.classList.toggle("kapali", kapali); k.ucgen.setAttribute("aria-expanded", kapali ? "false" : "true");
+            k.ucgen.title = kapali ? "Bölümü aç" : "Bölümü daralt (bir sonraki başlığa kadar gizler)"; k.ucgen.setAttribute("aria-label", k.ucgen.title); } }
     if (!k.menu.hidden) { k.menu.style.left = ((x - kr.left) / o) + "px"; k.menu.style.top = ((y + Y + 2 * o - kr.top) / o) + "px";
         const mh = k.menu.offsetHeight * o; if (y + Y + mh > kr.bottom - 4 * o) k.menu.style.top = (Math.max(4, (y - mh - 2 * o - kr.top) / o)) + "px"; }   /* (altta yer yoksa tutamacın üstüne) */
 }
@@ -34196,7 +34272,10 @@ function ntBtTasi(blok, once) {
     const m = NT_BT.metin;
     if (!m || !blok || blok.parentNode !== m || once === blok) return;
     ntGecmisIsle();
-    m.insertBefore(blok, once && once.parentNode === m ? once : null);
+    const hedef = once && once.parentNode === m ? once : null, bolum = blok.hasAttribute("data-kat") ? ntKatBolum(blok) : [];
+    if (bolum.includes(hedef)) return;
+    m.insertBefore(blok, hedef);
+    bolum.forEach(x => m.insertBefore(x, hedef));                 /* (daraltılmış başlığın bölümü de onunla taşınır) */
     ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); ntBtYerlestir();
 }
 function ntBtMenuCiz() {
@@ -34213,10 +34292,12 @@ function ntBtMenuCiz() {
     const yeniSatir = nereye => { const y = ntParagrafAc(m, nereye); m.focus({ preventScroll: true }); ntImlecKoy(y); ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); NT_BT.blok = y; };
     oge("Yukarı Taşı", "yukari", () => ntBtTasi(b, once), !once);
     oge("Aşağı Taşı", "asagi", () => ntBtTasi(b, ntBtKomsu(sonra, 1)), !sonra);
-    oge("Çoğalt", "cogalt", () => { ntGecmisIsle(); const k2 = b.cloneNode(true); m.insertBefore(k2, b.nextSibling); ntIcerikDegisti(true); ntGecmisIsle(); NT_BT.blok = k2.parentNode === m ? k2 : b; });
+    const bolum = b.hasAttribute("data-kat") ? ntKatBolum(b) : [];
+    if (ntKatBaslikMi(b) && (bolum.length || (b.nextElementSibling && !(ntKatBaslikMi(b.nextElementSibling) && +b.nextElementSibling.tagName[1] <= +b.tagName[1])))) oge(bolum.length ? "Bölümü Aç" : "Bölümü Daralt", "katla", () => ntKatDegistir(b));
+    oge("Çoğalt", "cogalt", () => { ntGecmisIsle(); const sonra = (bolum.length ? bolum[bolum.length - 1] : b).nextSibling, k2 = b.cloneNode(true); m.insertBefore(k2, sonra); bolum.forEach(x => m.insertBefore(x.cloneNode(true), sonra)); ntIcerikDegisti(true); ntGecmisIsle(); NT_BT.blok = k2.parentNode === m ? k2 : b; });
     oge("Üstüne Satır Aç", "ustune", () => yeniSatir(b));
     oge("Altına Satır Aç", "altina", () => yeniSatir(b.nextSibling));
-    oge("Sil", "sil", () => { ntGecmisIsle(); b.remove(); if (ntBosMu(m) && !m.children.length) m.innerHTML = "<p><br></p>"; NT_BT.blok = null; ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); });
+    oge("Sil", "sil", () => { ntGecmisIsle(); bolum.forEach(x => x.remove()); b.remove(); if (ntBosMu(m) && !m.children.length) m.innerHTML = "<p><br></p>"; NT_BT.blok = null; ntIcerikDegisti(true); ntGecmisIsle(); ntAracDurum(); });
     ntBtYerlestir();
 }
 /* Sürükleme: 5 pikselden az oynarsa TIKLAMA sayılır (menü açılır). Bırakılacak yer: farenin üstünde olduğu bloğun ortasına
@@ -36200,6 +36281,7 @@ function ntCiz() {
         ntGorselBagla(metin, a.id);
         ntCipleriGuncelle(metin);
         ntFormulCiz(metin);
+        ntKatYukle(metin);
         ntDuzenleyiciKur(metin);
         ntTkKur(sag, metin);
         ntBtKur(sag, metin);
