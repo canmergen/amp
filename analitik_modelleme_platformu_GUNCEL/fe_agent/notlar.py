@@ -236,8 +236,29 @@ def ara(kullanici, sorgu):
     return cikti[:ARAMA_SONUC_EN_COK]
 
 
-def olustur(kullanici, ad=None):
-    kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad, AD_EN_UZUN, VARSAYILAN_AD), "metin": "", "olusturma": time.time()}
+# SABLONLAR: (kod, ad, icerik). Yalniz BASLIK iskeletidir (ornek veri yoktur); icerik kayda girmeden temizlenir.
+SABLONLAR = (
+    ("toplanti", "Toplantı Notu",
+     "<h2>Toplantı Notu</h2><p><strong>Tarih:</strong> </p><p><strong>Katılımcılar:</strong> </p><h3>Gündem</h3><ul><li><br></li></ul>"
+     "<h3>Kararlar</h3><ul><li><br></li></ul><h3>Yapılacaklar</h3><ul data-tur=\"yap\"><li data-tik=\"0\"><br></li></ul>"),
+    ("karar", "Model Karar Kaydı",
+     "<h2>Model Karar Kaydı</h2><h3>Karar</h3><p><br></p><h3>Gerekçe</h3><p><br></p><h3>Değerlendirilen seçenekler</h3>"
+     "<table><thead><tr><th>Seçenek</th><th>Artısı</th><th>Eksisi</th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr>"
+     "<tr><td><br></td><td><br></td><td><br></td></tr></tbody></table><h3>Etkisi</h3><p><br></p><h3>Sonraki adım</h3><ul data-tur=\"yap\"><li data-tik=\"0\"><br></li></ul>"),
+    ("veri", "Veri İnceleme Notu",
+     "<h2>Veri İnceleme Notu</h2><p><strong>Tablo:</strong> </p><h3>Gözlemler</h3><ul><li><br></li></ul><h3>Sorunlar</h3><ul><li><br></li></ul>"
+     "<h3>Açık sorular</h3><ul data-tur=\"yap\"><li data-tik=\"0\"><br></li></ul>"),
+    ("yapilacak", "Yapılacaklar", "<h2>Yapılacaklar</h2><ul data-tur=\"yap\"><li data-tik=\"0\"><br></li><li data-tik=\"0\"><br></li><li data-tik=\"0\"><br></li></ul>"),
+)
+
+
+def olustur(kullanici, ad=None, sablon=None):
+    """Yeni not. sablon: SABLONLAR'dan bir kod (not, sablonun baslik iskeletiyle ve adiyla acilir); yoksa bos not."""
+    s = next((x for x in SABLONLAR if x[0] == sablon), None)
+    kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad or (s[1] if s else None), AD_EN_UZUN, VARSAYILAN_AD), "metin": "", "olusturma": time.time()}
+    if s:
+        kayit["icerik"] = not_icerik.temizle(s[2])
+        kayit["metin"] = _metin(not_icerik.duz_metin(kayit["icerik"]))
     return DEFTER.yaz(kullanici, kayit)["id"]
 
 
@@ -486,7 +507,7 @@ def islem(kullanici, ad, govde):
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":
-        kimlik = olustur(kullanici, govde.get("ad"))
+        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"))
     elif ad == "kaydet":
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"), govde.get("duzen"))
     elif ad == "gorsel_ekle":
@@ -521,4 +542,5 @@ def islem(kullanici, ad, govde):
     cikti["sinir"] = {"ad": AD_EN_UZUN, "metin": METIN_EN_UZUN, "talimat": TALIMAT_EN_UZUN, "dm_metin": DM_METIN_EN_UZUN, "not": NOT_EN_COK,
                       "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN, "etiket": ETIKET_EN_COK, "etiket_uzun": ETIKET_EN_UZUN, "gorsel": GORSEL_EN_COK, "gorsel_bayt": not_icerik.GORSEL_EN_BUYUK}
     cikti["istekler"] = [[k, a] for k, a, _g in ISTEKLER]
+    cikti["sablonlar"] = [[k, a] for k, a, _i in SABLONLAR]
     return cikti

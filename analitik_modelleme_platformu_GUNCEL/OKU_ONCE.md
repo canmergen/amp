@@ -7177,3 +7177,14 @@ Asistana giden her bilgi parçası en çok 2.200 harftir (`rehber.PARCA_SINIRI`)
 bu sınırı aşınca SONU kesiliyordu: asistan o sayfaların son anlattıklarını (sürümler, çeviri, sohbetin neyi görüp neyi
 değiştiremeyeceği) bilmiyordu. Artık uzun anlatım cümle sonundan bölünür (`rehber._bol`); devamı «(devamı)» başlığıyla
 ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yazıldığı sürümden beri vardı.
+
+## Notlar ve Tasarım Tahtası: şablonlar
+
+- «Yeni Not» / «Yeni Tahta»nın yanında **«Şablon»** düğmesi: basınca şablonlar çip olarak açılır; çipe basınca kayıt
+  şablonun adıyla ve içeriğiyle açılır (ad kutusu odakta: ad hemen değiştirilebilir).
+- **Not şablonları** (`notlar.SABLONLAR`): Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar. Yalnız
+  başlık iskeletidir (örnek veri yok); içerik kayda girmeden temizleyiciden geçer.
+- **Tahta şablonları** (`tasarim.SABLONLAR`): Akış Şeması, Veri Akışı, Model Geliştirme Süreci, Karar Ağacı, Fikir
+  Panosu. Kutular ve oklar şablonda tanımlıdır; yerleşimi kod hesaplar (`yerlesim`), el çizimi tarzında gelir, çizim
+  görünen alana sığdırılır. Şemada yeni kutu türleri: `veri` (silindir), `girdi` (paralelkenar), `hazirlik` (altıgen).
+- İşlem `olustur` artık `sablon` alır; cevapta `sablonlar` (kod, ad) gelir.

@@ -96,7 +96,8 @@ SEMA_KUTU_EN_COK = 24
 SEMA_OK_EN_COK = 48
 SEMA_METIN_EN_UZUN = 80
 SEMA_OK_METIN_EN_UZUN = 30
-SEMA_TURLER = {"kutu": "kutu", "karar": "karo", "baslangic": "elips", "bitis": "elips"}      # dil modelinin turu -> sekil
+SEMA_TURLER = {"kutu": "kutu", "karar": "karo", "baslangic": "elips", "bitis": "elips",      # semadaki tur -> sekil
+               "veri": "silindir", "girdi": "paralel", "hazirlik": "altigen"}
 KUTU_G, KUTU_H, KARO_H = 200.0, 70.0, 100.0
 BOSLUK_X, BOSLUK_Y = 60.0, 80.0
 
@@ -285,8 +286,11 @@ def liste(kullanici):
     return DEFTER.liste(kullanici)
 
 
-def olustur(kullanici, ad=None):
-    kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad, AD_EN_UZUN, VARSAYILAN_AD), "ogeler": [], "gorunum": _gorunum(None), "olusturma": time.time()}
+def olustur(kullanici, ad=None, sablon=None):
+    """Yeni tahta. sablon: SABLONLAR'dan bir kod (tahta, sablonun cizimiyle ve adiyla acilir); yoksa bos tahta."""
+    s = next((x for x in SABLONLAR if x[0] == sablon), None)
+    kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad or (s[1] if s else None), AD_EN_UZUN, VARSAYILAN_AD), "ogeler": sablon_ogeleri(sablon) if s else [],
+             "gorunum": _gorunum(None), "olusturma": time.time()}
     return DEFTER.yaz(kullanici, kayit)["id"]
 
 
@@ -562,7 +566,7 @@ def yerlesim(kutular, oklar):
         x = -genislik / 2.0
         y = seviye * (KARO_H + BOSLUK_Y)
         for n in dugumler:
-            h = KARO_H if tur[n] == "karar" else KUTU_H
+            h = KARO_H if tur[n] in ("karar", "veri") else KUTU_H
             yer[n] = (round(x, 2), round(y + (KARO_H - h) / 2.0, 2), KUTU_G, h)
             x += KUTU_G + BOSLUK_X
     return yer
@@ -585,6 +589,46 @@ def sema_ogeleri(kutular, oklar):
         a, b = merkez[o["kaynak"]], merkez[o["hedef"]]
         ogeler.append({"id": uuid.uuid4().hex[:10], "tur": "ok", "renk": "siyah", "kalin": 2, "x1": round(a[0], 2), "y1": round(a[1], 2), "x2": round(b[0], 2), "y2": round(b[1], 2),
                        "bas": kimlik[o["kaynak"]], "son": kimlik[o["hedef"]], "metin": o["metin"]})
+    return dogrula(ogeler)
+
+
+# SABLONLAR: (kod, ad, kutular [(no, metin, tur)], oklar [(kaynak, hedef, metin)]). Yerlesimi kod hesaplar (yerlesim);
+# kutularin yazilari yer tutucudur, kullanici degistirir. "fikir" sablonu yapiskan notlardan olusur (sablon_ogeleri).
+SABLONLAR = (
+    ("akis", "Akış Şeması",
+     (("1", "Başla", "baslangic"), ("2", "Adım", "kutu"), ("3", "Koşul sağlandı mı?", "karar"), ("4", "Sonraki adım", "kutu"), ("5", "Düzelt", "kutu"), ("6", "Bitir", "bitis")),
+     (("1", "2", ""), ("2", "3", ""), ("3", "4", "Evet"), ("3", "5", "Hayır"), ("5", "2", ""), ("4", "6", ""))),
+    ("veri", "Veri Akışı",
+     (("1", "Kaynak tablo", "veri"), ("2", "Kaynak tablo", "veri"), ("3", "Birleştir", "kutu"), ("4", "Temizle", "hazirlik"), ("5", "Çıktı tablosu", "veri")),
+     (("1", "3", ""), ("2", "3", ""), ("3", "4", ""), ("4", "5", ""))),
+    ("model", "Model Geliştirme Süreci",
+     (("1", "Veri", "veri"), ("2", "Hazırlık", "hazirlik"), ("3", "Kural tabanlı değişken üretimi", "kutu"), ("4", "Model", "kutu"), ("5", "Yeterli mi?", "karar"), ("6", "Raporla", "bitis")),
+     (("1", "2", ""), ("2", "3", ""), ("3", "4", ""), ("4", "5", ""), ("5", "6", "Evet"), ("5", "3", "Hayır"))),
+    ("karar", "Karar Ağacı",
+     (("1", "Soru", "karar"), ("2", "Soru", "karar"), ("3", "Sonuç", "kutu"), ("4", "Sonuç", "kutu"), ("5", "Sonuç", "kutu")),
+     (("1", "2", "Evet"), ("1", "3", "Hayır"), ("2", "4", "Evet"), ("2", "5", "Hayır"))),
+    ("fikir", "Fikir Panosu", (), ()),
+)
+
+
+def sablon_ogeleri(kod):
+    """Sablonun OGELERI (el cizimi tarzinda, yerlesimi hesaplanmis). Bilinmeyen kodda bos liste."""
+    s = next((x for x in SABLONLAR if x[0] == kod), None)
+    if not s:
+        return []
+    if kod == "fikir":
+        ogeler = [{"id": uuid.uuid4().hex[:10], "tur": "yazi", "renk": "siyah", "x": 0, "y": 0, "metin": "Konu", "boy": 32}]
+        for i in range(6):
+            ogeler.append({"id": uuid.uuid4().hex[:10], "tur": "not", "renk": "siyah", "kalin": 2, "x": (i % 3) * 190, "y": 70 + (i // 3) * 190, "g": 160, "h": 160, "metin": "Fikir",
+                           "dolgu": True, "zemin": "sari"})
+    else:
+        ogeler = sema_ogeleri([{"no": n, "metin": m, "tur": t} for n, m, t in s[2]], [{"kaynak": a, "hedef": b, "metin": m} for a, b, m in s[3]])
+    for o in ogeler:                                # (tahtanin varsayilan gorunumu: el cizimi, el yazisi)
+        o.update(tarz=1, tohum=uuid.uuid4().int % 2147483000 + 1)
+        if o["tur"] in SEKILLER or o["tur"] == "yazi":
+            o["yt"] = "el"
+        if o["tur"] == "ok":
+            o["uc_son"] = "acik"
     return dogrula(ogeler)
 
 
@@ -620,7 +664,7 @@ def islem(kullanici, ad, govde):
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":
-        kimlik = olustur(kullanici, govde.get("ad"))
+        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"))
     elif ad == "kaydet":
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("ogeler"), govde.get("gorunum"))
     elif ad == "sil":
@@ -661,4 +705,5 @@ def islem(kullanici, ad, govde):
                       "sekiller": list(SEKILLER), "uclar": list(UCLAR),
                       "gorsel": GORSEL_EN_COK, "gorsel_boyut": not_icerik.GORSEL_EN_BUYUK,
                       "surum": SURUM_EN_COK, "cop_gun": kisisel_kayit.COP_GUN}
+    cikti["sablonlar"] = [[x[0], x[1]] for x in SABLONLAR]
     return cikti

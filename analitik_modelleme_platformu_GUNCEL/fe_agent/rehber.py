@@ -333,7 +333,8 @@ SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
      "ara arama bul etiket etiketle sabitle sabit suz",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
-     "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar. ARAMA: «Notlarda ara» kutusu "
+     "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
+     "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). ARAMA: «Notlarda ara» kutusu "
      "notların adında, etiketlerinde ve METNİNİN TAMAMINDA arar (birden çok sözcük yazılırsa hepsi geçmeli); sonuçta "
      "eşleşmenin geçtiği yer gösterilir. ETİKET: açık notun adının altındaki «Etiket ekle» kutusuna yazıp Enter'a "
      "basılır (bir notta en çok 8 etiket; «×» kaldırır); listenin üstündeki etiket çiplerine basınca yalnız o etiketli "
@@ -389,7 +390,9 @@ SAYFA_BILGISI = (
      "«Sil» tahtayı çöp kutusuna atar; sol alttaki «Silinenler» düğmesinden 30 gün içinde «Geri Getir» ya da «Kalıcı "
      "Sil» denir. SÜRÜMLER: tahta değiştikçe önceki halleri saklanır (en çok 10); başlıktaki «Sürümler» düğmesi listeyi "
      "açar, bir sürüme basınca tahta o sürümü gösterir (yalnız bakılır), «Bu Sürüme Dön» tahtayı o çizime döndürür "
-     "(o anki çizim de sürüm olur). Bu sohbet "
+     "(o anki çizim de sürüm olur). ŞABLON: «Yeni Tahta»nın yanındaki «Şablon» düğmesi hazır bir çizimle tahta açar "
+     "(Akış Şeması, Veri Akışı, Model Geliştirme Süreci, Karar Ağacı, Fikir Panosu); kutuların yazıları değiştirilir. "
+     "Bu sohbet "
      "açık tahtadaki şekillerin yazılarını ve okların hangi şekilden hangisine gittiğini görür (yalnız okur); çizimin "
      "yerleşimini görmez, tahtayı değiştiremez.", "tasarim"),
     ("Ana Sayfa: ne işe yarar", "ana sayfa giris kartlar model platformu asistan gosterge paneli notlar tasarim tahtasi",

@@ -7873,7 +7873,11 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .nt-kok > .gp-ust { flex: 0 0 auto; }
 .nt-govde { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 20px; padding: 0 6px 6px 0; }
 .nt-sol, .nt-sag { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.nt-sol-ust { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-3) var(--b-3) var(--b-2); }
+.nt-sol-ust { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); padding: var(--b-3) var(--b-3) var(--b-2); }
+.nt-sol-ust .nt-sayi { margin-left: auto; }
+.nt-sablon-satir { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px; margin: 0 var(--b-3) var(--b-2); }
+.nt-sablon-satir[hidden] { display: none; }
+.nt-sablon-satir .gl-cip { margin: 0; }
 .nt-ara { flex: 0 0 auto; margin: 0 var(--b-3) var(--b-2); height: 34px; padding: 0 var(--b-3); font: inherit; border: 2px solid var(--metin); border-radius: 8px; background: var(--yuzey); color: var(--metin); box-sizing: border-box; }
 .nt-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; border-top: 2px solid var(--metin); }
 .nt-liste-bos, .nt-bos { padding: var(--b-4); color: var(--metin-tamam); text-align: center; }
@@ -8218,4 +8222,4 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .tt-dm .tt-oneri-uyari { flex: 0 1 auto; }
 @media (max-width: 900px) { .tt-govde { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 22%) minmax(0, 1fr); } .tt-govde.tt-genis { grid-template-rows: minmax(0, 1fr); } .tt-kisayol-govde { grid-template-columns: 1fr; } }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sa5898ade55; }
+:root { --amp-stil-surum: s724dcc72d0; }

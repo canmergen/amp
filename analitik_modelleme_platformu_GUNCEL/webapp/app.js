@@ -32001,7 +32001,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sa5898ade55", html: "ha9808fa0ed" };
+const AMP_DOSYA_SURUM = { stil: "s724dcc72d0", html: "ha9808fa0ed" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32051,7 +32051,7 @@ else window.addEventListener("load", () => setTimeout(ampDosyaUyumuDenetle, 0));
 const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false,
              oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false, geri: null, istekler: [],
              silinenler: [], copAcik: false, kaliciOnay: null, sonSilinen: null, surumAcik: false, surum: null,
-             araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [],
+             araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
@@ -32064,6 +32064,7 @@ function ntIstek(islem, ek) {
             if (j.silinenler) NT.silinenler = j.silinenler;
             if (j.sinir) NT.sinir = j.sinir;
             if (j.istekler) NT.istekler = j.istekler;
+            if (j.sablonlar) NT.sablonlar = j.sablonlar;
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
             else if (j.hata === true) j.hata = j.cevap || "İşlem tamamlanamadı.";
             return j;
@@ -33181,18 +33182,25 @@ function ntCiz() {
     /* SOL: liste */
     const sol = elYap("div", "gp-kutu nt-sol");
     const solUst = elYap("div", "nt-sol-ust");
-    const yeni = gpDugme("Yeni Not", "nt-yeni gp-ana-btn", () => {
+    /* sablon: boş not yerine sunucudaki bir şablonun başlık iskeletiyle açılır (notlar.SABLONLAR) */
+    const yeniNot = sablon => {
         yeni.disabled = true;
-        ntBirak().then(() => ntIstek("olustur", { ad: "" })).then(j => {
-            if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; NT.ara = ""; NT.oneri = null; NT.dm = null; NT.dmHata = ""; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; }
+        NT.sablonAcik = false;
+        ntBirak().then(() => ntIstek("olustur", sablon ? { sablon: sablon } : { ad: "" })).then(j => {
+            if (j.tamam && j.acik) { NT.acik = j.acik; NT.hata = ""; NT.ara = ""; NT.araSonuc = null; NT.etiketSuz = []; NT.oneri = null; NT.dm = null; NT.dmHata = ""; NT.geri = null; NT.silOnay = false; NT.kayit = "tamam"; }
             else NT.hata = j.hata;
             ntCiz();
             const ae = ntEl(".nt-ad");
             if (j.tamam && ae) { ae.focus(); ae.select(); }
         });
-    }, "Boş bir not aç");
+    };
+    const yeni = gpDugme("Yeni Not", "nt-yeni gp-ana-btn", () => yeniNot(""), "Boş bir not aç");
     yeni.disabled = !NT.yuklendi;
-    solUst.append(yeni, elYap("span", "kts-cip gri nt-sayi", ""));
+    const sablonDugme = gpDugme("Şablon", "nt-sablon-dugme", () => { NT.sablonAcik = !NT.sablonAcik; sablonSatir.hidden = !NT.sablonAcik; sablonDugme.setAttribute("aria-expanded", NT.sablonAcik ? "true" : "false"); }, "Hazır bir şablonla not aç"), sablonSatir = elYap("div", "nt-sablon-satir");
+    sablonDugme.setAttribute("aria-expanded", NT.sablonAcik ? "true" : "false"); sablonDugme.disabled = !NT.yuklendi || !NT.sablonlar.length;
+    sablonSatir.hidden = !NT.sablonAcik; sablonSatir.setAttribute("role", "group"); sablonSatir.setAttribute("aria-label", "Not şablonları");
+    NT.sablonlar.forEach(x => { const b = elYap("button", "gl-cip gl-cip-tik nt-sablon-sec", x[1]); b.type = "button"; b.dataset.sablon = x[0]; b.title = "«" + x[1] + "» şablonuyla yeni not aç"; b.onclick = () => yeniNot(x[0]); sablonSatir.appendChild(b); });
+    solUst.append(yeni, sablonDugme, elYap("span", "kts-cip gri nt-sayi", ""));
     const ara = document.createElement("input");
     ara.type = "search"; ara.className = "nt-ara"; ara.placeholder = "Notlarda ara"; ara.value = NT.ara;
     ara.setAttribute("aria-label", "Notların adında, etiketlerinde ve metninin tamamında ara");
@@ -33201,7 +33209,7 @@ function ntCiz() {
     cop.hidden = true;
     const etiketSuz = elYap("div", "nt-etiket-suz");
     etiketSuz.setAttribute("role", "group"); etiketSuz.setAttribute("aria-label", "Etikete göre süz"); etiketSuz.hidden = true;
-    sol.append(solUst, ara, etiketSuz, elYap("div", "nt-liste"), cop);
+    sol.append(solUst, sablonSatir, ara, etiketSuz, elYap("div", "nt-liste"), cop);
     /* SAĞ: açık not */
     const sag = elYap("div", "gp-kutu nt-sag");
     const a = NT.acik;
@@ -33318,7 +33326,7 @@ const TT_AYAR = { yapis: false, kilavuz: true, genis: false, aracKilit: false, s
 const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", secili: [], gecmis: [], ileri: [],
              kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false, oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false,
              is: null, yazi: null, pano: null, panoTahta: "", cizimBekliyor: false, menu: null, kilavuz: [], bosluk: false, panelAni: "", sonTik: null,
-             resim: {}, ozelAcik: "", ozelRenkler: [], silinenler: [], copAcik: false, kaliciOnay: null, surumAcik: false, surum: null,
+             resim: {}, ozelAcik: "", ozelRenkler: [], silinenler: [], copAcik: false, kaliciOnay: null, surumAcik: false, surum: null, sablonlar: [], sablonAcik: false,
              bicim: Object.assign({}, TT_BICIM), ayar: Object.assign({}, TT_AYAR),
              sinir: { ad: 80, oge: 1500, nokta: 2000, talimat: 2000, tahta: 200, metin: { kutu: 500, elips: 500, karo: 500, ucgen: 500, silindir: 500, paralel: 500, altigen: 500, not: 1000, yazi: 2000, ok: 200, cizgi: 200 },
                       renkler: ["siyah", "gri", "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor", "pembe", "kahve", "turkuaz", "beyaz"], kalinliklar: [1, 2, 4], yazi_boylari: [12, 14, 18, 24, 32, 48],
@@ -33402,6 +33410,7 @@ function ttIstek(islem, ek) {
             j = j || {};
             if (j.tahtalar) TT.tahtalar = j.tahtalar;
             if (j.silinenler) TT.silinenler = j.silinenler;
+            if (j.sablonlar) TT.sablonlar = j.sablonlar;
             if (j.sinir) TT.sinir = Object.assign({}, TT.sinir, j.sinir);
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
             else if (j.hata === true) j.hata = j.cevap || "İşlem tamamlanamadı.";
@@ -35172,18 +35181,26 @@ function ttSayfaCiz() {
     /* SOL: tahta listesi (Notlar'la aynı düzen); başlıktaki düğmeyle gizlenir, tahta genişler */
     const sol = elYap("div", "gp-kutu nt-sol");
     const solUst = elYap("div", "nt-sol-ust");
-    const yeni = gpDugme("Yeni Tahta", "tt-yeni gp-ana-btn", () => {
+    /* sablon: boş tahta yerine sunucudaki bir şablonun çizimiyle açılır (tasarim.SABLONLAR; yerleşimi kod hesaplar) */
+    const yeniTahta = sablon => {
         yeni.disabled = true;
-        ttBirak().then(() => ttIstek("olustur", { ad: "" })).then(j => {
-            if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; } else TT.hata = j.hata;
+        TT.sablonAcik = false;
+        ttBirak().then(() => ttIstek("olustur", sablon ? { sablon: sablon } : { ad: "" })).then(j => {
+            if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; TT.copAcik = false; } else TT.hata = j.hata;
             ttSayfaCiz();
+            if (j.tamam && sablon && TT.acik) ttSigdir();
             const ae = ttEl(".tt-ad");
             if (j.tamam && ae) { ae.focus(); ae.select(); }
         });
-    }, "Boş bir tahta aç");
+    };
+    const yeni = gpDugme("Yeni Tahta", "tt-yeni gp-ana-btn", () => yeniTahta(""), "Boş bir tahta aç");
     yeni.disabled = !TT.yuklendi;
-    solUst.append(yeni, elYap("span", "kts-cip gri nt-sayi", ""));
-    sol.append(solUst, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
+    const sablonDugme = gpDugme("Şablon", "nt-sablon-dugme tt-sablon-dugme", () => { TT.sablonAcik = !TT.sablonAcik; sablonSatir.hidden = !TT.sablonAcik; sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false"); }, "Hazır bir şablonla tahta aç"), sablonSatir = elYap("div", "nt-sablon-satir tt-sablon-satir");
+    sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false"); sablonDugme.disabled = !TT.yuklendi || !TT.sablonlar.length;
+    sablonSatir.hidden = !TT.sablonAcik; sablonSatir.setAttribute("role", "group"); sablonSatir.setAttribute("aria-label", "Tahta şablonları");
+    TT.sablonlar.forEach(x => { const b = elYap("button", "gl-cip gl-cip-tik tt-sablon-sec", x[1]); b.type = "button"; b.dataset.sablon = x[0]; b.title = "«" + x[1] + "» şablonuyla yeni tahta aç"; b.onclick = () => yeniTahta(x[0]); sablonSatir.appendChild(b); });
+    solUst.append(yeni, sablonDugme, elYap("span", "kts-cip gri nt-sayi", ""));
+    sol.append(solUst, sablonSatir, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
     /* SAĞ: açık tahta */
     const sag = elYap("div", "gp-kutu nt-sag tt-sag");
     const a = TT.acik;
