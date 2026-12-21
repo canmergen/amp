@@ -8431,5 +8431,9 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .tt-isaretci { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--kirmizi); box-shadow: 0 0 0 6px rgba(213, 17, 21, 0.22); opacity: 0; pointer-events: none; transition: opacity .5s ease; z-index: 5; }
 .tt-isaretci.gorunur { opacity: 0.9; transition: opacity .08s ease; }
 .tt-kok > .tt-hata.tt-bilgi { border-color: var(--metin); background: var(--yuzey-alt); color: var(--metin); }
+/* ---- NOTLAR: bağlantı formunda «Nota Bağla» listesi ---- */
+.nt-bag-notlar { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; max-height: 96px; overflow-y: auto; }
+.nt-bag-notlar .gl-cip { margin: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-bag-not[aria-pressed="true"] { background: var(--metin); color: var(--yuzey); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s0d1fafe4d7; }
+:root { --amp-stil-surum: s6cc48fa4d5; }

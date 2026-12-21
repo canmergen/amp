@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler",
+     "ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. Notlar yalnız o kullanıcıya görünür. Solda "
      "not listesi ve arama, sağda açık notun adı ve metni vardır; «Yeni Not» boş not açar; yanındaki «Şablon» düğmesi "
      "hazır başlık iskeletiyle not açar (Toplantı Notu, Model Karar Kaydı, Veri İnceleme Notu, Yapılacaklar). DIŞA AKTARMA: "
@@ -345,6 +345,11 @@ SAYFA_BILGISI = (
      "seçilir, «Kopyala» kodu panoya alır, «Koddan Çık» ya da Ctrl+Enter bloğun altında paragraf açar; blokta Enter "
      "satır açar, Tab dört boşluk yazar. HIZLI EKLEME: boş satırın başında «/» yazınca blok türleri listelenir (başlık, "
      "liste, yapılacak, tablo, kod, alıntı, ayraç, görsel, tahta); yazdıkça süzülür, ok tuşları ve Enter ile seçilir. "
+     "TABLODA SIRALAMA VE TOPLAM: imleç tablodayken araç çubuğundaki «A → Z» / «Z → A» imlecin sütununa göre sıralar (sütun sayıysa "
+     "sayıya, değilse Türkçe alfabeye göre; başlık ve «Toplam» satırı yerinde kalır, boş hücreli satır sona gider); «Toplam Satırı» "
+     "sayı sütunlarının toplamını son satıra yazar (toplamı kod hesaplar; yeniden basınca güncellenir). Birleştirilmiş hücresi olan "
+     "tablo sıralanmaz. NOTLAR ARASI BAĞLANTI: bağlantı formundaki (Ctrl+K) «Nota Bağla» seçili yazıyı başka bir nota bağlar (seçim "
+     "yoksa notun adı yazılır); bağlantıya Ctrl ile tıklayınca o not açılır; Word / PDF çıktısında yazı olarak kalır. "
      "İÇİNDEKİLER: notun başlığındaki «İçindekiler» düğmesi açık notun başlıklarını (Başlık 1 - 3) girintili liste olarak açar; "
      "başlığa basınca not oraya kayar; not değiştikçe liste yenilenir. YAPILACAKLAR: sol alttaki «Yapılacaklar · N» düğmesi "
      "bütün notlardaki İŞARETLENMEMİŞ yapılacakları nota göre gruplanmış tek listede gösterir (N: açık iş sayısı); işe basınca "
@@ -519,12 +524,13 @@ def _gosterge_parcalari():
              "oranlar, toplam, ortalama ve korelasyon kesindir. Kişisel veri ve kimlik benzeri kolonların grafiği "
              "çizilmez. «Süzme» kartı dönem, segment ya da hedef kolonunun değerlerine göre bütün kartları süzer. Kart "
              "başlığındaki «Tahta» düğmesi kartı resim olarak bir Tasarım Tahtası'na ekler: tahta seçilir, o tahta açılır "
-             "ve kartın o andaki görünümü tahtaya konur (sonradan kendiliğinden güncellenmez).")
+             "ve kartın o andaki görünümü tahtaya konur (sonradan kendiliğinden güncellenmez). Yanındaki «Not» düğmesi kartı resim "
+             "olarak bir notun sonuna ekler: not seçilir, kartın başlığı ve resmi notun sonuna yazılır ve Notlar sayfasında o not açılır.")
     gruplar = {}
     for p in G.PALET:
         gruplar.setdefault(p["grup"], []).append("%s (%s)" % (p["ad"], p["aciklama"]))
     turler = " ".join("%s: %s." % (g, "; ".join(l)) for g, l in gruplar.items())
-    return [{"baslik": "Gösterge Paneli: ne işe yarar, nasıl kullanılır", "anahtar": "gosterge paneli pano kart hesap kapsam suzme surukle tahtaya ekle resim", "metin": genel, "sayfa": "dashboard"},
+    return [{"baslik": "Gösterge Paneli: ne işe yarar, nasıl kullanılır", "anahtar": "gosterge paneli pano kart hesap kapsam suzme surukle tahtaya ekle resim nota ekle", "metin": genel, "sayfa": "dashboard"},
             {"baslik": "Gösterge Paneli: kart (analiz) türleri", "anahtar": "gosterge paneli kart turleri grafik histogram dagilim korelasyon tek degisken analizi", "metin": turler, "sayfa": "dashboard"}]
 
 

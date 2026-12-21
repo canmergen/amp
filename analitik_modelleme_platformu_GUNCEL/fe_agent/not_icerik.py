@@ -8,7 +8,7 @@ NE
   baska yerden yapistirilan (Word, web sayfasi) icerik de sadelesir.
 
   IZINLI: p, br, h1-h3, strong / b, em / i, u, s, sup, sub, mark, span, code, pre, blockquote, ul, ol, li, hr,
-          a (href: http, https, mailto), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
+          a (href: http, https, mailto; uygulama ici: amp:not/<kimlik>, amp:tahta/<kimlik>), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
   NITELIK: a[href]; img[data-gorsel, data-en]; ul[data-tur="yap"] (yapilacak listesi); li[data-tik="0|1"];
            td / th[colspan, rowspan] (birlestirilmis hucre; 2 - 50);
            pre[data-dil] (kod blogunun dili: sql, python, r, json, kabuk);
@@ -56,7 +56,8 @@ BLOK = frozenset("p h1 h2 h3 pre blockquote ul ol li table thead tbody tr th td 
 PARAGRAF = frozenset(("p", "h1", "h2", "h3"))
 # etiket -> (kapatilacak kardesler, aramayi durduran kapsayicilar)
 _KARDES = {"li": (("li",), ("ul", "ol")), "tr": (("tr",), ("table", "thead", "tbody")), "td": (("td", "th"), ("tr", "table")), "th": (("td", "th"), ("tr", "table"))}
-_HREF = re.compile(r"^(https?://|mailto:)[^\s\"'<>`]{1,2000}$", re.I)
+# (amp:not / amp:tahta: UYGULAMA ICI baglanti: kullanicinin baska bir notu / tahtasi; hedef acilirken sunucu sahipligi yine denetler)
+_HREF = re.compile(r"^(?:(?:https?://|mailto:)[^\s\"'<>`]{1,2000}|amp:(?:not|tahta)/[a-f0-9]{8,32})$", re.I)
 
 
 class _Temizleyici(HTMLParser):

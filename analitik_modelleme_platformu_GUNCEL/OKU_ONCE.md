@@ -7554,3 +7554,18 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
   sürükleyince görünüm oraya kayar. Sunumda ve sürüm önizlemesinde gizlenir.
 - **Sunum işaretçisi** (`ttIsaretci`): sunumda fareyi izleyen kırmızı nokta; fare durunca solar; sunumdan çıkınca kalkar.
 
+## Notlar: tabloda sıralama ve toplam, notlar arası bağlantı; Gösterge Paneli kartını nota ekleme
+
+- **Sıralama** (`ntTablo("siraart" | "siraazal")`): imlecin sütununa göre. Sütunun dolu hücrelerinin hepsi sayıysa
+  (`ntSayiOku`: Türkçe yazım, binlik nokta, ondalık virgül, baştaki / sondaki %) sayıya, değilse Türkçe alfabeye göre.
+  Başlık satırları (th) üstte, ilk hücresi «Toplam» olan son satır altta kalır; boş hücreli satır sona gider; eşit
+  satırların sırası korunur. Birleştirilmiş hücresi olan tablo sıralanmaz (nedeni yazılır).
+- **Toplam Satırı** (`ntTablo("toplam")`): her sayı sütununun toplamı kodla hesaplanır (ondalık basamak sütundaki en uzun
+  ondalık kadar; tam sayıya çevrilip toplanır, kayan nokta hatası olmaz); sayı olmayan sütun boş kalır. Satır varsa
+  güncellenir. Toplam kendiliğinden güncellenmez: değer değişince yeniden basılır.
+- **Notlar arası bağlantı**: bağlantı adresi olarak `amp:not/<kimlik>` (ve `amp:tahta/<kimlik>`) kabul edilir
+  (`not_icerik._HREF`, `NT_BAG`). Bağlantı formundaki «Nota Bağla» öteki notları çip olarak listeler. Bağlantıya Ctrl ile
+  tıklayınca (`ntBagAc`) o not / tahta açılır. Dışa aktarmada iç bağlantı yazıya döner.
+- **Kartı nota ekleme** (`gpKartiNotaKoy`): karttaki «Not» düğmesi notları listeler; seçilince kartın resmi o notun görseli
+  olarak yüklenir, notun sonuna başlık + resim eklenir ve Notlar sayfasında o not açılır. Resim o andaki görünümdür.
+
