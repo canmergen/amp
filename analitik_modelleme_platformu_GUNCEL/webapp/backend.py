@@ -3014,6 +3014,16 @@ def gosterge_islem_endpoint():
         return jsonify(_hata_govdesi("gosterge_islem", e, "Gösterge paneli işlemi tamamlanamadı."))
 
 
+def _ortak_alana_tanit(kullanici):
+    """Kullaniciyi ortak alanin kullanici listesine yazar (surec basina bir kez): baskalari kayitlarinin sahibini adiyla
+    gorur. Hata verirse sayfa yine calisir."""
+    try:
+        from fe_agent import kisisel_kayit
+        kisisel_kayit.kullanici_tani(kullanici, (_kullanici_adi()[0] or "").split("@")[0])
+    except Exception as e:                              # pylint: disable=broad-except
+        _hata_kaydet("ortak_alan_tanit", e)
+
+
 @app.route("/not_islem", methods=["POST"])
 def not_islem_endpoint():
     """NOTLAR sayfasi (fe_agent/notlar.py): notlarin listesi, acilmasi, olusturulmasi, kaydi, silinmesi (silinenler,
@@ -3021,13 +3031,16 @@ def not_islem_endpoint():
     Govde: {islem, id, ad, icerik, metin, istek, talimat, kaynak, no, veri, sablon, etiketler, sabit, sorgu, bag, calisma}.
     «calisma_ozeti»: acik calismanin adim adim ozeti (kayittan; nota YAZILMAZ, sayfa imlecin oldugu yere koyar).
     Not bir calismanin bir adimina baglanabilir (bag; «bagli»: calismanin bagli notlari). Notlar
-    calismadan bagimsiz ve KULLANICIYA OZELDIR: klasor, istegi yapan kullanicinin adindan turetilir (_kullanici_on_eki);
-    istemciden kullanici bilgisi ALINMAZ."""
+    calismadan BAGIMSIZDIR. Notu yalniz SAHIBI degistirir: klasor, istegi yapan kullanicinin adindan turetilir
+    (_kullanici_on_eki); istemciden kullanici bilgisi ALINMAZ. ORTAK ALAN: baskalarinin «Yalnız Ben» yapilmamis notlari
+    salt okunur gorulur («ortak», «ortak_ac»; kopyasi «olustur» + kopya ile alinir); istemcinin gonderdigi "sahip"
+    yalniz OKUNACAK ortak kaydi gosterir, yazma yetkisi vermez."""
     from fe_agent.akis_durum import AdimHatasi
     try:
         istek = request.get_json(force=True) or {}
         from fe_agent import notlar
         kullanici = _kullanici_on_eki()
+        _ortak_alana_tanit(kullanici)
         # ADIMA BAGLI NOT: calismayi SUNUCU dogrular (kullanicinin kendi calismasi mi) ve olusturma anini ekler;
         # istemciden gelen "_calisma" alani kullanilmaz.
         istek.pop("_calisma", None)
@@ -3079,7 +3092,11 @@ def not_gorsel_endpoint():
     try:
         from fe_agent import notlar
         try:
-            veri, mime = notlar.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("not")), _temiz(request.args.get("g")))
+            sahip = _temiz(request.args.get("sahip"))    # (baskasinin ORTAK notu: «Yalnız Ben» yapilmissa bulunamaz)
+            if sahip and sahip != _kullanici_on_eki():
+                veri, mime = notlar.ortak_gorsel_oku(sahip, _temiz(request.args.get("not")), _temiz(request.args.get("g")))
+            else:
+                veri, mime = notlar.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("not")), _temiz(request.args.get("g")))
         except AdimHatasi:
             return Response("gorsel bulunamadi", status=404)
         return Response(veri, mimetype=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
@@ -3096,7 +3113,11 @@ def tasarim_gorsel_endpoint():
     try:
         from fe_agent import tasarim
         try:
-            veri, mime = tasarim.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("tahta")), _temiz(request.args.get("g")))
+            sahip = _temiz(request.args.get("sahip"))    # (baskasinin ORTAK tahtasi)
+            if sahip and sahip != _kullanici_on_eki():
+                veri, mime = tasarim.ortak_gorsel_oku(sahip, _temiz(request.args.get("tahta")), _temiz(request.args.get("g")))
+            else:
+                veri, mime = tasarim.gorsel_oku(_kullanici_on_eki(), _temiz(request.args.get("tahta")), _temiz(request.args.get("g")))
         except AdimHatasi:
             return Response("gorsel bulunamadi", status=404)
         return Response(veri, mimetype=mime, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
@@ -3155,6 +3176,7 @@ def tasarim_islem_endpoint():
         istek = request.get_json(force=True) or {}
         from fe_agent import tasarim
         kullanici = _kullanici_on_eki()
+        _ortak_alana_tanit(kullanici)
         # «Çalışmadan Çiz»: calismayi SUNUCU dogrular (kullanicinin kendi calismasi mi) ve durumunu ekler; istemciden
         # gelen "_durum" / "_calisma" alanlari kullanilmaz.
         istek.pop("_durum", None)

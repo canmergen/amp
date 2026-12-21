@@ -174,6 +174,9 @@ def _ozet(kayit):
         o["acik_is"] = acik_is
     if _bag(kayit.get("bag")):
         o["bag"] = _bag(kayit.get("bag"))
+    baglar = not_icerik.baglar(kayit.get("icerik")) if kayit.get("icerik") else []
+    if baglar:                  # (notun BAGLANDIGI notlar: «bu nota bağlananlar» listesi dosyalari okumadan cikar)
+        o["baglar"] = baglar[:60]
     return o
 
 
@@ -497,17 +500,74 @@ SABLONLAR = (
 )
 
 
-def olustur(kullanici, ad=None, sablon=None, bag=None):
+def _kopya_kaynagi(kullanici, kopya):
+    """kopya: {"sahip", "id"}. Kendi notu ya da baskasinin ORTAK notu. Doner: (sahip, kayit)."""
+    kopya = kopya if isinstance(kopya, dict) else {}
+    sahip = str(kopya.get("sahip") or "") or kullanici
+    return sahip, (DEFTER.oku(kullanici, kopya.get("id")) if sahip == kullanici else DEFTER.ortak_oku(sahip, kopya.get("id")))
+
+
+def olustur(kullanici, ad=None, sablon=None, bag=None, klasor=None, ust=None, kopya=None):
     """Yeni not. sablon: SABLONLAR'dan bir kod (not, sablonun baslik iskeletiyle ve adiyla acilir); yoksa bos not.
-    bag: notun baglanacagi adim (_bag_kur'dan gecmis)."""
+    bag: notun baglanacagi adim (_bag_kur'dan gecmis). klasor: notun konacagi klasor. ust: ALT SAYFASI olacagi not.
+    kopya: {"sahip", "id"}: not, kendi ya da baskasinin ortak notunun (sablonunun) KOPYASI olarak acilir (icerik, sayfa
+    duzeni, etiketler ve gorseller kopyalanir; surumler, adim bagi ve sabitleme kopyalanmaz)."""
     s = next((x for x in SABLONLAR if x[0] == sablon), None)
     kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad or (s[1] if s else None), AD_EN_UZUN, VARSAYILAN_AD), "metin": "", "olusturma": time.time()}
-    if s:
+    if kopya:
+        sahip, k = _kopya_kaynagi(kullanici, kopya)
+        kayit["ad"] = kisisel_kayit.temiz_ad(ad or k.get("ad"), AD_EN_UZUN, VARSAYILAN_AD)
+        kayit["icerik"] = not_icerik.temizle(_icerik(k))
+        kayit["metin"] = _metin(not_icerik.duz_metin(kayit["icerik"]))
+        if _duzen(k.get("duzen")):
+            kayit["duzen"] = _duzen(k.get("duzen"))
+        if _etiketler(k.get("etiketler")):
+            kayit["etiketler"] = _etiketler(k.get("etiketler"))
+        gorseller = []
+        for g in _gorseller(k):
+            bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(sahip, k["id"], g))
+            if bayt and kisisel_kayit._ikili_yaz(_gorsel_yolu(kullanici, kayit["id"], g), bayt):
+                gorseller.append(dict(g))
+        if gorseller:
+            kayit["gorseller"] = gorseller
+    elif s:
         kayit["icerik"] = not_icerik.temizle(s[2])
         kayit["metin"] = _metin(not_icerik.duz_metin(kayit["icerik"]))
     if _bag(bag):
         kayit["bag"] = _bag(bag)
-    return DEFTER.yaz(kullanici, kayit)["id"]
+    kimlik = DEFTER.yaz(kullanici, kayit)["id"]
+    if klasor or ust:
+        try:
+            DEFTER.tasi(kullanici, kimlik, klasor=str(klasor) if klasor else None, ust=str(ust) if ust else None)
+        except AdimHatasi:
+            pass                    # (klasor / ust not bu arada silinmis: not klasorsuz, ustsuz acilir)
+    return kimlik
+
+
+ORTAK_ALANLARI = ("id", "ad", "zaman", "uzunluk", "onizleme", "etiketler", "sablon", "sahip", "sahip_ad")
+
+
+def ortak(kullanici):
+    """Baskalarinin ortak notlari (salt okunur liste)."""
+    return [dict((k, x[k]) for k in ORTAK_ALANLARI if k in x) for x in DEFTER.ortak_liste(kullanici)]
+
+
+def ortak_ac(sahip, kimlik):
+    """Baskasinin ortak notu, SALT OKUNUR: surumler, adim bagi gonderilmez."""
+    k = DEFTER.ortak_oku(sahip, kimlik)
+    return {"id": k["id"], "ad": k.get("ad") or VARSAYILAN_AD, "metin": str(k.get("metin") or ""), "icerik": _icerik(k), "duzen": _duzen(k.get("duzen")), "zaman": k.get("zaman"),
+            "etiketler": _etiketler(k.get("etiketler")), "sahip": sahip, "sahip_ad": DEFTER.sahip_adi(sahip)}
+
+
+def ortak_gorsel_oku(sahip, kimlik, gorsel_kimligi):
+    """Baskasinin ORTAK notunun bir gorseli: (baytlar, mime)."""
+    k = DEFTER.ortak_oku(sahip, kimlik)
+    g = next((x for x in _gorseller(k) if x["id"] == str(gorsel_kimligi or "")), None)
+    bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(sahip, k["id"], g)) if g else None
+    tur = not_icerik.gorsel_turu(bayt or b"")
+    if not bayt or not tur:
+        raise AdimHatasi("Görsel bulunamadı.")
+    return bayt, tur[1]
 
 
 def _surumler(k):
@@ -856,7 +916,29 @@ def islem(kullanici, ad, govde):
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":
-        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"), _bag_kur(govde.get("bag"), govde.get("_calisma")) if govde.get("bag") else None)
+        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"), _bag_kur(govde.get("bag"), govde.get("_calisma")) if govde.get("bag") else None,
+                         klasor=govde.get("klasor"), ust=govde.get("ust"), kopya=govde.get("kopya"))
+    elif ad == "klasor_ekle":
+        cikti["klasor_yeni"] = DEFTER.klasor_ekle(kullanici, govde.get("ad"))
+        kimlik = ""
+    elif ad == "klasor_adlandir":
+        DEFTER.klasor_adlandir(kullanici, govde.get("klasor"), govde.get("ad"))
+        kimlik = ""
+    elif ad == "klasor_sil":
+        DEFTER.klasor_sil(kullanici, govde.get("klasor"))
+        kimlik = ""
+    elif ad == "tasi":              # (klasor: "" = klasorsuz; ust: "" = ust sayfasi yok; alan gonderilmediyse dokunulmaz)
+        DEFTER.tasi(kullanici, kimlik, klasor=str(govde["klasor"] or "") if "klasor" in govde else None, ust=str(govde["ust"] or "") if "ust" in govde else None)
+        kimlik = ""
+    elif ad == "isaret":            # («Yalnız Ben» / «Şablon»)
+        DEFTER.isaret(kullanici, kimlik, ozel=govde.get("ozel") if isinstance(govde.get("ozel"), bool) else None, sablon=govde.get("sablon") if isinstance(govde.get("sablon"), bool) else None)
+        kimlik = ""
+    elif ad == "ortak":
+        cikti["ortak"] = ortak(kullanici)
+        kimlik = ""
+    elif ad == "ortak_ac":
+        cikti["ortak_acik"] = ortak_ac(str(govde.get("sahip") or ""), kimlik)
+        kimlik = ""
     elif ad == "kaydet":
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("metin"), govde.get("icerik"), govde.get("duzen"))
     elif ad == "gorsel_ekle":
@@ -900,6 +982,8 @@ def islem(kullanici, ad, govde):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["notlar"] = liste(kullanici)
     cikti["silinenler"] = silinenler(kullanici)
+    if ad in ("liste", "klasor_ekle", "klasor_adlandir", "klasor_sil", "tasi", "olustur"):
+        cikti["klasorler"] = DEFTER.klasorler(kullanici)        # (klasorler yalniz sayfa acilirken ve degisince gonderilir)
     if kimlik:
         cikti["acik"] = ac(kullanici, kimlik)
     cikti["sinir"] = {"ad": AD_EN_UZUN, "metin": METIN_EN_UZUN, "talimat": TALIMAT_EN_UZUN, "dm_metin": DM_METIN_EN_UZUN, "not": NOT_EN_COK,

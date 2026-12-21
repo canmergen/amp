@@ -3,13 +3,24 @@
 
 NE
   «Notlar» (fe_agent/notlar.py) ve «Tasarım Tahtası» (fe_agent/tasarim.py) sayfalarinin ortak kayit duzeni. Kayitlar
-  calismadan BAGIMSIZDIR ve KULLANICIYA OZELDIR: her kullanici yalniz kendi klasorunu gorur.
+  calismadan BAGIMSIZDIR. Her kullanicinin kendi klasoru vardir; kaydi yalniz SAHIBI degistirir ve siler.
+
+ORTAK ALAN: uygulamayi kullanan herkes baskalarinin kayitlarini da GORUR (salt okunur; kopyasini kendi kayitlarina alir).
+  Sahibi bir kaydi «Yalnız Ben» yaparsa ("ozel": True, listede) baskasi onu goremez, acamaz, gorselini okuyamaz.
+  "sablon": True isaretli kayit herkesin «Şablon» menusunde cikar. Kullanicilar /kisisel_kayitlar/kullanicilar.json
+  dosyasinda tutulur ({"tarandi", "kullanicilar": [{"k": klasor adi, "ad": gorunen ad}]}); ozellikten ONCE kayit yazmis
+  kullanicilar ilk okumada klasor taranarak eklenir (bir kez).
 
 KAYIT (kalici klasorde; hafiza_duzeni.kisisel_klasor):
   /kisisel_kayitlar/<kullanici>/<bolum>/<KAYDIN ADI>.json      kaydin kendisi ({"id", "ad", "zaman", ...})
   /kisisel_kayitlar/<kullanici>/<bolum>/<dizin_adi>            liste: [{"id", "ad", "dosya", "zaman", ...ozet alanlari}]
   Dosyanin adi kaydin adidir (gosterge panolarindaki gibi); kayit yeniden adlandirilinca dosya da yeni adiyla yazilir,
   eskisi silinir. Dil modeli burada kullanilmaz.
+
+KLASORLER (kullanicinin kendi gruplamasi): <bolum>/klasorler.json -> [{"id", "ad"}] (kullanicinin sirasiyla). Kaydin hangi
+  klasorde oldugu ("klasor") ve hangi kaydin ALT SAYFASI oldugu ("ust") yalniz LISTEDE (dizin satirinda) tutulur: tasimak
+  kaydin dosyasini yeniden yazmaz, «son degisiklik» zamanini ilerletmez. Klasor silinince icindeki kayitlar SILINMEZ,
+  klasorsuz kalir. Var olmayan klasoru / ust kaydi gosteren satir klasorsuz / ustsuz sayilir.
 
 SILINENLER (cop kutusu; sil(kalici=False)): kayit hemen yok edilmez; listede "silindi" zamaniyla isaretlenir, dosyasi
   yerinde kalir. Ana listede gorunmez, acilamaz; silinenler() ile listelenir, geri_getir() ile doner, sil(kalici=True) ile
@@ -26,6 +37,12 @@ from fe_agent.akis_durum import AdimHatasi
 
 COP_GUN = 30                    # silinen kayit bu kadar gun saklanir
 COP_EN_COK = 50                 # bir kullanicinin bir bolumde saklanan en cok silinmis kaydi
+KLASOR_DOSYASI = "klasorler.json"
+KLASOR_EN_COK = 60              # bir kullanicinin bir bolumdeki en cok klasoru
+KLASOR_AD_UZUN = 40
+KULLANICI_DOSYASI = hafiza_duzeni.KISISEL_KLASOR + "/kullanicilar.json"
+LISTE_ISARETLERI = ("klasor", "ust", "ozel", "sablon")    # yalniz LISTEDE (dizin satirinda) duran alanlar: kayit yazilirken korunur
+_TANINAN = set()                # bu surecte kullanici listesine yazildigi bilinenler: (klasor adi, gorunen ad)
 _KULLANICI = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 _KIMLIK = re.compile(r"^[a-f0-9]{8,32}$")
 
@@ -48,6 +65,63 @@ def _ikili_oku(yol):
             return s.read()
     except Exception:           # pylint: disable=broad-except
         return None
+
+
+def _yollar():
+    """Kayit klasorundeki butun dosya yollari (kullanici taramasi icin); okunamazsa None."""
+    try:
+        from fe_agent.akis_durum import _folder
+        return list(_folder().list_paths_in_partition() or [])
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def _kullanici_kaydi():
+    d = ks._hafiza_dosya_oku(KULLANICI_DOSYASI)
+    d = d if isinstance(d, dict) else {}
+    return {"tarandi": bool(d.get("tarandi")),
+            "kullanicilar": [{"k": x["k"], "ad": str(x.get("ad") or x["k"])[:80]} for x in (d.get("kullanicilar") or [])
+                             if isinstance(x, dict) and _KULLANICI.match(str(x.get("k") or ""))]}
+
+
+def kullanici_tani(kullanici, ad=None):
+    """Kullaniciyi ortak alanin kullanici listesine yazar (surec basina bir kez; gorunen adi degistiyse gunceller)."""
+    if not _KULLANICI.match(str(kullanici or "")):
+        return
+    ad = re.sub(r"\s+", " ", str(ad or "")).strip()[:80] or kullanici
+    if (kullanici, ad) in _TANINAN:
+        return
+    with ks._KILIT:
+        d = _kullanici_kaydi()
+        x = next((y for y in d["kullanicilar"] if y["k"] == kullanici), None)
+        if not x:
+            d["kullanicilar"].append({"k": kullanici, "ad": ad})
+        elif x["ad"] != ad and ad != kullanici:
+            x["ad"] = ad
+        else:
+            _TANINAN.add((kullanici, ad))
+            return
+        if ks._hafiza_dosya_yaz(KULLANICI_DOSYASI, json.dumps(d, ensure_ascii=False)):
+            _TANINAN.add((kullanici, ad))
+
+
+def kullanicilar():
+    """Ortak alanin kullanicilari: [{"k", "ad"}]. Ilk okumada klasor taranir (ozellikten once kayit yazmis olanlar)."""
+    with ks._KILIT:
+        d = _kullanici_kaydi()
+        if not d["tarandi"]:
+            yollar = _yollar()
+            if yollar is not None:
+                var = {x["k"] for x in d["kullanicilar"]}
+                kalip = re.compile(r"^/?%s/([a-z0-9][a-z0-9-]{0,47})/" % re.escape(hafiza_duzeni.KISISEL_KLASOR.strip("/")))
+                for y in yollar:
+                    m = kalip.match(str(y))
+                    if m and m.group(1) not in var:
+                        var.add(m.group(1))
+                        d["kullanicilar"].append({"k": m.group(1), "ad": m.group(1)})
+                d["tarandi"] = True
+                ks._hafiza_dosya_yaz(KULLANICI_DOSYASI, json.dumps(d, ensure_ascii=False))
+    return d["kullanicilar"]
 
 
 def temiz_ad(ad, en_uzun, varsayilan):
@@ -129,12 +203,16 @@ class Defter(object):
             if len([x for x in dizin if not x.get("silindi")]) >= self.en_cok:
                 raise AdimHatasi("En çok %d kayıt saklanır; kullanmadığınız bir kaydı silin." % self.en_cok)
             eski = next((x.get("dosya") for x in tum if x["id"] == kayit["id"]), None)
-            dosya = hafiza_duzeni.dizin_dosyasi(tum, kayit["id"], kayit.get("ad") or self.bolum, ayrilan=(self.dizin_adi,))
+            dosya = hafiza_duzeni.dizin_dosyasi(tum, kayit["id"], kayit.get("ad") or self.bolum, ayrilan=(self.dizin_adi, KLASOR_DOSYASI))
             if not ks._hafiza_dosya_yaz("%s/%s" % (klasor, dosya), json.dumps(kayit, ensure_ascii=False, default=str)):
                 raise AdimHatasi("%s saklanamadı (kayıt klasörüne yazılamadı)." % self.tekil)
             satir = {"id": kayit["id"], "ad": kayit["ad"], "dosya": dosya, "zaman": kayit["zaman"]}
             if self.ozet:
                 satir.update(self.ozet(kayit))
+            onceki = next((x for x in tum if x["id"] == kayit["id"]), None) or {}
+            for alan in LISTE_ISARETLERI:           # (klasor, ust kayit, ozel, sablon yalniz listede durur: yazarken KORUNUR)
+                if onceki.get(alan):
+                    satir[alan] = onceki[alan]
             dizin.append(satir)
             ks._hafiza_dosya_yaz("%s/%s" % (klasor, self.dizin_adi), json.dumps(dizin, ensure_ascii=False))
             if eski and eski.lower() != dosya.lower() and "/" not in eski:
@@ -180,3 +258,143 @@ class Defter(object):
             x.pop("silindi", None)
             x["zaman"] = time.time()
             ks._hafiza_dosya_yaz("%s/%s" % (klasor, self.dizin_adi), json.dumps(tum, ensure_ascii=False))
+
+    # ---- klasorler ve alt sayfalar ---------------------------------------------------------------------------------
+    def _klasor_yolu(self, kullanici):
+        return "%s/%s" % (self._klasor(kullanici), KLASOR_DOSYASI)
+
+    def klasorler(self, kullanici):
+        """Kullanicinin klasorleri, kendi sirasiyla: [{"id", "ad"}]. Bozuk satir atlanir."""
+        d = ks._hafiza_dosya_oku(self._klasor_yolu(kullanici))
+        return [{"id": x["id"], "ad": str(x.get("ad") or "")} for x in (d if isinstance(d, list) else [])
+                if isinstance(x, dict) and _KIMLIK.match(str(x.get("id") or "")) and str(x.get("ad") or "").strip()][:KLASOR_EN_COK]
+
+    def _klasor_yaz(self, kullanici, liste):
+        if not ks._hafiza_dosya_yaz(self._klasor_yolu(kullanici), json.dumps(liste, ensure_ascii=False)):
+            raise AdimHatasi("Klasör kaydedilemedi; yeniden deneyin.")
+
+    def _klasor_adi(self, ad, liste, haric=""):
+        ad = re.sub(r"\s+", " ", str(ad or "")).strip()[:KLASOR_AD_UZUN].strip()
+        if not ad:
+            raise AdimHatasi("Klasöre bir ad verin.")
+        if any(x["ad"].lower() == ad.lower() and x["id"] != haric for x in liste):
+            raise AdimHatasi("«%s» adında bir klasör zaten var." % ad)
+        return ad
+
+    def klasor_ekle(self, kullanici, ad):
+        """Yeni klasor (sona eklenir). Doner: kimligi."""
+        with ks._KILIT:
+            liste = self.klasorler(kullanici)
+            if len(liste) >= KLASOR_EN_COK:
+                raise AdimHatasi("En çok %d klasör açılabilir." % KLASOR_EN_COK)
+            yeni = {"id": uuid.uuid4().hex[:12], "ad": self._klasor_adi(ad, liste)}
+            self._klasor_yaz(kullanici, liste + [yeni])
+        return yeni["id"]
+
+    def klasor_adlandir(self, kullanici, kimlik, ad):
+        with ks._KILIT:
+            liste = self.klasorler(kullanici)
+            k = next((x for x in liste if x["id"] == str(kimlik)), None)
+            if not k:
+                raise AdimHatasi("Klasör bulunamadı; silinmiş olabilir.")
+            k["ad"] = self._klasor_adi(ad, liste, haric=k["id"])
+            self._klasor_yaz(kullanici, liste)
+
+    def klasor_sil(self, kullanici, kimlik):
+        """Klasoru siler; icindeki kayitlar SILINMEZ, klasorsuz kalir."""
+        with ks._KILIT:
+            liste = self.klasorler(kullanici)
+            if not any(x["id"] == str(kimlik) for x in liste):
+                raise AdimHatasi("Klasör bulunamadı; silinmiş olabilir.")
+            self._klasor_yaz(kullanici, [x for x in liste if x["id"] != str(kimlik)])
+            tum = self._dizin(kullanici)
+            if any(x.get("klasor") == str(kimlik) for x in tum):
+                for x in tum:
+                    if x.get("klasor") == str(kimlik):
+                        x.pop("klasor")
+                ks._hafiza_dosya_yaz("%s/%s" % (self._klasor(kullanici), self.dizin_adi), json.dumps(tum, ensure_ascii=False))
+
+    def tasi(self, kullanici, kimlik, klasor=None, ust=None):
+        """Kaydi bir klasore / bir ust kaydin altina tasir. klasor: klasorun kimligi ya da "" (klasorsuz); None: dokunma.
+        ust: ust kaydin kimligi ya da "" (ust yok); None: dokunma. Kayit kendisinin ya da kendi alt sayfasinin altina
+        tasinamaz. Kaydin dosyasi ve «son degisiklik» zamani DEGISMEZ."""
+        with ks._KILIT:
+            tum = self._dizin(kullanici)
+            x = next((y for y in tum if y["id"] == str(kimlik) and not y.get("silindi")), None)
+            if not x:
+                raise AdimHatasi("%s bulunamadı; silinmiş olabilir." % self.tekil)
+            if klasor is not None:
+                if klasor and not any(k["id"] == str(klasor) for k in self.klasorler(kullanici)):
+                    raise AdimHatasi("Klasör bulunamadı; silinmiş olabilir.")
+                if klasor:
+                    x["klasor"] = str(klasor)
+                else:
+                    x.pop("klasor", None)
+            if ust is not None:
+                if ust:
+                    canli = {y["id"]: y for y in tum if not y.get("silindi")}
+                    if str(ust) not in canli:
+                        raise AdimHatasi("%s bulunamadı; silinmiş olabilir." % self.tekil)
+                    d, gorulen = str(ust), set()
+                    while d and d not in gorulen:           # (dongu olmasin: ust zincirinde kaydin kendisi gecemez)
+                        if d == x["id"]:
+                            raise AdimHatasi("Bir kayıt kendisinin ya da kendi alt sayfasının altına taşınamaz.")
+                        gorulen.add(d)
+                        d = (canli.get(d) or {}).get("ust") or ""
+                    x["ust"] = str(ust)
+                else:
+                    x.pop("ust", None)
+            ks._hafiza_dosya_yaz("%s/%s" % (self._klasor(kullanici), self.dizin_adi), json.dumps(tum, ensure_ascii=False))
+
+    # ---- isaretler ve ortak alan -----------------------------------------------------------------------------------
+    def isaret(self, kullanici, kimlik, ozel=None, sablon=None):
+        """Kaydin LISTEDEKI isaretleri. ozel=True: yalniz sahibi gorur (yoksa ortak alanda herkes gorur). sablon=True:
+        herkesin «Şablon» menusunde cikar. None: dokunma. Kaydin dosyasi ve «son degisiklik» zamani DEGISMEZ."""
+        with ks._KILIT:
+            tum = self._dizin(kullanici)
+            x = next((y for y in tum if y["id"] == str(kimlik) and not y.get("silindi")), None)
+            if not x:
+                raise AdimHatasi("%s bulunamadı; silinmiş olabilir." % self.tekil)
+            for alan, v in (("ozel", ozel), ("sablon", sablon)):
+                if v is True:
+                    x[alan] = True
+                elif v is False:
+                    x.pop(alan, None)
+            ks._hafiza_dosya_yaz("%s/%s" % (self._klasor(kullanici), self.dizin_adi), json.dumps(tum, ensure_ascii=False))
+
+    def ortak_liste(self, kullanici):
+        """BASKA kullanicilarin ortak (silinmemis, «Yalnız Ben» yapilmamis) kayitlari; her satirda "sahip" (klasor adi) ve
+        "sahip_ad". Klasor ve ust kayit bilgisi sahibinin kisisel duzenidir: gonderilmez. Son degisen ustte."""
+        cikti = []
+        for u in kullanicilar():
+            if u["k"] == kullanici:
+                continue
+            try:
+                satirlar = self._dizin(u["k"])
+            except AdimHatasi:
+                continue
+            for x in satirlar:
+                if x.get("silindi") or x.get("ozel"):
+                    continue
+                y = dict((k, v) for k, v in x.items() if k not in ("dosya", "klasor", "ust", "ozel"))
+                y["sahip"], y["sahip_ad"] = u["k"], u["ad"]
+                cikti.append(y)
+        return sorted(cikti, key=lambda x: -(x.get("zaman") or 0))
+
+    def ortak_oku(self, sahip, kimlik):
+        """Baska bir kullanicinin ORTAK kaydi (salt okunur). Silinmis ya da «Yalnız Ben» yapilmis kayit bulunamaz sayilir."""
+        yok = "%s bulunamadı; sahibi silmiş ya da yalnız kendine açmış olabilir." % self.tekil
+        if not _KULLANICI.match(str(sahip or "")) or not _KIMLIK.match(str(kimlik or "")):
+            raise AdimHatasi(yok)
+        tum = self._dizin(sahip)
+        x = next((y for y in tum if y["id"] == str(kimlik)), None)
+        if not x or x.get("silindi") or x.get("ozel"):
+            raise AdimHatasi(yok)
+        try:
+            return self.oku(sahip, kimlik)
+        except AdimHatasi:
+            raise AdimHatasi(yok)
+
+    def sahip_adi(self, sahip):
+        return next((u["ad"] for u in kullanicilar() if u["k"] == sahip), sahip)
+

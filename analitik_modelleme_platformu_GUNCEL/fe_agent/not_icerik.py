@@ -8,7 +8,7 @@ NE
   baska yerden yapistirilan (Word, web sayfasi) icerik de sadelesir.
 
   IZINLI: p, br, h1-h3, strong / b, em / i, u, s, sup, sub, mark, span, code, pre, blockquote, ul, ol, li, hr,
-          a (href: http, https, mailto; uygulama ici: amp:not/<kimlik>, amp:tahta/<kimlik>), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
+          a (href: http, https, mailto; uygulama ici: amp:not/<kimlik>, amp:tahta/<kimlik>; data-sayfa="1": sayfa cipi), table / thead / tbody / tr / th / td, img (yalniz data-gorsel: notun kendi gorseli).
   NITELIK: a[href]; img[data-gorsel, data-en]; ul[data-tur="yap"] (yapilacak listesi); li[data-tik="0|1"];
            td / th[colspan, rowspan] (birlestirilmis hucre; 2 - 50);
            pre[data-dil] (kod blogunun dili: sql, python, r, json, kabuk);
@@ -60,6 +60,19 @@ _KARDES = {"li": (("li",), ("ul", "ol")), "tr": (("tr",), ("table", "thead", "tb
 _HREF = re.compile(r"^(?:(?:https?://|mailto:)[^\s\"'<>`]{1,2000}|amp:(?:not|tahta)/[a-f0-9]{8,32})$", re.I)
 
 
+_IC_NOT = re.compile(r"^amp:not/([a-f0-9]{8,32})$", re.I)
+_BAG_BUL = re.compile(r'<a href="amp:not/([a-f0-9]{8,32})"', re.I)
+
+
+def baglar(icerik):
+    """Temizlenmis icerikteki BASKA NOTLARA giden baglantilarin hedefleri (kimlikler; yinelenmeden, sirasiyla)."""
+    cikti = []
+    for k in _BAG_BUL.findall(str(icerik or "")):
+        if k.lower() not in cikti:
+            cikti.append(k.lower())
+    return cikti
+
+
 class _Temizleyici(HTMLParser):
     def __init__(self):
         HTMLParser.__init__(self, convert_charrefs=True)
@@ -89,6 +102,8 @@ class _Temizleyici(HTMLParser):
             if not _HREF.match(href):
                 return                      # gecersiz baglanti: etiket atilir, yazisi kalir
             nitelik = ' href="%s" target="_blank" rel="noopener noreferrer"' % html_mod.escape(href, quote=True)
+            if a.get("data-sayfa") == "1" and _IC_NOT.match(href):      # SAYFA CIPI: baska bir nota giden baglanti (yazisi o notun adidir)
+                nitelik += ' data-sayfa="1"'
         elif tag == "img":
             kimlik, tahta = str(a.get("data-gorsel") or ""), str(a.get("data-tahta") or "")
             if _GORSEL_KIMLIK.match(kimlik):

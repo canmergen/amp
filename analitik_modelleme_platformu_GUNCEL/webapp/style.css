@@ -8059,7 +8059,6 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 /* Sayfa eni: yazı ortada, belirli genişlikte bir sütunda durur */
 .nt-metin[data-en="orta"] { padding-left: max(var(--b-4), calc(50% - 430px)); padding-right: max(var(--b-4), calc(50% - 430px)); }
 .nt-metin[data-en="dar"] { padding-left: max(var(--b-4), calc(50% - 300px)); padding-right: max(var(--b-4), calc(50% - 300px)); }
-.nt-alt { flex: 0 0 auto; display: flex; justify-content: flex-end; padding: 2px var(--b-3); color: var(--metin-tamam); font-size: var(--fs-kucuk); }
 .nt-sayac.nt-asim { color: var(--kirmizi); font-weight: 800; }
 .nt-dm { flex: 0 1 auto; min-height: 0; max-height: 46%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border-top: 2px solid var(--metin); background: var(--yuzey-alt); }
 .nt-dm:empty { display: none; }
@@ -8365,15 +8364,21 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 /* ---- NOTLAR: SAYFA SONU (hr[data-sayfa]) ---- */
 #kabuk .nt-icerik hr[data-sayfa] { position: relative; overflow: visible; height: 0; border: 0; border-top: 2px dashed var(--metin-tamam); margin: 18px 0; }
 #kabuk .nt-icerik hr[data-sayfa]::after { content: "Sayfa Sonu"; position: absolute; left: 50%; top: 0; transform: translate(-50%, -55%); padding: 0 10px; background: var(--yuzey); color: var(--metin-tamam); font-size: var(--fs-kucuk); font-weight: 700; white-space: nowrap; }
-/* ---- NOTLAR: SAYFA GÖRÜNÜMÜ («Sayfa: A4»): gri zemin üstünde A4 eninde beyaz sayfa; kenar boşluğu sayfanın içinde.
-   Sayfa ve sınır çizgileri arka plan katmanlarıdır (içerik değişmez, yazıyla birlikte kayar). Ölçüler: 1 cm = 37,8 piksel;
-   uygulamanın öteki ölçüleri gibi ekran ölçeğiyle çarpılır (--sayfa-z): sayfa ekranda gerçek boyuna yakın görünür. ---- */
-.nt-metin[data-en="a4"] { --sayfa-z: calc(var(--ekran-kat) / var(--olcek)); --sayfa-g: calc(794px * var(--sayfa-z)); --sayfa-h: calc(1123px * var(--sayfa-z)); --sayfa-k: calc(94px * var(--sayfa-z)); --sayfa-ic: calc(var(--sayfa-h) - 2 * var(--sayfa-k));
-  padding: calc(var(--sayfa-k) + 18px) max(var(--b-4), calc(50% - var(--sayfa-g) / 2 + var(--sayfa-k))) var(--sayfa-k);
+/* ---- NOTLAR: WORD MODU (kayıtta duzen.en = "a4"): gri zemin üstünde AYRI AYRI A4 kâğıtları; kenar boşluğu kâğıdın
+   içinde. Kâğıtlar ve üst / alt bilgi arka plan katmanlarıdır (içerik değişmez, yazıyla birlikte kayar); bir sayfaya
+   sığmayan blok app.js'teki ntSayfala ile sonraki kâğıda itilir. Ölçüler: 1 cm = 37,8 piksel; ekran ölçeği (--sayfa-z)
+   ve yakınlaştırma (--nt-zoom) ile çarpılır (--sayfa-zz). Yazının kendisi çocuklardaki zoom ile büyür. ---- */
+#not-kok .nt-metin > * { zoom: var(--nt-zoom, 1); }
+/* (son kâğıt tam boyunda bitsin: içeriğin altındaki boşluk; dolgu değil, çünkü dolgu yazı alanının en az boyunu büyütürdü) */
+.nt-metin[data-en="a4"]::after { content: ""; display: block; clear: both; height: var(--nt-sayfa-alt, var(--sayfa-k)); }
+.nt-metin[data-en="a4"] { --sayfa-z: calc(var(--ekran-kat) / var(--olcek)); --sayfa-zz: calc(var(--sayfa-z) * var(--nt-zoom, 1)); --sayfa-bas: 18px;
+  --sayfa-g: calc(794px * var(--sayfa-zz)); --sayfa-h: calc(1123px * var(--sayfa-zz)); --sayfa-k: calc(94px * var(--sayfa-zz)); --sayfa-ara: calc(22px * var(--sayfa-zz));
+  position: relative; overflow-x: auto;
+  padding: calc(var(--sayfa-k) + var(--sayfa-bas)) max(var(--b-4), calc(50% - var(--sayfa-g) / 2 + var(--sayfa-k))) 0;
   background:
-    repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--sayfa-ic) - 2px), rgba(128, 128, 128, 0.7) calc(var(--sayfa-ic) - 2px), rgba(128, 128, 128, 0.7) var(--sayfa-ic)) center calc(var(--sayfa-k) + 18px) / var(--sayfa-g) 100% no-repeat local,
-    linear-gradient(var(--yuzey), var(--yuzey)) center 18px / var(--sayfa-g) 100% no-repeat local,
-    linear-gradient(rgba(128, 128, 128, 0.28), rgba(128, 128, 128, 0.28)) 0 0 / 100% 100% no-repeat local,
+    var(--nt-sayfa-svg, linear-gradient(transparent, transparent)) center var(--sayfa-bas) / var(--sayfa-g) var(--nt-sayfa-svg-h, 0px) no-repeat local,
+    repeating-linear-gradient(to bottom, var(--yuzey) 0, var(--yuzey) calc(var(--sayfa-h) - 1px), rgba(0, 0, 0, 0.32) calc(var(--sayfa-h) - 1px), rgba(0, 0, 0, 0.32) var(--sayfa-h), transparent var(--sayfa-h), transparent calc(var(--sayfa-h) + var(--sayfa-ara))) center var(--sayfa-bas) / var(--sayfa-g) calc(100% - var(--sayfa-bas)) no-repeat local,
+    linear-gradient(rgba(128, 128, 128, 0.3), rgba(128, 128, 128, 0.3)) 0 0 / 100% 100% no-repeat local,
     var(--yuzey); }
 /* Sayfa görünümünde yazı BELGEDEKİ gibidir (Word / PDF'e aktarmadaki yazı tipi, boyu ve aralıkları): satırlar belgedeki
    yerlerinde kırılır, sayfa sınırı çizgisi belgedeki sayfa sonuna yakın düşer. (Düşük öncelikli seçici: yazı tipi seçilen
@@ -8385,15 +8390,10 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-metin[data-en="a4"] h2 { font-size: 1.454em; margin: .625em 0 .375em; }
 .nt-metin[data-en="a4"] h3 { font-size: 1.182em; margin: .615em 0 .308em; }
 #kabuk .nt-metin[data-en="a4"] blockquote[data-not]:not([data-yer="genis"]) { width: calc(240px * var(--sayfa-z)); }
-.nt-metin[data-en="a4"][data-yon="yatay"] { --sayfa-g: calc(1123px * var(--sayfa-z)); --sayfa-h: calc(794px * var(--sayfa-z)); }
-.nt-metin[data-en="a4"][data-kenar="dar"] { --sayfa-k: calc(48px * var(--sayfa-z)); }
-.nt-metin[data-en="a4"][data-kenar="genis"] { --sayfa-k: calc(132px * var(--sayfa-z)); }
-.nt-sayfa-satir { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: var(--b-2) var(--b-3) 0; }
-.nt-sayfa-satir[hidden] { display: none; }
-.nt-sayfa-satir .gl-cip { margin: 0; }
-.nt-sayfa-ad { font-size: var(--fs-kucuk); margin: 0 2px 0 6px; }
-.nt-sayfa-ad:first-child { margin-left: 0; }
-.nt-sayfa-giris { flex: 1 1 140px; min-width: 110px; max-width: 280px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--metin); border-radius: var(--r-1, 6px); background: var(--yuzey); color: var(--metin); font-size: var(--fs-kucuk); }
+.nt-metin[data-en="a4"][data-yon="yatay"] { --sayfa-g: calc(1123px * var(--sayfa-zz)); --sayfa-h: calc(794px * var(--sayfa-zz)); }
+.nt-metin[data-en="a4"][data-kenar="dar"] { --sayfa-k: calc(48px * var(--sayfa-zz)); }
+.nt-metin[data-en="a4"][data-kenar="genis"] { --sayfa-k: calc(132px * var(--sayfa-zz)); }
+.nt-sayfa-giris { flex: 1 1 200px; min-width: 150px; max-width: 320px; height: 28px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--metin); border-radius: var(--r-1, 6px); background: var(--yuzey); color: var(--metin); font-size: var(--fs-kucuk); }
 /* ---- NOTLAR: İÇİNDEKİLER paneli (başlıklar, düzeyine göre girintili) ve YAPILACAKLAR listesi (sol panel) ---- */
 .nt-ic-panel { flex: 0 1 auto; min-height: 0; max-height: 34%; overflow-y: auto; display: flex; flex-direction: column; padding: var(--b-2) var(--b-3); border-bottom: 2px solid var(--metin); background: var(--yuzey-alt); }
 .nt-ic-panel[hidden] { display: none; }
@@ -8450,5 +8450,57 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .as-kart h3::before { left: 50%; transform: translateX(-50%); width: 32px; }
 .as-kart p { grid-column: 1; grid-row: 3; font-size: 14.5px; line-height: 1.45; }
 .as-kart::after { grid-column: 1; grid-row: 4; justify-self: center; margin-top: 2px; padding: 2px 14px; font-size: 12.5px; }
+/* ---- NOTLAR: ŞERİT (Word'deki gibi): üstte sekmeler (Giriş, Ekle, Düzen, Görünüm), altında seçili sekmenin grupları;
+   her grubun adı altında yazar. Bağlama göre çıkan araçlar (tablo, görsel, kod, yapışkan not) şeridin altındaki satırdadır. ---- */
+.nt-serit { flex: 0 0 auto; display: flex; flex-direction: column; border-bottom: 2px solid var(--metin); background: var(--yuzey-alt); }
+.nt-serit-sekmeler { display: flex; align-items: flex-end; gap: 2px; padding: 5px var(--b-3) 0; border-bottom: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); }
+.nt-serit-sekme { margin-bottom: -1px; padding: 5px 18px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: transparent; font: inherit; font-weight: 700; color: var(--metin-tamam); cursor: pointer; }
+.nt-serit-sekme:hover { color: var(--metin); }
+.nt-serit-sekme.secili { color: var(--metin); background: var(--yuzey); border-color: var(--cizgi, rgba(0, 0, 0, 0.22)); box-shadow: inset 0 3px 0 var(--kirmizi); }
+.nt-serit-sekme:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: -2px; }
+.nt-serit .nt-arac { display: block; padding: 0; border-bottom: 0; background: var(--yuzey); }
+/* (şeridin boyu SABİTTİR: gruplar alt satıra inmez; dar ekranda şerit yana kaydırılır) */
+.nt-sp { display: flex; flex-wrap: nowrap; align-items: stretch; height: 106px; box-sizing: border-box; padding: 7px var(--b-3) 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.nt-sp > .nt-ag { flex: 0 0 auto; }
+.nt-sp[hidden] { display: none; }
+.nt-sp > .nt-ag { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0 14px; border-left: 0; }
+.nt-sp > .nt-ag:first-child { padding-left: 0; }
+.nt-sp > .nt-ag + .nt-ag { padding-left: 14px; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); }
+.nt-ag-ic { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.nt-ag-satir { display: flex; align-items: center; gap: 3px; }
+.nt-ag-ad { text-align: center; font-size: var(--fs-kucuk); color: var(--metin-tamam); white-space: nowrap; line-height: 1.2; }
+.nt-sp .nt-ab { min-width: 30px; height: 30px; }
+.nt-sp .nt-ab svg { width: 18px; height: 18px; }
+.nt-sp .nt-sec { height: 30px; }
+.nt-sp .nt-ab.nt-ab-buyuk { flex-direction: column; gap: 6px; height: 66px; min-width: 80px; padding: 4px 10px; font-weight: 600; border-color: transparent; }
+.nt-sp .nt-ab.nt-ab-buyuk svg { width: 30px; height: 30px; stroke-width: 1.6; }
+.nt-ab-yazi { font-size: var(--fs-kucuk); font-weight: 600; white-space: nowrap; line-height: 1.1; }
+/* Stiller: düğme, uygulayacağı stilin küçük örneğidir */
+.nt-sp .nt-ab-metin, .nt-sp .nt-ab-b1, .nt-sp .nt-ab-b2, .nt-sp .nt-ab-b3 { height: 56px; min-width: 92px; padding: 0 12px; border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); background: var(--yuzey); white-space: nowrap; }
+.nt-sp .nt-ab-metin { font-weight: 400; font-size: var(--fs-govde); }
+.nt-sp .nt-ab-b1 { font-size: calc(var(--fs-govde) * 1.3); }
+.nt-sp .nt-ab-b2 { font-size: calc(var(--fs-govde) * 1.15); }
+.nt-sp .nt-ab-b3 { font-size: var(--fs-govde); }
+.nt-sp .nt-ab-metin[aria-pressed="true"], .nt-sp .nt-ab-b1[aria-pressed="true"], .nt-sp .nt-ab-b2[aria-pressed="true"], .nt-sp .nt-ab-b3[aria-pressed="true"] { background: var(--yuzey); color: var(--metin); border-color: var(--metin); box-shadow: inset 0 -4px 0 var(--kirmizi); }
+.nt-sp .gl-cip { margin: 0; }
+.nt-sp .nt-zoom-yuz { min-width: 58px; border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); background: var(--yuzey); font-weight: 700; }
+/* (alçak ekranda şerit sıkışır: grup adları gizlenir, düğmeler kısalır; yazı alanına yer kalır) */
+@media (max-height: 760px) {
+  .nt-sp { height: 72px; padding-top: 4px; padding-bottom: 4px; }
+  .nt-ag-ad { display: none; }
+  .nt-sp .nt-ab.nt-ab-buyuk { height: 58px; }
+  .nt-sp .nt-ab-metin, .nt-sp .nt-ab-b1, .nt-sp .nt-ab-b2, .nt-sp .nt-ab-b3 { height: 46px; }
+}
+.nt-arac-ek { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 5px var(--b-3); border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); background: var(--yuzey-alt); }
+.nt-arac-ek[hidden] { display: none; }
+/* ALT SATIR: solda sayfa ve kelime sayısı, sağda yakınlaştırma (Word'ün durum çubuğu gibi) */
+.nt-alt { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-start; gap: 14px; padding: 3px var(--b-3); border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); color: var(--metin-tamam); font-size: var(--fs-kucuk); }
+.nt-sayfa-say[hidden] { display: none; }
+.nt-sayfa-say { font-weight: 700; color: var(--metin); }
+.nt-zoom { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.nt-zoom .nt-ab { min-width: 24px; height: 22px; font-size: var(--fs-govde); border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); }
+.nt-zoom-kaydir { width: 130px; margin: 0; accent-color: var(--kirmizi); cursor: pointer; }
+.nt-zoom-yuz-alt { min-width: 52px; height: 22px; padding: 0 6px; border: 1px solid var(--cizgi, rgba(0, 0, 0, 0.3)); border-radius: 6px; background: var(--yuzey); color: var(--metin); font: inherit; font-size: var(--fs-kucuk); font-weight: 700; cursor: pointer; }
+.nt-zoom-yuz-alt:hover { border-color: var(--metin); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s54345fe4fa; }
+:root { --amp-stil-surum: s163da19cb1; }

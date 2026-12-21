@@ -315,12 +315,57 @@ def liste(kullanici):
     return DEFTER.liste(kullanici)
 
 
-def olustur(kullanici, ad=None, sablon=None):
-    """Yeni tahta. sablon: SABLONLAR'dan bir kod (tahta, sablonun cizimiyle ve adiyla acilir); yoksa bos tahta."""
+def olustur(kullanici, ad=None, sablon=None, klasor=None, kopya=None):
+    """Yeni tahta. sablon: SABLONLAR'dan bir kod (tahta, sablonun cizimiyle ve adiyla acilir); yoksa bos tahta.
+    klasor: tahtanin konacagi klasor. kopya: {"sahip", "id"}: tahta, kendi ya da baskasinin ortak tahtasinin (sablonunun)
+    KOPYASI olarak acilir (cizim, zemin ve resimler kopyalanir; surumler kopyalanmaz)."""
     s = next((x for x in SABLONLAR if x[0] == sablon), None)
     kayit = {"id": DEFTER.yeni_kimlik(), "ad": kisisel_kayit.temiz_ad(ad or (s[1] if s else None), AD_EN_UZUN, VARSAYILAN_AD), "ogeler": sablon_ogeleri(sablon) if s else [],
              "gorunum": _gorunum(None), "olusturma": time.time()}
-    return DEFTER.yaz(kullanici, kayit)["id"]
+    if kopya:
+        kopya = kopya if isinstance(kopya, dict) else {}
+        sahip = str(kopya.get("sahip") or "") or kullanici
+        k = DEFTER.oku(kullanici, kopya.get("id")) if sahip == kullanici else DEFTER.ortak_oku(sahip, kopya.get("id"))
+        kayit["ad"] = kisisel_kayit.temiz_ad(ad or k.get("ad"), AD_EN_UZUN, VARSAYILAN_AD)
+        kayit["ogeler"] = dogrula(k.get("ogeler") or [])
+        kayit["gorunum"] = _gorunum(k.get("gorunum"))
+        gorseller = []
+        for g in _gorseller(k):
+            bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(sahip, k["id"], g))
+            if bayt and kisisel_kayit._ikili_yaz(_gorsel_yolu(kullanici, kayit["id"], g), bayt):
+                gorseller.append(dict(g))
+        if gorseller:
+            kayit["gorseller"] = gorseller
+    kimlik = DEFTER.yaz(kullanici, kayit)["id"]
+    if klasor:
+        try:
+            DEFTER.tasi(kullanici, kimlik, klasor=str(klasor))
+        except AdimHatasi:
+            pass                    # (klasor bu arada silinmis: tahta klasorsuz acilir)
+    return kimlik
+
+
+ORTAK_ALANLARI = ("id", "ad", "zaman", "oge", "sablon", "sahip", "sahip_ad")
+
+
+def ortak(kullanici):
+    """Baskalarinin ortak tahtalari (salt okunur liste)."""
+    return [dict((k, x[k]) for k in ORTAK_ALANLARI if k in x) for x in DEFTER.ortak_liste(kullanici)]
+
+
+def _onizleme(k):
+    return {"id": k["id"], "ad": k["ad"], "ogeler": k.get("ogeler") or [], "gorunum": {x: v for x, v in (k.get("gorunum") or {}).items() if x in ("zemin", "desen")}, "zaman": k.get("zaman")}
+
+
+def ortak_gorsel_oku(sahip, kimlik, gorsel_kimligi):
+    """Baskasinin ORTAK tahtasinin bir resmi: (baytlar, mime)."""
+    k = DEFTER.ortak_oku(sahip, kimlik)
+    g = next((x for x in _gorseller(k) if x["id"] == str(gorsel_kimligi or "")), None)
+    bayt = kisisel_kayit._ikili_oku(_gorsel_yolu(sahip, k["id"], g)) if g else None
+    tur = not_icerik.gorsel_turu(bayt or b"")
+    if not bayt or not tur:
+        raise AdimHatasi("Resim bulunamadı.")
+    return bayt, tur[1]
 
 
 def _surumler(k):
@@ -1091,7 +1136,25 @@ def islem(kullanici, ad, govde):
     kimlik = str(govde.get("id") or "")
     cikti = {}
     if ad == "olustur":
-        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"))
+        kimlik = olustur(kullanici, govde.get("ad"), govde.get("sablon"), klasor=govde.get("klasor"), kopya=govde.get("kopya"))
+    elif ad == "klasor_ekle":
+        cikti["klasor_yeni"] = DEFTER.klasor_ekle(kullanici, govde.get("ad"))
+        kimlik = ""
+    elif ad == "klasor_adlandir":
+        DEFTER.klasor_adlandir(kullanici, govde.get("klasor"), govde.get("ad"))
+        kimlik = ""
+    elif ad == "klasor_sil":
+        DEFTER.klasor_sil(kullanici, govde.get("klasor"))
+        kimlik = ""
+    elif ad == "tasi":
+        DEFTER.tasi(kullanici, kimlik, klasor=str(govde.get("klasor") or ""))
+        kimlik = ""
+    elif ad == "isaret":            # («Yalnız Ben» / «Şablon»)
+        DEFTER.isaret(kullanici, kimlik, ozel=govde.get("ozel") if isinstance(govde.get("ozel"), bool) else None, sablon=govde.get("sablon") if isinstance(govde.get("sablon"), bool) else None)
+        kimlik = ""
+    elif ad == "ortak":
+        cikti["ortak"] = ortak(kullanici)
+        kimlik = ""
     elif ad == "kaydet":
         kaydet(kullanici, kimlik, govde.get("ad"), govde.get("ogeler"), govde.get("gorunum"))
     elif ad == "sil":
@@ -1111,8 +1174,10 @@ def islem(kullanici, ad, govde):
         cikti["oneri"] = dm(kullanici, kimlik, govde.get("talimat"))
     elif ad == "onizleme":
         # (nota gomulu tahtanin kucuk resmi icin: yalniz OKUR; tahta «acilmis» sayilmaz, gorselleri ayiklanmaz)
-        k = DEFTER.oku(kullanici, kimlik)
-        return {"onizleme": {"id": k["id"], "ad": k["ad"], "ogeler": k.get("ogeler") or [], "gorunum": {x: v for x, v in (k.get("gorunum") or {}).items() if x in ("zemin", "desen")}, "zaman": k.get("zaman")}}
+        # (sahip: baskasinin ORTAK tahtasi; salt okunur gosterim ve ortak notlardaki gomulu tahta icin)
+        sahip = str(govde.get("sahip") or "")
+        k = DEFTER.ortak_oku(sahip, kimlik) if sahip and sahip != kullanici else DEFTER.oku(kullanici, kimlik)
+        return {"onizleme": dict(_onizleme(k), **({"sahip": sahip, "sahip_ad": DEFTER.sahip_adi(sahip)} if sahip and sahip != kullanici else {}))}
     elif ad == "acikla":
         cikti["aciklama"] = acikla(kullanici, kimlik, govde.get("ogeler"))
     elif ad == "duzelt":
@@ -1137,6 +1202,8 @@ def islem(kullanici, ad, govde):
         raise AdimHatasi("Bilinmeyen işlem.")
     cikti["tahtalar"] = liste(kullanici)
     cikti["silinenler"] = silinenler(kullanici)
+    if ad in ("liste", "klasor_ekle", "klasor_adlandir", "klasor_sil", "tasi", "olustur"):
+        cikti["klasorler"] = DEFTER.klasorler(kullanici)    # (klasorler yalniz sayfa acilirken ve degisince gonderilir)
     if ad in ("liste", "ac", "olustur", "kitaplik_ekle", "kitaplik_sil"):
         cikti["kitaplik"] = kitaplik(kullanici)     # (kitaplik yalniz sayfa acilirken ve degisince gonderilir)
     if kimlik and ad in ("gorsel_ekle", "calisma_sema", "kitaplik_ekle", "kitaplik_sil", "acikla", "duzelt"):
