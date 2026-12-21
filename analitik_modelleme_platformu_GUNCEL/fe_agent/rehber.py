@@ -331,7 +331,7 @@ KURAL_URETIM = (
 # (baslik, anahtar sozcukler, metin, sayfanin kodu)
 SAYFA_BILGISI = (
     ("Notlar sayfası: ne işe yarar, nasıl kullanılır", "notlar not al yaz kaydet ozetle toparla maddelere ayir cevir yazim duzelt silinen geri getir surum dil modeli oneri baslik kalin liste yapilacak tablo gorsel resim baglanti geri al bicim "
-     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
+     "klasor grupla tasi ortak paylas herkes gorsun salt okunur kopya yalniz ben sablon alt sayfa sayfa baglantisi cip notion baglananlar arac cubugu stil stilleri duzenle normal baslik yazi tipi font punto tablo surukle satir sutun ekle cikar tabloya cevir serit sekme giris ekle duzen gorunum mod word kagit sayfa ust bilgi alt bilgi header footer yakinlastir zoom buyut kucult karakter siniri ara arama bul etiket etiketle sabitle sabit suz adim notu adima bagli not sablon notlarima sor soru kaynak eylem maddeleri yapilacak is sorumlu disa aktar word pdf yazdir indir excel yapistir bul degistir hucre birlestir ayir kod blogu sql python egik cizgi hizli ekleme tahta gom ekle calisma ozeti adim yapilanlar yapiskan not sticker renkli sayfa gorunumu a4 word kenar boslugu yatay dikey ust bilgi alt bilgi sayfa numarasi sayfa sonu kelime sayisi icindekiler baslik gezgini yapilacaklar acik isler tablo sirala toplam satiri nota bagla notlar arasi baglanti",
      "Notlar, akıştan bağımsız bir sayfadır: kullanıcı kendi notlarını tutar. ORTAK ALAN: notlar çalışmaya ya da kişiye "
      "kapalı değildir; uygulamayı kullanan herkes başkalarının notlarını soldaki «Ortak Notlar» seçiminde, sahibine göre "
      "gruplu ve SALT OKUNUR görür; «Kopyasını Al» notu kendi notlarına kopyalar (kopya düzenlenir, sahibinin notu değişmez). "
@@ -386,6 +386,13 @@ SAYFA_BILGISI = (
      "Görsel, Tasarım Tahtası, Bağlantı, Çalışma Özeti, Yapışkan Not, Ayraç Çizgisi, Alt Sayfa, Sayfa Bağlantısı, Sayfa Sonu "
      "açılır) ve Bul / Değiştir. Açılan pencereler yazının üstüne açılır (yazı alanı yer değiştirmez); seçim yapınca, Esc "
      "ile ya da dışarı tıklayınca kapanır. «Geri al» / «Yinele», «Mod» ve yakınlaştırma ALT SATIRDADIR (sağ alt). "
+     "STİLLERİ DÜZENLEME: «Stil» penceresindeki «Stilleri Düzenle» çipi «Normal» ve «Başlık 1 – 3» stillerinin yazı tipini "
+     "(Arial, Calibri, Verdana, Tahoma, Times New Roman, Georgia, Courier New, Consolas), boyunu (10 – 48), kalın / italik "
+     "halini ve rengini değiştirir; ayar o stildeki bütün satırlara hemen uygulanır ve notla saklanır (her notun kendi "
+     "stilleri vardır; ortak notta ve kopyada da görünür, Word ve PDF çıktısına yansır). «Normal» notun temel yazısıdır: "
+     "paragraf, liste, tablo ve kendi ayarı olmayan başlıklar onu izler; notun tamamının yazı tipi böyle değiştirilir. "
+     "Seçili yazıya elle verilen yazı tipi, boy ve renk stilin üstünde kalır. «Varsayılana Dön» stilin ayarını kaldırır. "
+     "Word modunda boylar puntodur (belgedeki gibi). "
      "MOD (alt satırdaki «Mod: Not / Word» düğmesi; düzen penceresi yukarı açılır): «Not» kesintisiz yazı alanıdır, yanında «Genişlik» (Tam, Orta, Dar) seçilir; «Word» notu A4 "
      "kâğıt sayfaları olarak gösterir (eski adı «Sayfa: A4»). Word modunda aynı pencerede Yönlendirme (Dikey, Yatay), "
      "Kenar Boşlukları (Dar, Normal, Geniş), Üst Bilgi, Alt Bilgi, «Sayfa Numarası» ve «Sayfa Sonu» (Ctrl+Enter; «/» "

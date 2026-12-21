@@ -32134,7 +32134,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s01f5094378", html: "h8bce73bf09" };
+const AMP_DOSYA_SURUM = { stil: "s173a965161", html: "h8bce73bf09" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32189,7 +32189,7 @@ const NT = { notlar: [], acik: null, yuklendi: false, hata: "", ara: "", kayit: 
              araSonuc: null, araZaman: null, araNo: 0, etiketSuz: [], sablonlar: [], sablonAcik: false, bagSuz: null, bekleyenAc: null,
              kayitliHtml: "", gecmis: [], gecmisNo: 0, gecmisZ: null, gecmisSon: 0, sonSecim: null, imlec: null, seciliGorsel: null,
              baglanti: false, bagAralik: null, bagHata: "", gorselIs: 0, aracHata: "", palet: "", kayitliDuzen: "",
-             klasorler: [], kapsam: "benim", ortak: null, ortakAcik: null, klasorForm: null, klasorSil: null, klasorAcik: null, tasiAcik: false, sayfaForm: null, tb: { ayrac: "", baslik: true },
+             klasorler: [], kapsam: "benim", ortak: null, ortakAcik: null, klasorForm: null, klasorSil: null, klasorAcik: null, tasiAcik: false, sayfaForm: null, tb: { ayrac: "", baslik: true }, stilForm: { acik: false, stil: "normal" },
              sinir: { ad: 80, metin: 200000, talimat: 1000, dm_metin: 24000, not: 500 } };
 function ntIstek(islem, ek) {
     const govde = JSON.stringify(Object.assign({ islem: islem }, ek || {}));
@@ -33770,6 +33770,103 @@ function ntSeritSec(panel, zorla) {
 /* (pencerenin ve düğmesinin dışına basınca / Esc ile kapanır) */
 document.addEventListener("mousedown", e => { if (!NT.serit) return; const t = e.target; if (t && t.closest && (t.closest("#not-kok .nt-sp:not(.nt-sp-giris)") || t.closest("#not-kok .nt-panel-dugme"))) return; ntSeritSec(""); }, true);
 document.addEventListener("keydown", e => { if (e.key === "Escape" && NT.serit && acikSayfa() === "notlar") ntSeritSec(""); });
+/* ==================== STİLLER: «Normal» ve «Başlık 1 – 3» DÜZENLENİR ====================
+   Her notun KENDİ stil ayarı vardır (duzen.stil = { normal | b1 | b2 | b3: { yt, boy, kalin, italik, renk } }; yalnız
+   varsayılandan farklı olan yazılır). Ayar o stildeki BÜTÜN satırlara uygulanır: «Normal» notun temel yazısıdır
+   (paragraf, liste, tablo; başlıklar da kendi ayarı yoksa yazı tipini, rengini ve italiğini ondan alır), başlık boyu
+   verilmediyse «Normal» boyuyla orantılı kalır. Nota yazılan içerik DEĞİŞMEZ: görünüm üretilen stil kurallarıyla
+   (#nt-stil-kural) verilir; seçili yazıya elle verilen yazı tipi / boy / renk stilin üstünde kalır. Ayar notla saklanır,
+   ortak notta ve kopyada görünür, Word / PDF çıktısına yansır. */
+const NT_STIL = [["normal", "Normal", "metin"], ["b1", "Başlık 1", "b1"], ["b2", "Başlık 2", "b2"], ["b3", "Başlık 3", "b3"]];
+const NT_STIL_YT = { arial: "Arial, Helvetica, sans-serif", calibri: 'Calibri, "Segoe UI", Arial, sans-serif', verdana: "Verdana, Geneva, sans-serif", tahoma: "Tahoma, Geneva, sans-serif", times: '"Times New Roman", Times, serif',
+    georgia: 'Georgia, "Times New Roman", serif', courier: '"Courier New", Courier, monospace', consolas: 'Consolas, "Courier New", monospace' };
+const NT_STIL_RENK = { kirmizi: "var(--kirmizi)", turuncu: "var(--amber, #b45309)", yesil: "var(--yesil)", mavi: "var(--mavi)", mor: "#6d28d9", gri: "var(--metin-tamam)" };
+const NT_STIL_ORAN = { b1: 1.818, b2: 1.454, b3: 1.182 };          /* (çıktıda başlık boyu: «Normal» boyunun katı; ekrandaki oranla aynı) */
+function ntStilAyar() { const dz = NT.ortakAcik ? NT.ortakAcik.duzen : NT.acik && NT.acik.duzen; return (dz && dz.stil) || {}; }
+const ntStilKalin = (ad, v) => ad === "normal" ? (v || {}).kalin === true : (v || {}).kalin !== false;
+/* Görünen notun stil kuralları. Yazı tipi kuralı düşük öncelikle yazılır (:where): seçili yazıya verilen yazı tipi ve kod
+   bloğunun yazı tipi üstte kalır. Boy: Not modunda ekran pikseli, Word modunda punto (1 pt = 4/3 piksel). */
+function ntStilKuralYaz() {
+    let st = document.getElementById("nt-stil-kural");
+    if (!st) { st = document.createElement("style"); st.id = "nt-stil-kural"; document.head.appendChild(st); }
+    const stil = ntStilAyar(), K = "#not-kok .nt-metin.nt-metin", F = "#kabuk :where(#not-kok .nt-metin)", satir = [];
+    NT_STIL.forEach(x => { const v = stil[x[0]];
+        if (!v) return;
+        const et = x[0] === "normal" ? "" : " h" + x[0].slice(1), b = [];
+        if (v.yt && NT_STIL_YT[v.yt]) satir.push(F + et + ", " + F + et + " * { font-family: " + NT_STIL_YT[v.yt] + "; }");
+        if (/^\d+$/.test(String(v.boy || ""))) { satir.push(K + ':not([data-en="a4"])' + et + " { font-size: calc(" + v.boy + "px * var(--ekran-kat) / var(--olcek)); }");
+            satir.push(K + '[data-en="a4"]' + et + " { font-size: calc(" + (Number(v.boy) * 4 / 3).toFixed(2) + "px * var(--sayfa-z)); }"); }
+        if (typeof v.kalin === "boolean") b.push("font-weight: " + (v.kalin ? 700 : 400));
+        if (v.italik) b.push("font-style: italic");
+        if (v.renk && NT_STIL_RENK[v.renk]) b.push("color: " + NT_STIL_RENK[v.renk]);
+        if (b.length) satir.push(K + et + " { " + b.join("; ") + "; }"); });
+    st.textContent = satir.join("\n");
+}
+/* «Stil» penceresindeki kartlar stilin görünümünü taşır (yazı tipi, kalın, italik, renk; boy kartı bozmasın diye taşınmaz). */
+function ntStilKartlar() {
+    const stil = ntStilAyar(), n = stil.normal || {};
+    NT_STIL.forEach(x => { const k = ntEl(".nt-sp-stil .nt-ab-" + x[2]);
+        if (!k) return;
+        const v = stil[x[0]] || {}, yt = v.yt || n.yt, renk = v.renk || n.renk;
+        k.style.fontFamily = yt && NT_STIL_YT[yt] ? NT_STIL_YT[yt] : "";
+        k.style.fontWeight = x[0] === "normal" ? (v.kalin ? "700" : "") : (v.kalin === false ? "400" : "");
+        k.style.fontStyle = v.italik || n.italik ? "italic" : "";
+        k.style.color = renk && NT_STIL_RENK[renk] ? NT_STIL_RENK[renk] : "";
+        k.classList.toggle("nt-stil-ozel", !!stil[x[0]]); });
+}
+/* Bir stil ayarını değiştirir (alan null: stil varsayılana döner). Hemen etkilidir ve notla saklanır. */
+function ntStilKoy(alan, deger) {
+    if (!NT.acik || NT.ortakAcik) return;
+    const dz = Object.assign({}, NT.acik.duzen || { en: "tam" }), stil = Object.assign({}, dz.stil || {}), ad = NT.stilForm.stil, v = Object.assign({}, stil[ad] || {});
+    if (alan === null) delete stil[ad];
+    else { if (deger === "" || deger === null || deger === undefined) delete v[alan]; else v[alan] = deger;
+        if (Object.keys(v).length) stil[ad] = v; else delete stil[ad]; }
+    if (Object.keys(stil).length) dz.stil = stil; else delete dz.stil;
+    NT.acik.duzen = dz;
+    ntStilKuralYaz(); ntStilKartlar(); ntStilFormCiz(); ntDegisti(); ntSayfalaBekle(); ntTkYerlestir();
+}
+function ntStilFormCiz() {
+    const alan = ntEl(".nt-stil-alan");
+    if (!alan) return;
+    alan.textContent = "";
+    const f = NT.stilForm, stil = ntStilAyar(), ac = elYap("button", "gl-cip gl-cip-tik nt-stil-duzenle" + (f.acik ? " secili" : ""), "Stilleri Düzenle");
+    ac.type = "button"; ac.setAttribute("aria-pressed", f.acik ? "true" : "false"); ac.setAttribute("aria-expanded", f.acik ? "true" : "false"); ac.title = "«Normal» ve başlık stillerinin yazı tipini, boyunu, rengini değiştirin; o stildeki bütün satırlara uygulanır";
+    ac.addEventListener("mousedown", e => e.preventDefault());
+    ac.onclick = () => { f.acik = !f.acik; if (f.acik) f.stil = ntYakin("h1") ? "b1" : ntYakin("h2") ? "b2" : ntYakin("h3") ? "b3" : "normal"; ntStilFormCiz(); };
+    alan.appendChild(ac);
+    if (!f.acik) return;
+    const v = stil[f.stil] || {}, form = elYap("div", "nt-stil-form"), grup = (ad, sinif) => { const g = elYap("div", "nt-stil-grup" + (sinif ? " " + sinif : "")); g.setAttribute("role", "group"); g.setAttribute("aria-label", ad); return g; };
+    const cip = (yazi, sinif, secili, tikla, ipucu) => { const c = elYap("button", "gl-cip gl-cip-tik " + sinif + (secili ? " secili" : ""), yazi); c.type = "button"; c.setAttribute("aria-pressed", secili ? "true" : "false"); if (ipucu) c.title = ipucu;
+        c.addEventListener("mousedown", e => e.preventDefault()); c.onclick = tikla; return c; };
+    const hangi = grup("Düzenlenen stil", "nt-stil-hangi");
+    NT_STIL.forEach(x => { const c = cip(x[1], "nt-stil-sec", f.stil === x[0], () => { f.stil = x[0]; ntStilFormCiz(); }, "«" + x[1] + "» stilini düzenle"); c.dataset.stil = x[0]; hangi.appendChild(c); });
+    const sec = (sinif, liste, deger, ad, alan_) => { const e = document.createElement("select"); e.className = "nt-sec " + sinif; e.title = ad; e.setAttribute("aria-label", ad);
+        [["", "Varsayılan"]].concat(liste.slice(1)).forEach(o => { const q = document.createElement("option"); q.value = o[0]; q.textContent = o[0] ? o[1] : ad + ": Varsayılan"; e.appendChild(q); });
+        e.value = deger || ""; e.onchange = () => ntStilKoy(alan_, e.value); return e; };
+    const yazi = grup("Yazı tipi ve boyu");
+    yazi.append(sec("nt-stil-yt", NT_YT, v.yt, "Yazı tipi", "yt"), sec("nt-stil-boy", NT_BOY, v.boy, "Boy", "boy"));
+    const kalin = ntStilKalin(f.stil, v), bicim = grup("Biçim");
+    bicim.append(cip("Kalın", "nt-stil-kalin", kalin, () => ntStilKoy("kalin", f.stil === "normal" ? (kalin ? "" : true) : (kalin ? false : "")), "Bu stildeki satırlar kalın yazılır"),
+        cip("İtalik", "nt-stil-italik", !!v.italik, () => ntStilKoy("italik", v.italik ? "" : true), "Bu stildeki satırlar italik yazılır"));
+    const renk = grup("Stilin rengi", "nt-stil-renk");
+    NT_RENK.forEach(x => { const c = cip("", "nt-renk-cip nt-stil-renk-cip", (v.renk || "") === x[0], () => ntStilKoy("renk", x[0]), x[1]); c.dataset.renk = x[0]; c.dataset.tur = "renk"; c.append(elYap("span", "nt-renk-nokta", ""), document.createTextNode(x[1])); renk.appendChild(c); });
+    const sifir = gpDugme("Varsayılana Dön", "nt-stil-sifirla", () => ntStilKoy(null), "Bu stilin ayarlarını kaldır (varsayılan görünüme döner)");
+    sifir.addEventListener("mousedown", e => e.preventDefault());
+    sifir.disabled = !stil[f.stil];
+    form.append(hangi, yazi, bicim, renk, sifir);
+    alan.appendChild(form);
+}
+/* Çıktıdaki (Word / PDF) karşılığı: satır içi stil metni (punto). */
+function ntDisariStil(ad, duzen) {
+    const stil = (duzen && duzen.stil) || {}, v = stil[ad] || {}, n = stil.normal || {}, b = [];
+    if (v.yt && NT_DISARI_YT[v.yt]) b.push("font-family:" + NT_DISARI_YT[v.yt]);
+    if (/^\d+$/.test(String(v.boy || ""))) b.push("font-size:" + v.boy + "pt");
+    else if (ad !== "normal" && /^\d+$/.test(String(n.boy || ""))) b.push("font-size:" + Math.round(Number(n.boy) * NT_STIL_ORAN[ad]) + "pt");
+    if (typeof v.kalin === "boolean") b.push("font-weight:" + (v.kalin ? "bold" : "normal"));
+    if (v.italik) b.push("font-style:italic");
+    if (v.renk && NT_DISARI_RENK[v.renk]) b.push("color:" + NT_DISARI_RENK[v.renk]);
+    return b.join(";");
+}
 /* ==================== TABLO: BOYUT SEÇİCİ, KENAR DENETİMLERİ, YAZIDAN TABLO ====================
    1) BOYUT SEÇİCİ («Ekle» > «Tablo»): kareli ızgarada sürükleyerek ya da tıklayarak satır × sütun seçilir.
    2) KENAR DENETİMLERİ (Notion mantığı): fare tablonun üstündeyken (ya da imleç tablodayken) tablonun ALTINDA ve SAĞINDA
@@ -34038,6 +34135,7 @@ function ntAracCiz(kap) {
     kap.textContent = "";
     NT_SERIT.filter(x => x[0] !== "duzen").forEach(x => { const p = elYap("div", "nt-sp nt-sp-" + x[0]); p.id = "nt-sp-" + x[0]; p.dataset.sekme = x[0]; p.setAttribute("role", "group"); p.setAttribute("aria-label", x[1]); p.hidden = x[0] !== "giris";
         (x[2] || []).forEach(g => p.appendChild(g ? ntAracGrup(g[0], g[1]) : elYap("div", "nt-ag-kir", "")));       /* (null: alt satıra geç) */
+        if (x[0] === "stil") p.appendChild(elYap("div", "nt-stil-alan", ""));        /* («Stilleri Düzenle»: ntStilFormCiz) */
         /* (açılır pencereden bir araç seçilince pencere kapanır) */
         if (x[0] !== "giris") p.addEventListener("click", e => { if (e.target && e.target.closest && e.target.closest(".nt-ab")) setTimeout(() => { if (NT.serit === x[0]) ntSeritSec(""); }, 0); });
         kap.appendChild(p); });
@@ -34342,6 +34440,7 @@ function ntDisariDom() {
     if (!el || !NT.acik) return null;
     const k = document.createElement("div"), ekle = (e, stil) => { e.setAttribute("style", ((e.getAttribute("style") || "") + ";" + stil).replace(/^;/, "")); };
     k.innerHTML = ntTemizHtml(ntSerile(el));
+    ["b1", "b2", "b3"].forEach((ad, i) => { const c = ntDisariStil(ad, NT.acik.duzen); if (c) k.querySelectorAll("h" + (i + 1)).forEach(e => ekle(e, c)); });      /* (başlık stilleri) */
     k.querySelectorAll("[data-yt]").forEach(e => { if (NT_DISARI_YT[e.dataset.yt]) ekle(e, "font-family:" + NT_DISARI_YT[e.dataset.yt]); });
     k.querySelectorAll("[data-boy]").forEach(e => { if (/^\d+$/.test(e.dataset.boy)) ekle(e, "font-size:" + e.dataset.boy + "pt"); });
     k.querySelectorAll("[data-renk]").forEach(e => { if (NT_DISARI_RENK[e.dataset.renk]) ekle(e, "color:" + NT_DISARI_RENK[e.dataset.renk]); });
@@ -34393,7 +34492,7 @@ function ntWordBelgesi(ad, d, veriler, duzen) {
         if (!v) { g.el.remove(); return; }
         g.el.setAttribute("src", "gorsel" + (i + 1) + "." + v.uzanti); g.el.setAttribute("width", String(Math.round((o.a4 ? icEn : 624) * Math.max(25, Math.min(100, g.en)) / 100))); });
     const html = "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"><title>" + ntDisariKac(ad)
-        + "</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>" + sayfaStil + " p { margin: 0 0 6pt; } h1 { font-size: 20pt; margin: 0 0 10pt; } h2 { font-size: 16pt; margin: 10pt 0 6pt; } h3 { font-size: 13pt; margin: 8pt 0 4pt; }</style></head><body style=\"" + NT_DISARI_GOVDE + "\">" + (o.a4 ? "<div class=\"Bolum1\">" : "") + "<h1>" + ntDisariKac(ad) + "</h1>" + d.kok.innerHTML + bilgiTablo + (o.a4 ? "</div>" : "") + "</body></html>";
+        + "</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>" + sayfaStil + " p { margin: 0 0 6pt; } h1 { font-size: 20pt; margin: 0 0 10pt; } h2 { font-size: 16pt; margin: 10pt 0 6pt; } h3 { font-size: 13pt; margin: 8pt 0 4pt; }</style></head><body style=\"" + NT_DISARI_GOVDE + ";" + ntDisariStil("normal", duzen).replace(/"/g, "'") + "\">" + (o.a4 ? "<div class=\"Bolum1\">" : "") + "<h1" + (ntDisariStil("b1", duzen) ? " style=\"" + ntDisariStil("b1", duzen).replace(/"/g, "'") + "\"" : "") + ">" + ntDisariKac(ad) + "</h1>" + d.kok.innerHTML + bilgiTablo + (o.a4 ? "</div>" : "") + "</body></html>";
     let m = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"" + sinir + "\"; type=\"text/html\"\r\n\r\n--" + sinir + "\r\nContent-Type: text/html; charset=\"utf-8\"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: " + taban + "not.htm\r\n\r\n" + ntSatirla(ntBase64(new TextEncoder().encode(html))) + "\r\n";
     veriler.forEach((v, i) => { if (v) m += "\r\n--" + sinir + "\r\nContent-Type: " + v.tur + "\r\nContent-Transfer-Encoding: base64\r\nContent-Location: " + taban + "gorsel" + (i + 1) + "." + v.uzanti + "\r\n\r\n" + ntSatirla(v.b64) + "\r\n"; });
     return m + "\r\n--" + sinir + "--\r\n";
@@ -34424,8 +34523,8 @@ function ntYazdirHazirla() {
     const ad = (ae && ae.value.trim()) || NT.acik.ad || "Not";
     ntYazdirTemizle();
     const kap = document.createElement("div"), bas = document.createElement("h1");
-    kap.id = "nt-yazdir"; kap.setAttribute("style", NT_DISARI_GOVDE);
-    bas.textContent = ad; bas.setAttribute("style", "font-size:20pt;margin:0 0 10pt");
+    kap.id = "nt-yazdir"; kap.setAttribute("style", NT_DISARI_GOVDE + ";" + ntDisariStil("normal", NT.acik.duzen));
+    bas.textContent = ad; bas.setAttribute("style", "font-size:20pt;margin:0 0 10pt;" + ntDisariStil("b1", NT.acik.duzen));
     d.gorseller.forEach(g => { if (g.adres) { g.el.setAttribute("src", g.adres); g.el.style.width = Math.max(25, Math.min(100, g.en)) + "%"; } else g.el.remove(); });
     kap.append(bas, d.kok);
     document.body.appendChild(kap);
@@ -35314,6 +35413,7 @@ function ntCiz() {
     ntGeriBagCiz();
     ntSayfaFormCiz();
     ntSayfaCiz();
+    ntStilKuralYaz(); ntStilKartlar(); ntStilFormCiz();
     ntZoomUygula();
     ntBulCiz();
     ntTahtaFormCiz();
@@ -38298,7 +38398,8 @@ const AS_KL = (() => {
             { no: "4", ad: "Araç Çubuğu", satirlar: [
                 [[P("stil")], "Stil", "İmlecin olduğu satırın stilini yazar (Normal, Başlık 1, Başlık 2, Başlık 3). Basınca stiller aşağı açılır; yazının üstüne açılır, yazı alanı yer değiştirmez."],
                 [[S("metin"), S("b1"), S("b2"), S("b3")], "Stiller («Stil» penceresi)", "İmlecin olduğu satırı düz metne ya da Başlık 1 / 2 / 3'e çevirir; seçince pencere kapanır. Başlıklar «İçindekiler»de listelenir."],
-                [[Y("Yazı tipi"), Y("Boy")], "Yazı tipi ve boyu", "Seçili yazının yazı tipini (Arial, Calibri, Verdana, Tahoma, Times New Roman, Georgia, Courier New, Consolas) ve boyunu (10 – 48) değiştirir. Önce yazıyı seçin."],
+                [[C("Stilleri Düzenle")], "Stilleri Düzenle («Stil» penceresi)", "«Normal» ve «Başlık 1 – 3» stillerinin yazı tipini, boyunu, kalın / italik halini ve rengini değiştirir. Ayar o stildeki BÜTÜN satırlara hemen uygulanır ve notla saklanır (her notun kendi stilleri vardır). «Normal» notun temel yazısıdır: paragraf, liste, tablo ve kendi ayarı olmayan başlıklar onu izler. Seçili yazıya elle verdiğiniz yazı tipi, boy ve renk stilin üstünde kalır. «Varsayılana Dön» stilin ayarını kaldırır. Word ve PDF çıktısına yansır."],
+                [[Y("Yazı tipi"), Y("Boy")], "Yazı tipi ve boyu", "Seçili yazının yazı tipini (Arial, Calibri, Verdana, Tahoma, Times New Roman, Georgia, Courier New, Consolas) ve boyunu (10 – 48) değiştirir. Önce yazıyı seçin. Notun TAMAMININ yazı tipi ve boyu için «Stil» > «Stilleri Düzenle»den «Normal»i değiştirin."],
                 [[S("kalin"), S("italik"), S("alti"), S("ustu")], "Kalın, İtalik, Altı çizili, Üstü çizili", "Seçili yazıya uygular; yeniden basınca kaldırır (Ctrl+B, Ctrl+I, Ctrl+U)."],
                 [[S("ust"), S("alt")], "Üst simge / Alt simge", "Seçili yazıyı satırın üstüne (m²) ya da altına (H₂O) alır."],
                 [[S("renk"), S("vurgu")], "Yazı rengi / Vurgu rengi", "Renk çiplerini açar; bir renge basınca seçili yazıya uygulanır. «Varsayılan» / «Yok» rengi kaldırır."],

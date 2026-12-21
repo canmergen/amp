@@ -610,6 +610,9 @@ SAYFA_ENLERI = ("tam", "orta", "dar", "a4")     # notun sayfa eni (ekrandaki «S
 SAYFA_BILGI_UZUN = 120                      # ust bilgi / alt bilgi yazisinin en cok harfi
 
 
+STIL_ADLARI = ("normal", "b1", "b2", "b3")
+
+
 def _duzen(d):
     """Notun sayfa duzeni. {"en": "tam" | "orta" | "dar" | "a4"}; bozuk / eksik deger "tam" sayilir.
     SAYFA GORUNUMU ("a4") ayarlari yalniz VARSAYILANDAN FARKLIYSA yazilir: "yon": "yatay" (varsayilan dikey),
@@ -627,6 +630,26 @@ def _duzen(d):
             c[ad] = v
     if d.get("no") is True:
         c["no"] = True
+    # STILLER: notun kendi «Normal» ve «Başlık 1 - 3» ayarlari. Yalniz VARSAYILANDAN FARKLI olan yazilir:
+    # "yt" (yazi tipi), "boy", "renk" (not_icerik'teki listelerden), "italik": True, "kalin": True (normal) / False (baslik).
+    stil = d.get("stil") if isinstance(d.get("stil"), dict) else {}
+    temiz = {}
+    for ad in STIL_ADLARI:
+        v, y = stil.get(ad) if isinstance(stil.get(ad), dict) else {}, {}
+        if isinstance(v.get("yt"), str) and v["yt"] in not_icerik.YAZI_TIPLERI and v["yt"] != "varsayilan":
+            y["yt"] = v["yt"]
+        if str(v.get("boy")) in not_icerik.YAZI_BOYLARI and str(v.get("boy")) != "varsayilan":
+            y["boy"] = str(v["boy"])
+        if isinstance(v.get("renk"), str) and v["renk"] in not_icerik.YAZI_RENKLERI and v["renk"] != "varsayilan":
+            y["renk"] = v["renk"]
+        if v.get("italik") is True:
+            y["italik"] = True
+        if v.get("kalin") is (ad == "normal"):          # (normal: kalin acilabilir; baslik: kalin kapatilabilir)
+            y["kalin"] = ad == "normal"
+        if y:
+            temiz[ad] = y
+    if temiz:
+        c["stil"] = temiz
     return c
 
 

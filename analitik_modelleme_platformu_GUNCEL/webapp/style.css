@@ -8630,6 +8630,8 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 #not-kok .nt-sp .nt-ab { min-width: 32px; height: 32px; border-radius: 6px; color: var(--metin); font-size: var(--fs-govde); }
 #not-kok .nt-sp .nt-ab svg { width: 20px; height: 20px; stroke-width: 1.9; }
 #not-kok .nt-sp .nt-ab:hover:not(:disabled) { background: var(--yuzey-alt); border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); }
+/* (basılı düğme: koyu zemin, AÇIK yazı. Üstteki renk kuralı basılı düğmenin yazısını da koyu yapıyordu: simge zeminde kayboluyordu) */
+#not-kok .nt-sp-giris .nt-ab[aria-pressed="true"], #not-kok .nt-sp-giris .nt-ab[aria-expanded="true"], #not-kok .nt-sp-giris .nt-ab[aria-pressed="true"]:hover:not(:disabled), #not-kok .nt-sp-giris .nt-ab[aria-expanded="true"]:hover:not(:disabled) { background: var(--metin); color: var(--yuzey); border-color: var(--metin); }
 #not-kok .nt-sp .nt-sec { height: 32px; border-radius: 6px; padding: 0 6px; }
 #not-kok .nt-sp .nt-ab-metin, #not-kok .nt-sp .nt-ab-b1, #not-kok .nt-sp .nt-ab-b2, #not-kok .nt-sp .nt-ab-b3 { height: 60px; min-width: 76px; padding: 0 10px; border-color: var(--cizgi, rgba(0, 0, 0, 0.3)); background: var(--yuzey); justify-content: flex-start; }
 #not-kok .nt-sp .nt-ab-metin { font-weight: 400; }
@@ -8769,5 +8771,23 @@ body.tt-sunum-acik #rehber-dugme { display: none !important; }      /* (düğmen
 .nt-tk-suruklenir, .nt-tk-suruklenir * { user-select: none; }
 .as-kl-tk { position: static; display: inline-flex; width: 46px; height: 15px; vertical-align: middle; opacity: 1; cursor: default; }
 .as-kl-tk-sag, .as-kl-tk-satir { width: 15px; height: 34px; } .as-kl-tk-kose { width: 15px; height: 15px; }
+/* ---- NOTLAR: STİL DÜZENLEME («Stil» penceresi) ve Word modunda PUNTO (seçili yazıya verilen boy belgedeki gibi: 1 pt = 4/3 piksel) ---- */
+.nt-stil-alan { flex: 1 1 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.nt-stil-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 10px; border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.18)); width: 100%; box-sizing: border-box; }
+.nt-stil-grup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-stil-hangi { flex: 1 1 100%; }
+#not-kok .nt-sp-stil { max-width: min(720px, calc(100% - 24px)); }
+#not-kok .nt-sp .nt-ab.nt-stil-ozel { border-color: var(--metin); }
+.nt-metin[data-en="a4"] [data-boy="10"] { font-size: calc(13.33px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="11"] { font-size: calc(14.67px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="12"] { font-size: calc(16.00px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="14"] { font-size: calc(18.67px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="16"] { font-size: calc(21.33px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="18"] { font-size: calc(24.00px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="20"] { font-size: calc(26.67px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="24"] { font-size: calc(32.00px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="28"] { font-size: calc(37.33px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="36"] { font-size: calc(48.00px * var(--sayfa-z)); }
+.nt-metin[data-en="a4"] [data-boy="48"] { font-size: calc(64.00px * var(--sayfa-z)); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s01f5094378; }
+:root { --amp-stil-surum: s173a965161; }
