@@ -32133,7 +32133,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s90b3d954c2", html: "h29c9c3c803" };
+const AMP_DOSYA_SURUM = { stil: "s0f2642033c", html: "h29c9c3c803" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -32241,8 +32241,10 @@ function ntAc(id) {
    «Ortak Notlar»da başkalarının notları salt okunur görülür; «Kopyasını Al» kendi notlarına kopyalar. «Yalnız Ben» notu
    ortak alandan çıkarır, «Şablon» herkesin şablon menüsüne koyar. SAYFA ÇİPİ: yazının içinde başka bir nota giden,
    tek tıkla açılan bağlantı (a[data-sayfa]); yazısı hedef notun güncel adıdır. ---- */
-function ntKapaliOku() { try { return new Set(JSON.parse(localStorage.getItem("amp_not_klasor_kapali") || "[]")); } catch (e) { return new Set(); } }
-function ntKapaliDegis(id) { const k = ntKapaliOku(); if (k.has(id)) k.delete(id); else k.add(id); try { localStorage.setItem("amp_not_klasor_kapali", JSON.stringify([...k])); } catch (e) { /* saklanamadı */ } ntListeCiz(); }
+/* (klasör yardımcıları Notlar ve Tasarım Tahtası için ortaktır: B = bağlam { d: durum, ciz, istek, anahtar, surukle }) */
+const NT_KLASOR = { d: NT, ciz: () => ntListeCiz(), istek: (i, e) => ntKlasorIstek(i, e), anahtar: "amp_not_klasor_kapali", surukle: "text/amp-not" };
+function ntKapaliOku(B) { try { return new Set(JSON.parse(localStorage.getItem((B || NT_KLASOR).anahtar) || "[]")); } catch (e) { return new Set(); } }
+function ntKapaliDegis(id, B) { B = B || NT_KLASOR; const k = ntKapaliOku(B); if (k.has(id)) k.delete(id); else k.add(id); try { localStorage.setItem(B.anahtar, JSON.stringify([...k])); } catch (e) { /* saklanamadı */ } B.ciz(); }
 function ntKlasorIstek(islem, ek) {
     return ntIstek(islem, ek).then(j => {
         NT.hata = j.tamam ? "" : j.hata;
@@ -32421,28 +32423,30 @@ function ntOgeYap(n, p_, duzey, ortak) {
     return b;
 }
 /* Klasör / sahip başlığı: basınca açılır kapanır. Klasörde «Düzenle»: bu klasöre not, yeniden adlandır, sil. */
-function ntKlasorBasi(k, adet, tur) {
-    const kapali = ntKapaliOku().has(tur + ":" + k.id), kok = elYap("div", "nt-klasor nt-klasor-" + tur + (kapali ? " kapali" : ""));
+function ntKlasorBasi(k, adet, tur, B) {
+    B = B || NT_KLASOR;
+    const d = B.d, kapali = ntKapaliOku(B).has(tur + ":" + k.id), kok = elYap("div", "nt-klasor nt-klasor-" + tur + (kapali ? " kapali" : ""));
     kok.dataset.klasor = k.id;
     const ac = elYap("button", "nt-klasor-ac", ""); ac.type = "button"; ac.setAttribute("aria-expanded", kapali ? "false" : "true"); ac.title = kapali ? "Aç" : "Kapat";
     ac.append(elYap("span", "nt-klasor-ok", ""), elYap("b", "nt-klasor-ad", k.ad), elYap("span", "kts-cip gri nt-klasor-say", ftBinlik(adet)));
-    ac.onclick = () => ntKapaliDegis(tur + ":" + k.id);
+    ac.onclick = () => ntKapaliDegis(tur + ":" + k.id, B);
     kok.appendChild(ac);
-    if (tur === "klasor" && k.id) kok.appendChild(gpDugme("Düzenle", "nt-klasor-duzenle", () => { NT.klasorAcik = NT.klasorAcik === k.id ? null : k.id; NT.klasorForm = null; NT.klasorSil = null; ntListeCiz(); }, "«" + k.ad + "» klasörü: not ekle, yeniden adlandır, sil"));
+    if (tur === "klasor" && k.id) { const dz = gpDugme("Düzenle", "nt-klasor-duzenle", () => { d.klasorAcik = d.klasorAcik === k.id ? null : k.id; d.klasorForm = null; d.klasorSil = null; B.ciz(); }, "«" + k.ad + "» klasörü: ekle, yeniden adlandır, sil"); dz.setAttribute("aria-expanded", d.klasorAcik === k.id ? "true" : "false"); kok.appendChild(dz); }
     if (tur !== "sahip") {                                /* (not bu başlığa bırakılınca o klasöre taşınır) */
         kok.addEventListener("dragover", e => { e.preventDefault(); kok.classList.add("birak"); });
         kok.addEventListener("dragleave", () => kok.classList.remove("birak"));
-        kok.addEventListener("drop", e => { e.preventDefault(); kok.classList.remove("birak"); let id = ""; try { id = e.dataTransfer.getData("text/amp-not"); } catch (x) { id = ""; } if (id) ntKlasorIstek("tasi", { id: id, klasor: k.id }); });
+        kok.addEventListener("drop", e => { e.preventDefault(); kok.classList.remove("birak"); let id = ""; try { id = e.dataTransfer.getData(B.surukle); } catch (x) { id = ""; } if (id) B.istek("tasi", { id: id, klasor: k.id }); });
     }
     return { kok: kok, kapali: kapali };
 }
-function ntKlasorFormu(tur, k) {
-    const f = elYap("div", "nt-klasor-form"), g = document.createElement("input");
-    g.type = "text"; g.className = "nt-klasor-giris"; g.maxLength = 40; g.placeholder = "Klasör adı"; g.setAttribute("aria-label", tur === "yeni" ? "Yeni klasörün adı" : "Klasörün yeni adı"); g.value = (NT.klasorForm && NT.klasorForm.deger) || "";
-    const tamam = () => { const ad = g.value.replace(/\s+/g, " ").trim(); if (!ad) { g.focus(); return; } ntKlasorIstek(tur === "yeni" ? "klasor_ekle" : "klasor_adlandir", tur === "yeni" ? { ad: ad } : { klasor: k.id, ad: ad }); };
-    g.oninput = () => { if (NT.klasorForm) NT.klasorForm.deger = g.value; };
-    g.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); tamam(); } else if (e.key === "Escape") { e.preventDefault(); NT.klasorForm = null; ntListeCiz(); } };
-    f.append(g, gpDugme(tur === "yeni" ? "Ekle" : "Kaydet", "nt-klasor-tamam gp-ana-btn", tamam), gpDugme("Vazgeç", "nt-klasor-vazgec", () => { NT.klasorForm = null; ntListeCiz(); }));
+function ntKlasorFormu(tur, k, B) {
+    B = B || NT_KLASOR;
+    const d = B.d, f = elYap("div", "nt-klasor-form"), g = document.createElement("input");
+    g.type = "text"; g.className = "nt-klasor-giris"; g.maxLength = 40; g.placeholder = "Klasör adı"; g.setAttribute("aria-label", tur === "yeni" ? "Yeni klasörün adı" : "Klasörün yeni adı"); g.value = (d.klasorForm && d.klasorForm.deger) || "";
+    const tamam = () => { const ad = g.value.replace(/\s+/g, " ").trim(); if (!ad) { g.focus(); return; } B.istek(tur === "yeni" ? "klasor_ekle" : "klasor_adlandir", tur === "yeni" ? { ad: ad } : { klasor: k.id, ad: ad }); };
+    g.oninput = () => { if (d.klasorForm) d.klasorForm.deger = g.value; };
+    g.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); tamam(); } else if (e.key === "Escape") { e.preventDefault(); d.klasorForm = null; B.ciz(); } };
+    f.append(g, gpDugme(tur === "yeni" ? "Ekle" : "Kaydet", "nt-klasor-tamam gp-ana-btn", tamam), gpDugme("Vazgeç", "nt-klasor-vazgec", () => { d.klasorForm = null; B.ciz(); }));
     setTimeout(() => { if (g.isConnected && document.activeElement !== g) { g.focus(); g.select(); } }, 0);
     return f;
 }
@@ -34483,18 +34487,23 @@ function ntListeCiz() {
     NT.klasorler.forEach(k => {
         const icinde = kokler.filter(n => n.klasor === k.id), b = ntKlasorBasi(k, icinde.reduce((t, n) => t + say_(n), 0), "klasor");
         l.appendChild(b.kok);
-        if (NT.klasorAcik === k.id) {
-            if (NT.klasorForm && NT.klasorForm.tur === "ad" && NT.klasorForm.id === k.id) l.appendChild(ntKlasorFormu("ad", k));
-            else { const dg = elYap("div", "nt-klasor-dg");
-                if (NT.klasorSil === k.id) dg.append(elYap("b", "gp-sil-soru nt-klasor-soru", "Klasör silinsin mi? Notlar silinmez."), gpDugme("Evet, Sil", "nt-klasor-sil-evet gp-ana-btn", () => { NT.klasorAcik = null; ntKlasorIstek("klasor_sil", { klasor: k.id }); }, "«" + k.ad + "» klasörünü sil; içindeki notlar klasörsüz kalır"), gpDugme("Vazgeç", "nt-klasor-sil-vazgec", () => { NT.klasorSil = null; ntListeCiz(); }));
-                else dg.append(gpDugme("Bu Klasöre Not", "nt-klasor-yeni", () => { NT.klasorAcik = null; ntYeniNot({ klasor: k.id }); }, "«" + k.ad + "» klasöründe yeni not aç"), gpDugme("Yeniden Adlandır", "nt-klasor-adlandir", () => { NT.klasorForm = { tur: "ad", id: k.id, deger: k.ad }; ntListeCiz(); }), gpDugme("Sil", "nt-klasor-sil", () => { NT.klasorSil = k.id; ntListeCiz(); }, "Klasörü sil (notlar silinmez)"));
-                l.appendChild(dg); }
-        }
+        const altSatir = ntKlasorAltSatir(k, NT_KLASOR, "Bu Klasöre Not", () => ntYeniNot({ klasor: k.id }), "Notlar");
+        if (altSatir) l.appendChild(altSatir);
         if (!b.kapali) { if (!icinde.length) l.appendChild(elYap("div", "nt-liste-bos nt-klasor-bos", "Bu klasörde not yok")); icinde.forEach(n => diz(n, 1)); }
     });
     const disinda = kokler.filter(n => !n.klasor || !klasorVar.has(n.klasor)), b0 = ntKlasorBasi({ id: "", ad: "Klasörsüz" }, disinda.reduce((t, n) => t + say_(n), 0), "klasor");
     l.appendChild(b0.kok);
     if (!b0.kapali) disinda.forEach(n => diz(n, 1));
+}
+/* Klasörün «Düzenle» satırı: bu klasöre ekle, yeniden adlandır, iki adımlı sil (ya da ad formu). Açık değilse null. */
+function ntKlasorAltSatir(k, B, yeniAd, yeniFn, cogul) {
+    const d = B.d;
+    if (d.klasorAcik !== k.id) return null;
+    if (d.klasorForm && d.klasorForm.tur === "ad" && d.klasorForm.id === k.id) return ntKlasorFormu("ad", k, B);
+    const dg = elYap("div", "nt-klasor-dg"), kucuk = cogul.toLocaleLowerCase("tr-TR");
+    if (d.klasorSil === k.id) dg.append(elYap("b", "gp-sil-soru nt-klasor-soru", "Klasör silinsin mi? " + cogul + " silinmez."), gpDugme("Evet, Sil", "nt-klasor-sil-evet gp-ana-btn", () => { d.klasorAcik = null; B.istek("klasor_sil", { klasor: k.id }); }, "«" + k.ad + "» klasörünü sil; içindeki " + kucuk + " klasörsüz kalır"), gpDugme("Vazgeç", "nt-klasor-sil-vazgec", () => { d.klasorSil = null; B.ciz(); }));
+    else dg.append(gpDugme(yeniAd, "nt-klasor-yeni", () => { d.klasorAcik = null; yeniFn(); }, "«" + k.ad + "» klasöründe yeni aç"), gpDugme("Yeniden Adlandır", "nt-klasor-adlandir", () => { d.klasorForm = { tur: "ad", id: k.id, deger: k.ad }; B.ciz(); }), gpDugme("Sil", "nt-klasor-sil", () => { d.klasorSil = k.id; B.ciz(); }, "Klasörü sil (" + kucuk + " silinmez)"));
+    return dg;
 }
 /* ORTAK NOTLAR listesi: başkalarının notları, sahibine göre gruplu (salt okunur). */
 function ntOrtakListeCiz(l, say) {
@@ -35008,7 +35017,7 @@ function ntCiz() {
             Sonuç ÖNERİDİR: tahtada soluk ve kesik çizgili görünür; «Tahtaya Ekle» denince çizilir. */
 const TT_BICIM = { renk: "siyah", kalin: 2, zemin: "", dolgu_tur: "", cizgi: "", tarz: 1, kose: "", opak: 100, yt: "el", boy: 18, hiza: "", uc_bas: "yok", uc_son: "acik", egri: "" };
 const TT_AYAR = { yapis: false, kilavuz: true, genis: false, aracKilit: false, sonDesen: "nokta", panelKapali: false, harita: false };
-const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", secili: [], gecmis: [], ileri: [], bul: { acik: false, aranan: "", esler: [], no: 0 }, bagListe: "",
+const TT = { tahtalar: [], acik: null, yuklendi: false, hata: "", arac: "sec", secili: [], gecmis: [], ileri: [], klasorler: [], kapsam: "benim", ortak: null, ortakAcik: null, klasorForm: null, klasorSil: null, klasorAcik: null, tasiAcik: false, kucuk: {}, kucukSira: null, bul: { acik: false, aranan: "", esler: [], no: 0 }, bagListe: "",
              kayit: "tamam", kayitHata: "", zamanlayici: null, suruyor: null, sonra: false, oneri: null, dm: null, dmHata: "", dmNo: 0, silOnay: false,
              is: null, yazi: null, pano: null, panoTahta: "", cizimBekliyor: false, menu: null, kilavuz: [], bosluk: false, panelAni: "", sonTik: null,
              resim: {}, ozelAcik: "", ozelRenkler: [], silinenler: [], copAcik: false, kaliciOnay: null, surumAcik: false, surum: null, sablonlar: [], sablonAcik: false,
@@ -35101,6 +35110,8 @@ function ttIstek(islem, ek) {
             if (j.silinenler) TT.silinenler = j.silinenler;
             if (j.sablonlar) TT.sablonlar = j.sablonlar;
             if (j.kitaplik) TT.kitaplik = j.kitaplik;
+            if (j.klasorler) TT.klasorler = j.klasorler;
+            if (j.ortak) TT.ortak = j.ortak;
             if (j.sinir) TT.sinir = Object.assign({}, TT.sinir, j.sinir);
             if (!j.tamam && !j.hata) j.hata = "Sunucu cevap vermedi.";
             else if (j.hata === true) j.hata = j.cevap || "İşlem tamamlanamadı.";
@@ -36746,7 +36757,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keyup", e => { if (e.key === " " && TT.bosluk) { TT.bosluk = false; ttCubukYaz(); } });
 window.addEventListener("blur", () => { if (TT.bosluk) { TT.bosluk = false; ttCubukYaz(); } });
 function ttTus(e) {
-    if (!TT.acik || TT.yazi) return;
+    if (!TT.acik || TT.yazi || TT.ortakAcik) return;       /* (salt okunur ortak tahta görünürken kısayollar kendi tahtamı değiştirmesin) */
     const k = e.key, kk = k.length === 1 ? k.toLowerCase() : k, ctrl = e.ctrlKey || e.metaKey;
     const ye = f => { e.preventDefault(); f(); };
     if (TT.sunum) {                                      /* SUNUM: yalnız gezinme tuşları ve Esc */
@@ -37576,15 +37587,146 @@ function ttListeCiz() {
         });
         return;
     }
-    if (!TT.tahtalar.length) { l.appendChild(elYap("div", "nt-liste-bos", "Henüz tahta yok")); return; }
-    TT.tahtalar.forEach(t => {
-        const b = elYap("button", "nt-oge" + (TT.acik && TT.acik.id === t.id ? " secili" : ""), "");
-        b.type = "button";
-        b.setAttribute("aria-current", TT.acik && TT.acik.id === t.id ? "true" : "false");
-        b.append(elYap("b", "nt-oge-ad", t.ad), elYap("span", "nt-oge-on", ftBinlik(t.oge || 0) + " öğe"), elYap("span", "nt-oge-tarih", gpTarih(t.zaman)));
-        b.onclick = () => { if (!TT.acik || TT.acik.id !== t.id) ttAc(t.id); };
-        l.appendChild(b);
+    const kps = ttEl(".nt-kapsam-satir");
+    if (kps) kps.querySelectorAll(".nt-kapsam-sec").forEach(c => { const s_ = c.dataset.kapsam === (TT.kapsam || "benim"); c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); });
+    if (TT.kapsam === "ortak") {                          /* ORTAK TAHTALAR: başkalarının tahtaları, sahibine göre gruplu (salt okunur) */
+        if (cop) cop.hidden = true;
+        const v = TT.ortak;
+        if (v == null) { l.appendChild(elYap("div", "nt-liste-bos", "Ortak tahtalar okunuyor")); if (say) say.textContent = ""; return; }
+        if (say) say.textContent = ftBinlik(v.length) + " tahta";
+        if (!v.length) { l.appendChild(elYap("div", "nt-liste-bos", "Ortak alanda başkasının tahtası yok")); return; }
+        const sahipler = [];
+        v.forEach(t => { let g = sahipler.find(x => x.id === t.sahip); if (!g) { g = { id: t.sahip, ad: t.sahip_ad || t.sahip, tahtalar: [] }; sahipler.push(g); } g.tahtalar.push(t); });
+        sahipler.sort((x, y) => x.ad.localeCompare(y.ad, "tr")).forEach(g => { const b = ntKlasorBasi(g, g.tahtalar.length, "sahip", TT_KLASOR); l.appendChild(b.kok); if (!b.kapali) g.tahtalar.forEach(t => l.appendChild(ttKartYap(t, 1, true))); });
+        return;
+    }
+    if (TT.klasorForm && TT.klasorForm.tur === "yeni") l.appendChild(ntKlasorFormu("yeni", null, TT_KLASOR));
+    if (!TT.tahtalar.length && !TT.klasorler.length) { l.appendChild(elYap("div", "nt-liste-bos", "Henüz tahta yok")); return; }
+    if (!TT.klasorler.length) { TT.tahtalar.forEach(t => l.appendChild(ttKartYap(t, 0))); return; }
+    const klasorVar = new Set(TT.klasorler.map(k => k.id));
+    TT.klasorler.forEach(k => {
+        const icinde = TT.tahtalar.filter(t => t.klasor === k.id), b = ntKlasorBasi(k, icinde.length, "klasor", TT_KLASOR);
+        l.appendChild(b.kok);
+        const altSatir = ntKlasorAltSatir(k, TT_KLASOR, "Bu Klasöre Tahta", () => ttYeniTahta({ klasor: k.id }), "Tahtalar");
+        if (altSatir) l.appendChild(altSatir);
+        if (!b.kapali) { if (!icinde.length) l.appendChild(elYap("div", "nt-liste-bos nt-klasor-bos", "Bu klasörde tahta yok")); icinde.forEach(t => l.appendChild(ttKartYap(t, 1))); }
     });
+    const disinda = TT.tahtalar.filter(t => !t.klasor || !klasorVar.has(t.klasor)), b0 = ntKlasorBasi({ id: "", ad: "Klasörsüz" }, disinda.length, "klasor", TT_KLASOR);
+    l.appendChild(b0.kok);
+    if (!b0.kapali) disinda.forEach(t => l.appendChild(ttKartYap(t, 1)));
+}
+/* ==== TAHTA: KLASÖRLER, ORTAK ALAN, KÜÇÜK RESİMLİ LİSTE (Notlar'daki düzenin aynısı; yardımcılar ortaktır) ==== */
+const TT_KLASOR = { d: TT, ciz: () => ttListeCiz(), istek: (i, e) => ttKlasorIstek(i, e), anahtar: "amp_tahta_klasor_kapali", surukle: "text/amp-tahta" };
+function ttKlasorIstek(islem, ek) {
+    return ttIstek(islem, ek).then(j => {
+        TT.hata = j.tamam ? "" : j.hata;
+        if (j.tamam) { TT.klasorForm = null; TT.klasorSil = null; TT.klasorAcik = null; TT.tasiAcik = false; }
+        ttHataYaz(); ttListeCiz(); ttYolCiz();
+        return j;
+    });
+}
+function ttYeniTahta(ek) {
+    TT.sablonAcik = false;
+    const govde = typeof ek === "string" ? (ek ? { sablon: ek } : { ad: "" }) : Object.assign({ ad: "" }, ek || {}), sigdir = !!(govde.sablon || govde.kopya);
+    return ttBirak().then(() => ttIstek("olustur", govde)).then(j => {
+        if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.ortakAcik = null; TT.kapsam = "benim"; TT.hata = ""; TT.copAcik = false; } else TT.hata = j.hata;
+        ttSayfaCiz();
+        if (j.tamam && sigdir && TT.acik) ttSigdir();
+        const ae = ttEl(".tt-ad");
+        if (j.tamam && ae) { ae.focus(); ae.select(); }
+        return j;
+    });
+}
+function ttOrtakYukle() { return ttIstek("ortak").then(j => { if (!j.tamam) { TT.hata = j.hata; TT.ortak = TT.ortak || []; } return j; }); }
+function ttKapsamSec(k) {
+    if (TT.kapsam === k) return;
+    TT.kapsam = k; TT.copAcik = false;
+    if (k === "benim") { if (TT.ortakAcik) { TT.ortakAcik = null; ttSayfaCiz(); } else ttListeCiz(); return; }
+    ttListeCiz();
+    ttOrtakYukle().then(() => { ttHataYaz(); ttListeCiz(); });
+}
+function ttOrtakAc(sahip, id) {
+    return ttBirak().then(() => ttIstek("onizleme", { id: id, sahip: sahip })).then(j => {
+        if (j.tamam && j.onizleme) { TT.ortakAcik = j.onizleme; TT.hata = ""; TT.kapsam = "ortak"; TT.secili = []; } else TT.hata = j.hata;
+        ttSayfaCiz();
+    });
+}
+function ttIsaret(ek) {
+    const a = TT.acik;
+    if (!a) return Promise.resolve();
+    return ttIstek("isaret", Object.assign({ id: a.id }, ek)).then(j => { TT.hata = j.tamam ? "" : j.hata; ttHataYaz(); ttListeCiz(); ttYolCiz(); });
+}
+/* Küçük resim: tahtanın kayıtlı çiziminden (sunucu: «onizleme»); kimlik + son değişiklik zamanına göre saklanır, tahta
+   değişince yenilenir. İstekler sırayla gider (sunucuyu aynı anda çok istekle yormamak için). Boş tahtada resim yok. */
+function ttKucukResim(img, t, sahip) {
+    const anahtar = t.id + "@" + (sahip || ""), k = TT.kucuk[anahtar];
+    const koy = src => { if (src) img.src = src; img.hidden = !src; };
+    if (!(t.oge > 0)) { koy(""); return; }
+    if (k && k.zaman === t.zaman && k.src !== undefined) { koy(k.src); return; }
+    img.hidden = true;
+    if (!(k && k.zaman === t.zaman && k.bekleyen)) {
+        const bekleyen = TT.kucukSira = (TT.kucukSira || Promise.resolve()).then(() => ttIstek("onizleme", sahip ? { id: t.id, sahip: sahip } : { id: t.id })).then(j => {
+            let src = "";
+            if (j.tamam && j.onizleme) { const d_ = ttOnizlemeSvg(j.onizleme); src = d_ ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d_.svg) : ""; }
+            TT.kucuk[anahtar] = { zaman: t.zaman, src: src };
+        });
+        TT.kucuk[anahtar] = { zaman: t.zaman, bekleyen: bekleyen };
+    }
+    TT.kucuk[anahtar].bekleyen.then(() => { if (img.isConnected) koy((TT.kucuk[anahtar] || {}).src || ""); });
+}
+/* Listede bir tahta: küçük resmi, adı, öğe sayısı, tarihi (kendi tahtam ya da ortak tahta). */
+function ttKartYap(t, duzey, ortak) {
+    const acikMi = ortak ? !!TT.ortakAcik && TT.ortakAcik.id === t.id : !TT.ortakAcik && !!TT.acik && TT.acik.id === t.id;
+    const b = elYap("button", "nt-oge tt-kart" + (acikMi ? " secili" : "") + (ortak ? " nt-ortak-oge" : ""), "");
+    b.type = "button"; b.dataset.id = t.id;
+    if (duzey) b.dataset.duzey = String(duzey);
+    b.setAttribute("aria-current", acikMi ? "true" : "false");
+    const res = document.createElement("img"), ust = elYap("span", "nt-oge-ust"), rozet = elYap("span", "nt-oge-rozet"), tarih = elYap("span", "nt-oge-tarih", ntKisaTarih(t.zaman));
+    const resKap = elYap("span", "tt-kucuk-kap");
+    res.className = "tt-kucuk"; res.alt = ""; res.draggable = false; res.hidden = true;
+    resKap.appendChild(res);
+    ust.appendChild(elYap("b", "nt-oge-ad", t.ad));
+    if (t.ozel) rozet.appendChild(elYap("span", "kts-cip gri nt-oge-ozel", "Yalnız Ben"));
+    if (t.sablon) rozet.appendChild(elYap("span", "kts-cip mavi nt-oge-sablon", "Şablon"));
+    tarih.title = gpTarih(t.zaman);
+    b.append(resKap, ust, elYap("span", "nt-oge-on", ftBinlik(t.oge || 0) + " öğe"), tarih);
+    if (rozet.firstChild) b.appendChild(rozet);
+    ttKucukResim(res, t, ortak ? t.sahip : "");
+    if (ortak) b.onclick = () => { if (!acikMi) ttOrtakAc(t.sahip, t.id); };
+    else {
+        b.onclick = () => { if (!acikMi) ttAc(t.id); };
+        b.draggable = true;
+        b.addEventListener("dragstart", e => { try { e.dataTransfer.setData("text/amp-tahta", t.id); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* sürüklenemedi */ } });
+    }
+    return b;
+}
+/* Tahtanın yeri ve işaretleri (başlığın altında ince satır): klasörü (basınca klasör çipleri: hemen taşınır), «Yalnız Ben», «Şablon». */
+function ttYolCiz() {
+    const kap = ttEl(".tt-yol"), a = TT.acik;
+    if (!kap || !a) return;
+    kap.textContent = "";
+    const satir = TT.tahtalar.find(t => t.id === a.id) || {}, kl = TT.klasorler.find(k => k.id === satir.klasor);
+    const kd = gpDugme(kl ? kl.ad : "Klasörsüz", "nt-yol-klasor", () => { TT.tasiAcik = !TT.tasiAcik; ttYolCiz(); }, "Tahtanın klasörü; başka klasöre taşımak için basın");
+    kd.setAttribute("aria-expanded", TT.tasiAcik ? "true" : "false");
+    const cip = (ad, sinif, acik, ipucu, tikla) => { const c = elYap("button", "gl-cip gl-cip-tik " + sinif + (acik ? " secili" : ""), ad); c.type = "button"; c.title = ipucu; c.setAttribute("aria-pressed", acik ? "true" : "false"); c.onclick = tikla; return c; };
+    kap.append(kd, cip("Yalnız Ben", "nt-ozel", !!satir.ozel, satir.ozel ? "Bu tahtayı yalnız siz görüyorsunuz; basınca ortak alanda herkes görür (salt okunur)" : "Bu tahtayı ortak alanda herkes görebilir (salt okunur); basınca yalnız siz görürsünüz", () => ttIsaret({ ozel: !satir.ozel })),
+        cip("Şablon", "nt-sablon-isaret", !!satir.sablon, satir.sablon ? "Bu tahta şablon menüsünde çıkıyor; basınca şablonluktan çıkar" : "Tahtayı şablon yap: «Şablon» menüsünde herkese çıkar, seçen kendi kopyasını alır", () => ttIsaret({ sablon: !satir.sablon })));
+    if (TT.tasiAcik) {
+        const st = elYap("div", "nt-tasi-satir"); st.setAttribute("role", "group"); st.setAttribute("aria-label", "Tahtanın taşınacağı klasör");
+        [{ id: "", ad: "Klasörsüz" }].concat(TT.klasorler).forEach(k => { const c = cip(k.ad, "nt-tasi-sec", (satir.klasor || "") === k.id || (!k.id && !kl), "Tahtayı «" + k.ad + "» " + (k.id ? "klasörüne taşı" : "olarak bırak (klasörden çıkar)"), () => ttKlasorIstek("tasi", { id: a.id, klasor: k.id })); c.dataset.klasor = k.id; st.appendChild(c); });
+        kap.appendChild(st);
+    }
+}
+/* ORTAK TAHTA (başkasının tahtası): SALT OKUNUR görünüm; çizim alana sığdırılmış resim olarak gösterilir. «Kopyasını Al»
+   tahtayı kendi tahtalarıma kopyalar (kopya düzenlenir; sahibinin tahtası değişmez). */
+function ttOkuCiz(sag, oa) {
+    const bas = elYap("div", "nt-bas tt-bas nt-oku-bas"), d_ = ttOnizlemeSvg(oa), alan = elYap("div", "tt-oku-alan");
+    bas.append(elYap("b", "nt-oku-ad", oa.ad), elYap("span", "kts-cip mavi nt-oku-sahip", "Sahibi: " + (oa.sahip_ad || oa.sahip)), elYap("span", "kts-cip gri nt-oku-salt", "Salt okunur"), elYap("span", "nt-oge-tarih nt-oku-tarih", gpTarih(oa.zaman)),
+        gpDugme("Kopyasını Al", "nt-oku-kopya gp-ana-btn", () => ttYeniTahta({ kopya: { sahip: oa.sahip, id: oa.id } }), "Tahtanın kopyasını kendi tahtalarınıza alın; kopyayı düzenleyebilirsiniz (sahibinin tahtası değişmez)"),
+        gpDugme("Kapat", "nt-oku-kapat", () => { TT.ortakAcik = null; ttSayfaCiz(); }, "Ortak tahtayı kapat"));
+    if (d_ && d_.svg) { const r = document.createElement("img"); r.className = "tt-oku-resim"; r.alt = "«" + oa.ad + "» tahtasının çizimi"; r.draggable = false; r.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d_.svg); alan.appendChild(r); }
+    else alan.appendChild(elYap("div", "nt-bos", "Bu tahta boş"));
+    sag.append(bas, alan);
 }
 function ttAcikKoy(a) {
     TT.acik = a;
@@ -37595,7 +37737,8 @@ function ttAcikKoy(a) {
 }
 function ttAc(id) {
     return ttBirak().then(() => ttIstek("ac", { id: id })).then(j => {
-        if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; }
+        TT.ortakAcik = null; TT.tasiAcik = false;
+        if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; if (TT.kapsam === "ortak") TT.kapsam = "benim"; }
         else { TT.hata = j.hata; if (TT.acik && TT.acik.id === id) ttAcikKoy(null); }
         ttSayfaCiz();
     });
@@ -37625,37 +37768,42 @@ function ttSayfaCiz() {
     const hata = elYap("div", "gl-olcum-uyari tt-hata");
     kok.appendChild(hata);
     const ust = elYap("div", "gp-ust");
-    ust.append(elYap("h2", "gp-baslik", "Tasarım Tahtası"), elYap("span", "gp-alt-baslik", "Tahtalarınız yalnız size görünür; çizdikçe kendiliğinden kaydedilir."));
+    ust.append(elYap("h2", "gp-baslik", "Tasarım Tahtası"), elYap("span", "gp-alt-baslik", "Tahtalarınız ortak alanda görünür; çizdikçe kendiliğinden kaydedilir."));
     kok.appendChild(ust);
     const govde = elYap("div", "nt-govde tt-govde" + (TT.ayar.genis ? " tt-genis" : ""));
     /* SOL: tahta listesi (Notlar'la aynı düzen); başlıktaki düğmeyle gizlenir, tahta genişler */
     const sol = elYap("div", "gp-kutu nt-sol");
     const solUst = elYap("div", "nt-sol-ust");
-    /* sablon: boş tahta yerine sunucudaki bir şablonun çizimiyle açılır (tasarim.SABLONLAR; yerleşimi kod hesaplar) */
-    const yeniTahta = sablon => {
-        yeni.disabled = true;
-        TT.sablonAcik = false;
-        ttBirak().then(() => ttIstek("olustur", sablon ? { sablon: sablon } : { ad: "" })).then(j => {
-            if (j.tamam && j.acik) { ttAcikKoy(j.acik); TT.hata = ""; TT.copAcik = false; } else TT.hata = j.hata;
-            ttSayfaCiz();
-            if (j.tamam && sablon && TT.acik) ttSigdir();
-            const ae = ttEl(".tt-ad");
-            if (j.tamam && ae) { ae.focus(); ae.select(); }
-        });
-    };
-    const yeni = gpDugme("Yeni Tahta", "tt-yeni gp-ana-btn", () => yeniTahta(""), "Boş bir tahta aç");
+    /* sablon: boş tahta yerine bir şablonla açılır: sunucudaki hazır şablonlar (tasarim.SABLONLAR; yerleşimi kod hesaplar),
+       kendi «Şablon» işaretli tahtalarım ve ortak alandaki şablonlar (seçen KENDİ kopyasını alır) */
+    const yeni = gpDugme("Yeni Tahta", "tt-yeni gp-ana-btn", () => { yeni.disabled = true; ttYeniTahta(""); }, "Boş bir tahta aç");
     yeni.disabled = !TT.yuklendi;
-    const sablonDugme = gpDugme("Şablon", "nt-sablon-dugme tt-sablon-dugme", () => { TT.sablonAcik = !TT.sablonAcik; sablonSatir.hidden = !TT.sablonAcik; sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false"); }, "Hazır bir şablonla tahta aç"), sablonSatir = elYap("div", "nt-sablon-satir tt-sablon-satir");
-    sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false"); sablonDugme.disabled = !TT.yuklendi || !TT.sablonlar.length;
+    const sablonSatir = elYap("div", "nt-sablon-satir tt-sablon-satir");
+    const sablonDoldur = () => {
+        sablonSatir.textContent = "";
+        TT.sablonlar.forEach(x => { const b = elYap("button", "gl-cip gl-cip-tik tt-sablon-sec", x[1]); b.type = "button"; b.dataset.sablon = x[0]; b.title = "«" + x[1] + "» şablonuyla yeni tahta aç"; b.onclick = () => ttYeniTahta(x[0]); sablonSatir.appendChild(b); });
+        TT.tahtalar.filter(t => t.sablon).map(t => ({ id: t.id, ad: t.ad, sahip: "", kimden: "" })).concat((TT.ortak || []).filter(t => t.sablon).map(t => ({ id: t.id, ad: t.ad, sahip: t.sahip, kimden: t.sahip_ad })))
+            .forEach(x => { const b = elYap("button", "gl-cip gl-cip-tik tt-sablon-sec tt-sablon-tahta", x.ad); b.type = "button"; b.dataset.id = x.id; b.title = "«" + x.ad + "» şablonunun kopyasıyla yeni tahta aç" + (x.kimden ? " (hazırlayan: " + x.kimden + ")" : "");
+                b.onclick = () => ttYeniTahta({ kopya: { sahip: x.sahip, id: x.id } }); sablonSatir.appendChild(b); });
+    };
+    const sablonDugme = gpDugme("Şablon", "nt-sablon-dugme tt-sablon-dugme", () => { TT.sablonAcik = !TT.sablonAcik; sablonSatir.hidden = !TT.sablonAcik; sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false");
+        if (TT.sablonAcik && TT.ortak == null) ttOrtakYukle().then(() => { if (sablonSatir.isConnected) sablonDoldur(); }); }, "Hazır bir şablonla tahta aç");
+    sablonDugme.setAttribute("aria-expanded", TT.sablonAcik ? "true" : "false"); sablonDugme.disabled = !TT.yuklendi;
     sablonSatir.hidden = !TT.sablonAcik; sablonSatir.setAttribute("role", "group"); sablonSatir.setAttribute("aria-label", "Tahta şablonları");
-    TT.sablonlar.forEach(x => { const b = elYap("button", "gl-cip gl-cip-tik tt-sablon-sec", x[1]); b.type = "button"; b.dataset.sablon = x[0]; b.title = "«" + x[1] + "» şablonuyla yeni tahta aç"; b.onclick = () => yeniTahta(x[0]); sablonSatir.appendChild(b); });
-    solUst.append(yeni, sablonDugme, elYap("span", "kts-cip gri nt-sayi", ""));
-    sol.append(solUst, sablonSatir, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
+    sablonDoldur();
+    const klasorDugme = gpDugme("Klasör", "nt-klasor-ekle tt-klasor-ekle", () => { TT.kapsam = "benim"; TT.copAcik = false; TT.klasorForm = TT.klasorForm && TT.klasorForm.tur === "yeni" ? null : { tur: "yeni", deger: "" }; if (TT.ortakAcik) { TT.ortakAcik = null; ttSayfaCiz(); } else ttListeCiz(); }, "Yeni klasör aç (tahtalarınızı gruplamak için)");
+    klasorDugme.disabled = !TT.yuklendi;
+    const kapsamSatir = elYap("div", "nt-kapsam-satir");
+    kapsamSatir.setAttribute("role", "group"); kapsamSatir.setAttribute("aria-label", "Gösterilen tahtalar");
+    [["benim", "Tahtalarım", "Kendi tahtalarınız (klasörleriyle)"], ["ortak", "Ortak Tahtalar", "Başkalarının ortak alandaki tahtaları (salt okunur; kopyasını alabilirsiniz)"]].forEach(x => { const c = elYap("button", "gl-cip gl-cip-tik nt-kapsam-sec", x[1]); c.type = "button"; c.dataset.kapsam = x[0]; c.title = x[2]; c.onclick = () => ttKapsamSec(x[0]); kapsamSatir.appendChild(c); });
+    solUst.append(yeni, sablonDugme, klasorDugme, elYap("span", "kts-cip gri nt-sayi", ""));
+    sol.append(solUst, sablonSatir, kapsamSatir, elYap("div", "nt-liste"), gpDugme("", "nt-cop-dugme tt-cop-dugme", () => { TT.copAcik = !TT.copAcik; TT.kaliciOnay = null; ttListeCiz(); }));
     /* SAĞ: açık tahta */
     const sag = elYap("div", "gp-kutu nt-sag tt-sag");
-    const a = TT.acik;
+    const oa = TT.ortakAcik || null, a = oa ? null : TT.acik;
     const dg = (ikon, sinif, ipucu, tikla, ad) => { const b = elYap("button", "tt-dg " + sinif); b.type = "button"; b.title = ipucu; b.setAttribute("aria-label", ad || ipucu); b.appendChild(ttIkon(ikon)); b.onclick = tikla; return b; };
-    if (!a) sag.appendChild(elYap("div", "nt-bos", !TT.yuklendi ? "Tahtalar yükleniyor" : TT.tahtalar.length ? "Soldan bir tahta seçin" : "Henüz tahta yok; «Yeni Tahta» ile başlayın"));
+    if (oa) ttOkuCiz(sag, oa);
+    else if (!a) sag.appendChild(elYap("div", "nt-bos", !TT.yuklendi ? "Tahtalar yükleniyor" : TT.tahtalar.length ? "Soldan bir tahta seçin" : "Henüz tahta yok; «Yeni Tahta» ile başlayın"));
     else {
         const bas = elYap("div", "nt-bas tt-bas");
         const ad = document.createElement("input");
@@ -37752,12 +37900,15 @@ function ttSayfaCiz() {
             else { TT.acik.gorunum.x -= e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX; TT.acik.gorunum.y -= e.shiftKey && !e.deltaX ? 0 : e.deltaY; ttYaziYerlestir(); ttDegisti(true); ttCizIste(); } }, { passive: false });
         const surumPanel = elYap("div", "nt-surum-panel tt-surum-panel");
         surumPanel.hidden = true;
-        sag.append(bas, surumPanel, alan, elYap("div", "nt-dm tt-dm"));
+        const yol = elYap("div", "nt-ust-bilgi tt-yol");
+        yol.setAttribute("role", "group"); yol.setAttribute("aria-label", "Tahtanın klasörü ve işaretleri");
+        sag.append(bas, yol, surumPanel, alan, elYap("div", "nt-dm tt-dm"));
     }
     govde.append(sol, sag);
     kok.appendChild(govde);
     ttHataYaz();
     ttListeCiz();
+    ttYolCiz();
     ttDurumYaz();
     ttSurumDugmeYaz();
     ttSurumCiz();

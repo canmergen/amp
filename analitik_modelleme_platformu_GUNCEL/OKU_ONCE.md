@@ -7596,3 +7596,12 @@ ayrı parça olarak gider. Tasarım Tahtası'nda bu eksik, tahtanın yeniden yaz
 - **Görünüm düzeni (`#not-kok` kapsamlı stil bloğu).** Kalın ayraçlar yerine ince çizgi; notun adı büyük ve kutusuz; başlıktaki düğmeler düz; klasör › üst sayfa, etiketler ve «Yalnız Ben» / «Şablon» tek ince satırda (`.nt-ust-bilgi`); yazı ortada, rahat satır aralığıyla; sol panelde iki satırlık hafif satırlar (ad + kısa tarih, ön izleme; işaretler ve etiketler altta küçük), klasör başlıkları küçük harfli gri başlık. Sınıf adları ve yapı aynıdır.
 - **Testler.** Sunucu `ortak_test.py` 31; ekran `notlar14_ui.js` 35 (ağaç, klasör işlemleri, sürükleme, yol çubuğu, alt sayfa, çip, bağlananlar, ortak not, kopya, şablon menüsü).
 
+## Tasarım Tahtası: klasörler, küçük resimli liste, ortak tahtalar, görünüm
+
+- **Sol panel (Notlar'la aynı düzen; klasör yardımcıları ortaktır: `ntKlasorBasi / ntKlasorFormu / ntKlasorAltSatir`, bağlam `TT_KLASOR`).** «Yeni Tahta», «Şablon», «Klasör»; «Tahtalarım / Ortak Tahtalar»; klasör ağacı. Her tahta kayıtlı çiziminin **küçük resmiyle** listelenir (`ttKartYap`, `ttKucukResim`: sunucudan «onizleme», kimlik + son değişiklik zamanına göre saklanır, istekler sırayla gider, boş tahta sorulmaz).
+- **Klasör ve işaretler.** Tahtanın adının altındaki satırda klasörü (basınca klasör çipleri: hemen taşınır), «Yalnız Ben» ve «Şablon» (`ttYolCiz`, `ttIsaret`); tahta klasör başlığına sürüklenerek de taşınır.
+- **Ortak tahtalar.** Sahibine göre gruplu; açılan tahta salt okunurdur: çizim alana sığdırılmış resim olarak gösterilir (`ttOkuCiz`), araçlar ve kısayollar kapalıdır. «Kopyasını Al» çizimi, zemini ve resimleri kendi tahtalarına kopyalar (`olustur` + `kopya`). «Şablon» menüsü: hazır şablonlar + kendi şablon tahtalarım + ortak şablonlar.
+  - Sınır: salt okunur görünümde tahta kaydırılıp yakınlaştırılamaz (resim olarak sığdırılır); ayrıntı için kopyası alınır.
+- **Görünüm.** Notlar'daki düzen (ince çizgiler, büyük kutusuz ad, düz düğmeler, hafif liste satırları) tahta sayfasının sol paneline ve başlığına da uygulanır.
+- **Testler.** `tasarim16_ui.js` 19 denetim; sunucu `ortak_test.py` (tahta bölümü).
+
