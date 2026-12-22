@@ -73,7 +73,7 @@ def _yerel_ifade(c, kod, tur, tam_sayi):
         uzunluk = 6 if kod == "donem_ym6" else 8
         desen = "yyyyMM" if kod == "donem_ym6" else "yyyyMMdd"
         gecerli = (F.length(m) == uzunluk) & m.rlike(r"^\d+$") \
-            & F.to_timestamp(m, desen).isNotNull()
+            & (getattr(F, "try_to_timestamp")(m, F.lit(desen)) if hasattr(F, "try_to_timestamp") else F.to_timestamp(m, desen)).isNotNull()
         return F.when(gecerli, c)
     if kod == "sayisal_nokta":
         ok = ~m.contains(",") | m.rlike(tip_donusum._BINLIK_KALIP[kod])
@@ -83,7 +83,9 @@ def _yerel_ifade(c, kod, tur, tam_sayi):
         return F.when(ok, F.regexp_replace(F.regexp_replace(m, r"\.", ""),
                                            ",", ".").cast("double"))
     if kod in _TARIH_DESENI:
-        return F.to_timestamp(m, _TARIH_DESENI[kod])
+        # (desene uymayan metin BOS olur; yeni Spark surumlerinin kati kipi hata vermesin diye «try» islevi varsa o kullanilir)
+        dene = getattr(F, "try_to_timestamp", None)
+        return dene(m, F.lit(_TARIH_DESENI[kod])) if dene is not None else F.to_timestamp(m, _TARIH_DESENI[kod])
     if kod == "kategorik_metin":
         return m
     if kod == "kategorik_ay":

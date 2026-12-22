@@ -322,14 +322,23 @@ def _spark_ifade(df, t):
             raise RuntimeError("Türetilen «%s» kolonunun baktığı «%s» kolonu tabloda yok." % (t["ad"], k))
         return F.col("`%s`" % ad[str(k).lower()].replace("`", "``"))
     c = kol(t["kolon"])
+    tipler = dict((a_.lower(), tp) for a_, tp in df.dtypes)
+
+    def zaman(k_, ifade):
+        """Kolon -> zaman damgasi. METIN kolonda tarihe cevrilemeyen deger BOS olur (pandas ikiziyle ayni): yeni Spark surumlerinde
+        varsayilan kati kip bozuk metinde butun isi hatayla durdurur; «try» islevi varsa o kullanilir."""
+        dene = getattr(F, "try_to_timestamp", None)
+        if dene is not None and tipler.get(str(k_).lower()) == "string":
+            return dene(ifade)
+        return F.to_timestamp(ifade)
     if tr == "tarih_parca":
-        g = F.to_date(c)
+        g = F.to_date(zaman(t["kolon"], c))
         hg = ((F.dayofweek(g) + 5) % 7) + 1             # Spark: 1 Pazar ... 7 Cumartesi -> 1 Pazartesi ... 7 Pazar
         return {"yil_ay": F.year(g) * 100 + F.month(g), "yil": F.year(g), "ay": F.month(g), "hafta_gunu": hg,
                 "hafta_sonu": F.when(g.isNull(), F.lit(None)).otherwise(F.when(hg >= 6, F.lit(1)).otherwise(F.lit(0))),
-                "saat": F.hour(F.to_timestamp(c))}[t["parca"]].cast("int")
+                "saat": F.hour(zaman(t["kolon"], c))}[t["parca"]].cast("int")
     if tr == "gun_farki":
-        return F.datediff(F.to_date(c), F.to_date(kol(t["kolon2"]))).cast("int")
+        return F.datediff(F.to_date(zaman(t["kolon"], c)), F.to_date(zaman(t["kolon2"], kol(t["kolon2"])))).cast("int")
     if tr == "aralik":
         x, e = c.cast("double"), aralik_etiketleri(t["sinirlar"])
         ifade = F.when(x.isNull(), F.lit(None).cast("string"))
