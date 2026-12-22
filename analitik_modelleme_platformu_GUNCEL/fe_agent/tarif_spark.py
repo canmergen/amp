@@ -141,15 +141,20 @@ def recete_calistir():
             gorunumler[gorunum] = okunan
         else:
             eksik.append(str(tablo))
+    ham = dict(gorunumler)
     if eksik:
         sonuc["hata"] = "Tarifteki şu tablolar recipe'in girdileri arasında yok: %s" % ", ".join(eksik)
     else:
         # TABLO HAZIRLIGI: gorunum SQL'e hazirlanmis haliyle verilir (yeni kolonlar + on filtre). Cekirdek kisiti (asagida)
-        # okunan veri setine bakar; hazirlik onu degistirmez.
-        ham = dict(gorunumler)
-        for gorunum, h in (istek.get("hazirlik") or {}).items():
-            if gorunum in gorunumler:
-                gorunumler[gorunum] = hazirla(gorunumler[gorunum], h, girdi_oku)
+        # okunan veri setine bakar; hazirlik onu degistirmez. Uygulanamazsa (or. kolon alinan tabloda ayni anahtar birden cok
+        # satirda; orneklemde yeni kolon yok) is NEDENIYLE durur: neden sonuc dosyasina yazilir.
+        try:
+            for gorunum, h in (istek.get("hazirlik") or {}).items():
+                if gorunum in gorunumler:
+                    gorunumler[gorunum] = hazirla(gorunumler[gorunum], h, girdi_oku)
+        except RuntimeError as e:
+            sonuc["hata"] = "Tablonun hazırlık adımları uygulanamadı: %s" % e
+    if not sonuc.get("hata"):
         df = calistir(sql, gorunumler, istek["sorgu"])
         # CEKIRDEK KISITI: girdi KIMLIK BAZLI orneklemse sonuc yalniz CEKIRDEK kimliklerle sinirlanir (cekirdek_kisitla)
         if istek.get("cekirdek"):
