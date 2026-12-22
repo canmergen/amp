@@ -936,11 +936,20 @@ def _spark_ozet_kur(k, pii, kismi=False, durduruldu=False):
              "ornek_dosyalar": list(orn.get("dosyalar") or [])}, dagilim)
 
 
+def _iliski_tasi(ozet, k):
+    """Isin RASTGELE satirlarda olctugu kolonlar arasi bulgular (ozet_spark: «iliski» adimi; fe_agent/kolon_iliski.py)
+    ozete tasinir (ozet["iliski"]). Adim atlandiysa / eski isin sonucuysa alan YOKTUR (yorum isi ilk satirlara bakar)."""
+    if isinstance(k.get("iliski"), dict):
+        ozet["iliski"] = k["iliski"]
+    return ozet
+
+
 def _durdurulan_ozet(k, pii, adimlar, t0):
     """Kullanici tam taramayi durdurdu: orneklem ozeti tamamlanmissa SONUC o ana kadarki ozettir; degilse None."""
     if not isinstance(k, dict) or not (k.get("ornek") or {}).get("tamam"):
         return None
     ozet, dagilim = _spark_ozet_kur(k, pii, durduruldu=True)
+    _iliski_tasi(ozet, k)
     ozet["adimlar"] = [dict(a, durum="durduruldu") if a["durum"] in ("calisiyor", "bekliyor") else a for a in adimlar]
     ozet["kaynak"] = _kaynak(k)
     ozet["toplam_sure"] = round(time.time() - t0, 1)
@@ -955,9 +964,10 @@ def _spark_son_ozet(sonuc, pii):
     if sonuc.get("tam_tarama") is False and (sonuc.get("ornek") or {}).get("tamam"):
         ozet, dagilim = _spark_ozet_kur(sonuc, pii, durduruldu=True)
         ozet["tam_tarama"] = False
-        return ozet, dagilim
+        return _iliski_tasi(ozet, sonuc), dagilim
     hamlar, sira = _spark_hamlar(sonuc, pii)
-    return _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+    ozet, dagilim = _sonuc(hamlar, sira, int(sonuc.get("satir") or 0), "spark", True)
+    return _iliski_tasi(ozet, sonuc), dagilim
 
 
 def spark_surec_ozet(ad, ornek, ilerleme=None, kismi=None, dur=None, tam_tarama=True, filtre=None, kolonlar=None, turet=None):
@@ -1354,7 +1364,21 @@ def hesapla(ad, ornek, tipler=None, ilerleme=None, dur=None, sahip="", ayrinti=N
         parcalar = (p_[on_filtre.pandas_maske(p_, filtre)] for p_ in parcalar)
     if kolonlar:
         parcalar = (p_[[c for c in p_.columns if str(c) in kalan_]] for p_ in parcalar)
+    # KOLONLAR ARASI BULGULAR (fe_agent/kolon_iliski.py): parcalar gecerken tablonun RASTGELE satirlari tutulur (tablo
+    # kucukse hepsi) ve iliskiler onlarda olculur. Ozetin sayilarina DOKUNMAZ; hesaplanamazsa alan yazilmaz.
+    try:
+        from fe_agent import kolon_iliski
+        hazne = kolon_iliski.Hazne()
+        parcalar = (hazne.gor(p_) for p_ in parcalar)
+    except Exception:           # pylint: disable=broad-except
+        hazne = None
     ozet, dagilim = okuma_ozet(parcalar, ipuclari, ilerleme, dur)
+    if hazne is not None:
+        if ilerleme:
+            ilerleme("kolonlar arası ilişkiler ölçülüyor")
+        iliski = hazne.bitir(filtreli=bool(filtre))
+        if iliski:
+            ozet["iliski"] = iliski
     if uyari:
         ozet["uyari"] = uyari
         ozet["uyari_ayrinti"] = uzun
