@@ -42,6 +42,7 @@ from fe_agent import adim_birlestirme as B
 from fe_agent import adim_donusum as D
 from fe_agent import baz_oneri as BO
 from fe_agent import kaynak_sayfa as ks
+from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi
 
 SAAT_SECENEK = (1, 3, 6, 12, 24, 48, 72)
@@ -187,15 +188,16 @@ def gercekler(klasor, veri):
         except Exception:       # pylint: disable=broad-except
             dag = {}
         rl = ks.roller(t)
-        # tablonun TURETILEN (yeni) kolonlari adimlardan okunamaz (yalniz sade veri setine yazilir): plana girmez
-        turetilen = set(ks.turet_adlari(t))
+        # tablonun YENI kolonlari (baska tablodan alinanlar dahil) Dataiku veri setinde plana GIRER: Birlestirme adimlari tabloyu
+        # hazirlanmis haliyle okur (adim_birlestirme.tablo_hazirligi). Veritabani tablosunda yeni kolon okunamaz: plana girmez.
+        turetilen = set(ks.turet_adlari(t)) if sunucu_tablo.sunucu_mu(ad) else set()
         yazilamaz = [k for k in (t.get("kolonlar") or []) if k not in turetilen and (not _YAZILIR_AD.match(str(k)) or str(k).upper() in _AYRILMIS)]
         sira = [k for k in (t.get("kolonlar") or []) if k not in turetilen and k not in yazilamaz]
         if yazilamaz:
             notlar.append("«%s» tablosunun şu kolonları plana girmedi (adı sorguya yazılamıyor: harf, rakam ve _ dışında karakter içeriyor ya da ayrılmış bir sözcük): %s. "
                           "Kullanılsın isterseniz kolonu kaynakta yeniden adlandırın." % (ks.gorunen_ad(ad).split(".")[-1], ", ".join("«%s»" % k for k in yazilamaz[:8])))
         if turetilen & set(t.get("kolonlar") or []):
-            notlar.append("«%s» tablosunun yeni (türetilen) kolonları plana girmez (%s): bu kolonlar da kullanılsın isterseniz tablonun sade veri setini yazdırıp onu ekleyin."
+            notlar.append("«%s» veritabanı tablosunun yeni (türetilen) kolonları plana girmez (%s): yeni kolon yalnız Dataiku veri setinde hesaplanır."
                           % (ks.gorunen_ad(ad).split(".")[-1], ", ".join(sorted(turetilen & set(t.get("kolonlar") or []))[:6])))
         tablolar[ad] = {"ad": ad, "gorunen": ks.gorunen_ad(ad).split(".")[-1], "satir": int(ozet.get("satir") or 0), "sira": sira, "ozet_var": "satir" in ozet, "dislanan": bool(yazilamaz),
                         "kolonlar": dict((k, _kolon_gercegi(k, (ozet.get("kolon") or {}).get(k), dag.get(k))) for k in sira),

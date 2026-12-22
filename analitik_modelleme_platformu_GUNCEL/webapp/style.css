@@ -7789,7 +7789,7 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-ekle-kutu > .kts-ozet-kaynak > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
 .kts-ekle-kutu .gl-olcum-uyari, .kts-ekle-kutu .kts-is, .kts-ekle-kutu .kts-bulgu { margin: 0; }
 .kts-ekle-kutu .gl-cipler { margin: 0; }
-.kts-ekle-ozet-metin, .kts-yerinde-oneri-yorum-metin { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
+.kts-ekle-ozet-metin, .kts-ekle-zaman-metin, .kts-ekle-yon-metin, .kts-hazir-yon-metin, .kts-yerinde-oneri-yorum-metin { flex: 1 1 320px; min-width: 0; line-height: 1.5; }
 .kts-ekle-ad-kolon { font-weight: var(--fw-kalin); }
 .kts-hazir-bolum > .kts-hazir-ekle-satir { gap: var(--b-2); padding-left: calc(11rem + var(--b-2) + var(--b-3) + 1px); }   /* (düğmeler adım kutularının içindeki kutularla aynı hizada) */
 /* türetilen kolon: her kolon kendi çerçevesinde (ad satırı, kurallar ve koşulları); kutular filtre satırlarıyla aynı */
@@ -8961,4 +8961,4 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 /* Tasarım Tahtası: yorum paneli çizimin SAĞINDA, üstüne binerek açılır (çizim aşağı kaymaz) */
 #tt-kok .tt-sag > .yrm-panel.yrm-yan { position: absolute; right: 0; width: 330px; max-width: 80%; max-height: none; z-index: 8; box-sizing: border-box; border-left: 2px solid var(--metin); border-bottom: 0; box-shadow: -8px 0 20px rgba(0, 0, 0, 0.12); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sa469896ba5; }
+:root { --amp-stil-surum: s538eb876bb; }

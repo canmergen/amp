@@ -96,6 +96,8 @@ TAM_ADIM_ADLARI = {"temel": "Temel ölçüler ve farklı değer sayısı (tablon
 TAM_TARAMA_ATLAMA = ("tam tarama istenmedi", "Bu adım tablonun tamamını baştan sona okur; çok büyük tabloda istenmedikçe yapılmaz. Karşılığı olan "
                      "ölçüler hızlı taramadan «Yaklaşık» yazıldı. «Tamamını Tara» ile hesaplanır")
 FILTRE_ATLAMA = ("ön filtre var", "Dosya bilgileri dosyanın bütün satırlarını anlatır; ön filtre varken kullanılamaz. Ölçüler süzülen satırlardan hesaplanır")
+DAR_ATLAMA = ("karşılığı olmayan satırlar çıkarılıyor", "Dosya bilgileri dosyanın bütün satırlarını anlatır; başka tablodan kolon alırken karşılığı "
+              "olmayan satırlar çıkarıldığı için kullanılamaz. Ölçüler kalan satırlardan hesaplanır")
 # TARIH KOLONLARININ TAKVIMI: tarih niteligindeki her kolon icin tablonun TAMAMINDAN gun (ya da donem) basina satir
 # sayisi (kolon basina tek sayim). Gun / ay / yil dokumu, eksik gunler ve aylar bundan KODLA turetilir (tam_ozet).
 # Tarih niteligi: tarih tipi, tarih yazili metin, YYYYAAGG / YYYYAA yazilmis tam sayi (en kucuk ve en buyuk degeri gecerli
@@ -673,6 +675,8 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     ham_df = df
     filtre = list(filtre or [])
     turet = [t_ for t_ in (turet or []) if isinstance(t_, dict) and t_.get("ad")]
+    # «Karsiligi olmayan satirlari cikar» secili baska tablodan kolon alma SATIR AZALTIR: dosya bilgileri icin filtre sayilir.
+    dar = any(t_.get("tur") == "ekle" and t_.get("yalniz_eslesen") for t_ in turet)
 
     def turet_ekle(veri):
         if not turet:
@@ -702,7 +706,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
     durum = {"satir": None, "sira": [ad for ad, _t in alanlar], "hamlar": {ad: {"tur": tur} for ad, tur in alanlar},
              "adimlar": [dict(a) for a in on_adimlar] + [{"kod": k, "ad": a, "durum": "bekliyor", "sure": None, "biten": 0, "toplam": 0}
                                                        for k, a in ADIMLAR],
-             "filtreli": bool(filtre)}
+             "filtreli": bool(filtre) or dar}
     adim = {a["kod"]: a for a in durum["adimlar"]}
     # GOREV ILERLEMESI: calisan adimin Spark isleri adima ozel bir IS GRUBUNDA calisir; izleyici is parcacigi grubun
     # biten / toplam gorev sayisini GOREV_ARASI_SN'de bir okuyup adima yazar ("gorev": {"biten", "toplam", "gecen", "tam"}).
@@ -954,8 +958,8 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         with kilit:
             durum["kaynak"] = dict(durum.get("kaynak") or {}, dosya=len(dosyalar))
         adim_ekle("satir", (DOSYA_ADIM,) + ORNEK_ADIMLAR)
-        if filtre:
-            atla("dosya", *FILTRE_ATLAMA)
+        if filtre or dar:
+            atla("dosya", *(FILTRE_ATLAMA if filtre else DAR_ATLAMA))
         else:
             try:
                 baslat("dosya", 0)          # (iki kisa sorgu: kolon ilerlemesi yazilmaz, yaniltir)

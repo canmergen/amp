@@ -640,6 +640,23 @@ SAYFA_BILGISI = (
      "özetleme uygulanmış tablo yeni bir veri seti olarak yazılır). Blok 5 Örneklem: 5.1 Strateji, 5.2 Veri Seti, "
      "5.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
      "saklanır. Tablolar «Birleştirme» sekmesinde adım adım birleştirilir.", "calisma"),
+    ("Başka tablodan kolon: eşleşmeyen satır, ne zaman uygulanır, yön önerisi; Birleştirme tabloyu hazırlanmış haliyle okur",
+     "baska tablodan kolon al eslesmeyen satir karsiligi olmayan bos kalsin tablodan cikarilsin ortak kimlik inner join ne zaman uygulanir yon onerisi satirlari belirlesin hedef baska tabloda hazirlik adimlari birlestirme yeni kolon filtre",
+     "Hazırlık adımlarındaki «Başka tablodan kolon» adımı bir TARİFTİR: kaynak veri seti değişmez; adım kolon özeti hesaplanırken, "
+     "sade veri seti ve örneklem yazılırken ve Birleştirme'de tablo okunurken uygulanır (adımdaki «Ne zaman» satırı bunu yazar). "
+     "«Eşleşmeyen satır» seçimi: «Boş Kalsın» (varsayılan) karşılığı olmayan satırı tabloda bırakır, alınan kolonları boş olur, "
+     "satır sayısı değişmez; «Tablodan Çıkarılsın» eşleşme kolonlarının değeri öteki tabloda olmayan satırları çıkarır, yalnız iki "
+     "tabloda da olan değerler kalır (ortak kimlikler). Alınan kolona «dolu» filtresi koymak bundan farklıdır: o, karşılığı olan "
+     "ama alınan değeri boş olan satırı da çıkarır. BİRLEŞTİRME sekmesindeki adımlar Dataiku veri setini HAZIRLANMIŞ haliyle okur: "
+     "tablonun yeni kolonları (başka tablodan alınanlar dahil) adımlarda kolon olarak seçilebilir, tablonun ön filtresi ve "
+     "«Tablodan Çıkarılsın» seçimi orada da geçerlidir; «Kodla Planla» ve «Dil Modeliyle Planla» da bu kolonları kullanır. "
+     "Veritabanı tablosunda yeni kolon tanımlanamaz, orada bir şey değişmez. YÖN ÖNERİSİ: hedef bu adımla başka tablodan "
+     "alınıyorsa ve eşleşme ölçümü öteki tabloda her eşleşme değerinin tek satır, bu tabloda ise yinelendiğini gösteriyorsa "
+     "adımın sonunda sarı «Satırları … belirlemeli» önerisi çıkar. «Satırları … Belirlesin» düğmesi hedef ve (seçili değilse) "
+     "tekil kimlik rollerini öteki tabloya taşır, hedefi bu tablonun adımından çıkarır, o kolona bakan filtre koşullarını "
+     "kaldırır; ne değiştiği mavi «Yön değişti» satırında yazar. Öneri yalnız ölçüm varken çıkar; düğmeye basılmadan hiçbir şey "
+     "değişmez. Böyle kurulan düzende baz tablonun satırlarını hedefin tablosu belirler, olay tablosu Birleştirme'de kimlik "
+     "başına özetlenip ona eklenir.", "calisma"),
     ("Baz tablo planı: bütün tablolardan kimlik × dönem baz tablosu", "baz tablo plani kodla planla dil modeliyle planla kimlik donem izgara pencere saat gun ay once sonra sira zenginlestirme kopru varlik gozlem tablolar arasi olay akisi alt alta ekle union",
      "«Birleştirme» sekmesinin 02 bölümünde iki düğme bütün tablolardan TEK baz tabloya giden adımların tamamını kurar: «Kodla "
      "Planla» dil modeli olmadan; «Dil Modeliyle Planla» kodun planını dil modeline gözden geçirtir (dil modelinin her seçimi "

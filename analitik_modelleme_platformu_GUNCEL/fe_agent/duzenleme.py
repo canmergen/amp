@@ -108,7 +108,10 @@ def _ekle_dogrula(t, var, tablolar, ad):
             raise ValueError("«%s» için eşleşme kolonu «%s» %s tablosunda yok." % (ad, sag[:60], tablo.split(".")[-1]))
     if kolon in [sag for _sol, sag in anahtar]:
         raise ValueError("«%s»: alınacak kolon eşleşme kolonlarından biri olamaz (o değer bu tabloda zaten var)." % ad)
-    return {"ad": ad, "tur": "ekle", "tablo": tablo, "kolon": kolon, "anahtar": anahtar, "tip": str(((tablolar[tablo] or {}).get("tur") or {}).get(kolon) or "metin")}
+    temiz = {"ad": ad, "tur": "ekle", "tablo": tablo, "kolon": kolon, "anahtar": anahtar, "tip": str(((tablolar[tablo] or {}).get("tur") or {}).get(kolon) or "metin")}
+    if t.get("yalniz_eslesen") is True:         # KARSILIGI OLMAYAN SATIR CIKAR (yalniz iki tabloda da olan anahtarlar kalir)
+        temiz["yalniz_eslesen"] = True
+    return temiz
 
 
 def _tek_dogrula(t, turler, var, tablolar=None):
@@ -255,8 +258,9 @@ def aciklama(t):
     """Turetilen kolonun OKUNUR tanimi (kolon aciklamasi olarak da yazilir)."""
     tr = tur(t)
     if tr == "ekle":
-        return "%s tablosunun «%s» kolonu; eşleşme: %s. Karşılığı olmayan satırda boş." % (
-            t["tablo"].split(".")[-1], t["kolon"], ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in t["anahtar"]))
+        return "%s tablosunun «%s» kolonu; eşleşme: %s. %s" % (
+            t["tablo"].split(".")[-1], t["kolon"], ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in t["anahtar"]),
+            "Karşılığı olmayan satırlar tablodan çıkarılır." if t.get("yalniz_eslesen") else "Karşılığı olmayan satırda boş.")
     if tr == "kural":
         kurallar = "; ".join("%s: %s" % (k["etiket"], on_filtre.metin(k["kosullar"]).replace(" · ", " ve ")) for k in t["kurallar"])
         return "Kuralla türetilen etiket (ilk sağlanan kural geçerli). %s; hiçbiri değilse: %s." % (kurallar, t["diger"])
@@ -359,7 +363,8 @@ def _ekle_gruplari(turet):
     for t in turet or []:
         if tur(t) != "ekle":
             cikti.append(("tek", t))
-        elif cikti and cikti[-1][0] == "ekle" and cikti[-1][1][0]["tablo"] == t["tablo"] and cikti[-1][1][0]["anahtar"] == t["anahtar"]:
+        elif cikti and cikti[-1][0] == "ekle" and cikti[-1][1][0]["tablo"] == t["tablo"] and cikti[-1][1][0]["anahtar"] == t["anahtar"] \
+                and bool(cikti[-1][1][0].get("yalniz_eslesen")) == bool(t.get("yalniz_eslesen")):
             cikti[-1][1].append(t)
         else:
             cikti.append(("ekle", [t]))
@@ -404,7 +409,7 @@ def spark_ekle(df, diger, grup):
     """grup: ayni tablodan ayni eslesmeyle alinan «ekle» tanimlari. df'e o kolonlari TEK left join ile ekler; df'in satir sayisi
     DEGISMEZ (oteki tabloda ayni anahtar icin birden cok satir varsa nedeniyle durur; anahtari bos olan oteki satirlar
     eslesmez, sayilmaz). Kolon adlari buyuk / kucuk harf ayirmadan bulunur; tipleri farkli eslesme kolonlari metin olarak
-    karsilastirilir."""
+    karsilastirilir. Tanim "yalniz_eslesen" tasiyorsa KARSILIGI OLMAYAN SATIRLAR CIKAR (inner join; satir sayisi azalir)."""
     from pyspark.sql import functions as F
     ciftler, alinan, oteki_adi = _ekle_ciftleri(df.columns, diger.columns, grup)
     gecici = ["AMP_EK_%d" % i for i in range(len(ciftler))]
@@ -424,7 +429,7 @@ def spark_ekle(df, diger, grup):
         dogrudan = sol_tip[s_] == sag_tip[a] or (sayisal(sol_tip[s_]) and sayisal(sag_tip[a]))
         esit = (df[s_] == sag[a]) if dogrudan else (df[s_].cast("string") == sag[a].cast("string"))
         kosul = esit if kosul is None else (kosul & esit)
-    return df.join(sag, kosul, "left").drop(*gecici)
+    return df.join(sag, kosul, "inner" if grup[0].get("yalniz_eslesen") else "left").drop(*gecici)
 
 
 def spark_uygula(df, turet, digerler=None):
@@ -496,7 +501,7 @@ def _bos_mu(v):
 
 def pandas_ekle(pdf, diger, grup):
     """spark_ekle ile AYNI kural, pandas ile: left join; satir sayisi ve sirasi degismez; bos anahtar eslesmez; tipleri farkli
-    eslesme kolonlari metin olarak karsilastirilir."""
+    eslesme kolonlari metin olarak karsilastirilir. "yalniz_eslesen": anahtari oteki tabloda olmayan satirlar cikar (sira korunur)."""
     import pandas as pd
     ciftler, alinan, oteki_adi = _ekle_ciftleri(pdf.columns, diger.columns, grup)
     sayisal = pd.api.types.is_numeric_dtype
@@ -518,6 +523,9 @@ def pandas_ekle(pdf, diger, grup):
     for k, t in zip(alinan, grup):
         harita = dict((a, v) for a, v in zip(sag_anahtar, diger[k].tolist()) if a is not None)
         cikti[t["ad"]] = pd.Series([None if a is None or _bos_mu(harita.get(a)) else harita[a] for a in sol_anahtar], index=pdf.index, dtype=object)
+    if grup[0].get("yalniz_eslesen"):
+        var = set(dolu)
+        cikti = cikti[pd.Series([a is not None and a in var for a in sol_anahtar], index=pdf.index)]
     return cikti
 
 
@@ -531,6 +539,12 @@ def pandas_uygula(pdf, turet, digerler=None):
         else:
             cikti = pandas_ekle(cikti, _diger_iste(digerler, x[0]["tablo"], x[0]["ad"]), x)
     return cikti
+
+
+def daraltir(turet):
+    """Tanimlar tablonun SATIR SAYISINI azaltir mi (karsiligi olmayan satirlari cikaran «ekle» var mi). Satir sayisini filtre
+    gibi degistirdigi icin, «filtre yoksa» kisayollari (dosya bilgilerinden olcu gibi) bunu da filtre saymalidir."""
+    return any(tur(t) == "ekle" and t.get("yalniz_eslesen") for t in turet or [])
 
 
 def ekle_tablolari(turet):

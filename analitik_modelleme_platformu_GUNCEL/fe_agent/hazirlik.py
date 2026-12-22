@@ -9,7 +9,9 @@ her adim turu hic, bir kez ya da istendigi kadar kullanilir ve adimlar yukaridan
          | {"tur": "ekle", "tablo": oteki tablo, "anahtar": [[bu tablonun kolonu, oteki tablonun kolonu], ...],
             "kolonlar": [{"kolon": oteki tablodaki kolon, "ad": bu tablodaki adi, "tip"}]}
                                                                     BASKA TABLODAN KOLON: eslesme kolonlari ayni olan satirin
-                                                                    degerleri (left join; satir sayisi degismez; duzenleme «ekle»)
+                                                                    degerleri (left join; satir sayisi degismez; duzenleme «ekle»).
+                                                                    "yalniz_eslesen": True ise KARSILIGI OLMAYAN SATIRLAR CIKAR
+                                                                    (inner join): filtre gibi satir azaltir.
 KURAL: bir adim yalniz KAYNAK kolonlara ve KENDINDEN ONCEKI adimlarin urettigi yeni kolonlara bakabilir. Yeni kolon artik
 onceki bir yeni kolondan da uretilebilir (zincir). Baska tablodan alinan kolon da yeni kolondur: sonraki adimlar ona bakabilir,
 rol (tekil kimlik, hedef, donem, segment) olarak secilebilir; eslesme kolonu onceki bir adimin urettigi kolon olabilir.
@@ -19,6 +21,7 @@ baska satirlara bakmaz). Bu yuzden «yeni kolonlar tanim sirasiyla, sonra butun 
 hesaplanmasiyla AYNI sonucu verir (filtre, baktigi kolon var oldugu surece nerede uygulanirsa uygulansin ayni satirlari birakir).
 Baska tablodan kolon alma da satir satirdir: oteki tabloda anahtar basina TEK satir oldugu icin (degilse hesap durur) her satir
 kendi anahtarinin degerini alir, satir eklenmez / cikmaz; bu yuzden filtreden once ya da sonra yapilmasi sonucu degistirmez.
+«Karsiligi olmayan satirlari cikar» secili adim da satir satirdir (satir, anahtari oteki tabloda varsa kalir): o da sirayi bozmaz.
 Isler bu yuzden iki duz liste alir: turetler(adimlar) (sirali) ve filtre(adimlar) (duz); adim sirasi ekrandaki okuma sirasidir
 ve «adim ustundekilere bakar» kuralini belirler. Spark filtreyi okuma asamasina kendisi iter: hiz farki da olmaz.
 
@@ -97,13 +100,17 @@ def _ekle_dogrula(a, turler, var, tablolar):
         adlar_.add(ad.lower())
         temiz.append(duzenleme.dogrula([{"ad": ad, "tur": "ekle", "tablo": a.get("tablo"), "kolon": k.get("kolon"), "anahtar": a.get("anahtar")}],
                                        turler, var, tablolar if isinstance(tablolar, dict) else {})[0])
-    return {"tur": "ekle", "tablo": temiz[0]["tablo"], "anahtar": temiz[0]["anahtar"],
+    adim = {"tur": "ekle", "tablo": temiz[0]["tablo"], "anahtar": temiz[0]["anahtar"],
             "kolonlar": [{"kolon": t["kolon"], "ad": t["ad"], "tip": t["tip"]} for t in temiz]}
+    if a.get("yalniz_eslesen") is True:         # (karsiligi olmayan satirlar cikar: adimin BUTUN kolonlari icin gecerli)
+        adim["yalniz_eslesen"] = True
+    return adim
 
 
 def ekle_tanimlari(adim):
     """«ekle» adiminin duzenleme tanimlari (kolon basina bir tanim; islerin «turet» listesine boyle girer)."""
-    return [{"ad": k["ad"], "tur": "ekle", "tablo": adim["tablo"], "kolon": k["kolon"], "anahtar": [list(c) for c in adim["anahtar"]], "tip": k.get("tip") or "metin"}
+    return [dict({"ad": k["ad"], "tur": "ekle", "tablo": adim["tablo"], "kolon": k["kolon"], "anahtar": [list(c) for c in adim["anahtar"]], "tip": k.get("tip") or "metin"},
+                 **({"yalniz_eslesen": True} if adim.get("yalniz_eslesen") else {}))
             for k in adim.get("kolonlar") or []]
 
 
@@ -259,9 +266,10 @@ def metin(adim):
     if adim.get("tur") == "kolon":
         return "%s: %s" % (adim["tanim"]["ad"], duzenleme.aciklama(adim["tanim"]))
     if adim.get("tur") == "ekle":
-        return "%s tablosundan %s; eşleşme: %s" % (
+        return "%s tablosundan %s; eşleşme: %s%s" % (
             str(adim["tablo"]).split(".")[-1], ", ".join(k["ad"] if k["ad"] == k["kolon"] else "%s (%s adıyla)" % (k["kolon"], k["ad"]) for k in adim["kolonlar"]),
-            ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in adim["anahtar"]))
+            ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in adim["anahtar"]),
+            "; karşılığı olmayan satırlar çıkarılır" if adim.get("yalniz_eslesen") else "")
     return on_filtre.metin(adim.get("kosullar") or [])
 
 

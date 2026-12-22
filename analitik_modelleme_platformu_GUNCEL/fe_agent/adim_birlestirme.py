@@ -65,6 +65,7 @@ from fe_agent import sunucu_tablo
 from fe_agent.akis_durum import AdimHatasi
 
 DENETIM_SATIR = 1000000      # pandas yolunda denetim icin tablo basina okunan en cok satir (yalniz anahtar kolonlar)
+HAZIR_DIGER_SATIR = 2000000  # hazirlanmis tablo okunurken «baska tablodan kolon»un tablosundan okunan en cok satir (dar: anahtar + alinan kolonlar)
 ONIZLEME_OKUMA = 20000       # pandas yolunda onizleme icin tablo basina okunan en cok satir
 ANAHTAR_EN_COK = 6
 ALTALTA_KOLON_EN_COK = 12     # alt alta eklemede eslesen kolon sayisi
@@ -140,8 +141,9 @@ def ref_kolonlari(veri, ref, sira, bellek=None):
         t = (veri.get("tablo") or {}).get(ref["ad"])
         if t is None:
             raise AdimHatasi("«%s» tablosu sayfada yok." % ks.gorunen_ad(ref["ad"]) if ref["ad"] else "Kaynak seçin.")
-        # (tablonun YENI kolonlari veri setinde durmaz: adimlar yalniz kaynak kolonlari kullanabilir; yeni kolonlar sade tabloda vardir)
-        yeni = set(ks.turet_adlari(t))
+        # TABLO HAZIRLANMIS HALIYLE OKUNUR (tablo_hazirligi): Dataiku veri setinde tablonun YENI kolonlari (baska tablodan alinanlar
+        # dahil) adimlara ACIKTIR; tablo okunurken hesaplanir. Veritabani tablosunda yeni kolon tanimlanamaz (eski kayit varsa disarida).
+        yeni = set(ks.turet_adlari(t)) if sunucu_tablo.sunucu_mu(ref["ad"]) else set()
         return [k for k in (t.get("kolonlar") or []) if k not in yeni]
     for i, a in enumerate(_adimlar(veri)):
         if a.get("id") == ref["id"]:
@@ -453,21 +455,38 @@ def sil(durum, id_):
         ks._ISLER.pop((klasor, IS_ON_EK + id_, "denetim"), None)
 
 
+def tablo_hazirligi(veri, ad):
+    """Tablonun HAZIRLIGI (Kaynak Tablolar'daki hazirlik adimlari): (yeni kolon tanimlari, on filtre). Birlestirme adimlari
+    tabloyu BU HALIYLE okur: once yeni kolonlar (baska tablodan alinanlar dahil), sonra on filtre; ozet, sade veri seti ve
+    orneklem isleriyle AYNI sira. Veritabani tablosunda ve hazirligi olmayan tabloda ([], [])."""
+    t = (veri.get("tablo") or {}).get(ad) or {}
+    if sunucu_tablo.sunucu_mu(ad):
+        return [], []
+    return ks.sade_turetleri(t), ks.ornek_filtresi(t)
+
+
 def imza(veri, adim):
-    """Adimin ve kullandigi onceki adimlarin imzasi (biri degisirse denetim «guncel degil» olur)."""
-    alt = []
+    """Adimin ve kullandigi onceki adimlarin imzasi (biri degisirse denetim «guncel degil» olur). Girdi tablonun HAZIRLIGI
+    (yeni kolonlar, on filtre) da imzadadir: hazirlik degisirse adimin okudugu satirlar / kolonlar degisir."""
+    alt, hazir = [], []
     for ref in _girdiler(adim):
         if ref["tur"] == "adim":
             try:
                 alt.append(imza(veri, _adim(veri, ref["id"])))
             except AdimHatasi:
                 alt.append("yok")
+        else:
+            turet, filtre = tablo_hazirligi(veri, ref["ad"])
+            if turet or filtre:
+                hazir.append([ref["ad"], turet, filtre])
     if _tip(adim) == "birlestir":       # (onceki surumle ayni imza: kayitli denetimler guncel kalsin)
         icerik = [adim["sol"], adim["sag"], adim["tur"], adim["anahtar"], adim.get("kolonlar"), alt]
         if adim.get("etiket"):
             icerik.append(adim["etiket"])
     else:
         icerik = [dict((k, v) for k, v in adim.items() if k not in ("id", "ad")), alt]
+    if hazir:                           # (hazirligi olmayan tabloda imza eskisiyle ayni)
+        icerik.append({"hazirlik": hazir})
     return hashlib.sha1(json.dumps(icerik, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
@@ -819,6 +838,59 @@ def _taban_oku(ad, kolonlar, limit):
     return iskelet._kolon_oku(ad, kolonlar, limit)
 
 
+def _hazir_oku(veri, ad, kolonlar, limit, okunan):
+    """Tablonun `kolonlar`i, HAZIRLANMIS haliyle (tablo_hazirligi): kaynak kolonlar okunur (istenenler + istenen yeni kolonlarin
+    ve filtrenin baktiklari), yeni kolonlar eklenir (baska tablodan alinan kolonun tablosu en cok HAZIR_DIGER_SATIR satir okunur), on filtre
+    uygulanir. Hazirligi olmayan tabloda dogrudan okuma. okunan'a okunan HER tablo yazilir."""
+    turet, filtre = tablo_hazirligi(veri, ad)
+    kayit = lambda tablo, df: okunan.append({"ad": ks.gorunen_ad(tablo), "satir": int(len(df)), "tam": limit is None or len(df) < limit})  # noqa: E731
+    if not turet and not filtre:
+        df = _taban_oku(ad, list(kolonlar), limit)
+        kayit(ad, df)
+        return df
+    from fe_agent import duzenleme, on_filtre
+    yeni = set(duzenleme.adlar(turet))
+    gerek = set(kolonlar) | set(k["kolon"] for k in filtre)
+    kullan = []
+    try:
+        for td in reversed(turet):      # (istenen yeni kolonlar, onlarin baktigi yeni kolonlar ve SATIR CIKARAN kolon almalar)
+            if td["ad"] in gerek or (duzenleme.tur(td) == "ekle" and td.get("yalniz_eslesen")):
+                kullan.insert(0, td)
+                gerek.update(duzenleme.kullanilan(td))
+    except (KeyError, TypeError) as e:  # (kayitli tanim eksik / bozuk: ham hata yerine nedeni ve ne yapilacagi)
+        raise AdimHatasi("«%s» tablosunun hazırlık adımlarından biri eksik tanımlı (%s): tabloyu Kaynak Tablolar'da açıp adımı düzeltin ya da silin."
+                         % (ks.gorunen_ad(ad), e.__class__.__name__))
+    t = (veri.get("tablo") or {}).get(ad) or {}
+    fiz = [k for k in _sirali(list(t.get("kolonlar") or []) + sorted(gerek)) if k in gerek and k not in yeni]
+    df = _taban_oku(ad, fiz, limit)
+    kayit(ad, df)
+    bellek = {}
+
+    def digerler(oteki):
+        if oteki not in bellek:
+            al = _sirali([x for td in kullan if duzenleme.tur(td) == "ekle" and td["tablo"] == oteki for x in [sag for _sol, sag in td["anahtar"]] + [td["kolon"]]])
+            # (oteki tablo yalniz eslesme + alinan kolonlarla, dar okunur: sinir bu yuzden daha genis; ilk satirlarla sinirli bir
+            #  oteki tablo satirlarin cogunu «karsiligi yok» gosterirdi. Sinira takilirsa kapsam «tam degil» olur.)
+            sinir = None if limit is None else max(limit, HAZIR_DIGER_SATIR)
+            try:
+                bellek[oteki] = _taban_oku(oteki, al, sinir)
+            except Exception as e:  # pylint: disable=broad-except
+                raise AdimHatasi("«%s» tablosunun başka tablodan aldığı kolonlar için «%s» tablosu okunamadı: %s"
+                                 % (ks.gorunen_ad(ad), ks.gorunen_ad(oteki), re.sub(r"\s+", " ", str(e))[:200]))
+            okunan.append({"ad": ks.gorunen_ad(oteki), "satir": int(len(bellek[oteki])), "tam": sinir is None or len(bellek[oteki]) < sinir})
+        return bellek[oteki]
+    try:
+        df = duzenleme.pandas_uygula(df, kullan, digerler)
+    except (RuntimeError, KeyError, TypeError, ValueError) as e:        # (or. oteki tabloda ayni anahtar icin birden cok satir)
+        raise AdimHatasi("«%s» tablosunun hazırlık adımları uygulanamadı: %s" % (ks.gorunen_ad(ad), str(e) or e.__class__.__name__))
+    for td in kullan:                   # (baska tablodan alinan kolon nesne tipinde gelir: sayi / tarih ise o tipe doner)
+        if duzenleme.tur(td) == "ekle":
+            df[td["ad"]] = df[td["ad"]].infer_objects()
+    if filtre:
+        df = df[on_filtre.pandas_maske(df, filtre)]
+    return df[list(kolonlar)].reset_index(drop=True)
+
+
 def _sirali(liste):
     cikti = []
     for k in liste:
@@ -848,9 +920,7 @@ def _duzelt_gereken(adim, kaynak_k, gereken):
 def _df(veri, ref, gereken, limit, okunan):
     """Kaynagin ciktisi, yalniz `gereken` kolonlarla (pandas). okunan: [{"ad", "satir", "tam"}] (her okunan tablo)."""
     if ref["tur"] == "tablo":
-        df = _taban_oku(ref["ad"], list(gereken), limit)
-        okunan.append({"ad": ks.gorunen_ad(ref["ad"]), "satir": int(len(df)), "tam": limit is None or len(df) < limit})
-        return df
+        return _hazir_oku(veri, ref["ad"], list(gereken), limit, okunan)
     adim = _adim(veri, ref["id"])
     tip = _tip(adim)
     if tip == "birlestir":

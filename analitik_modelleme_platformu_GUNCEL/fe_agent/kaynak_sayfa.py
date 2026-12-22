@@ -2039,6 +2039,102 @@ def hazirlik_kaydet(durum, tablo, adimlar):
     _guncelle(klasor, lambda veri: _hazirlik_yaz(tablo, _tablo(veri, tablo), adimlar, veri))
 
 
+# ---------------------------------------------------------------------------
+# YON ONERISI (kod; ESLESME OLCUMUNE dayanir): kullanici bu tablonun HEDEFINI baska tablodan aliyorsa, eslesme kolonlari OTEKI
+# tabloda her anahtar icin TEK satirken BU tabloda yineleniyorsa (olay duzeyinde tablo), baz tablonun satirlarini oteki tablo
+# belirlemelidir: hedef zaten o tablonun kolonudur, bu tablonun olaylari kimlik basina ozetlenip ona eklenir. Hedefi olay
+# tablosuna tasimak her olaya ayni hedefi yazar ve baz tablonun satir duzeyini olaya indirir. Oneri YALNIZ olcum varken ve
+# olcum bunu gosterirken cikar; UYGULAMA kullanicinin tiklamasiyla (yon_cevir): roller oteki tabloya tasinir, hedef bu tablonun
+# adimindan cikar. Hicbir sey kendiliginden degismez.
+# ---------------------------------------------------------------------------
+def yon_onerisi(t, adim):
+    """Adim icin yon onerisi | None: {"tablo", "gorunen", "kolonlar": oteki tablodaki hedef kolonlari, "adlar": bu tablodaki
+    adlari, "anahtar": [[bu, oteki]], "satir": bu tablonun eslesme kolonlari dolu satiri, "anahtar_sayisi": bu tabloda farkli
+    anahtar, "oteki_anahtar": oteki tabloda farkli anahtar (her biri tek satir), "kesin": olcum tablonun tamamindan mi}."""
+    if not isinstance(adim, dict) or adim.get("tur") != "ekle":
+        return None
+    hedef = set(roller(t)["hedef"]["kolonlar"])
+    alinan = [k for k in adim.get("kolonlar") or [] if k.get("ad") in hedef]
+    k = t.get("hedef_esleme") if isinstance(t.get("hedef_esleme"), dict) else None
+    if not alinan or not k or k.get("tablo") != adim.get("tablo"):
+        return None
+    anahtar = sorted([str(a), str(b)] for a, b in adim.get("anahtar") or [])
+    olcum = [x for x in k.get("satirlar") or [] if sorted([str(a), str(b)] for a, b in x.get("ciftler") or []) == anahtar]
+    if not olcum:
+        return None
+    x = olcum[0]
+    dolu = int(k.get("ana_satir") or 0) - int(x.get("bos_satir") or 0)
+    bu_anahtar, oteki_anahtar = int(x.get("ana_anahtar") or 0), int(x.get("oteki_anahtar") or 0)
+    if x.get("oteki_coklu") or not oteki_anahtar or not bu_anahtar or bu_anahtar >= dolu:
+        return None                 # (oteki tabloda anahtar tek satir degil ya da bu tabloda yinelenmiyor: yon dogru)
+    return {"tablo": adim["tablo"], "gorunen": gorunen_ad(adim["tablo"]), "kolonlar": [q["kolon"] for q in alinan], "adlar": [q["ad"] for q in alinan],
+            "anahtar": [[str(a), str(b)] for a, b in adim["anahtar"]], "satir": dolu, "anahtar_sayisi": bu_anahtar, "oteki_anahtar": oteki_anahtar,
+            "kesin": k.get("kaynak") != "hizli"}
+
+
+def yon_cevir(durum, tablo, sira):
+    """Yon onerisini UYGULAR (kullanicinin tiklamasiyla): baz tablonun satirlarini OTEKI tablo belirler.
+      - oteki tablo: alinan kolonlar HEDEF rolune eklenir; tekil kimligi secili degilse eslesme kolonlari tekil kimlik olur;
+      - bu tablo: hedef rolunden alinan kolonlar cikar; tekil kimligi secili degilse eslesme kolonlari tekil kimlik olur;
+      - adimdan alinan hedef kolonlari cikar (baska kolon kalmazsa adim silinir); o kolonlara bakan filtre kosullari silinir.
+    Baska bir adim (yeni kolon / kolon alma) o kolona bakiyorsa NEDENIYLE durur. Doner: yapilanlarin ozeti."""
+    klasor = _klasor(durum)
+    ozet = {}
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        adimlar = hazirlik_adimlari(t)
+        try:
+            adim = adimlar[int(sira)] if 0 <= int(sira) < len(adimlar) else None
+        except (TypeError, ValueError):
+            adim = None
+        o = yon_onerisi(t, adim)
+        if not o:
+            raise AdimHatasi("Bu adım için yön önerisi yok (eşleşme ölçümü yok ya da öneriyi desteklemiyor).")
+        oteki = _tablo(veri, o["tablo"])
+        sol, sag = [a for a, _b in o["anahtar"]], [b for _a, b in o["anahtar"]]
+        eksik = [c for c in sag + o["kolonlar"] if c not in (oteki.get("kolonlar") or [])]
+        if eksik:
+            raise AdimHatasi("«%s» tablosunda şu kolonlar çalışılacak kolonlar arasında değil: %s. Önce o tabloda bu kolonları seçin."
+                             % (gorunen_ad(o["tablo"]), ", ".join(eksik[:6])))
+        cikan = set(o["adlar"])
+        yeni, silinen_kosul, adim_silindi = [], 0, False
+        for i, a in enumerate(adimlar):
+            if i == int(sira):
+                kalan = [q for q in a["kolonlar"] if q["ad"] not in cikan]
+                if kalan:
+                    yeni.append(dict(a, kolonlar=kalan))
+                else:
+                    adim_silindi = True
+            elif a["tur"] == "filtre":
+                kalan = [c for c in a["kosullar"] if c.get("kolon") not in cikan]
+                silinen_kosul += len(a["kosullar"]) - len(kalan)
+                if kalan:
+                    yeni.append(dict(a, kosullar=kalan))
+            else:
+                bakan = set(duzenleme.kullanilan(a["tanim"])) if a["tur"] == "kolon" else set(s_ for s_, _g in a["anahtar"])
+                if bakan & cikan:
+                    raise AdimHatasi("%d. hazırlık adımı %s kolonuna bakıyor: önce o adımı kaldırın ya da değiştirin." % (i + 1, ", ".join("«%s»" % c for c in sorted(bakan & cikan))))
+                yeni.append(a)
+        orl, rl = roller(oteki), roller(t)
+        o_hedef = orl["hedef"]["kolonlar"] + [c for c in o["kolonlar"] if c not in orl["hedef"]["kolonlar"]]
+        if len(o_hedef) > ROL_KOLON_EN_COK["hedef"]:
+            raise AdimHatasi("«%s» tablosunda hedef için en çok %d kolon seçilebilir." % (gorunen_ad(o["tablo"]), ROL_KOLON_EN_COK["hedef"]))
+        orl["hedef"] = {"kolonlar": o_hedef, "yok": False}
+        if not orl["kimlik"]["kolonlar"]:
+            orl["kimlik"] = {"kolonlar": list(sag), "yok": False}
+            ozet["oteki_kimlik"] = list(sag)
+        rl["hedef"] = {"kolonlar": [c for c in rl["hedef"]["kolonlar"] if c not in cikan], "yok": False}
+        if not rl["kimlik"]["kolonlar"]:
+            rl["kimlik"] = {"kolonlar": list(sol), "yok": False}
+            ozet["bu_kimlik"] = list(sol)
+        _hazirlik_yaz(tablo, t, yeni, veri)
+        oteki["roller"], t["roller"] = orl, rl
+        ozet.update({"tablo": o["gorunen"], "hedef": list(o["kolonlar"]), "adim_silindi": adim_silindi, "silinen_kosul": silinen_kosul})
+    _guncelle(klasor, islev)
+    return ozet
+
+
 def hazirlik_alani(tablo, t, veri=None):
     """Sayfaya giden: {"adimlar": [adim + "metin" (okunur) + "bakabilir": o adimin bakabildigi kolonlar], "sonra": butun
     adimlardan sonraki kolonlar, "kolon_olur": yeni kolon / baska tablodan kolon adimi tanimlanabilir mi, "sinir", "hata":
@@ -2054,7 +2150,13 @@ def hazirlik_alani(tablo, t, veri=None):
             hazirlik.dogrula(adimlar, dict((k, v) for k, v in (t.get("tur") or {}).items() if k in kaynak), kaynak, kolon_olur=olur, tablolar=ekle_tablolari(veri, tablo))
         except ValueError as e:
             hata = str(e)
-    return {"adimlar": [dict(a, metin=hazirlik.metin(a), bakabilir=bak[i]) for i, a in enumerate(adimlar)], "sonra": bak[-1],
+    def zengin(i, a):
+        d_ = dict(a, metin=hazirlik.metin(a), bakabilir=bak[i])
+        yon = yon_onerisi(t, a)         # (hedef baska tablodan aliniyor ve olcum «satirlari o tablo belirlemeli» diyor)
+        if yon:
+            d_["yon"] = yon
+        return d_
+    return {"adimlar": [zengin(i, a) for i, a in enumerate(adimlar)], "sonra": bak[-1],
             "kolon_olur": olur, "hata": hata,
             "sinir": {"adim": hazirlik.EN_COK_ADIM, "kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL, "kosul": on_filtre.EN_COK_KOSUL,
                       "ekle": duzenleme.EN_COK_EKLE, "anahtar": duzenleme.EN_COK_ANAHTAR}}
@@ -3731,6 +3833,8 @@ def islem(durum, ad, govde):
         hazirlik_kaydet(durum, tablo, govde.get("adimlar"))
     elif ad == "roller_kaydet":
         roller_kaydet(durum, tablo, govde.get("roller"))
+    elif ad == "yon_cevir":
+        cikti["yon"] = yon_cevir(durum, tablo, govde.get("sira"))
     elif ad == "blok_onay":
         blok_onay_kaydet(durum, tablo, govde.get("blok"), govde.get("karar"))
     elif ad == "ozet_durdur":

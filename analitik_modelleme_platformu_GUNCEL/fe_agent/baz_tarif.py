@@ -209,6 +209,13 @@ def kur(veri):
     tur, baglanti, lehce = _lehce(tablolar)
     gorunum = None if tur == "veritabanı" else {t: "T%d" % i for i, t in enumerate(tablolar)}
     izler = _izler(veri, ref, kolonlar)
+    # TABLO HAZIRLIGI (Kaynak Tablolar'daki hazirlik adimlari): gorunum okunurken once yeni kolonlar eklenir, sonra on filtre
+    # uygulanir (B.tablo_hazirligi; Spark isinde tarif_spark.hazirla, pandas yolunda B._hazir_oku). Hazirligi olmayan tablo yazilmaz.
+    hazirlik = {}
+    for t_, g_ in (gorunum or {}).items():
+        turet, filtre = B.tablo_hazirligi(veri, t_)
+        if turet or filtre:
+            hazirlik[g_] = {"turet": turet, "filtre": filtre}
     ozellikler = [{"ad": k, "adim": izler[k]["adim"], "aciklama": izler[k]["aciklama"], "sql": izler[k].get("sql") or "",
                    "kaynaklar": ["%s.%s" % (ks.gorunen_ad(t), c) for t, c in izler[k].get("kaynaklar") or []]}
                   for k in kolonlar if izler.get(k) and "adim" in izler[k]]
@@ -218,7 +225,7 @@ def kur(veri):
             "adim_metni": [_adim_metni(veri, a, i + 1) for i, a in enumerate(adimlar)],
             "kolonlar": list(kolonlar), "iz": izler, "ozellikler": ozellikler,
             "tur": tur, "baglanti": baglanti, "lehce": lehce,
-            "gorunumler": {v: k for k, v in (gorunum or {}).items()},
+            "gorunumler": {v: k for k, v in (gorunum or {}).items()}, "hazirlik": hazirlik,
             "sorgu": _sorgu(veri, ref, lehce, gorunum)}
 
 
@@ -238,6 +245,14 @@ def kod(tarif):
         bas.append("-- Sorgu Spark SQL'dir; kaynak tablolar şu görünüm adlarıyla okunur:")
         gorunen = {t["ad"]: t["gorunen"] for t in tarif["tablolar"]}
         bas.extend("--   %s = %s" % (g, gorunen.get(t, t)) for g, t in sorted(tarif["gorunumler"].items(), key=lambda x: int(x[0][1:])))
+        if tarif.get("hazirlik"):
+            from fe_agent import duzenleme, on_filtre
+            bas.append("-- Şu tablolar HAZIRLANMIŞ haliyle okunur (Kaynak Tablolar'daki hazırlık adımları; önce yeni kolonlar, sonra ön filtre):")
+            for g, h in sorted(tarif["hazirlik"].items(), key=lambda x: int(x[0][1:])):
+                for y in h.get("turet") or []:
+                    bas.append("--   %s yeni kolon %s: %s" % (g, y["ad"], duzenleme.aciklama(y)))
+                if h.get("filtre"):
+                    bas.append("--   %s ön filtre: %s" % (g, on_filtre.metin(h["filtre"])))
     return "\n".join(bas) + "\n" + tarif["sorgu"]
 
 
@@ -320,8 +335,17 @@ def _spark_calistir(tarif, ad, sahip, kimlik=None, esleme=None, cekirdek=None):
     esleme = esleme or {}
     girdiler = [esleme.get(t["ad"], t["ad"]) for t in tarif["tablolar"]]
     gorunumler = dict((g, esleme.get(t_, t_)) for g, t_ in (tarif["gorunumler"] or {}).items())
+    # TABLO HAZIRLIGI: gorunum KAYNAK tablodan okunuyorsa hazirlik iste uygulanir (kolon alinan tablolar isin girdisine eklenir).
+    # ORNEKLEM veri setinden okunuyorsa yeni kolonlar ve filtre orada ZATEN uygulanmistir: is yalniz kolonlarin varligini denetler.
+    hazirlik = {}
+    for g, h in (tarif.get("hazirlik") or {}).items():
+        kaynak_mi = gorunumler.get(g) == (tarif["gorunumler"] or {}).get(g)
+        hazirlik[g] = dict(h, hazir=not kaynak_mi)
+        if kaynak_mi:
+            from fe_agent import duzenleme
+            girdiler.extend(x for x in duzenleme.ekle_tablolari(h.get("turet") or []) if x not in girdiler)
     kosu = spark_is.calistir("tarif", girdiler, {"cikti": ad, "sorgu": tarif["sorgu"], "gorunumler": gorunumler, "kimlik": list(kimlik or []),
-                                                 "cekirdek": list(cekirdek or [])},
+                                                 "cekirdek": list(cekirdek or []), "hazirlik": hazirlik},
                              sahip, cikti_adi=ad)
     return spark_is.sonuc_oku("tarif", tarif_spark.SONUC_DOSYA, kosu, cikti_adi=ad)
 

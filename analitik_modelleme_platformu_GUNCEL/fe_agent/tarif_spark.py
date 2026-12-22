@@ -76,6 +76,27 @@ def cekirdek_kisitla(df, okunan, kisitlar):
     return df, durumlar
 
 
+def hazirla(df, hazirlik, digerler):
+    """Gorunumun veri setini HAZIRLANMIS hale getirir (Kaynak Tablolar'daki hazirlik adimlari; ozet / sade / orneklem isleriyle
+    AYNI sira): veri setinde olmayan yeni kolonlar eklenir (baska tablodan alinan kolonun tablosu digerler(ad) ile istenir),
+    sonra on filtre uygulanir. hazirlik: {"turet", "filtre", "hazir"}; "hazir" (veri seti ORNEKLEM: yeni kolonlar ve filtre
+    orada zaten uygulanmis) ise yalniz yeni kolonlarin veri setinde OLDUGU denetlenir."""
+    turet = [t for t in (hazirlik or {}).get("turet") or [] if isinstance(t, dict) and t.get("ad")]
+    filtre = [k for k in (hazirlik or {}).get("filtre") or [] if isinstance(k, dict)]
+    var = set(c.lower() for c in df.columns)
+    eksik = [t for t in turet if t["ad"].lower() not in var]
+    if (hazirlik or {}).get("hazir"):
+        if eksik:
+            raise RuntimeError("Örneklem veri setinde şu yeni kolonlar yok: %s. Örneklem veri setini yeniden oluşturun."
+                               % ", ".join(t["ad"] for t in eksik[:10]))
+        return df
+    from fe_agent import duzenleme, on_filtre
+    if eksik:
+        df = duzenleme.spark_uygula(df, eksik, digerler)
+    kosul = on_filtre.spark_kosul(df, filtre) if filtre else None
+    return df if kosul is None else df.where(kosul)
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdiler: kaynak veri setleri. Ciktilar: baz veri seti ve sonuc klasoru."""
     import dataiku
@@ -104,20 +125,35 @@ def recete_calistir():
         istek = dict(sakli, kosu_id=None)
     sonuc = {"kosu_id": istek.get("kosu_id"), "_baslangic": datetime.datetime.now().isoformat()}
     sql = SQLContext(SparkContext.getOrCreate())
-    gorunumler, eksik = {}, []
-    for gorunum, tablo in (istek.get("gorunumler") or {}).items():
+    gorunumler, eksik, okunan_ = {}, [], {}
+
+    def girdi_oku(tablo):
+        """Recipe girdileri arasindan ADIYLA okunur (ayni veri seti bir kez); yoksa None."""
         es = [g for g in girdiler if g == tablo or kisa(g) == kisa(tablo)]
-        if es:
-            gorunumler[gorunum] = dkuspark.get_dataframe(sql, dataiku.Dataset(es[0]))
+        if not es:
+            return None
+        if es[0] not in okunan_:
+            okunan_[es[0]] = dkuspark.get_dataframe(sql, dataiku.Dataset(es[0]))
+        return okunan_[es[0]]
+    for gorunum, tablo in (istek.get("gorunumler") or {}).items():
+        okunan = girdi_oku(tablo)
+        if okunan is not None:
+            gorunumler[gorunum] = okunan
         else:
             eksik.append(str(tablo))
     if eksik:
         sonuc["hata"] = "Tarifteki şu tablolar recipe'in girdileri arasında yok: %s" % ", ".join(eksik)
     else:
+        # TABLO HAZIRLIGI: gorunum SQL'e hazirlanmis haliyle verilir (yeni kolonlar + on filtre). Cekirdek kisiti (asagida)
+        # okunan veri setine bakar; hazirlik onu degistirmez.
+        ham = dict(gorunumler)
+        for gorunum, h in (istek.get("hazirlik") or {}).items():
+            if gorunum in gorunumler:
+                gorunumler[gorunum] = hazirla(gorunumler[gorunum], h, girdi_oku)
         df = calistir(sql, gorunumler, istek["sorgu"])
         # CEKIRDEK KISITI: girdi KIMLIK BAZLI orneklemse sonuc yalniz CEKIRDEK kimliklerle sinirlanir (cekirdek_kisitla)
         if istek.get("cekirdek"):
-            okunan = dict((kisa(str(t_)), d_) for d_, t_ in ((gorunumler[g_], t2) for g_, t2 in (istek.get("gorunumler") or {}).items()))
+            okunan = dict((kisa(str(t_)), d_) for d_, t_ in ((ham[g_], t2) for g_, t2 in (istek.get("gorunumler") or {}).items()))
             df, sonuc["cekirdek"] = cekirdek_kisitla(df, okunan, istek["cekirdek"])
         dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), df)
         yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
@@ -130,7 +166,8 @@ def recete_calistir():
         except Exception:           # pylint: disable=broad-except
             pass                    # (denetim olcusu alinamadi; baz tablo yazildi)
         klasor.upload_stream(TARIF_DOSYA, json.dumps(
-            {"cikti": kisa(veri_cikti[0]), "sorgu": istek["sorgu"], "gorunumler": istek.get("gorunumler") or {}, "kimlik": istek.get("kimlik") or []},
+            {"cikti": kisa(veri_cikti[0]), "sorgu": istek["sorgu"], "gorunumler": istek.get("gorunumler") or {}, "kimlik": istek.get("kimlik") or [],
+             "hazirlik": istek.get("hazirlik") or {}},
             ensure_ascii=False).encode("utf-8"))
     sonuc["_bitis"] = datetime.datetime.now().isoformat()
     klasor.upload_stream(SONUC_DOSYA, json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
