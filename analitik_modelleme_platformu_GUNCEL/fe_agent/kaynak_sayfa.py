@@ -3784,6 +3784,12 @@ def islem(durum, ad, govde):
             baz_oneri.sil(durum)
         else:
             baz_oneri.not_sil(durum)
+    elif ad == "baz_plan_yaz":
+        # BAZ TABLO PLANI (fe_agent/baz_plan.py): butun tablolardan kimlik x donem baz tablosuna giden adimlarin TAMAMI. Plan
+        # kodla kurulur; kip "llm" ise dil modeli secimleri degistirir (her secim kodla dogrulanir). Sonuc oneri olarak saklanir;
+        # adimlar baz_oneri_ekle ile eklenir.
+        from fe_agent import baz_plan
+        baz_plan.yaz(durum, govde.get("not"), "llm" if govde.get("kip") == "llm" else "kod")
     elif ad in ("duzen_oneri_yaz", "duzen_oneri_uygula", "duzen_oneri_sil", "duzen_oneri_not_sil"):
         # DIL MODELININ DUZENLEME ONERISI (fe_agent/duzen_oneri.py): dil modeli satir filtresi, kolon cikarma ve yeni kolon
         # onerir (ve neyin yapilmamasi gerektigini soyler); uygulanan oneri tablonun ilgili ayarina yazilir

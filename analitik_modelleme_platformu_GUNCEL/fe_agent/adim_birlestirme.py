@@ -67,11 +67,14 @@ from fe_agent.akis_durum import AdimHatasi
 DENETIM_SATIR = 1000000      # pandas yolunda denetim icin tablo basina okunan en cok satir (yalniz anahtar kolonlar)
 ONIZLEME_OKUMA = 20000       # pandas yolunda onizleme icin tablo basina okunan en cok satir
 ANAHTAR_EN_COK = 6
-ADIM_EN_COK = 30
+ADIM_EN_COK = 80
 IS_ON_EK = "#adim:"
 # ADIM TIPLERI. birlestir: iki kaynak (bu modul). duzelt / ozetle: tek kaynak (adim_donusum.py).
 TIPLER = {"birlestir": "Birleştirme", "duzelt": "Düzeltme", "ozetle": "Özetleme"}
-TURLER = {"sol": "Soldaki bütün satırlar kalsın", "ic": "Yalnız eşleşen satırlar kalsın"}
+TURLER = {"sol": "Soldaki bütün satırlar kalsın", "ic": "Yalnız eşleşen satırlar kalsın",
+          # CAPRAZ: anahtarsiz; soldaki HER satir sagdaki HER satirla eslesir (kimlik x donem izgarasi boyle kurulur)
+          "capraz": "Her satır her satırla eşleşsin (anahtarsız; kimlik × dönem ızgarası)"}
+CAPRAZ_EN_COK = 500000000         # capraz birlestirmenin cikti satiri bundan fazlaysa denetim uyarir (sol satir x sag satir)
 EK = "_SAG"                  # sagdan gelen kolonun adi solda da varsa eklenen son ek
 _CIKTI_AD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 
@@ -270,7 +273,10 @@ def adim_dogrula(veri, govde):
         if any(a == x[0] or b == x[1] for x in anahtar):
             raise AdimHatasi("Bir kolon yalnız bir anahtar eşleşmesinde kullanılabilir.")
         anahtar.append([a, b])
-    if not anahtar:
+    if tur == "capraz":
+        if anahtar:
+            raise AdimHatasi("Çapraz birleştirmede anahtar seçilmez: her satır her satırla eşleşir.")
+    elif not anahtar:
         raise AdimHatasi("En az bir anahtar eşleşmesi seçin (iki kaynağı bağlayan kolonlar; ör. müşteri numarası).")
     if len(anahtar) > ANAHTAR_EN_COK:
         raise AdimHatasi("En çok %d anahtar eşleşmesi seçilebilir." % ANAHTAR_EN_COK)
@@ -396,6 +402,8 @@ def _sql_on(adim):
 
 def _sql_from(veri, adim, girinti=0, vt=""):
     bos = "  " * girinti
+    if adim["tur"] == "capraz":
+        return "%sFROM %s L\n%sCROSS JOIN %s R" % (bos, _sql_kaynak(veri, adim["sol"], girinti, vt), bos, _sql_kaynak(veri, adim["sag"], girinti, vt))
     return "%sFROM %s L\n%s%s JOIN %s R\n%s  ON %s" % (
         bos, _sql_kaynak(veri, adim["sol"], girinti, vt), bos, "LEFT" if adim["tur"] == "sol" else "INNER",
         _sql_kaynak(veri, adim["sag"], girinti, vt), bos, _sql_on(adim))
@@ -423,6 +431,9 @@ def denetim_sqlleri(veri, adim, vt=""):
     sol_an = [_guvenli(p[0]) for p in adim["anahtar"]]
     sag_an = [_guvenli(p[1]) for p in adim["anahtar"]]
     bos = lambda takma, kolonlar: "SUM(CASE WHEN %s THEN 1 ELSE 0 END)" % " OR ".join("%s.%s IS NULL" % (takma, k) for k in kolonlar)
+    if adim["tur"] == "capraz":
+        return {"sol": "SELECT COUNT(*), 0 FROM %s L" % sol, "sag": "SELECT COUNT(*), 0 FROM %s R" % sag, "sag_tekil": "SELECT COUNT(*) FROM %s R" % sag,
+                "eslesen": "SELECT COUNT(*) FROM %s L WHERE EXISTS (SELECT 1 FROM %s R)" % (sol, sag), "cikti": "SELECT COUNT(*)\n%s" % _sql_from(veri, adim, 0, vt)}
     return {
         "sol": "SELECT COUNT(*), %s FROM %s L" % (bos("L", sol_an), sol),
         "sag": "SELECT COUNT(*), %s FROM %s R" % (bos("R", sag_an), sag),
@@ -537,10 +548,15 @@ def _anahtar_tablolari(sol, sag, adim):
 def birlestir_pandas(sol, sag, adim, kolonlar):
     """Adimin ciktisi (pandas). kolonlar: cikti_kolonlari'nin (istenen kismi). Bos anahtar ESLESMEZ (SQL gibi)."""
     import pandas as pd
-    lk, rk = _anahtar_tablolari(sol, sag, adim)
-    anahtarlar = list(lk.columns)
     sol_al = [(c, k) for c, t, k in kolonlar if t == "L"]
     sag_al = [(c, k) for c, t, k in kolonlar if t == "R"]
+    if adim["tur"] == "capraz":
+        lt = sol[[k for _c, k in sol_al]].reset_index(drop=True)
+        rt = sag[[k for _c, k in sag_al]].reset_index(drop=True)
+        rt.columns = [c for c, _k in sag_al]
+        return lt.merge(rt, how="cross")[[c for c, _t, _k in kolonlar]]
+    lk, rk = _anahtar_tablolari(sol, sag, adim)
+    anahtarlar = list(lk.columns)
     lt = pd.concat([sol[[k for _c, k in sol_al]].reset_index(drop=True), lk], axis=1)
     rt = sag[[k for _c, k in sag_al]].reset_index(drop=True)
     rt.columns = [c for c, _k in sag_al]
@@ -555,6 +571,8 @@ def birlestir_pandas(sol, sag, adim, kolonlar):
 
 def olc_pandas(sol, sag, adim, cikti_kolon):
     """Denetim olculeri (pandas): SQL yoluyla ayni yapi. Ciktiyi kurmadan, anahtar sayimlariyla hesaplar."""
+    if adim["tur"] == "capraz":
+        return _sonuc_kur(int(len(sol)), 0, int(len(sag)), 0, int(len(sag)), int(len(sol)) if len(sag) else 0, int(len(sol)) * int(len(sag)), cikti_kolon)
     lk, rk = _anahtar_tablolari(sol, sag, adim)
     anahtarlar = list(lk.columns)
     sol_bos = int(lk.isna().any(axis=1).sum())

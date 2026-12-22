@@ -1456,8 +1456,12 @@ GİRDİ
                toplam / ortalama yalnız sayısal kolonda anlamlıdır.
       kirilim: {"kolon", "degerler": [...]}: seçilen her değer için ölçüler ayrıca hesaplanır
                (ör. kanal bazında). İsteğe bağlı; en çok bir kolon.
-      zaman  : {"kolon": olay tarihi kolonu, "referans_kolon": "", "gun": [...], "ay": [...]}:
-               «son N gün» / «son N ay» pencereleri. Referans gününün / ayının kendisi pencereye
+      zaman  : {"kolon": olay tarihi kolonu, "referans_kolon": "", "gun": [...], "ay": [...], "saat": [...],
+                "donem_sonu": false}:
+               «son N gün» / «son N ay» / «son N saat» pencereleri. Saat penceresi (1, 3, 6, 12, 24, 48, 72)
+               yalnız olay tarihi SAAT taşıyorsa. "donem_sonu": true yalnız "referans_kolon" bir DÖNEM
+               kolonuysa: pencereler dönemin bitimine kadar sayılır (dönemin kendisi dahil).
+               Referans gününün / ayının kendisi pencereye
                GİRMEZ («son 3 gün», referanstan 1 - 3 gün öncesidir). Gün penceresi yalnız gün içeren
                tarih kolonuyla (Tarih ya da YYYYAAGG) kurulur; YYYYAA (dönem) kolonuyla yalnız ay
                penceresi. Kaynakta her satırın kendi gözlem / referans tarihi kolonu varsa
@@ -1608,6 +1612,93 @@ def baz_tablo_oner(bilgi, mevcut, notlar, onceki, gun_secenek, ay_secenek, model
         return None, _hata_metni(e)
     if not isinstance(veri, dict) or not (veri.get("yorum") or veri.get("adimlar") or veri.get("sorular")):
         return None, "dil modeli okunabilir bir öneri döndürmedi"
+    return veri, None
+
+
+# ===========================================================================
+# BAZ TABLO PLANI: dil modeli kodun planini okur, SECIMLERI degistirir (fe_agent/baz_plan.py)
+# ===========================================================================
+SISTEM_BAZ_PLAN = """Sen modelleme verisi hazırlayan deneyimli bir veri bilimcisin. Görevin: verilen KAYNAK TABLOLARDAN
+tek bir BAZ TABLO kuran planı gözden geçirip İYİLEŞTİRMEK. Baz tablonun her satırı bir KİMLİK × DÖNEM'dir (ör. her
+müşteri, her ay). Sistem tabloları ölçtü ve bir plan kurdu (KODUN PLANI). Sen bu planı tabloların ne tuttuğuna,
+kolon açıklamalarına ve kullanıcının yazdıklarına bakarak düzeltirsin: bir veri bilimcinin elle yapacağı seçimleri
+yaparsın. Planı adımlara ve SQL'e sistem çevirir; sen SQL yazmazsın, sayı hesaplamazsın.
+
+NE ÜRETİLİR (sistem üretir; sen yalnız seçersin)
+  Olay tablosu (işlem, hareket): seçtiğin pencerelerde (son N saat / gün / ay) satır sayısı, toplam, ortalama, en
+  küçük, en büyük, standart sapma, işlem yapılan gün sayısı, en yeni / en eski işlem, en yeni işlemdeki değer,
+  farklı alt kimlik sayısı, işlemler arası süre; seçtiğin kategorik kolonların değerleri ayrı ayrı; günün saati,
+  hafta sonu; «önce X sonra Y» (bir önceki işlemin türü × bu işlemin türü).
+  Dönemlik tablo (aylık bakiye gibi): ay pencerelerinde ortalama, en küçük, en büyük, toplam.
+  Kimlik tablosu (kimlik başına tek satır): seçtiğin kolonlar aynen taşınır; tarih kolonlarından «kaç gün önce».
+  ORAN, FARK, DEĞİŞİM, PAY gibi türev değişkenler ÜRETİLMEZ (model akışı kendisi üretir): bunları isteme.
+
+SEÇEBİLECEKLERİN (yalnız değiştirmek istediklerini yaz; yazmadığın her şey kodun planındaki gibi kalır)
+  "donem": {"duzey": "ay" | "gun", "dahil": true | false}
+      dahil true : pencereler dönemin BİTİMİNE kadar sayılır (dönemin kendisi dahil).
+      dahil false: pencereler dönemin BAŞINDAN önce sayılır. HEDEF dönemin içinde gözleniyorsa false seç (hedef
+                   sızıntısı olmasın).
+  "izgara": {"tur": "tablo" | "olan" | "tam", "tablo": "...", "kimlik_tablo": "..."}
+      tablo: satırları gözlem (hedef) tablosu belirler.  olan: seçilen tabloda işlemi olan kimlik × dönemler.
+      tam  : her kimlik × her dönem (işlemi olmayan dönem de satır olur).
+  "genislik": "dar" | "orta" | "genis"   (kaç pencere / kaç değer; yazmazsan sistem değişken sayısına göre seçer)
+  "tablolar": [{"tablo": "...",
+      "haric": true                         (tablo baz tabloya hiç girmesin; nedenini "gerekce"ye yaz)
+      "zaman": "..."                        (olay tarihi kolonu: işlemin YAPILDIĞI tarih; yükleme / kayıt tarihi DEĞİL)
+      "olcu_kolonlari": ["..."]             (toplanacak / ortalaması alınacak SAYI kolonları: tutar, bakiye, adet)
+      "dilimler": [{"kolon": "...", "degerler": ["..."]}]   (ayrı ayrı sayılacak kategorik değerler)
+      "alt_kimlikler": ["..."]              (farklı değer sayısı alınacak kolonlar: hesap, kart, üye işyeri, karşı taraf)
+      "sira": {"kolon": "...", "degerler": ["..."]} | false   («önce X sonra Y» sayılacak tür kolonu)
+      "saat": [..], "gun": [..], "ay": [..] (pencereler; yalnız PENCERE SEÇENEKLERİ'nden ya da kullanıcının yazdığından)
+      "gecmis": true | false                («bütün geçmiş» penceresi: referanstan önceki bütün olaylar; ömür boyu sayım / toplam)
+      "kolonlar": ["..."]                   (kimlik tablosunda taşınacak kolonlar)
+      "gerekce": "..."}]                    (bu tabloda neyi neden seçtin; en çok 3 cümle)
+
+KURALLAR
+- Tablo ve kolon adlarını TABLOLAR bloğunda yazdığı gibi AYNEN yaz; olmayan ad uydurma.
+- Değerleri yalnız kolonun «değerler» listesinden ya da kullanıcının yazdıklarından seç; uydurma.
+- Kişisel veri / kimlik benzeri kolonlar süzgeç ya da ölçü olmaz.
+- Bir kolonun anlamından emin değilsen seçme; "sorular"a yaz.
+- İş anlamı taşıyan seçimleri öne al: tutar kolonu ölçülür; işlem türü, kanal, yön gibi kolonlar ayrı sayılır;
+  işlem türü «önce X sonra Y» için uygundur; sistem kolonları (yükleme tarihi, kayıt no) seçilmez.
+- Metinlerinde, sana verilmeyen HİÇBİR sayı yazma.
+
+ÇIKTI: YALNIZ şu JSON (başka metin yok):
+{"yorum": "planı nasıl değerlendirdin, neyi neden değiştirdin (en çok 6 cümle)",
+ "donem": {...}, "izgara": {...}, "genislik": "...", "tablolar": [...],
+ "sorular": ["kullanıcıya sorman gerekenler (en çok 6)"]}
+"""
+
+
+def baz_plan_oner(tablolar, plan_bilgi, notlar, onceki, secenekler, duzelt=None, onceki_cevap=None, model=None, zaman_asimi=None, deneme=None):
+    """Baz tablo planinin SECIMLERI. tablolar: TABLOLAR blogu (baz_oneri.bilgi_metni); plan_bilgi: tablolarin kodla
+    olculen sinifi, baglantilari ve kodun plani (baz_plan.bilgi_metni); duzelt: bir onceki cevabin KODLA reddedilen
+    secimleri (dil modeli duzeltsin diye). Doner: (ham secimler, hata). Her secim cagiranda kodla dogrulanir."""
+    not_satirlari, kalan = [], BAZ_ONERI_NOT_BUTCE
+    for n_ in reversed(list(notlar or [])):
+        n_ = str(n_)[:kalan]
+        if not n_:
+            break
+        not_satirlari.insert(0, n_)
+        kalan -= len(n_)
+    parca = [_veri_blogu("TABLOLAR", str(tablolar)[:BAZ_ONERI_BILGI_BUTCE]), _veri_blogu("SİSTEMİN ÖLÇTÜKLERİ VE KODUN PLANI", str(plan_bilgi)[:20000]),
+             _veri_blogu("KULLANICININ YAZDIKLARI (eskiden yeniye)",
+                         "\n".join("%d) %s" % (i + 1, n_) for i, n_ in enumerate(not_satirlari)) or "Kullanıcı henüz bir şey yazmadı."),
+             "PENCERE SEÇENEKLERİ: %s" % secenekler]
+    if onceki:
+        parca.append(_veri_blogu("ÖNCEKİ ÖNERİ", str(onceki)[:6000]))
+    if duzelt:
+        parca.append(_veri_blogu("ÖNCEKİ CEVABIN", json.dumps(onceki_cevap, ensure_ascii=False)[:8000]))
+        parca.append("ÖNCEKİ CEVABINDA SİSTEMİN KABUL ETMEDİĞİ SEÇİMLER (bunları düzelt ya da çıkar; kabul edilenleri aynen koru):\n"
+                     + "\n".join("- %s" % str(x)[:300] for x in list(duzelt)[:30]))
+    try:
+        ham = _cagir(SISTEM_BAZ_PLAN + SINIRLAYICI_KURALI, "\n\n".join(parca), model=model, sicaklik=0.1,
+                     zaman_asimi=BAZ_ONERI_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if not isinstance(veri, dict) or not veri:
+        return None, "dil modeli okunabilir bir plan döndürmedi"
     return veri, None
 
 

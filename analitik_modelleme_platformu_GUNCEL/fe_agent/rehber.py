@@ -640,6 +640,20 @@ SAYFA_BILGISI = (
      "özetleme uygulanmış tablo yeni bir veri seti olarak yazılır). Blok 5 Örneklem: 5.1 Strateji, 5.2 Veri Seti, "
      "5.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
      "saklanır. Tablolar «Birleştirme» sekmesinde adım adım birleştirilir.", "calisma"),
+    ("Baz tablo planı: bütün tablolardan kimlik × dönem baz tablosu", "baz tablo plani kodla planla dil modeliyle planla kimlik donem izgara pencere saat gun ay once sonra sira zenginlestirme kopru varlik gozlem",
+     "«Birleştirme» sekmesinin 02 bölümünde iki düğme bütün tablolardan TEK baz tabloya giden adımların tamamını kurar: «Kodla "
+     "Planla» dil modeli olmadan; «Dil Modeliyle Planla» kodun planını dil modeline gözden geçirtir (dil modelinin her seçimi "
+     "kodla doğrulanır; geçmeyen seçim alınmaz ve nedeniyle yazılır). Baz tablonun satırı KİMLİK × DÖNEM'dir. Sistem tabloları "
+     "kolon özetinden sınıflar: gözlem (hedef taşıyan; satırları o belirler), olay (işlem; saat / gün / ay pencereleriyle "
+     "özetlenir), dönemlik (aylık bakiye gibi; ay pencereleri), varlık (hesap, kart gibi alt kimlik; dönemin bitimine kadar var "
+     "olanlar sayılır), çoklu kayıt (tarihsiz), kimlik (kolonları taşınır, tarihlerinden «kaç gün önce»), kod / tanım tablosu "
+     "(olay tablosunu zenginleştirir ya da kimliği taşır). Üretilenler: satır sayısı, toplam, ortalama, en küçük / büyük, "
+     "standart sapma, işlem yapılan gün / ay sayısı, en yeni / en eski işlem, en yeni işlemdeki değer, farklı alt kimlik ve "
+     "karşı taraf sayıları, işlemler arası süre; kategorik değerler, günün saati, hafta sonu, eksi / artı ve büyük tutar "
+     "dilimleri, metin konuları; «önce X sonra Y» (bir önceki işlemin türü × bu işlemin türü). Oran, fark, değişim üretilmez "
+     "(model akışı üretir). Plan öneri tablosunda adım adım görünür; «Alınabilen Adımların Hepsini Ekle» ile eklenir, adımlar "
+     "denetlenir, sonra baz tablo ve sözlüğü oluşturulur. Dönem «dahil» ise pencereler dönemin bitimine kadar, «hariç» ise "
+     "dönemin başından önce sayılır; gözlem tablosunda varsayılan hariçtir (hedef sızıntısına karşı).", "calisma"),
 )
 
 

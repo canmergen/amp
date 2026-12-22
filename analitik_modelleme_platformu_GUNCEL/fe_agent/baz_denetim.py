@@ -63,8 +63,18 @@ def anahtar(veri, ref):
             return list(adim["anahtar"])
         if tip == "duzelt":
             tekil = adim.get("tekil") if isinstance(adim.get("tekil"), dict) else None
+            if tekil and not tekil.get("anahtar"):
+                return [c for c, _tr, _k in cikti]          # birebir ayni satirlar teke indi: ciktinin BUTUN kolonlari birlikte tekildir
             alt = list(tekil["anahtar"]) if tekil and tekil.get("anahtar") else bul(adim["kaynak"])
             taraf = "K"
+        elif adim.get("tur") == "capraz":
+            # CAPRAZ birlestirme (kimlik x donem izgarasi): anahtar = solun anahtari + sagin anahtari
+            sol_, sag_ = bul(adim["sol"]), bul(adim["sag"])
+            esl = dict((kaynak, c) for c, tr, kaynak in cikti if tr == "L")
+            esr = dict((kaynak, c) for c, tr, kaynak in cikti if tr == "R")
+            if not sol_ or not sag_ or not all(k in esl for k in sol_) or not all(k in esr for k in sag_):
+                return None
+            return [esl[k] for k in sol_] + [esr[k] for k in sag_]
         else:
             alt, taraf = bul(adim["sol"]), "L"
         if not alt:

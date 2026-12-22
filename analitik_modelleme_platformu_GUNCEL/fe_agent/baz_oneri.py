@@ -37,6 +37,7 @@ from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
 GUN_SECENEK = (1, 2, 3, 7, 14, 28, 30, 60, 90)   # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
+SAAT_SECENEK = (1, 3, 6, 12, 24, 48, 72)         # saat pencereleri (olay tarihi saat tasiyorsa)
 # GENIS TARIF (fe_agent/degisken_uretim.py): dil modeli SAYI yazmaz; saat dilimini ADIYLA, gun araliklarini YONTEMIYLE secer
 SAAT_DILIMLERI = {"gece": (0, 6, "GECE", "gece (00:00 - 05:59) yapılan"), "sabah": (6, 12, "SABAH", "sabah (06:00 - 11:59) yapılan"),
                   "ogle": (12, 18, "OGLE", "öğle (12:00 - 17:59) yapılan"), "aksam": (18, 24, "AKSAM", "akşam (18:00 - 23:59) yapılan")}
@@ -396,6 +397,8 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
         if rk:
             _rkk, ro = _kolon_ozeti(veri, ref, rk)
             referans = {"tur": "kolon", "kolon": rk, "bicim": iskelet.bicim_bul(ro)}
+            if z.get("donem_sonu") is True:     # referans kolonundaki donemin BITIMI (pencereler donemi de kapsar)
+                referans["sonu"] = True
         else:
             tarih = referans_tarihi(o)
             if tarih is None:
@@ -406,6 +409,9 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
         govde["zaman"] = {"kolon": kolon, "bicim": bicim, "referans": referans,
                           "pencereler": _pencereler(z.get("ay"), AY_SECENEK, notlar_metni, "ay"),
                           "gun_pencereler": _pencereler(z.get("gun"), GUN_SECENEK, notlar_metni, "gün")}
+        saat = _pencereler(z.get("saat"), SAAT_SECENEK, notlar_metni, "saat")
+        if saat:
+            govde["zaman"]["saat_pencereler"] = saat
     tarif = _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni)
     if tarif:
         govde["tarif"] = tarif
@@ -416,6 +422,8 @@ def ne_yapar(veri, adim, ek=None):
     """Adimin ne yaptigi, duz Turkce, KODLA (adimin dogrulanmis seciminden)."""
     ek = ek or {}
     tip = B._tip(adim)
+    if tip == "birlestir" and adim["tur"] == "capraz":
+        return "%s ile %s çapraz birleşir: soldaki her satır sağdaki her satırla eşleşir (anahtarsız)." % (B.ref_adi(veri, adim["sol"]), B.ref_adi(veri, adim["sag"]))
     if tip == "birlestir":
         return "%s ile %s birleşir; anahtar: %s; %s." % (B.ref_adi(veri, adim["sol"]), B.ref_adi(veri, adim["sag"]),
                                                        ", ".join("%s = %s" % (p[0], p[1]) for p in adim["anahtar"]),
@@ -449,6 +457,8 @@ def ne_yapar(veri, adim, ek=None):
             parca.append("Süzgeç %s: %s." % (b["ad"] + ((" (%s)" % b["kolon"]) if b.get("kolon") else ""), "; ".join(U._dilim_metni(b, d) for d in b["dilimler"])))
         if len(t["boyutlar"]) > 1:
             parca.append("Bir değişkende en çok %d süzgeç boyutu birlikte." % t["capraz"])
+        if any(b.get("zorunlu") for b in t["boyutlar"]):
+            parca.append("Her değişkende süzülen boyut: %s." % ", ".join(b["ad"] for b in t["boyutlar"] if b.get("zorunlu")))
         if t["araliklar"]:
             parca.append("Gün aralıkları: %s gün önce." % ", ".join("%d - %d" % (a[0], a[1]) for a in t["araliklar"]))
     else:
@@ -458,10 +468,12 @@ def ne_yapar(veri, adim, ek=None):
     if kr:
         parca.append("Değer kırılımı: %s (%s)." % (kr["kolon"], ", ".join(str(d) for d in kr["degerler"])))
     if z:
-        pen = (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else []) \
+        pen = (["bütün geçmiş"] if z.get("gecmis") else []) + (["son %s saat" % ", ".join(str(p) for p in z["saat_pencereler"])] if z.get("saat_pencereler") else []) \
+            + (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else []) \
             + (["son %s ay" % ", ".join(str(p) for p in z["pencereler"])] if z.get("pencereler") else [])
         r = z["referans"]
-        ref_metni = ("referans: %s kolonu" % r["kolon"]) if r["tur"] == "kolon" else \
+        ref_metni = ("referans: %s kolonu%s" % (r["kolon"], " (dönemin bitimi; dönem dahil)" if r.get("sonu") else "")) if r["tur"] == "kolon" else \
+            "referans: kimliğin kendi son işlem tarihi" if r["tur"] == "son_olay" else \
             "referans: %s (verideki en son tarihin, %s, ertesi)" % (r["tarih"], ek.get("referans_son") or "?")
         parca.append("Pencereler: %s; olay tarihi %s; %s." % ("; ".join(pen), z["kolon"], ref_metni))
     return " ".join(parca)
@@ -612,6 +624,7 @@ def alan(veri):
              "ozetsiz": [ks.gorunen_ad(t) for t in ks.calisilan_tablolar(veri) if not (((veri.get("tablo") or {}).get(t) or {}).get("ozet") or {}).get("satir")]}
     if oneri:
         cikti["oneri"] = {"yorum": oneri.get("yorum") or "", "sorular": list(oneri.get("sorular") or []), "zaman": oneri.get("zaman") or 0,
+                          "kip": oneri.get("kip") or "", "degisken": oneri.get("degisken") or 0,      # (baz tablo plani: "kod" | "llm"; fe_agent/baz_plan.py)
                           "adimlar": [{"no": a["no"], "tip": a.get("tip") or "", "tip_adi": B.TIPLER.get(a.get("tip"), "Bilinmiyor"), "ad": a.get("ad") or "",
                                        "kaynak": a.get("kaynak") or "", "metin": a.get("metin") or "", "degisken": a.get("degisken") or 0,
                                        "gerekce": a.get("gerekce") or "", "gecerli": bool(a.get("gecerli")), "hata": a.get("hata") or "",

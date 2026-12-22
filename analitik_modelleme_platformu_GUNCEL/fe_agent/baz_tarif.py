@@ -104,6 +104,20 @@ def _izler(veri, ref, kolonlar):
         for c, taraf, kaynak in B.cikti_kolonlari(veri, adim, bellek):
             if c != kolon:
                 continue
+            if taraf == "F" and B._tip(adim) == "duzelt":
+                # DUZELTME adiminin urettigi YENI KOLON (donem, segment, hedef, onceki islemin degeri, sure)
+                t = next(x for x in adim.get("turet") or [] if x["ad"] == kolon)
+                kaynaklar = []
+                for k in donusum.turet_kullanilan(t):
+                    kk = B.koken(veri, adim["kaynak"], k)
+                    kaynaklar.append(list(kk) if kk else [adim["ad"], k])
+                metin = donusum.turet_metni(t)
+                iz = {"adim": adim["ad"], "aciklama": metin.split(": ", 1)[-1][:1].upper() + metin.split(": ", 1)[-1][1:] + ".", "olcu": None, "kaynaklar": kaynaklar, "turet": t["tur"]}
+                try:
+                    iz["sql"] = donusum._turet_sql(t, donusum.SOZLUK_LEHCESI, "T")
+                except AdimHatasi:
+                    pass
+                return iz
             if taraf == "F":
                 if adim["id"] not in ozellik:
                     ozellik[adim["id"]] = {o["ad"]: o for o in donusum.ozellikler(adim)}
@@ -132,7 +146,9 @@ def _adim_metni(veri, a, no):
     """Adimin okunur tek satiri (tarifin basindaki aciklama)."""
     tip = B._tip(a)
     girdi = " + ".join(B.ref_adi(veri, g) for g in B._girdiler(a))
-    if tip == "birlestir":
+    if tip == "birlestir" and a["tur"] == "capraz":
+        ek = "çapraz: her satır her satırla (anahtarsız)"
+    elif tip == "birlestir":
         ek = "%s; anahtar: %s" % ("soldaki bütün satırlar" if a["tur"] == "sol" else "yalnız eşleşen satırlar",
                                   ", ".join("%s = %s" % (p[0], p[1]) for p in a["anahtar"]))
     elif tip == "duzelt":
@@ -158,7 +174,9 @@ def _adim_metni(veri, a, no):
             parca.append("değer kırılımı: %s" % kr["kolon"])
         if z:
             pen = (["son %s ay" % ", ".join(str(p) for p in z["pencereler"])] if z.get("pencereler") else []) \
-                + (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else [])
+                + (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else []) \
+                + (["son %s saat" % ", ".join(str(p) for p in z["saat_pencereler"])] if z.get("saat_pencereler") else []) \
+                + (["bütün geçmiş"] if z.get("gecmis") else [])
             parca.append("%s (tarih: %s)" % ("; ".join(pen), z["kolon"]))
         ek = "; ".join(parca)
     return "%d. %s  %s = %s%s" % (no, B.TIPLER[tip], a["ad"], girdi, (" (%s)" % ek) if ek else "")
@@ -393,7 +411,7 @@ def sozluk(durum, tarif, kolonlar):
             metin = iz["aciklama"] + ((" Ölçülen kolon %s: %s" % (olcu[1], ek.rstrip(".") + ".")) if ek else "")
             # KAYNAK: degiskenin dayandigi BUTUN kolonlar (olcu, suzgec, tarih); URETIM: nasil hesaplandigi (SQL ifadesi)
             kaynaklar = ["%s.%s" % (gorunen.get(t, t), c) for t, c in iz.get("kaynaklar") or []]
-            uretim = "özetleme adımında üretildi (%s)" % iz["adim"]
+            uretim = ("düzeltme adımında üretildi (%s)" if iz.get("turet") else "özetleme adımında üretildi (%s)") % iz["adim"]
             if iz.get("sql"):
                 uretim += ". Hesap (Oracle SQL): %s" % iz["sql"] + ((". Yardımcı kolonlar: %s" % iz["yardimci"]) if iz.get("yardimci") else "")
                 if iz.get("tam_ad") and iz["tam_ad"] != k:
@@ -408,6 +426,8 @@ def sozluk(durum, tarif, kolonlar):
             satirlar.append({"DEGISKEN": k, "ACIKLAMA": metin, "KATEGORI": "tanımsız",
                              "KAYNAK": "%s.%s" % (gorunen.get(iz["tablo"], iz["tablo"]), iz["kolon"]),
                              "URETIM": "kaynak tablo açıklaması"})
+        # (ACIKLAMASI OLMAYAN tasinan kolon sozluge YAZILMAZ: akistaki «sozluk tanimlari» adimi tanimsiz kolonlari listeler ve
+        # tanimlarini orada tamamlatir; buraya uydurma bir satir yazilirsa o adim kolonu «tanimli» sanar)
     tablo = pd.DataFrame(satirlar, columns=["DEGISKEN", "ACIKLAMA", "KATEGORI", "KAYNAK", "URETIM"])
     return tablo, {"toplam": len(kolonlar), "tanimli": len(satirlar), "turetilen": turetilen, "okunamayan": []}
 

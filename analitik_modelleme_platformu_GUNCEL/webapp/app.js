@@ -24210,7 +24210,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (mesgul === "duzen_oneri_yaz") g.appendChild(elYap("div", "gl-not kts-is kts-oneri-calisiyor", "Dil modeli öneriyi yazıyor."));
         if (g_.oneriHata) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-duzen-oneri-hata"); h_.append(elYap("b", "", "Öneri alınamadı"), elYap("span", "", g_.oneriHata)); g.appendChild(h_); }
         if (!o) return;
-        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
+        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", o.kip === "kod" ? "Kodun Planı" : o.kip === "llm" ? "Dil Modelinin Planı" : "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
         if (o.ogeler.length) {
             const sar = elYap("div", "kts-isk-sar kts-oneri-sar");
             const tb = elYap("table", "dg-tablo kts-oneri-tablo kts-duzen-oneri-tablo");
@@ -26464,6 +26464,17 @@ function kaynakSayfasiAc(alan, kart) {
         oneriMesgul = islem; oneriCiz();
         return istek(islem, Object.assign({ adim_kaynak: 1 }, ek || {})).then(j => { oneriMesgul = ""; oneriCiz(); return j; });
     };
+    /* BAZ TABLO PLANI (fe_agent/baz_plan.py): BÜTÜN tablolardan kimlik × dönem baz tablosuna giden yolun tamamı. «Kodla Planla»
+       dil modeli olmadan kurar; «Dil Modeliyle Planla» kodun planını dil modeline verir, seçimlerini doğrulayarak işler. Sonuç
+       aynı öneri tablosunda görünür; adımlar aynı düğmelerle eklenir. */
+    const planYaz = kip => {
+        const not_ = oneriK.giris.value.trim();
+        oneriIste("baz_plan_yaz", { not: not_, kip: kip }).then(j => {
+            if (!j) return;
+            const notlar = (veri && veri.baz_oneri && veri.baz_oneri.notlar) || [];
+            if (!not_ || j.tamam || notlar.slice(-1)[0] === not_) oneriK.giris.value = "";
+        });
+    };
     const oneriYaz = () => {
         const not_ = oneriK.giris.value.trim();
         oneriIste("baz_oneri_yaz", { not: not_ }).then(j => {
@@ -26488,10 +26499,12 @@ function kaynakSayfasiAc(alan, kart) {
             oneriK.yazBtn = elYap("button", "secim-onay kts-oneri-yaz", "Öneri Al");
             oneriK.yazBtn.type = "button";
             oneriK.yazBtn.onclick = oneriYaz;
+            oneriK.planKodBtn = kucukDugme("Kodla Planla", "kts-plan-kod", () => planYaz("kod"), "Bütün tablolardan kimlik × dönem baz tablosuna giden adımların tamamını dil modeli olmadan kurar");
+            oneriK.planLlmBtn = kucukDugme("Dil Modeliyle Planla", "kts-plan-llm", () => planYaz("llm"), "Kodun planını dil modeli gözden geçirir; seçimleri kodla doğrulanır, geçmeyen seçim alınmaz");
             oneriK.hepsiBtn = kucukDugme("Alınabilen Adımların Hepsini Ekle", "kts-oneri-hepsi", () => oneriIste("baz_oneri_ekle", {}));
             oneriK.silBtn = kucukDugme("Öneriyi Sil", "kts-oneri-sil", () => oneriIste("baz_oneri_sil", {}), "Öneriyi ve yazdıklarınızı siler; «Adımlar» bölümüne eklenen adımlar durur");
             const dg = elYap("div", "kts-isk-dugme kts-oneri-dugme");
-            dg.append(oneriK.yazBtn, oneriK.hepsiBtn, oneriK.silBtn);
+            dg.append(oneriK.yazBtn, oneriK.planKodBtn, oneriK.planLlmBtn, oneriK.hepsiBtn, oneriK.silBtn);
             oneriEl.append(bas, oneriK.govde, oneriK.notlar, oneriK.giris, dg);
         }
         const o = bo.oneri, tabloVar = (veri.tablolar || []).length > 0;
@@ -26499,6 +26512,7 @@ function kaynakSayfasiAc(alan, kart) {
         oneriK.giris.maxLength = bo.not_en_uzun || 4000;
         oneriK.yazBtn.textContent = oneriMesgul === "baz_oneri_yaz" ? "Dil Modeli Yazıyor" : o ? "Yeniden Yazdır" : "Öneri Al";
         oneriK.yazBtn.disabled = !!oneriMesgul || !tabloVar;
+        oneriK.planKodBtn.disabled = oneriK.planLlmBtn.disabled = !!oneriMesgul || !tabloVar;
         oneriK.hepsiBtn.hidden = eklenebilir < 2; oneriK.hepsiBtn.disabled = !!oneriMesgul;
         oneriK.silBtn.hidden = !(o || (bo.notlar || []).length); oneriK.silBtn.disabled = !!oneriMesgul;
         const imza_ = JSON.stringify([bo, oneriMesgul]);
@@ -26514,8 +26528,9 @@ function kaynakSayfasiAc(alan, kart) {
         g.textContent = "";
         if ((bo.ozetsiz || []).length) g.appendChild(iskBulgu("bilgi", "Kolon özeti eksik", bo.ozetsiz.join(", ") + ": kolon özeti henüz hesaplanmadı. Öneri bu tablonun satır sayısı, değerleri ve takvimi olmadan yazılır."));
         if (oneriMesgul === "baz_oneri_yaz") g.appendChild(elYap("div", "gl-not kts-is kts-oneri-calisiyor", "Dil modeli öneriyi yazıyor."));
+        if (oneriMesgul === "baz_plan_yaz") g.appendChild(elYap("div", "gl-not kts-is kts-oneri-calisiyor", "Baz tablo planı kuruluyor."));
         if (!o) return;
-        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
+        if (o.yorum) { const y_ = elYap("div", "gl-olcum-uyari ornek kts-oneri-yorum"); y_.append(elYap("b", "", o.kip === "kod" ? "Kodun Planı" : o.kip === "llm" ? "Dil Modelinin Planı" : "Dil Modelinin Yorumu"), elYap("span", "", o.yorum)); g.appendChild(y_); }
         if (o.adimlar.length) {
             /* «Değişken» kolonu yalnız değişken üreten (özetleme) adım varsa; üretmeyen satırda «Ne Yapar» o hücreyi de kaplar */
             const degiskenli = o.adimlar.some(a => a.gecerli && a.degisken);
@@ -26662,8 +26677,8 @@ function kaynakSayfasiAc(alan, kart) {
         if (k.kip === "yon") return !k.gonderen || !k.alici || k.gonderen === k.alici ? "Karşı taraf için gönderen ve alıcı kolonlarını seçin (ikisi farklı olmalı)" : (f.anahtar.length > 1 && f.anahtar.indexOf(k.kimlik) < 0 ? "Karşı taraf için kimlik kolonunu seçin" : "");
         return "Karşı taraf ölçüleri için karşı tarafın nasıl bulunacağını seçin";
     };
-    const dilimYeni = () => ({ kod: "", etiket: "", kolon: "", kolon2: "", deger: "", bas: "", bit: "", ayni: "1" });
-    const ikiKolonlu = tur => tur === "esit" || tur === "soyad";       /* dilimi iki kolonu karşılaştıran boyut türleri */
+    const dilimYeni = () => ({ kod: "", etiket: "", kolon: "", kolon2: "", deger: "", bas: "", bit: "", ayni: "1", alt: "", ust: "", islem: ">" });
+    const ikiKolonlu = tur => tur === "esit" || tur === "soyad" || tur === "kiyas";       /* dilimi iki kolonu karşılaştıran boyut türleri */
     /* metin kolonunun KÖKENİ olan tablo (konular tabloya aittir): { tablo: sayfadaki tablo kaydı, kolon: tablodaki kolon } | null */
     const temaKaynak = (bilgi, kolon) => { const kok = (bilgi[kolon] || {}).koken; const tt = kok && ((veri || {}).tablolar || []).find(x => x.ad === kok[0] || x.gorunen === kok[0]); return tt ? { tablo: tt, kolon: kok[1] } : null; };
     /* ön ek ve dilim kodu değişken adına girer: yazılırken Türkçe harfler sadeleşir, büyük harfe döner, harf / rakam dışı düşer
@@ -26682,12 +26697,16 @@ function kaynakSayfasiAc(alan, kart) {
        "es"      : her pencerenin hemen öncesindeki AYNI UZUNLUKTA pencere (3 → 4-6; 7 → 8-14)
        "ardisik" : ardışık pencerelerin arası (3 ve 7 → 4-7; 7 ve 14 → 8-14) */
     const bantAraliklari = (gunler, yontem) => (yontem === "es" ? gunler.map(n => [n + 1, 2 * n]) : gunler.slice(1).map((b_, i) => [gunler[i] + 1, b_]));
+    const sayiYazili = v => /^-?\d+([.,]\d+)?$/.test(String(v === null || v === undefined ? "" : v).trim());
     /* kod yazılmamış olabilir (sunucu içerikten türetir); kolon ve değer gerekli */
     const boyutEksik = b => {
         if (b.tur === "haftasonu") return false;
         if (!ikiKolonlu(b.tur) && !b.kolon) return true;
         return !b.dilimler.length || b.dilimler.some(d => (ikiKolonlu(b.tur) ? !d.kolon || !d.kolon2 || d.kolon === d.kolon2
-            : b.tur === "saat" ? !(/^\d+$/.test(String(d.bas).trim()) && /^\d+$/.test(String(d.bit).trim()) && Number(d.bas) < Number(d.bit) && Number(d.bit) <= 24) : !String(d.deger).trim()));
+            : b.tur === "saat" ? !(/^\d+$/.test(String(d.bas).trim()) && /^\d+$/.test(String(d.bit).trim()) && Number(d.bas) < Number(d.bit) && Number(d.bit) <= 24)
+            : b.tur === "aralik" ? !(sayiYazili(d.alt) || sayiYazili(d.ust)) || (String(d.alt).trim() !== "" && !sayiYazili(d.alt)) || (String(d.ust).trim() !== "" && !sayiYazili(d.ust))
+                || (sayiYazili(d.alt) && sayiYazili(d.ust) && !(Number(String(d.alt).replace(",", ".")) < Number(String(d.ust).replace(",", "."))))
+            : !String(d.deger).trim()));
     };
     /* üretilecek değişken sayısı. Eski biçim: ölçü × (kırılımsız + seçilen değerler) × pencere (pencere yoksa 1).
        Geniş tarif: ölçü × süzgeç birleşimi × pencere; sunucudaki sayımla aynı kural. Birleşim sayısı SAYILMADAN bulunur
@@ -26695,11 +26714,13 @@ function kaynakSayfasiAc(alan, kart) {
     const ozellikSayisi = f => {
         const z = f.zaman, zv = z.acik && z.kolon, t = f.tarif;
         if (!t || !t.acik) return f.olculer.filter(olcuTam).length * (1 + (f.kirilim.acik && f.kirilim.kolon ? f.kirilim.degerler.length : 0))
-            * Math.max(1, zv ? pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length : 0);
+            * Math.max(1, zv ? pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + pencereListe(z.saatPencereler).length + (z.gecmis ? 1 : 0) : 0);
         const ds = t.boyutlar.map(b => (b.tur === "haftasonu" ? 1 : b.dilimler.length + (b.tur === "icerir" && b.diger ? 1 : 0))), cp = t.capraz ? Number(t.capraz) : ds.length, e = [1];
-        ds.forEach((n_, i) => { for (let k_ = i + 1; k_ > 0; k_--) e[k_] = (e[k_] || 0) + e[k_ - 1] * n_; });
-        const komb = e.slice(0, cp + 1).reduce((x, y) => x + y, 0);
-        return f.olculer.filter(olcuTam).length * komb * Math.max(1, (zv ? pencereListe(z.pencereler).length : 0) + tarifGunSayisi(f));
+        /* «her değişkende süzülen» boyutlar çarpan olur; birleşim sayısı öteki boyutlardan, kalan derece kadar */
+        const zr = t.boyutlar.map(b => !!b.zorunlu), zn = zr.filter(Boolean).length, carpan = ds.reduce((x, n_, i) => (zr[i] ? x * n_ : x), 1);
+        ds.filter((_n, i) => !zr[i]).forEach((n_, i) => { for (let k_ = i + 1; k_ > 0; k_--) e[k_] = (e[k_] || 0) + e[k_ - 1] * n_; });
+        const komb = carpan * e.slice(0, Math.max(0, cp - zn) + 1).reduce((x, y) => x + y, 0);
+        return f.olculer.filter(olcuTam).length * komb * Math.max(1, (zv ? pencereListe(z.pencereler).length + pencereListe(z.saatPencereler).length + (z.gecmis ? 1 : 0) : 0) + tarifGunSayisi(f));
     };
     /* ADIMIN DURUMU: [renk, metin]. Kırmızı = bu haliyle olmaz, sarı = bakmanız gerekir, yeşil = sorun yok, gri = henüz yok. */
     const adimDurumu = a => {
@@ -26728,7 +26749,7 @@ function kaynakSayfasiAc(alan, kart) {
                      tekil: { acik: !!t_, anahtar: ((t_ || {}).anahtar || []).slice(), sirala: (t_ || {}).sirala || "", yon: (t_ || {}).yon || "son" },
                      hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []),
                      adlar: Object.keys(a.adlar || {}).map(c => ({ kolon: c, ad: a.adlar[c] })), ara: "",
-                     turet: (a.turet || []).map(t_ => ({ tur: t_.tur, ad: t_.ad, kolon: t_.kolon || "", bicim: t_.bicim || "", diger: t_.diger || "DIGER",
+                     turet: (a.turet || []).map(t_ => ({ tur: t_.tur, ad: t_.ad, kolon: t_.kolon || "", bicim: t_.bicim || "", diger: t_.diger || "DIGER", ham: t_,
                          kurallar: (t_.kurallar || []).map(k_ => ({ islem: k_.islem, deger: metinDeger(k_.deger), ad: k_.ad })),
                          kosullar: (t_.kosullar || []).map(k_ => ({ kolon: k_.kolon, islem: k_.islem, deger: metinDeger(k_.deger) })) })) };
         }
@@ -26738,11 +26759,12 @@ function kaynakSayfasiAc(alan, kart) {
                      olculer: (a.olculer || []).filter(o => islevBilinen(o.islev)).map(o => ({ islev: o.islev, kolon: o.kolon || "" })),
                      kirilim: { acik: !!kr, kolon: (kr || {}).kolon || "", tip: (kr || {}).tip || "metin", degerler: ((kr || {}).degerler || []).map(String) },
                      zaman: { acik: !!z, kolon: (z || {}).kolon || "", bicim: (z || {}).bicim || "", refTur: r_.tur || "sabit", refTarih: r_.tarih || "", refKolon: r_.kolon || "", refBicim: r_.bicim || "",
-                              pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", ") },
+                              pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", "),
+                              saatPencereler: ((z || {}).saat_pencereler || []).join(", "), refSonu: !!r_.sonu, gecmis: !!(z || {}).gecmis },
                      tarif: !a.tarif ? tarifBos() : { acik: true, onEk: a.tarif.on_ek || "",
-                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
+                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
                              deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit),
-                             ayni: d.ayni === false ? "0" : "1" })) })),
+                             ayni: d.ayni === false ? "0" : "1", alt: d.alt === null || d.alt === undefined ? "" : String(d.alt), ust: d.ust === null || d.ust === undefined ? "" : String(d.ust), islem: d.islem || ">" })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
                          kisaltilan: (a.tarif.kisaltilan || []).slice(),
@@ -26755,13 +26777,17 @@ function kaynakSayfasiAc(alan, kart) {
     const duzeltSecili = f => { const kk = kaynakKolon(f.kaynak); return kk.length ? kk.filter(c => f.kolonlar.has(c)) : Array.from(f.kolonlar); };
     /* YENİ KOLONLAR (dönem, segment, hedef): koşulların değer tipi kaynak kolonun tipinden (kolon özetinden) */
     const kosulGovde = (f, kolon, k_) => (k_.islem === "bos" || k_.islem === "dolu" ? { kolon: kolon, islem: k_.islem } : { kolon: kolon, islem: k_.islem, tip: degerTipi(f.kaynak, kolon), deger: String(k_.deger).trim() });
-    const turetGovde = f => (f.turet || []).map(t_ => t_.tur === "donem" ? { tur: "donem", ad: t_.ad.trim(), kolon: t_.kolon, bicim: (kaynakBilgi(f.kaynak)[t_.kolon] || {}).bicim || t_.bicim || "tarih" }
+    /* SIRA KOLONLARI (önceki işlemin değeri, önceki işlemden bu yana süre): planın ürettiği tanım olduğu gibi korunur; yalnız adı değişir */
+    const siraTuru = tur => tur === "onceki" || tur === "sure";
+    const turetGovde = f => (f.turet || []).map(t_ => siraTuru(t_.tur) ? Object.assign({}, t_.ham, { ad: t_.ad.trim() })
+        : t_.tur === "donem" ? Object.assign({ tur: "donem", ad: t_.ad.trim(), kolon: t_.kolon, bicim: (kaynakBilgi(f.kaynak)[t_.kolon] || {}).bicim || t_.bicim || "tarih" }, t_.ham && t_.ham.duzey === "gun" ? { duzey: "gun" } : {})
         : t_.tur === "segment" ? { tur: "segment", ad: t_.ad.trim(), kolon: t_.kolon, tip: degerTipi(f.kaynak, t_.kolon), diger: t_.diger.trim(),
                                    kurallar: t_.kurallar.map(k_ => Object.assign(kosulGovde(f, t_.kolon, k_), { ad: k_.ad.trim() })) }
         : { tur: "hedef", ad: t_.ad.trim(), kosullar: t_.kosullar.map(k_ => kosulGovde(f, k_.kolon, k_)) });
     const turetEksik = f => (f.turet || []).some(t_ => {
         const kosulEksik = k_ => !k_.islem || (k_.islem !== "bos" && k_.islem !== "dolu" && String(k_.deger).trim() === "");
         if (!t_.ad.trim()) return true;
+        if (siraTuru(t_.tur)) return false;
         if (t_.tur === "donem") return !t_.kolon;
         if (t_.tur === "segment") return !t_.kolon || !t_.diger.trim() || !t_.kurallar.length || t_.kurallar.some(k_ => kosulEksik(k_) || !k_.ad.trim());
         return !t_.kosullar.length || t_.kosullar.some(k_ => !k_.kolon || kosulEksik(k_));
@@ -26783,13 +26809,15 @@ function kaynakSayfasiAc(alan, kart) {
             const og = Object.assign(g, { kaynak: refCoz(f.kaynak), anahtar: f.anahtar.slice(),
                 olculer: f.olculer.filter(o => o.islev).map(o => ({ kolon: kolonsuzMu(o.islev) ? "" : o.kolon, islev: o.islev })),
                 kirilim: !t.acik && kr.acik && kr.kolon ? { kolon: kr.kolon, tip: kr.tip, degerler: kr.degerler.slice() } : null,
-                zaman: z.acik && z.kolon ? { kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? { tur: "kolon", kolon: z.refKolon, bicim: z.refBicim } : z.refTur === "son_olay" ? { tur: "son_olay" } : { tur: "sabit", tarih: z.refTarih },
-                                             pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) } : null });
+                /* (saat penceresi yoksa gövdeye girmez: eski adımların gövdesi olduğu gibi kalır) */
+                zaman: z.acik && z.kolon ? Object.assign({ kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? Object.assign({ tur: "kolon", kolon: z.refKolon, bicim: z.refBicim }, z.refSonu ? { sonu: true } : {}) : z.refTur === "son_olay" ? { tur: "son_olay" } : { tur: "sabit", tarih: z.refTarih },
+                                             pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) }, pencereListe(z.saatPencereler).length ? { saat_pencereler: pencereListe(z.saatPencereler) } : {}, z.gecmis ? { gecmis: true } : {}) : null });
             /* geniş tarif KAPALIYKEN gövdeye girmez (eski adımlar olduğu gibi kalır) */
             if (t.acik) og.tarif = { on_ek: kodYaz(t.onEk),
                 boyutlar: t.boyutlar.map(b => b.tur === "haftasonu" ? { tur: b.tur } : Object.assign({ tur: b.tur, dilimler: b.dilimler.map(d => Object.assign({ kod: kodYaz(d.kod), etiket: d.etiket.trim() },
-                        b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "soyad" ? { kolon: d.kolon, kolon2: d.kolon2, ayni: d.ayni !== "0" } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : { sozcukler: String(d.deger) })) },
-                    ikiKolonlu(b.tur) ? {} : { kolon: b.kolon }, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
+                        b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "kiyas" ? { kolon: d.kolon, kolon2: d.kolon2, islem: d.islem || ">" }
+                        : b.tur === "aralik" ? { alt: String(d.alt).trim().replace(",", "."), ust: String(d.ust).trim().replace(",", ".") } : b.tur === "soyad" ? { kolon: d.kolon, kolon2: d.kolon2, ayni: d.ayni !== "0" } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : { sozcukler: String(d.deger) })) },
+                    ikiKolonlu(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
                 araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
             /* karşı taraf tanımı yalnız karşı taraf ölçüsü seçiliyken gider (sunucu da öyle saklar) */
@@ -26797,13 +26825,14 @@ function kaynakSayfasiAc(alan, kart) {
             if (karsiOlcuVar(f) && kr_.kip) og.tarif.karsi = kr_.kip === "kolon" ? { kolon: kr_.kolon } : Object.assign({ gonderen: kr_.gonderen, alici: kr_.alici }, f.anahtar.length > 1 && kr_.kimlik ? { kimlik: kr_.kimlik } : {});
             return og;
         }
-        return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
+        return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.tur === "capraz" ? [] : f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
     };
     const adimOz = f => { const g = adimGovde("", f); g.ad = g.ad.replace(/\s+/g, "_"); if (g.kolonlar) g.kolonlar = g.kolonlar.slice().sort(); return JSON.stringify(g); };
     const adimKirli = (id, a) => !a || adimOz(adimForm[id]) !== adimOz(adimFormdan(a));
     /* KAYDEDİLEBİLİR Mİ: [tamam, eksik olan]. */
     const adimTam = f => {
         if (!f.ad.trim()) return [false, "Çıktının adını yazın"];
+        if (f.tip === "birlestir" && f.tur === "capraz") return f.sol && f.sag ? [true, ""] : [false, "Sol ve sağ kaynak gerekli"];
         if (f.tip === "birlestir") return f.sol && f.sag && f.anahtar.some(p_ => p_[0] && p_[1]) && !f.anahtar.some(p_ => !p_[0] !== !p_[1]) ? [true, ""] : [false, "Sol ve sağ kaynak ve en az bir tam anahtar eşleşmesi gerekli"];
         if (!f.kaynak) return [false, "Kaynağı seçin"];
         if (f.tip === "duzelt") {
@@ -26819,7 +26848,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (!f.olculer.length || f.olculer.some(o => !olcuTam(o))) return [false, "Ölçülerde kolon eksik"];
         const z = f.zaman, t = f.tarif || tarifBos(), ar = aralikOku(t.araliklar);
         if (!t.acik && f.kirilim.acik && (!f.kirilim.kolon || !f.kirilim.degerler.length)) return [false, "Değer kırılımında kolon ve en az bir değer seçin"];
-        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : z.refTur === "son_olay" ? false : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + (t.acik ? ar.liste.length : 0)))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
+        if (z.acik && (!z.kolon || !z.bicim || (z.refTur === "kolon" ? !z.refKolon || !z.refBicim : z.refTur === "son_olay" ? false : !z.refTarih) || !(pencereListe(z.pencereler).length + pencereListe(z.gunPencereler).length + pencereListe(z.saatPencereler).length + (z.gecmis ? 1 : 0) + (t.acik ? ar.liste.length : 0)))) return [false, "Zaman pencerelerinde tarih kolonu, biçimi, referans ve en az bir pencere gerekli"];
         if (t.acik) {
             if (t.boyutlar.some(boyutEksik)) return [false, "Süzgeç boyutlarında kolon ya da değer eksik"];
             if (ar.hata) return [false, "Gün aralıkları «başlangıç-bitiş» biçiminde yazılmalı (ör. 4-6, 8-14)"];
@@ -26854,7 +26883,7 @@ function kaynakSayfasiAc(alan, kart) {
             const kaynak = bos_.length ? bos_[0] : son ? "a:" + son : veri.tablolar.length ? "t:" + veri.tablolar[0].ad : "";
             if (tip === "duzelt") return { tip: tip, ad: "", kaynak: kaynak, suz: [], doldur: [], tekil: { acik: false, anahtar: [], sirala: "", yon: "son" }, hepsi: true, kolonlar: new Set(), adlar: [], ara: "", turet: [] };
             const f_ = { tip: tip, ad: "", kaynak: kaynak, anahtar: [], olculer: [{ islev: "adet", kolon: "" }], kirilim: { acik: false, kolon: "", tip: "metin", degerler: [] },
-                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "" }, tarif: tarifBos() };
+                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "", saatPencereler: "", refSonu: false, gecmis: false }, tarif: tarifBos() };
             ozetAnahtarOner(f_);
             return f_;
         }
@@ -27171,6 +27200,16 @@ function kaynakSayfasiAc(alan, kart) {
         f.turet.forEach((t_, n_) => {
             const kutu = elYap("div", "kts-turet-kutu kts-turet-" + t_.tur);
             const st = donSatir();
+            if (siraTuru(t_.tur)) {
+                /* SIRA KOLONU: tanımı planla gelir; burada adı değişir ya da kolon çıkarılır */
+                const h_ = t_.ham || {}, gA_ = metinGiris(t_.ad, "Yeni kolonun adı (harf, rakam, _)", v => { t_.ad = v; yan(); }, "kts-don-deger kts-turet-ad");
+                gA_.setAttribute("aria-label", (n_ + 1) + ". yeni kolonun adı");
+                const tn_ = (t_.tur === "onceki" ? "Bir önceki işlemin " + (h_.kolon || "") + " değeri" : "Bir önceki işlemden bu yana süre (" + (h_.birim === "dakika" ? "dakika" : "gün") + ")")
+                    + ": " + (h_.anahtar || []).join(", ") + " içinde " + (h_.zaman || "") + " sırasıyla" + ((h_.sira || []).length ? " (eşit zamanda " + h_.sira.join(", ") + ")" : "");
+                st.append(gA_, elYap("span", "kts-turet-etiket kts-turet-sira-metin", tn_), satirX("Bu yeni kolonu çıkar", () => { f.turet.splice(n_, 1); ciz(); }));
+                kutu.appendChild(st); tr.appendChild(kutu);
+                return;
+            }
             const sT = iskSec([["donem", "Dönem"], ["segment", "Segment"], ["hedef", "Hedef"]], t_.tur, v => { f.turet[n_] = Object.assign(turetYeni(v), { ad: t_.ad === turetYeni(t_.tur).ad ? turetYeni(v).ad : t_.ad }); ciz(); });
             sT.classList.add("kts-turet-tur"); sT.setAttribute("aria-label", (n_ + 1) + ". yeni kolonun türü");
             const gA = metinGiris(t_.ad, "Yeni kolonun adı (harf, rakam, _)", v => { t_.ad = v; yan(); }, "kts-don-deger kts-turet-ad");
@@ -27337,7 +27376,7 @@ function kaynakSayfasiAc(alan, kart) {
                 s4.classList.add("kts-oz-ref-kolon"); s4.setAttribute("aria-label", "Referans tarihi kolonu");
                 const s5 = bicSec(z.refBicim, v => { z.refBicim = v; ciz(); });
                 s5.classList.add("kts-oz-ref-bicim"); s5.setAttribute("aria-label", "Referans tarihinin biçimi");
-                st2.append(s4, s5);
+                st2.append(s4, s5, isaretKutu("Dönemin bitimi (dönem dahil)", !!z.refSonu, v => { z.refSonu = v; ciz(); }, "kts-oz-ref-sonu"));
             } else {
                 const g_ = metinGiris(z.refTarih, "", v => { z.refTarih = v; yan2(); }, "kts-don-deger kts-oz-ref-tarih", "date");
                 g_.setAttribute("aria-label", "Referans tarihi");
@@ -27351,8 +27390,12 @@ function kaynakSayfasiAc(alan, kart) {
             g3.setAttribute("aria-label", "Pencereler (gün)");
             g3.onchange = () => { if (t.acik) ciz(); };       /* bant düğmelerinin durumu yenilensin */
             const st4 = donSatir(); st4.append(etiket("Pencereler (gün)"), g3);
-            zm.append(st1, st2, st3, st4, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez: "
-                + "«son 7 gün», referanstan önceki 7 gündür; tarih gün içermelidir (YYYYAA dönem kolonuyla kurulamaz). Referans bir kolonsa her satır kendi referansına göre hesaplanır "
+            /* SAAT PENCERELERİ: «son N saat», referans anından önceki N saat. Olay tarihi saat taşımalı. */
+            const g4 = metinGiris(z.saatPencereler || "", "Saat sayıları: 1, 6, 24", v => { z.saatPencereler = v; yan2(); }, "kts-don-deger kts-oz-saat-pencere");
+            g4.setAttribute("aria-label", "Pencereler (saat)");
+            const st5 = donSatir(); st5.append(etiket("Pencereler (saat)"), g4, isaretKutu("Bütün geçmiş (referanstan önceki bütün olaylar)", !!z.gecmis, v => { z.gecmis = v; ciz(); }, "kts-oz-gecmis"));
+            zm.append(st1, st2, st3, st4, st5, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez: "
+                + "«son 7 gün», referanstan önceki 7 gündür; olay tarihi gün içermelidir. Saat penceresi referans anından önceki saatlerdir; olay tarihi saat taşımalıdır. «Dönemin bitimi» seçilirse pencereler dönemin kendisini de kapsar. Referans bir kolonsa her satır kendi referansına göre hesaplanır "
                 + "(ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem tarihine göre özetlenir). Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir."));
         }
         el.appendChild(alanKutu("Zaman Pencereleri", zm, "kts-adim-genis kts-don-alan"));
@@ -27376,11 +27419,12 @@ function kaynakSayfasiAc(alan, kart) {
                 const s1 = iskSec(Object.keys(turler).filter(x => x !== "haftasonu" || b.tur === x || !t.boyutlar.some(q => q.tur === x)).map(x => [x, turler[x]]), b.tur, v => { b.tur = v; b.kolon = ""; b.dilimler = v === "haftasonu" ? [] : [dilimYeni()]; ciz(); });
                 s1.classList.add("kts-oz-boyut-tur"); s1.setAttribute("aria-label", (n_ + 1) + ". boyutun türü");
                 bas.appendChild(s1);
-                if (b.tur === "deger" || b.tur === "icerir" || b.tur === "saat") {
+                if (b.tur === "deger" || b.tur === "icerir" || b.tur === "saat" || b.tur === "aralik") {
                     const s2 = kolSec(b.kolon, v => { b.kolon = v; ciz(); });
                     s2.classList.add("kts-oz-boyut-kolon"); s2.setAttribute("aria-label", (n_ + 1) + ". boyutun kolonu");
                     bas.appendChild(s2);
                 }
+                if (t.boyutlar.length > 1) bas.appendChild(isaretKutu("Her değişkende süzülsün", !!b.zorunlu, v => { b.zorunlu = v; ciz(); }, "kts-oz-boyut-zorunlu"));
                 bas.appendChild(satirX("Bu boyutu çıkar", () => { t.boyutlar.splice(n_, 1); if (t.capraz && Number(t.capraz) >= t.boyutlar.length) t.capraz = ""; ciz(); }));
                 kutu.appendChild(bas);
                 /* SERBEST METİN KOLONUNUN KONULARI: kod sözcükleri sayar (satırlar dil modeline gitmez), dil modeli konulara ayırır,
@@ -27437,11 +27481,21 @@ function kaynakSayfasiAc(alan, kart) {
                             const sa = iskSec([["1", "soyadı aynı"], ["0", "soyadı farklı"]], d.ayni, v => { d.ayni = v; ciz(); });
                             sa.classList.add("kts-oz-dilim-ayni"); sa.setAttribute("aria-label", sira + "soyad aynı mı farklı mı");
                             st.append(k1, sa, k2);
+                        } else if (b.tur === "kiyas") {
+                            /* iki kolonun karşılaştırması (ör. tutar > limit): işlemi kullanıcı seçer */
+                            const sk = iskSec([[">", "büyüktür"], [">=", "büyük ya da eşittir"], ["<", "küçüktür"], ["<=", "küçük ya da eşittir"]], d.islem || ">", v => { d.islem = v; ciz(); });
+                            sk.classList.add("kts-oz-dilim-kiyas"); sk.setAttribute("aria-label", sira + "karşılaştırma");
+                            st.append(k1, sk, k2);
                         } else st.append(k1, elYap("span", "kts-adim-esit", "="), k2);
                     } else if (b.tur === "saat") {
                         const g1 = metinGiris(d.bas, "Başlangıç saati (0)", v => { d.bas = v; yan2(); }, "kts-don-deger kts-oz-dilim-bas", "number");
                         const g2 = metinGiris(d.bit, "Bitiş saati (6)", v => { d.bit = v; yan2(); }, "kts-don-deger kts-oz-dilim-bit", "number");
                         g1.min = 0; g1.max = 23; g2.min = 1; g2.max = 24; g1.setAttribute("aria-label", sira + "başlangıç saati"); g2.setAttribute("aria-label", sira + "bitiş saati (dahil değil)");
+                        st.append(g1, elYap("span", "kts-adim-esit", "-"), g2);
+                    } else if (b.tur === "aralik") {
+                        const g1 = metinGiris(d.alt, "En az (dahil)", v => { d.alt = v; yan2(); }, "kts-don-deger kts-oz-dilim-alt");
+                        const g2 = metinGiris(d.ust, "Şundan küçük", v => { d.ust = v; yan2(); }, "kts-don-deger kts-oz-dilim-ust");
+                        g1.setAttribute("aria-label", sira + "alt sınır (dahil)"); g2.setAttribute("aria-label", sira + "üst sınır (dahil değil)");
                         st.append(g1, elYap("span", "kts-adim-esit", "-"), g2);
                     } else {
                         const g1 = metinGiris(d.deger, b.tur === "deger" ? "Değerler: A, B" : "Sözcükler: kripto, btc", v => { d.deger = v; yan2(); }, "kts-don-deger kts-oz-dilim-deger");
@@ -27598,7 +27652,7 @@ function kaynakSayfasiAc(alan, kart) {
         ekleB.title = "İki kaynak birden çok kolonla bağlanıyorsa (ör. müşteri ve dönem) ikinci eşleşmeyi ekleyin";
         ekleB.onclick = () => { f.anahtar.push(["", ""]); adimlarCiz(); };
         ak.appendChild(ekleB);
-        el.appendChild(alanKutu("Anahtar Eşleşmeleri (Sol Kolon = Sağ Kolon)", ak, "kts-adim-genis kts-adim-anahtar-alan"));
+        if (f.tur !== "capraz") el.appendChild(alanKutu("Anahtar Eşleşmeleri (Sol Kolon = Sağ Kolon)", ak, "kts-adim-genis kts-adim-anahtar-alan"));
         /* SAĞDAN GELECEK KOLONLAR: hepsi ya da seçilenler (aranabilir liste). Sağın anahtar kolonları ayrıca gelmez. */
         const alinabilir = sagK.filter(c => !f.anahtar.some(q => q[1] === c));
         const kk = elYap("div", "kts-adim-kolon");

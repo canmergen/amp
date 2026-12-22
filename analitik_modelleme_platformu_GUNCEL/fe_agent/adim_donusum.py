@@ -72,7 +72,15 @@ PENCERE_AY_EN_COK = 120
 PENCERE_GUN_EN_COK = 3660        # gun penceresinin en cok uzunlugu (10 yil)
 GUN_BICIMLERI = ("tarih", "yyyymmdd")   # gun iceren tarih bicimleri (gun penceresi yalniz bunlarla kurulur)
 GUN_FARK_KOLONU = "AMP_GUN_FARK"       # ozetleme sorgusunun ic sorgusunda hesaplanan gun farki (referans - olay)
-TURET_TURLERI = {"donem": "Dönem", "segment": "Segment", "hedef": "Hedef"}
+SN_FARK_KOLONU = "AMP_SN_FARK"         # SAAT penceresi: referans ani ile olay ani arasindaki SANIYE farki (referans - olay)
+PENCERE_SAAT_EN_COK = 744              # saat penceresinin en cok uzunlugu (31 gun)
+TURET_TURLERI = {"donem": "Dönem", "segment": "Segment", "hedef": "Hedef",
+                 # SIRA KOLONLARI (olay tablosunda, kimligin islemleri ZAMAN SIRASIYLA): bir onceki islemin degeri ve aradan gecen sure.
+                 # «Once X sonra Y» sayimi: ONCEKI_<kolon> = X ve <kolon> = Y satirlarinin sayisidir (ozetleme adiminda iki suzgec boyutu).
+                 "onceki": "Önceki işlemin değeri", "sure": "Önceki işlemden bu yana süre"}
+SIRA_TURLERI = ("onceki", "sure")
+SURE_BIRIMLERI = {"dakika": "dakika", "gun": "gün"}
+SIRA_EK_EN_COK = 3
 TURET_EN_COK = 6
 KURAL_EN_COK = 20
 # URETIM SINIRI YOK: olcu, deger, pencere, boyut ve dilim sayisi sinirlanmaz. Asagidaki yalniz TEKNIK emniyettir: yanlis bir
@@ -199,6 +207,37 @@ def turet_dogrula(ham, kolonlar):
             kayit["bicim"] = str(t.get("bicim") or "")
             if kayit["bicim"] not in GUN_BICIMLERI:
                 raise AdimHatasi("Dönem, gün içeren bir tarih kolonundan üretilir: «%s» kolonunun biçimini (Tarih ya da YYYYAAGG) seçin." % kayit["kolon"])
+            if str(t.get("duzey") or "") == "gun":      # GUNLUK donem (YYYYAAGG); verilmezse aylik (YYYYAA)
+                kayit["duzey"] = "gun"
+        elif tur in SIRA_TURLERI:
+            kayit["anahtar"] = []
+            for k in t.get("anahtar") or []:
+                k = _kolon_iste(k, kolonlar, "Sıra kolonunun kimlik kolonu")
+                if k not in kayit["anahtar"]:
+                    kayit["anahtar"].append(k)
+            if not kayit["anahtar"] or len(kayit["anahtar"]) > ANAHTAR_EN_COK:
+                raise AdimHatasi("Sıra kolonu için kimlik kolonunu seçin (işlemler bu kimliğin içinde zaman sırasına dizilir; en çok %d kolon)." % ANAHTAR_EN_COK)
+            kayit["zaman"] = _kolon_iste(t.get("zaman"), kolonlar, "Sıra kolonunun olay tarihi kolonu")
+            kayit["bicim"] = str(t.get("bicim") or "")
+            if kayit["bicim"] not in BICIMLER:
+                raise AdimHatasi("«%s» kolonunun tarih biçimini seçin." % kayit["zaman"])
+            kayit["sira"] = []
+            for k in t.get("sira") or []:               # ayni andaki islemlerin sirasi (or. islem numarasi)
+                k = _kolon_iste(k, kolonlar, "Eşit zamanda sıra kolonu")
+                if k not in kayit["sira"] and k != kayit["zaman"]:
+                    kayit["sira"].append(k)
+            if len(kayit["sira"]) > SIRA_EK_EN_COK:
+                raise AdimHatasi("Eşit zamanda sıra için en çok %d kolon seçilebilir." % SIRA_EK_EN_COK)
+            if tur == "onceki":
+                kayit["kolon"] = _kolon_iste(t.get("kolon"), kolonlar, "Önceki işlemden alınacak kolon")
+            else:
+                kayit["birim"] = str(t.get("birim") or "")
+                if kayit["birim"] not in SURE_BIRIMLERI:
+                    raise AdimHatasi("Süre birimi geçersiz (dakika ya da gün).")
+                if kayit["birim"] == "dakika" and kayit["bicim"] != "tarih":
+                    raise AdimHatasi("Dakika cinsinden süre için olay tarihi saat içermeli: «%s» kolonunun biçimi Tarih olmalı." % kayit["zaman"])
+                if kayit["birim"] == "gun" and kayit["bicim"] not in GUN_BICIMLERI:
+                    raise AdimHatasi("Gün cinsinden süre için olay tarihi gün içermeli (Tarih ya da YYYYAAGG).")
         elif tur == "segment":
             kolon = _kolon_iste(t.get("kolon"), kolonlar, "Segmentin üretileceği kolon")
             kurallar = []
@@ -228,12 +267,51 @@ def turet_dogrula(ham, kolonlar):
 
 def turet_kullanilan(t):
     """Yeni kolonun hesabinda kullanilan kaynak kolonlar."""
+    if t["tur"] in SIRA_TURLERI:
+        return ([t["kolon"]] if t["tur"] == "onceki" else []) + list(t["anahtar"]) + [t["zaman"]] + list(t["sira"])
     return [k["kolon"] for k in t["kosullar"]] if t["tur"] == "hedef" else [t["kolon"]]
 
 
+def _sira_bolme_sql(t, takma="T"):
+    """Sira kolonunun pencere tanimi: kimligin, zamani DOLU islemleri zaman sirasiyla (esit zamanda sira kolonlari; bos deger
+    her veritabaninda ONCE gelsin diye acik yazilir)."""
+    c = lambda k: "%s.%s" % (takma, _guvenli(k))        # noqa: E731
+    sira = [c(t["zaman"])]
+    for k in t["sira"] + ([t["kolon"]] if t["tur"] == "onceki" and t["kolon"] not in t["sira"] else []):
+        sira += ["CASE WHEN %s IS NULL THEN 0 ELSE 1 END" % c(k), c(k)]
+    return "OVER (PARTITION BY %s, CASE WHEN %s IS NULL THEN 1 ELSE 0 END ORDER BY %s)" % (", ".join(c(k) for k in t["anahtar"]), c(t["zaman"]), ", ".join(sira))
+
+
+def _sira_pandas(df, t, deger):
+    """deger (seri) -> ayni kimligin BIR ONCEKI isleminin degeri (zamani bos satirda ve ilk islemde bos)."""
+    import pandas as pd
+    zaman = pd.to_datetime(df[t["zaman"]], errors="coerce") if t["bicim"] == "tarih" else pd.to_numeric(df[t["zaman"]], errors="coerce")
+    ek = t["sira"] + ([t["kolon"]] if t["tur"] == "onceki" and t["kolon"] not in t["sira"] else [])
+    g = pd.DataFrame(dict([("__z", zaman), ("__d", deger)] + [("__s%d" % i, df[k]) for i, k in enumerate(ek)]
+                          + [("__k%d" % i, pd.factorize(df[k])[0]) for i, k in enumerate(t["anahtar"])]), index=df.index)
+    g = g[g["__z"].notna()].sort_values(["__z"] + ["__s%d" % i for i in range(len(ek))], kind="stable", na_position="first")
+    onceki = g.groupby(["__k%d" % i for i in range(len(t["anahtar"]))], sort=False)["__d"].shift(1)
+    return onceki.reindex(df.index)
+
+
 def _turet_sql(t, vt, takma="T"):
-    c = "%s.%s" % (takma, _guvenli(t["kolon"])) if t["tur"] != "hedef" else ""
+    c = "%s.%s" % (takma, _guvenli(t["kolon"])) if t.get("kolon") else ""
+    if t["tur"] == "onceki":
+        return "CASE WHEN %s.%s IS NOT NULL THEN LAG(%s) %s END" % (takma, _guvenli(t["zaman"]), c, _sira_bolme_sql(t, takma))
+    if t["tur"] == "sure":
+        z = "%s.%s" % (takma, _guvenli(t["zaman"]))
+        gun = _gun_sql(z, t["bicim"], vt)
+        if t["birim"] == "gun":
+            return "(%s - LAG(%s) %s)" % (gun, gun, _sira_bolme_sql(t, takma))
+        # dakika: once gun farki (kucuk sayi), sonra gun ici saniye farki; 60.0'a bolunur (ondalikli)
+        sn = _gun_ici_sn_sql(z, vt)
+        b = _sira_bolme_sql(t, takma)
+        return "(((%s - LAG(%s) %s) * 86400 + (%s - LAG(%s) %s)) / 60.0)" % (gun, gun, b, sn, sn, b)
     if t["tur"] == "donem":
+        if t.get("duzey") == "gun":
+            if t["bicim"] == "tarih":
+                return ("(YEAR(%s) * 10000 + MONTH(%s) * 100 + DAY(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 10000 + EXTRACT(MONTH FROM %s) * 100 + EXTRACT(DAY FROM %s))") % (c, c, c)
+            return c
         if t["bicim"] == "tarih":
             return ("(YEAR(%s) * 100 + MONTH(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 100 + EXTRACT(MONTH FROM %s))") % (c, c)
         return "FLOOR(%s / 100)" % c
@@ -246,7 +324,20 @@ def _turet_sql(t, vt, takma="T"):
 def _turet_pandas(df, t):
     import numpy as np
     import pandas as pd
+    if t["tur"] == "onceki":
+        return _sira_pandas(df, t, df[t["kolon"]])
+    if t["tur"] == "sure":
+        gun = _gun_pandas(df[t["zaman"]], t["bicim"])
+        if t["birim"] == "gun":
+            return gun - _sira_pandas(df, t, gun)
+        sn = _gun_ici_sn_pandas(df[t["zaman"]])
+        return ((gun - _sira_pandas(df, t, gun)) * 86400 + (sn - _sira_pandas(df, t, sn))) / 60.0
     if t["tur"] == "donem":
+        if t.get("duzey") == "gun":
+            if t["bicim"] == "tarih":
+                z = pd.to_datetime(df[t["kolon"]], errors="coerce")
+                return z.dt.year * 10000 + z.dt.month * 100 + z.dt.day
+            return pd.to_numeric(df[t["kolon"]], errors="coerce")
         if t["bicim"] == "tarih":
             z = pd.to_datetime(df[t["kolon"]], errors="coerce")
             return z.dt.year * 100 + z.dt.month
@@ -263,8 +354,13 @@ def turet_metni(t):
     """Yeni kolonun ne oldugu, duz Turkce (kodla)."""
     kosul = lambda k: "%s %s%s" % (k["kolon"], ISLEMLER[k["islem"]], "" if k["islem"] in ("bos", "dolu") else " " + (       # noqa: E731
         ", ".join(str(d) for d in k["deger"]) if isinstance(k["deger"], list) else str(k["deger"])))
+    if t["tur"] in SIRA_TURLERI:
+        sira = "%s içinde %s sırasıyla%s" % (", ".join(t["anahtar"]), t["zaman"], (" (eşit zamanda %s)" % ", ".join(t["sira"])) if t["sira"] else "")
+        if t["tur"] == "onceki":
+            return "%s: bir önceki işlemin %s değeri (%s)" % (t["ad"], t["kolon"], sira)
+        return "%s: bir önceki işlemden bu yana geçen süre, %s (%s)" % (t["ad"], SURE_BIRIMLERI[t["birim"]], sira)
     if t["tur"] == "donem":
-        return "%s: %s kolonundan dönem (YYYYAA)" % (t["ad"], t["kolon"])
+        return "%s: %s kolonundan dönem (%s)" % (t["ad"], t["kolon"], "YYYYAAGG" if t.get("duzey") == "gun" else "YYYYAA")
     if t["tur"] == "segment":
         return "%s: %s; diğerleri %s" % (t["ad"], "; ".join("%s ise %s" % (kosul(k), k["ad"]) for k in t["kurallar"]), t["diger"])
     return "%s: %s ise 1, değilse 0" % (t["ad"], " ve ".join(kosul(k) for k in t["kosullar"]))
@@ -337,6 +433,9 @@ def duzelt_dogrula(govde, kolonlar):
                              "ve _; en çok 30 karakter." % eski)
         adlar[eski] = yeni
     adim = {"suz": suz, "doldur": doldur, "tekil": tekil, "kolonlar": secili, "adlar": adlar, "turet": turet_dogrula(govde.get("turet"), kolonlar)}
+    if tekil and not tekil["anahtar"] and any(t["tur"] in SIRA_TURLERI for t in adim["turet"]):
+        raise AdimHatasi("Sıra kolonu (önceki işlemin değeri / süre) birebir aynı satırların teke indirilmesiyle aynı adımda üretilemez; "
+                         "tekilleştirmeyi önceki bir adımda yapın.")
     gorulen = set()
     for cikti, _k in duzelt_cikti(adim, kolonlar):
         if cikti.upper() in gorulen:
@@ -528,6 +627,9 @@ def ozetle_dogrula(govde, kolonlar):
     olculer = []
     # GENIS TARIF (govde["tarif"]): coklu suzgec boyutu, gun araliklari, tarihe dayali olculer (degisken_uretim.py)
     tarif_ham = govde.get("tarif") if isinstance(govde.get("tarif"), dict) and govde["tarif"] else None
+    if not tarif_ham and isinstance(govde.get("zaman"), dict) and (str(govde["zaman"].get("saat_pencereler") or "").strip(" []")
+                                                                  or str(govde["zaman"].get("gecmis")).strip().lower() in ("true", "1", "evet")):
+        tarif_ham = {"saatli": True}            # SAAT ve BUTUN GECMIS penceresi genis tarif yolundan uretilir (bos tarif: boyut yok)
     if tarif_ham:
         from fe_agent import degisken_uretim
     for o in govde.get("olculer") or []:
@@ -577,6 +679,10 @@ def ozetle_dogrula(govde, kolonlar):
             if rk == kolon:
                 raise AdimHatasi("Referans tarihi kolonu olay tarihi kolonuyla aynı olamaz.")
             referans = {"tur": "kolon", "kolon": rk, "bicim": rb}
+            # DONEM SONU: referans, kolondaki donemin BITTIGI andir (YYYYAA: ertesi ayin ilk gunu 00:00; gun: ertesi gun
+            # 00:00). Pencereler donemin kendisini de kapsar («donem dahil»); YYYYAA referansla gun / saat penceresi kurulur.
+            if str(r.get("sonu")).strip().lower() in ("true", "1", "evet"):
+                referans["sonu"] = True
         elif r.get("tur") == "son_olay":
             # DAYANAK: kimligin (anahtarin) KENDI son islem gunu. Referans tarihi olmayan tabloda, kullanici acikca
             # secerse. Yalniz genis tarifte ve gun iceren olay tarihiyle; ay penceresi kurulmaz.
@@ -595,15 +701,21 @@ def ozetle_dogrula(govde, kolonlar):
                 try:
                     p = int(str(p).strip())
                 except ValueError:
-                    raise AdimHatasi("%s pencereleri %s sayısı olmalı (ör. %s)." % ("Ay" if birim == "ay" else "Gün", birim if birim == "ay" else "gün", ornek)
+                    raise AdimHatasi("%s pencereleri %s sayısı olmalı (ör. %s)." % ({"ay": "Ay", "gun": "Gün"}.get(birim, "Saat"), {"ay": "ay", "gun": "gün"}.get(birim, "saat"), ornek)
                                      if birim != "ay" else "Pencereler ay sayısı olmalı (ör. %s)." % ornek)
                 if not 1 <= p <= en_cok:
-                    raise AdimHatasi("%s 1 ile %d %s arasında olmalı." % ("Pencere" if birim == "ay" else "Gün penceresi", en_cok, "ay" if birim == "ay" else "gün"))
+                    raise AdimHatasi("%s 1 ile %d %s arasında olmalı." % ({"ay": "Pencere", "gun": "Gün penceresi"}.get(birim, "Saat penceresi"), en_cok,
+                                                                        {"ay": "ay", "gun": "gün"}.get(birim, "saat")))
                 if p not in liste:
                     liste.append(p)
             return sorted(liste)
         pencereler = pencere_oku(z.get("pencereler"), "ay", "3, 6, 12", PENCERE_AY_EN_COK)
         gun_pencereler = pencere_oku(z.get("gun_pencereler"), "gun", "3, 7, 14", PENCERE_GUN_EN_COK)
+        saat_pencereler = pencere_oku(z.get("saat_pencereler"), "saat", "1, 6, 24", PENCERE_SAAT_EN_COK)
+        if saat_pencereler:
+            # saat penceresi icin olay kolonu SAAT tasiyan bir tarih olmali; referans gun icermeli (ya da donem sonu)
+            if bicim != "tarih":
+                raise AdimHatasi("Saat penceresi için olay tarihi saat içermeli: «%s» kolonunun biçimi Tarih olmalı (saatiyle birlikte)." % kolon)
         if not pencereler and not gun_pencereler and not tarif_ham:     # (genis tarifte pencere gun araligi da olabilir)
             raise AdimHatasi("En az bir pencere yazın (ay sayısı; ör. 3, 6, 12; ya da gün sayısı; ör. 3, 7, 14).")
         if gun_pencereler:
@@ -611,11 +723,17 @@ def ozetle_dogrula(govde, kolonlar):
             if bicim not in GUN_BICIMLERI:
                 raise AdimHatasi("Gün penceresi için olay tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde. Tarih ya da "
                                  "YYYYAAGG biçimindeki bir kolon seçin ya da ay penceresi kullanın." % kolon)
-            if referans["tur"] == "kolon" and referans["bicim"] not in GUN_BICIMLERI:
-                raise AdimHatasi("Gün penceresi için referans tarihi gün içermeli: «%s» kolonu YYYYAA (dönem) biçiminde." % referans["kolon"])
+            # (referans YYYYAA donemiyse gun, donemin ILK gunudur; «donem sonu» seciliyse ertesi ayin ilk gunu)
         if referans["tur"] == "son_olay" and pencereler:
             raise AdimHatasi("«Kimliğin son işlem tarihi» dayanağıyla yalnız gün pencereleri ve gün aralıkları kullanılır; ay penceresini silin.")
         zaman = {"kolon": kolon, "bicim": bicim, "referans": referans, "pencereler": pencereler, "gun_pencereler": gun_pencereler}
+        if saat_pencereler:
+            zaman["saat_pencereler"] = saat_pencereler
+        # BUTUN GECMIS: referanstan onceki butun olaylar (ust siniri olmayan pencere; kod «TUM»). Genis tarif yolundan uretilir.
+        if str(z.get("gecmis")).strip().lower() in ("true", "1", "evet"):
+            if referans["tur"] == "son_olay":
+                raise AdimHatasi("«Bütün geçmiş» penceresi «kimliğin son işlem tarihi» dayanağıyla kullanılmaz.")
+            zaman["gecmis"] = True
     adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
     if tarif_ham:
         adim["tarif"] = degisken_uretim.dogrula(tarif_ham, kolonlar, adim, govde.get("ad") or "")
@@ -688,10 +806,17 @@ def _ay_fark_sql(adim, vt):
     olay = _ay_sql("K.%s" % _guvenli(z["kolon"]), z["bicim"], vt)
     if z["referans"]["tur"] == "kolon":
         ref = _ay_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt)
+        if ay_sonu(z["referans"]):
+            ref = "(%s + 1)" % ref
     else:
         d = _tarih(z["referans"]["tarih"])
         ref = str(d.year * 12 + d.month)
     return "(%s - %s)" % (ref, olay)
+
+
+def ay_sonu(referans):
+    """Referans YYYYAA donemi ve «donem sonu» secili mi: ay farkinda referans ERTESI aydir (donem ayi pencereye girer)."""
+    return bool(referans.get("sonu")) and referans.get("tur") == "kolon" and referans.get("bicim") == "yyyymm"
 
 
 def gun_no(yil, ay, gun):
@@ -701,9 +826,14 @@ def gun_no(yil, ay, gun):
     return gun + (153 * m + 2) // 5 + 365 * y + y // 4 - y // 100 + y // 400 - 32045
 
 
-def _gun_sql(kolon, bicim, vt):
-    """Kolonun GUN SIRASI (Julyen gun numarasi) ifadesi: yalniz toplama, carpma ve FLOOR (her veritabaninda ayni sonuc)."""
-    if bicim == "tarih":
+def _gun_sql(kolon, bicim, vt, sonu=False):
+    """Kolonun GUN SIRASI (Julyen gun numarasi) ifadesi: yalniz toplama, carpma ve FLOOR (her veritabaninda ayni sonuc).
+    YYYYAA donemi ayin ILK gunudur. sonu: donemin BITTIGI gun (YYYYAA: ertesi ayin ilk gunu; gun: ertesi gun)."""
+    if bicim == "yyyymm":
+        y = "FLOOR(%s / 100)" % kolon
+        m = "(%s - FLOOR(%s / 100) * 100%s)" % (kolon, kolon, " + 1" if sonu else "")      # (13. ay: formul ertesi yilin ocagini verir)
+        d, sonu = "1", False
+    elif bicim == "tarih":
         y, m, d = [(("%s(%%s)" % ad) if vt in _UST else ("EXTRACT(%s FROM %%s)" % ad)) % kolon for ad in ("YEAR", "MONTH", "DAY")]
     else:
         y = "FLOOR(%s / 10000)" % kolon
@@ -711,14 +841,42 @@ def _gun_sql(kolon, bicim, vt):
         d = "(%s - FLOOR(%s / 100) * 100)" % (kolon, kolon)
     a = "FLOOR((14 - %s) / 12)" % m
     y2, m2 = "(%s + 4800 - %s)" % (y, a), "(%s + 12 * %s - 3)" % (m, a)
-    return "(%s + FLOOR((153 * %s + 2) / 5) + 365 * %s + FLOOR(%s / 4) - FLOOR(%s / 100) + FLOOR(%s / 400) - 32045)" % (d, m2, y2, y2, y2, y2)
+    return "(%s + FLOOR((153 * %s + 2) / 5) + 365 * %s + FLOOR(%s / 4) - FLOOR(%s / 100) + FLOOR(%s / 400) - 32045%s)" % (d, m2, y2, y2, y2, y2, " + 1" if sonu else "")
+
+
+def _gun_ici_sn_sql(kolon, vt):
+    """Zaman damgasinin GUN ICINDEKI saniyesi (0 - 86399; saniyenin kesri atilir)."""
+    if vt == "Oracle":
+        return "TO_NUMBER(TO_CHAR(%s, 'SSSSS'))" % kolon
+    if vt in _UST:
+        return "(DATEPART(HOUR, %s) * 3600 + DATEPART(MINUTE, %s) * 60 + DATEPART(SECOND, %s))" % (kolon, kolon, kolon)
+    return "(EXTRACT(HOUR FROM %s) * 3600 + EXTRACT(MINUTE FROM %s) * 60 + FLOOR(EXTRACT(SECOND FROM %s)))" % (kolon, kolon, kolon)
+
+
+def _ref_saatli(referans):
+    """Referans kolonu SAAT tasiyor mu (Tarih bicimi; «donem sonu» seciliyse an gun sonudur: saat 0)."""
+    return referans["tur"] == "kolon" and referans["bicim"] == "tarih" and not referans.get("sonu")
+
+
+def _sn_fark_sql(adim, vt):
+    """Referans ani ile olay ani arasindaki SANIYE farki (referans - olay): once gun farki (kucuk sayi; 32 bit tam sayiyi
+    asmaz), sonra gun icindeki saniyelerin farki."""
+    z = adim["zaman"]
+    olay_k = "K.%s" % _guvenli(z["kolon"])
+    olay_sn = _gun_ici_sn_sql(olay_k, vt)
+    if z["referans"]["tur"] == "son_olay":
+        # kimligin kendi SON islem ani: gun * 86400.0 ondalikli carpilir (tam sayi tasmasin)
+        an = "(%s * 86400.0 + %s)" % (_gun_sql(olay_k, z["bicim"], vt), olay_sn)
+        return "(MAX(%s) OVER (PARTITION BY %s) - %s)" % (an, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), an)
+    ref_sn = _gun_ici_sn_sql("K.%s" % _guvenli(z["referans"]["kolon"]), vt) if _ref_saatli(z["referans"]) else "0"
+    return "(%s * 86400 + (%s - %s))" % (_gun_fark_sql(adim, vt), ref_sn, olay_sn)
 
 
 def _gun_fark_sql(adim, vt):
     z = adim["zaman"]
     olay = _gun_sql("K.%s" % _guvenli(z["kolon"]), z["bicim"], vt)
     if z["referans"]["tur"] == "kolon":
-        ref = _gun_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt)
+        ref = _gun_sql("K.%s" % _guvenli(z["referans"]["kolon"]), z["referans"]["bicim"], vt, bool(z["referans"].get("sonu")))
     elif z["referans"]["tur"] == "son_olay":
         # anahtarin kendi son islem gunu (pencere islevi: yalniz SELECT listesinde kullanilir, toplamanin icinde degil)
         ref = "MAX(%s) OVER (PARTITION BY %s)" % (olay, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]))
@@ -816,11 +974,15 @@ def _ay_pandas(s, bicim):
     return np.floor(ya / 100) * 12 + (ya - np.floor(ya / 100) * 100)
 
 
-def _gun_pandas(s, bicim):
+def _gun_pandas(s, bicim, sonu=False):
     """Kolonun gun sirasi (Julyen gun numarasi; SQL ile AYNI aritmetik)."""
     import numpy as np
     import pandas as pd
-    if bicim == "tarih":
+    if bicim == "yyyymm":
+        v = pd.to_numeric(s, errors="coerce")
+        y = np.floor(v / 100)
+        m, d, sonu = v - y * 100 + (1 if sonu else 0), 1, False
+    elif bicim == "tarih":
         t = pd.to_datetime(s, errors="coerce")
         y, m, d = t.dt.year, t.dt.month, t.dt.day
     else:
@@ -830,13 +992,38 @@ def _gun_pandas(s, bicim):
         d = v - np.floor(v / 100) * 100
     a = np.floor((14 - m) / 12)
     y2, m2 = y + 4800 - a, m + 12 * a - 3
-    return d + np.floor((153 * m2 + 2) / 5) + 365 * y2 + np.floor(y2 / 4) - np.floor(y2 / 100) + np.floor(y2 / 400) - 32045
+    return d + np.floor((153 * m2 + 2) / 5) + 365 * y2 + np.floor(y2 / 4) - np.floor(y2 / 100) + np.floor(y2 / 400) - 32045 + (1 if sonu else 0)
+
+
+def _gun_ici_sn_pandas(s):
+    import pandas as pd
+    t = pd.to_datetime(s, errors="coerce")
+    return t.dt.hour * 3600 + t.dt.minute * 60 + t.dt.second
+
+
+def _sn_fark_pandas(df, z, anahtar=None):
+    """_sn_fark_sql'in pandas karsiligi."""
+    olay_sn = _gun_ici_sn_pandas(df[z["kolon"]])
+    if z["referans"]["tur"] == "son_olay":
+        an = _gun_pandas(df[z["kolon"]], z["bicim"]) * 86400.0 + olay_sn
+        return an.groupby([df[k] for k in anahtar], dropna=False).transform("max") - an
+    ref_sn = _gun_ici_sn_pandas(df[z["referans"]["kolon"]]) if _ref_saatli(z["referans"]) else 0
+    return _gun_fark_pandas(df, z, anahtar) * 86400 + (ref_sn - olay_sn)
+
+
+def _ay_fark_pandas(df, z):
+    """_ay_fark_sql'in pandas karsiligi (referans - olay, ay)."""
+    olay = _ay_pandas(df[z["kolon"]], z["bicim"])
+    if z["referans"]["tur"] == "kolon":
+        return _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) + (1 if ay_sonu(z["referans"]) else 0) - olay
+    d = _tarih(z["referans"]["tarih"])
+    return d.year * 12 + d.month - olay
 
 
 def _gun_fark_pandas(df, z, anahtar=None):
     olay = _gun_pandas(df[z["kolon"]], z["bicim"])
     if z["referans"]["tur"] == "kolon":
-        return _gun_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) - olay
+        return _gun_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"], bool(z["referans"].get("sonu"))) - olay
     if z["referans"]["tur"] == "son_olay":
         return olay.groupby([df[k] for k in anahtar], dropna=False).transform("max") - olay
     d = _tarih(z["referans"]["tarih"])
@@ -855,7 +1042,7 @@ def ozetle_pandas(df, adim):
     if z:
         olay = _ay_pandas(df[z["kolon"]], z["bicim"])
         if z["referans"]["tur"] == "kolon":
-            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"])
+            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) + (1 if ay_sonu(z["referans"]) else 0)
         else:
             d = _tarih(z["referans"]["tarih"])
             ref = d.year * 12 + d.month
@@ -906,7 +1093,7 @@ DENETIM_FARK_KOLONU = "AMP_DN_FARK"
 
 def _gunlu(z):
     """Olay ve referans tarihi GUN iceriyor mu (gun farki hesaplanabilir)."""
-    return z["bicim"] in GUN_BICIMLERI and (z["referans"]["tur"] != "kolon" or z["referans"]["bicim"] in GUN_BICIMLERI)
+    return z["bicim"] in GUN_BICIMLERI          # (referans YYYYAA donemi de olabilir: donemin ilk gunu / «donem sonu» ise bitimi)
 
 
 def ozetle_denetim_sqlleri(adim, kaynak_sql, vt):
@@ -956,7 +1143,7 @@ def ozetle_olc_pandas(df, adim):
     if z:
         olay = _ay_pandas(df[z["kolon"]], z["bicim"])
         if z["referans"]["tur"] == "kolon":
-            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"])
+            ref = _ay_pandas(df[z["referans"]["kolon"]], z["referans"]["bicim"]) + (1 if ay_sonu(z["referans"]) else 0)
             bos = df[z["kolon"]].isna() | df[z["referans"]["kolon"]].isna()
         elif z["referans"]["tur"] == "son_olay":
             ref, bos = None, df[z["kolon"]].isna()
