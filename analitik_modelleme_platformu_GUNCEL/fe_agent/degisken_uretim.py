@@ -308,7 +308,7 @@ def dogrula(ham, kolonlar, adim, ad=""):
              "karsi": _karsi_dogrula(ham.get("karsi"), kolonlar, adim)}
     # KAPSAM: degiskenlerin ACIKLAMASINA eklenen kisa not (or. tablolar arasi olay akisinda hangi tablolarin olaylarinin sayildigi);
     # yalniz aciklama metnine girer (sorguya girmez).
-    kapsam = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", str(ham.get("kapsam") or ""))).strip()[:200]
+    kapsam = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", str(ham.get("kapsam") or ""))).strip()[:300]
     if kapsam:
         tarif["kapsam"] = kapsam
     return tarif

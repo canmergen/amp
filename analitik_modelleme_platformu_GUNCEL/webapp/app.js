@@ -26834,7 +26834,12 @@ function kaynakSayfasiAc(alan, kart) {
                 ad_ ? { etiket: { ad: ad_, sol: etiketSoldaVar(f) ? "" : String(e_.sol || "").trim(), sag: String(e_.sag || "").trim() } } : {}); }
         return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.tur === "capraz" ? [] : f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
     };
-    const etiketSoldaVar = f => { const ad_ = String((f.etiket || {}).ad || "").trim().replace(/\s+/g, "_"); return !!ad_ && kaynakKolon(f.sol).indexOf(ad_) !== -1; };
+    /* Kaynak kolonunun adı SOL kaynakta var mı: "kaynak" = yukarıdaki bir adımın ürettiği kolon (zincirleme alt alta ekleme: soldaki değerler kalır);
+       "cakisma" = tablodan gelen sıradan bir kolon (sunucu kabul etmez: başka ad gerekir); "" = yok */
+    const etiketSolDurum = f => { const ad_ = String((f.etiket || {}).ad || "").trim().replace(/\s+/g, "_"); if (!ad_) return "";
+        const x = (adimKaynak || []).find(y => refKod(y.ref) === f.sol); if (!x || (x.kolonlar || []).indexOf(ad_) === -1) return "";
+        return x.ref.tur === "adim" && !(x.bilgi || {})[ad_] ? "kaynak" : "cakisma"; };
+    const etiketSoldaVar = f => etiketSolDurum(f) === "kaynak";
     const adimOz = f => { const g = adimGovde("", f); g.ad = g.ad.replace(/\s+/g, "_"); if (g.kolonlar) g.kolonlar = g.kolonlar.slice().sort(); return JSON.stringify(g); };
     const adimKirli = (id, a) => !a || adimOz(adimForm[id]) !== adimOz(adimFormdan(a));
     /* KAYDEDİLEBİLİR Mİ: [tamam, eksik olan]. */
@@ -26844,7 +26849,9 @@ function kaynakSayfasiAc(alan, kart) {
         if (f.tip === "birlestir" && f.tur === "altalta") {
             if (!(f.sol && f.sag && f.anahtar.some(p_ => p_[0] && p_[1]) && !f.anahtar.some(p_ => !p_[0] !== !p_[1]))) return [false, "Sol ve sağ kaynak ve en az bir tam kolon eşleşmesi gerekli"];
             const e_ = f.etiket || {};
+            if (etiketSolDurum(f) === "cakisma") return [false, "Sol kaynakta bu adda bir kolon var; kaynağı yazan kolona başka bir ad verin"];
             if (String(e_.ad || "").trim() && (!String(e_.sag || "").trim() || (!etiketSoldaVar(f) && !String(e_.sol || "").trim()))) return [false, "Kaynak kolonuna yazılacak değerleri girin"];
+            if (!String(e_.ad || "").trim() && (String(e_.sol || "").trim() || String(e_.sag || "").trim())) return [false, "Kaynağı yazan kolonun adını girin (ya da değerleri silin)"];
             return [true, ""];
         }
         if (f.tip === "birlestir") return f.sol && f.sag && f.anahtar.some(p_ => p_[0] && p_[1]) && !f.anahtar.some(p_ => !p_[0] !== !p_[1]) ? [true, ""] : [false, "Sol ve sağ kaynak ve en az bir tam anahtar eşleşmesi gerekli"];
@@ -27622,7 +27629,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (f.tip !== "birlestir") { tekFormCiz(id, a, k, f, secenek); return; }
         if (!f.etiket) f.etiket = { ad: "", sol: "", sag: "" };
         const altalta = f.tur === "altalta";
-        const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.sol, f.sag, f.tur, f.anahtar, f.hepsi, adimMesgul[id] || "", altalta && etiketSoldaVar(f)]);
+        const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.sol, f.sag, f.tur, f.anahtar, f.hepsi, adimMesgul[id] || ""]);
         if (k.formImza === imza_) return;
         k.formImza = imza_;
         const el = k.form;
@@ -27671,13 +27678,15 @@ function kaynakSayfasiAc(alan, kart) {
         if (f.tur !== "capraz") el.appendChild(alanKutu(altalta ? "Alt Alta Gelecek Kolonlar (Sol Kolon = Sağ Kolon)" : "Anahtar Eşleşmeleri (Sol Kolon = Sağ Kolon)", ak, "kts-adim-genis kts-adim-anahtar-alan"));
         if (altalta) {
             /* KAYNAK KOLONU (isteğe bağlı): satırın hangi kaynaktan geldiğini yazar. Kolon solda zaten varsa (zincirleme) soldaki değerler kalır. */
-            const ek_ = elYap("div", "kts-adim-cift kts-adim-etiket"), solda = etiketSoldaVar(f);
-            const giris = (deger, sinif, etiket_, yer, uzunluk, yaz) => { const i_ = document.createElement("input"); i_.type = "text"; i_.className = "kts-adim-ad " + sinif; i_.maxLength = uzunluk; i_.value = deger; i_.placeholder = yer; i_.setAttribute("aria-label", etiket_); i_.oninput = () => { yaz(i_.value); const s_ = etiketSoldaVar(f); if (s_ !== solda) adimlarCiz(); else yan(); }; return i_; };
-            const gSol = giris(solda ? "" : f.etiket.sol, "kts-adim-etiket-sol", "Sol kaynağın satırlarına yazılacak değer", solda ? "Soldaki değerler kalır" : "Sol satırların değeri (ör. KART)", 30, v => { f.etiket.sol = v; });
-            gSol.disabled = solda;
-            ek_.append(giris(f.etiket.ad, "kts-adim-etiket-ad", "Kaynak kolonunun adı", "Kolonun adı (ör. KAYNAK)", 30, v => { f.etiket.ad = v; }), gSol,
-                       giris(f.etiket.sag, "kts-adim-etiket-sag", "Sağ kaynağın satırlarına yazılacak değer", "Sağ satırların değeri (ör. HAVALE)", 30, v => { f.etiket.sag = v; }));
-            el.appendChild(alanKutu("Satırın Geldiği Kaynağı Yazan Kolon (İsteğe Bağlı)", ek_, "kts-adim-genis kts-adim-etiket-alan"));
+            /* (yazarken form YENİDEN ÇİZİLMEZ: imleç yerinde kalır; sol değer kutusu yerinde açılır / kapanır) */
+            const solYaz = () => { const s_ = etiketSoldaVar(f); gSol.disabled = s_; gSol.placeholder = s_ ? "Soldaki değerler kalır" : "Ör. KART"; if (s_) gSol.value = ""; else if (gSol.value !== f.etiket.sol) gSol.value = f.etiket.sol; };
+            const giris = (deger, sinif, yer, yaz) => { const i_ = document.createElement("input"); i_.type = "text"; i_.className = "kts-adim-ad " + sinif; i_.maxLength = 30; i_.value = deger; i_.placeholder = yer; i_.oninput = () => { yaz(i_.value); solYaz(); yan(); }; return i_; };
+            const gSol = giris(f.etiket.sol, "kts-adim-etiket-sol", "Ör. KART", v => { f.etiket.sol = v; });
+            solYaz();
+            /* (üst satırla aynı ızgara: sol değer Sol Kaynak'ın, sağ değer Sağ Kaynak'ın altına gelir) */
+            el.appendChild(iskAlan("Kaynağı Yazan Kolonun Adı (İsteğe Bağlı)", giris(f.etiket.ad, "kts-adim-etiket-ad", "Ör. KAYNAK", v => { f.etiket.ad = v; }), "kts-adim-etiket-alan"));
+            el.appendChild(iskAlan("Sol Satırlara Yazılacak Değer", gSol, "kts-adim-etiket-sol-alan"));
+            el.appendChild(iskAlan("Sağ Satırlara Yazılacak Değer", giris(f.etiket.sag, "kts-adim-etiket-sag", "Ör. HAVALE", v => { f.etiket.sag = v; }), "kts-adim-etiket-sag-alan"));
             return;
         }
         /* SAĞDAN GELECEK KOLONLAR: hepsi ya da seçilenler (aranabilir liste). Sağın anahtar kolonları ayrıca gelmez. */

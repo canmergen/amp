@@ -450,10 +450,11 @@ def _akis_plani(T, plan, istenen=None):
     en = sorted(en, key=lambda k: -T[k["tablo"]]["satir"])[:AKIS_TABLO_EN_COK]
     etiket, dolu = {}, set()
     for k in en:
-        taban = re.sub(r"[^A-Z0-9_]", "", T[k["tablo"]]["gorunen"].translate(D._TR).upper())[:20] or k["on_ek"]
+        # (yalniz buyuk harf ve rakam: ayni andaki olaylar bu degere gore siralanir; alt cizgi her veritabaninda ayni yere siralanmaz)
+        taban = re.sub(r"[^A-Z0-9]", "", T[k["tablo"]]["gorunen"].translate(D._TR).upper())[:20] or k["on_ek"]
         e, n = taban, 2
         while e in dolu:
-            e, n = "%s_%d" % (taban[:17], n), n + 1
+            e, n = "%s%d" % (taban[:18], n), n + 1
         dolu.add(e)
         etiket[k["tablo"]] = e
     return {"tablolar": [k["tablo"] for k in en], "etiket": etiket}
@@ -1079,18 +1080,26 @@ class _Derleyici(object):
             self.akis_kaynak[k["tablo"]] = (akis_ref, list(kimlik_y), zaman)
         return cikti
 
-    def akis(self):
-        """TABLOLAR ARASI OLAY AKISI (bkz. AKIS_KOLONU). Doner: [(ozet ref, anahtar eslesmesi)]."""
+    def akis(self, parca_sayisi=0):
+        """TABLOLAR ARASI OLAY AKISI (bkz. AKIS_KOLONU). Doner: [(ozet ref, anahtar eslesmesi)]. Plandaki akis kaydi DERLENEN
+        uyelerle guncellenir (plana alinamayan tablo akistan duser; ikiden az tablo kalirsa akis kurulmaz)."""
         ak, T = self.plan.get("akis"), self.T
-        uye = [x for x in (ak or {}).get("tablolar") or [] if x in self.akis_kaynak]
-        if len(uye) < 2:
+        if not ak:
             return []
+        uye = [x for x in ak.get("tablolar") or [] if x in self.akis_kaynak]
+        if len(uye) < 2:
+            raise AdimHatasi("akıştaki tablolardan en az ikisi plana alınabilmeliydi")
+        # adim siniri: alt alta eklemeler + sira + izgarayla birlesme + iki ozet + son birlestirmeler (parca basina bir adim)
+        if len(B._adimlar(self.kopya)) + len(uye) + 3 + parca_sayisi + 2 > B.ADIM_EN_COK:
+            raise AdimHatasi("sayfanın adım sınırına (%d) sığmıyor" % B.ADIM_EN_COK)
+        ak = self.plan["akis"] = dict(ak, tablolar=uye)
         P = dict((k["tablo"], k) for k in self.plan["tablolar"])
         ref, kim0, z0 = self.akis_kaynak[uye[0]]
         zgler = [T[x]["kolonlar"][self.akis_kaynak[x][2]] for x in uye]
         zb = zgler[0]["bicim"]
-        kaynak_ad = AKIS_KOLONU
-        while kaynak_ad.upper() in set(x.upper() for x in kim0 + [z0]):
+        kaynak_ad = AKIS_KOLONU             # (ilk tablonun HICBIR kolonuyla cakismaz)
+        dolu = set(x.upper() for x in B.ref_kolonlari(self.kopya, ref, len(B._adimlar(self.kopya))))
+        while kaynak_ad.upper() in dolu:
             kaynak_ad = "A" + kaynak_ad[:29]
         adlar = ", ".join(T[x]["gorunen"] for x in uye)
         for i, x in enumerate(uye[1:]):
@@ -1120,6 +1129,7 @@ class _Derleyici(object):
             tarih = BO.referans_tarihi({"takvim": {"son": max([z.get("son") for z in zgler if z.get("son")] or [None]), "duzey": "gün"}})
             if tarih is None:
                 raise AdimHatasi("olayların son tarihi bilinmiyor")
+            self.ek = {"referans_son": max([z.get("son") for z in zgler if z.get("son")] or ["?"])}     # (adim metninde yazan «en son tarih»)
             zaman_govde = {"bicim": zb, "referans": {"tur": "sabit", "tarih": tarih.isoformat()}}
             es = [[a, y] for a, y in zip(self.kimlik, kim0)]
         c = lambda kolon: m.get(kolon, kolon)                                                # noqa: E731
@@ -1131,7 +1141,7 @@ class _Derleyici(object):
             raise AdimHatasi("ortak pencere yok")
         pencere = lambda s, g_, a: dict(zaman_govde, saat_pencereler=s, gun_pencereler=g_, pencereler=a)      # noqa: E731
         on = _kod("AKIS", set(k["on_ek"] for k in self.plan["tablolar"]))
-        kapsam = "%s tablolarının olayları birlikte, tek zaman sırasında" % adlar
+        kapsam = "%s tablolarının olayları birlikte, tek zaman sırasında%s" % (adlar, "" if saatli else "; aynı günün olayları tablo adına göre sıralanır")
         r1, _c = self.ekle({"tip": "ozetle", "ad": "AKIS_GENEL", "kaynak": kaynak, "anahtar": anahtar,
                             "olculer": [{"islev": "gun"}, {"kolon": c(kaynak_ad), "islev": "tekil"}, {"kolon": c(sure_ad), "islev": "ortalama"}, {"kolon": c(sure_ad), "islev": "enk"}],
                             "tarif": {"on_ek": on, "kapsam": kapsam}, "zaman": pencere(saat, gun, ay)},
@@ -1195,10 +1205,11 @@ class _Derleyici(object):
                 self.notlar.append("«%s» tablosu plana alınamadı: %s" % (self.T[k["tablo"]]["gorunen"], str(e)[:300]))
         n = len(self.kayitlar)
         try:
-            parcalar += self.akis()
-        except AdimHatasi as e:
+            parcalar += self.akis(len(parcalar))
+        except (AdimHatasi, _CokAdim) as e:
             self.geri_al(n)
-            self.notlar.append("Tablolar arası olay akışı kurulamadı: %s" % str(e)[:300])
+            self.plan["akis"] = None            # (plan metni kurulmayan akisi duyurmasin)
+            self.notlar.append("Tablolar arası olay akışı kurulamadı: %s." % (str(e)[:300].rstrip(".") or "sayfanın adım sınırına (%d) sığmıyor" % B.ADIM_EN_COK))
         if not parcalar:
             raise AdimHatasi("Plandan hiçbir değişken çıkmadı: tabloların rollerini ve kolon özetlerini kontrol edin. %s" % " ".join(self.notlar))
         # SON: DONEMLI parcalar (anahtari izgaranin butun anahtarlari; her biri izgaranin HER satirini bir kez tasir) once kendi
@@ -1280,25 +1291,35 @@ def kur(klasor, veri, ham=None, notlar_metni=""):
     sinir = _sinir(veri)
     ham = ham if isinstance(ham, dict) else None
     secili = ham["genislik"] if ham and isinstance(ham.get("genislik"), str) and ham["genislik"] in GENISLIK else None
-    son = None
-    for genislik in ([secili] if secili else GENISLIK_SIRASI):
+    def dene(genislik, akissiz=False):
         plan = kod_plani(g, {"genislik": genislik, "duzey": ((ham or {}).get("donem") or {}).get("duzey") if isinstance((ham or {}).get("donem"), dict) else None})
         red = []
         if ham:
-            plan, red = plan_birlestir(g, plan, dict(ham, genislik=genislik), notlar_metni)
+            plan, red = plan_birlestir(g, plan, dict(ham, genislik=genislik, **({"akis": False} if akissiz else {})), notlar_metni)
+        elif akissiz:
+            plan["akis"] = None
         try:
             adimlar, notlar = derle(veri, g, plan)
         except _CokAdim:
             raise AdimHatasi("Plan, sayfadaki %d adımla birlikte en çok adım sayısını (%d) aşıyor. Önce kullanılmayan eski adımları silin ya da tablo sayısını azaltın "
                              "(ör. bazı tabloları plandan çıkarmasını dil modeline yazın)." % (len(B._adimlar(veri)), B.ADIM_EN_COK))
-        degisken = sum(a["degisken"] for a in adimlar)
+        degisken = sum(a_["degisken"] for a_ in adimlar)
         # baz tablonun KOLON sayisi: uretilen degiskenler + tasinan kolonlar (veritabaninin kolon siniri bununla karsilastirilir)
         T_ = g["tablolar"]
         tasinan = sum(len(k.get("kolonlar") or []) for k in plan["tablolar"] if k["sinif"] == "kimlik" and not k.get("haric")) \
             + (len(T_[plan["izgara"]["tablo"]]["sira"]) if plan["izgara"]["tur"] == "tablo" else len(plan["kimlik"]) + 1)
-        son = {"plan": plan, "adimlar": adimlar, "notlar": list(plan["notlar"]) + notlar, "red": red, "gercek": g, "degisken": degisken, "sinir": sinir, "kolon": degisken + tasinan}
-        if degisken + tasinan <= sinir:
+        return {"plan": plan, "adimlar": adimlar, "notlar": list(plan["notlar"]) + notlar, "red": red, "gercek": g, "degisken": degisken, "sinir": sinir, "kolon": degisken + tasinan}
+    son = None
+    for genislik in ([secili] if secili else GENISLIK_SIRASI):
+        son = dene(genislik)
+        if son["kolon"] <= sinir:
             break
+    # en dar duzeyde de sinir asiliyorsa ONCE tablolar arasi olay akisi cikarilir (tablolarin kendi degiskenleri kalir)
+    if son["kolon"] > sinir and son["plan"].get("akis") and not isinstance((ham or {}).get("akis"), (list, tuple)):
+        akissiz = dene(son["plan"]["genislik"], True)
+        if akissiz["kolon"] <= sinir:
+            akissiz["notlar"].append("Kolon sınırına (%d) sığması için tablolar arası olay akışı plandan çıkarıldı." % sinir)
+            son = akissiz
     son["derinlik"] = derinlik(son["adimlar"])
     if son["derinlik"] > DERINLIK_UYARI:
         son["notlar"].append("Sorgu yaklaşık %d düzey iç içe kuruluyor; SQL Server en çok 32 düzey alt sorguya izin verir. Tablo sayısını azaltın ya da "
