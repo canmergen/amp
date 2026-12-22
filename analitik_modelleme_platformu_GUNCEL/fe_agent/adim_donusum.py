@@ -490,6 +490,14 @@ def duzelt_sql(adim, kaynak_sql, kolonlar, vt, girinti=0):
     """Duzeltme adiminin SELECT'i. kaynak_sql: FROM'a yazilacak ifade (tablo adi ya da parantezli alt sorgu)."""
     bos = "  " * girinti
     doldur = adim.get("doldur") or {}
+    if adim.get("kolonlar") is not None:
+        # KOLON SECIMI varsa kaynaktan yalniz GEREKEN kolonlar okunur (secilenler + suzgec, tekillestirme ve yeni kolonlarin baktiklari):
+        # adi sorguya yazilamayan bir kolon secilmediyse adimi bozmaz; sorgu da daralir. Cikti ayni kalir.
+        t_ = adim.get("tekil") or {}
+        al = set(adim["kolonlar"]) | set(k["kolon"] for k in adim.get("suz") or []) | set(t_.get("anahtar") or []) | set([t_["sirala"]] if t_.get("sirala") else [])
+        for y in adim.get("turet") or []:
+            al.update(turet_kullanilan(y))
+        kolonlar = [k for k in kolonlar if k in al]
     ic_kolon = []
     for k in kolonlar:
         c = "K.%s" % _guvenli(k)

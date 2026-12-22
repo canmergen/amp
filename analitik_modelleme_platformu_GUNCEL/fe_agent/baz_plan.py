@@ -64,6 +64,11 @@ TASINAN_EN_COK = 40                 # kimlik tablosundan tasinan en cok kolon
 TARIH_EN_COK = 3                    # kimlik tablosunda «kac gun once» uretilen en cok tarih kolonu
 HIZLI_DK = 60                       # «bir onceki islemden hemen sonra»: dakika
 DONEM_ADI = "DONEM"
+# SORGUYA YAZILAMAYAN KOLON ADLARI plana girmez (not dusulur): harf / rakam / alt cizgi disinda karakter tasiyan adlar ve her
+# veritabaninda ayrilmis olan sozcukler (adimlar kolon adini tirnaksiz yazar).
+_YAZILIR_AD = re.compile(r"^[A-Za-z_][A-Za-z0-9_$#]{0,127}$")
+_AYRILMIS = frozenset("""SELECT FROM WHERE GROUP ORDER BY HAVING JOIN ON AND OR NOT NULL CASE WHEN THEN ELSE END AS IN IS UNION ALL DISTINCT TABLE CREATE
+INSERT UPDATE DELETE DROP LEFT RIGHT INNER OUTER FULL CROSS BETWEEN LIKE EXISTS INTO VALUES SET WITH OVER PARTITION LIMIT DESC ASC""".split())
 # TABLOLAR ARASI OLAY AKISI: olay tarihi ayni bicimde olan olay tablolarinin satirlari ALT ALTA eklenir ve kimligin butun
 # olaylari tek zaman sirasina dizilir. Uretilenler tek tek tablolardan CIKARILAMAYAN bilgilerdir: «once A tablosunda sonra B
 # tablosunda» sayilari, kac farkli tabloda hareket oldugu, herhangi bir tabloda hareket olan gun sayisi, olaylar arasi sure.
@@ -184,11 +189,15 @@ def gercekler(klasor, veri):
         rl = ks.roller(t)
         # tablonun TURETILEN (yeni) kolonlari adimlardan okunamaz (yalniz sade veri setine yazilir): plana girmez
         turetilen = set(ks.turet_adlari(t))
-        sira = [k for k in (t.get("kolonlar") or []) if k not in turetilen]
+        yazilamaz = [k for k in (t.get("kolonlar") or []) if k not in turetilen and (not _YAZILIR_AD.match(str(k)) or str(k).upper() in _AYRILMIS)]
+        sira = [k for k in (t.get("kolonlar") or []) if k not in turetilen and k not in yazilamaz]
+        if yazilamaz:
+            notlar.append("«%s» tablosunun şu kolonları plana girmedi (adı sorguya yazılamıyor: harf, rakam ve _ dışında karakter içeriyor ya da ayrılmış bir sözcük): %s. "
+                          "Kullanılsın isterseniz kolonu kaynakta yeniden adlandırın." % (ks.gorunen_ad(ad).split(".")[-1], ", ".join("«%s»" % k for k in yazilamaz[:8])))
         if turetilen & set(t.get("kolonlar") or []):
             notlar.append("«%s» tablosunun yeni (türetilen) kolonları plana girmez (%s): bu kolonlar da kullanılsın isterseniz tablonun sade veri setini yazdırıp onu ekleyin."
                           % (ks.gorunen_ad(ad).split(".")[-1], ", ".join(sorted(turetilen & set(t.get("kolonlar") or []))[:6])))
-        tablolar[ad] = {"ad": ad, "gorunen": ks.gorunen_ad(ad).split(".")[-1], "satir": int(ozet.get("satir") or 0), "sira": sira, "ozet_var": "satir" in ozet,
+        tablolar[ad] = {"ad": ad, "gorunen": ks.gorunen_ad(ad).split(".")[-1], "satir": int(ozet.get("satir") or 0), "sira": sira, "ozet_var": "satir" in ozet, "dislanan": bool(yazilamaz),
                         "kolonlar": dict((k, _kolon_gercegi(k, (ozet.get("kolon") or {}).get(k), dag.get(k))) for k in sira),
                         "rol": dict((kod, [c for c in rl[kod]["kolonlar"] if c in sira]) for kod, _a in ks.ROLLER), "aciklama": str(t.get("tablo_aciklama") or "")[:600],
                         # serbest metin kolonlarinin KONULARI (fe_agent/metin_tema.py: kod saydi, dil modeli ayirdi, kod olctu)
@@ -848,6 +857,9 @@ class _Derleyici(object):
             # GOZLEM TABLOSU: satirlari oldugu gibi; anahtarlar ayri (tekil) bir adimda
             self.kimlik = [es[a] for a in p["kimlik"]]
             self.izg, self.donem = tref, zk
+            if t.get("dislanan"):       # (adi sorguya yazilamayan kolon baz tabloya tasinamaz)
+                self.izg, _c = self.ekle({"tip": "duzelt", "ad": "IZGARA", "kaynak": tref, "kolonlar": list(t["sira"])},
+                                         "Gözlem tablosunun kullanılabilen kolonları (adı sorguya yazılamayan kolonlar dışarıda).")
             if zk:
                 self.referans = {"tur": "kolon", "kolon": zk, "bicim": z["bicim"], "sonu": bool(p["donem"]["dahil"])}
                 self.donem_bicim = z["bicim"]
@@ -937,6 +949,9 @@ class _Derleyici(object):
         self._tip_denetle(T[k["kopru"]["tablo"]] if k.get("kopru") else t)
         gorunen, on = t["gorunen"], k["on_ek"]
         ref = {"tur": "tablo", "ad": t["ad"]}
+        if t.get("dislanan"):           # (adi sorguya yazilamayan kolon hicbir adima tasinmaz)
+            ref, _c = self.ekle({"tip": "duzelt", "ad": on + "_SECILI", "kaynak": ref, "kolonlar": list(t["sira"])},
+                                "«%s» tablosunun kullanılabilen kolonları (adı sorguya yazılamayan kolonlar dışarıda)." % gorunen)
         kimlik_y = [k["kimlik"][a] for a in self.plan["kimlik"]] if k.get("kimlik") else None
         if k.get("kopru"):
             # KOPRU: ana kimlik baska tablodan gelir (ortak tekil anahtarla)
