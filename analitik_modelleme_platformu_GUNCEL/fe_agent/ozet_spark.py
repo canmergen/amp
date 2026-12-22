@@ -88,7 +88,7 @@ KALAN_DAGILIM_ADI = "Kategorik kolonların değerleri: kalan kolonlar"
 # (tablonun bir bolumu), "tam" (tablonun tamami: listede olmayan her adim). Hizli tarama yapilan ozette tablonun tamamini
 # okuyan son uc adimin adi da bunu soyler (ayni olcunun hizli taramadaki adimiyla karismasin).
 ADIM_KAPSAM = {"baslama": "hazirlik", "oturum": "hazirlik", "acilis": "hazirlik",
-               "o_hazirlik": "hizli", "o_temel": "hizli", "o_dagilim": "hizli", "o_yuzdelik": "hizli"}
+               "o_hazirlik": "hizli", "o_temel": "hizli", "o_dagilim": "hizli", "o_yuzdelik": "hizli", "o_iliski": "hizli"}
 TAM_ADIM_ADLARI = {"temel": "Temel ölçüler ve farklı değer sayısı (tablonun tamamı)",
                    "dagilim": "Hızlı taramada kategorik görünmeyen kolonların değerleri (tablonun tamamı)",
                    "yuzdelik": "Yüzdelikler (tablonun tamamı)"}
@@ -102,6 +102,15 @@ FILTRE_ATLAMA = ("ön filtre var", "Dosya bilgileri dosyanın bütün satırlar�
 # bir tarihse). Kategorik cikan donem kolonu AYRICA TARANMAZ (degerlerinin sayimi zaten var).
 TAKVIM_ADIM = ("takvim", "Tarih kolonlarının takvimi (gün başına satır; tablonun tamamı)")
 TAKVIM_EN_COK = 40000        # bundan fazla farkli gun / deger cikan kolonun takvimi tasinmaz (tarih degildir ya da cok genis)
+# KOLONLAR ARASI ILISKILER (fe_agent/kolon_iliski.py): tablodan RASTGELE secilen satirlar (en cok kolon_iliski.SATIR_EN_COK)
+# surucuye alinir, iliskiler orada Python ile olculur ("iliski": {"yontem", "satir", "bulgular", ...}). Dil modelinin
+# tablo yorumu iliskiyi YALNIZ bu bulgulardan yazar (ekranda gorulen ilk 20 satirdan degil). Hizli tarama yapildiysa
+# satirlar onun okudugu dosyalardan secilir (tablonun tamami bu adim icin bir kez daha okunmaz). ADIM ISTEGE BAGLIDIR:
+# herhangi bir nedenle basarisiz olursa atlanir, is surer (yorum isi o zaman tablonun ilk satirlarina bakar).
+ILISKI_ADIM = ("iliski", "Kolonlar arası ilişkiler (rastgele satırlar)")
+ILISKI_HIZLI_ADIM = ("o_iliski", "Hızlı tarama: kolonlar arası ilişkiler (rastgele satırlar)")
+ILISKI_ATLAMA = ("hızlı tarama yok", "Bu adım hızlı taramanın okuduğu satırlardan rastgele satır alır; hızlı tarama yapılamadığında çok büyük tablo bu "
+                 "adım için baştan sona okunmaz. Dil modelinin yorumu ilişkileri tablonun ilk satırlarında arar")
 
 
 def kimlik_adi(ad):
@@ -941,6 +950,44 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         _es_zamanli([is_(ad, b) for ad, b in adaylar], es_zamanli, grupla)
         bitir(TAKVIM_ADIM[0])
 
+    def iliski_adimi(tanim, sonra, veri, veri_satir, kaynak, neden=None):
+        """KOLONLAR ARASI ILISKILER: `veri`den (hizli taramanin okudugu satirlar ya da tablo) RASTGELE satir alinir,
+        surucuye getirilir ve iliskiler Python ile olculur (durum["iliski"]). veri_satir: verinin satir sayisi (secim
+        orani buna gore). neden (kisa, ipucu): adim BILEREK atlanir. Adim HICBIR durumda isi durdurmaz: hata verirse
+        nedeniyle atlanir."""
+        kod = tanim[0]
+        try:
+            adim_ekle(sonra, (tanim,))
+            if neden:
+                atla(kod, *neden)
+                return
+            import pandas as pd
+            from fe_agent import kolon_iliski
+            baslat(kod, 1)
+            kol = [ad for ad, _t in alanlar][:kolon_iliski.KOLON_EN_COK]
+            sinir = kolon_iliski.satir_siniri(len(kol))
+            toplam = int(veri_satir or 0)
+            parca = veri.select(*[_kolon(c) for c in kol])
+            hepsi = 0 < toplam <= sinir                 # (kucuk tablo: secim yok, tablonun tamami)
+            if not hepsi:
+                parca = parca.sample(False, min(1.0, float(sinir) / float(toplam)) if toplam else 1.0, ORNEK_TOHUM)
+            grupla()
+            # (limit: satir sayisi tahmini yanlissa surucuye sinirsiz satir gelmesin; secim oraniyla beklenen sayi sinirdir)
+            satirlar = parca.limit(int(sinir * 1.1) + 1).collect()
+            if not satirlar:
+                raise RuntimeError("rastgele satır alınamadı")
+            sonuc = kolon_iliski.kur(pd.DataFrame([list(r) for r in satirlar], columns=kol),
+                                     "tamami" if hepsi and kaynak == "tablo" and len(satirlar) >= toplam else "rastgele", kaynak=kaynak, filtreli=bool(filtre))
+            with kilit:
+                durum["iliski"] = sonuc
+                adim[kod]["biten"] = 1
+            bitir(kod)
+        except Exception as e:      # pylint: disable=broad-except
+            try:
+                atla(kod, str(e).split("\n")[0])
+            except Exception:       # pylint: disable=broad-except   (adim listeye eklenemediyse: sessizce gecilir)
+                pass
+
     # COK BUYUK TABLO: (1) dosya bilgilerinden kesin olculer, (2) orneklemden ozet, (3) kategoriklerin butun degerleri
     # tablonun tamamindan, (4) kalan olculer tablonun tamamindan. (1)-(3) herhangi bir nedenle basarisiz olursa is
     # DURMAZ: o adim atlanir, tablonun tamami hesaplanir.
@@ -1018,6 +1065,8 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             # niteliginde oldugu orneklemden okunur
             adim_ekle(None, (TAKVIM_ADIM,))
             takvim_adimi(orn["hamlar"], hazir)
+            # KOLONLAR ARASI ILISKILER de tam taramadan ONCE: hizli taramanin okudugu satirlardan rastgele secilir
+            iliski_adimi(ILISKI_HIZLI_ADIM, TAKVIM_ADIM[0], ornek_df, orn.get("satir") or ornek_satir, "hizli")
         if orn and not tam_tarama:
             # TAM TARAMA ISTENMEDI: orneklem tamam, kategorikler ve takvim tablonun tamamindan sayildi -> is burada biter
             orneklem_yeter = True
@@ -1036,6 +1085,11 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             durum["adimlar"].append(yeni)
             adim[TAKVIM_ADIM[0]] = yeni
         takvim_adimi(durum["hamlar"])
+    if ILISKI_HIZLI_ADIM[0] not in adim:
+        # (kucuk tablo: tablodan rastgele satir. COK BUYUK tabloda hizli tarama yapilamadiysa adim BILEREK atlanir:
+        #  rastgele satir icin tablonun tamami bir kez daha okunmaz)
+        cok_buyuk = bool(ornek_satir and satir > ornek_satir * ORNEK_KAT)
+        iliski_adimi(ILISKI_ADIM, TAKVIM_ADIM[0], df, satir, "tablo", neden=ILISKI_ATLAMA if cok_buyuk else None)
     with kilit:
         return json.loads(json.dumps(durum, default=str))
 

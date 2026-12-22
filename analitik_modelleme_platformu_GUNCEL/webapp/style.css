@@ -7688,7 +7688,6 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-yorum-bolum-ad { text-transform: uppercase; letter-spacing: .03em; font-size: var(--fs-kucuk); color: var(--metin-soluk); }
 .kts-yorum-bolum p { margin: 0; line-height: 1.5; }
 .kts-yorum-liste { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
-.kts-yorum-degisim { padding: var(--b-2) var(--b-3); background: color-mix(in srgb, var(--kirmizi) 8%, var(--yuzey)); border-radius: var(--r-kucuk); }
 .kts-yorum-sar { max-height: min(50vh, 460px); overflow: auto; border: 1px solid var(--kenar); border-radius: var(--r-kucuk); }
 .dg-tablo.kts-yorum-tablo { width: 100%; margin: 0; table-layout: fixed; }
 .kts-yorum-tablo th, .kts-yorum-tablo td { text-align: center; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; padding: 6px 10px; }
@@ -8960,5 +8959,10 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 #not-kok .nt-metin + .nt-bul { border-bottom: 0; border-top: 1px solid var(--cizgi, rgba(0, 0, 0, 0.22)); }
 /* Tasarım Tahtası: yorum paneli çizimin SAĞINDA, üstüne binerek açılır (çizim aşağı kaymaz) */
 #tt-kok .tt-sag > .yrm-panel.yrm-yan { position: absolute; right: 0; width: 330px; max-width: 80%; max-height: none; z-index: 8; box-sizing: border-box; border-left: 2px solid var(--metin); border-bottom: 0; box-shadow: -8px 0 20px rgba(0, 0, 0, 0.12); }
+/* KOLONLAR ARASI BULGULAR (dil modelinin tablo yorumunda; kodun olctugu): baslik + dayanak cipi tek satirda, altinda tablo */
+.kts-yorum-kanit-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(1) { width: 21%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 13%; }
+.kts-kanit-zayif { margin-left: 4px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sa469896ba5; }
+:root { --amp-stil-surum: s8d10df9d64; }

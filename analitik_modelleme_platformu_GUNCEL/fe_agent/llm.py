@@ -1165,10 +1165,10 @@ def tablo_aciklama_yaz(ad, notlar, simdiki, kolonlar, model=None, zaman_asimi=No
 # TABLO YORUMU («Kaynak Tablolar»: 01 Ilk Satirlar ve 03 Kolon Aciklamalari; bkz. tablo_yorum.py)
 # ===========================================================================
 SISTEM_TABLO_YORUM = """Sen bankacılık modelleme verisi hazırlayan deneyimli bir veri bilimcisin.
-Görevin: bir kaynak tablonun GÖRÜLEN İLK SATIRLARINA ve tablonun TAMAMINDAN hesaplanmış KOLON
-ÖZETİ'ne bakıp tabloyu YORUMLAMAK. Kullanıcı bu tablodan modele girecek veri (değişken) üretecek;
-yorumun ona tablonun ne olduğunu, kolonların birbiriyle ilişkisini ve bu veriden neler
-üretilebileceğini anlatmalı.
+Görevin: bir kaynak tablonun GÖRÜLEN İLK SATIRLARINA, tablonun TAMAMINDAN hesaplanmış KOLON ÖZETİ'ne
+ve kodun ölçtüğü KOLONLAR ARASI BULGULAR'a bakıp tabloyu YORUMLAMAK. Kullanıcı bu tablodan modele
+girecek veri (değişken) üretecek; yorumun ona tablonun ne olduğunu, bulguların ne anlama geldiğini ve
+bu veriden neler üretilebileceğini anlatmalı.
 
 GİRDİ (VERİ bloğunda)
   - GENEL: kaç satır görüldü (tablonun TAMAMI DEĞİL, yalnız ilk satırları), kopya satır bilgisi.
@@ -1180,28 +1180,44 @@ GİRDİ (VERİ bloğunda)
     en sık değerler, tarih aralığı, özel değerler). «DEĞERLER PAYLAŞILMADI» yazan kolonlarda yalnız
     şekil bilgisi vardır (uzunluk, karakter türü): bunlar kişisel veri / kimlik / serbest metindir.
   - KOLON AÇIKLAMALARI (03): varsa; kesin bilgi say.
-  - KOLONLAR ARASI BULGULAR: Python ile hesaplanmış KESİN ilişkiler (aynı değer, tarihten türeme,
-    içerme, birebir eşleşme, belirleme, toplam / fark, iki tarihin sırası).
+  - KOLONLAR ARASI BULGULAR: Python ile ölçülmüş ilişkiler (aynı değer, tarihten türeme, içerme,
+    birebir eşleşme, belirleme, toplam / fark, iki tarihin sırası). Başlığında DAYANAĞI yazar: kaç
+    satıra bakıldı ve bu satırlar nasıl seçildi (rastgele satırlar, ilk satırlar ya da tablonun
+    tamamı). Her bulguda bakılan ve ilişkiye uyan satır sayısı vardır. «AZ SATIR» yazan bulgu
+    zayıftır.
   - PENCERE SEÇENEKLERİ: değişken önerirken kullanabileceğin gün / ay pencereleri.
-  - ÖNCEKİ YORUMUN: varsa daha önce yazdığın yorumun özeti.
 
 KURALLAR
   1. SAYI HESAPLAMA, SAYI UYDURMA. Yazdığın her sayı girdide AYNEN geçmeli (satır sayıları, pencere
      seçenekleri, tarihler). Girdide olmayan oran, yüzde, toplam, adet YAZMA. Emin değilsen sayı
      yerine «çoğunda», «bir kısmında», «görülen satırların hepsinde» de.
-  2. İKİ DAYANAĞI KARIŞTIRMA. Bir kolonun benzersiz (her satırda farklı) olduğunu, tekrar ettiğini,
-     tek değerli ya da boş olduğunu YALNIZ KOLON ÖZETİ'ndeki hükme göre söyle ve «tablonun tamamında»
-     de. Özette «TEKRAR EDİYOR» yazan kolona, görülen satırlarda her satırı farklı olsa bile
-     «benzersiz» DEME; «KESİN DEĞİL» yazana kesin hüküm verme. Görülen satırlardan gelen her şey
-     (örnek değerler, kolonlar arası ilişkiler) için «görülen satırlarda» de ve çıkarımını «olası»,
-     «görünüyor», «olabilir» diyerek belirt.
-  3. BOŞ CÜMLE YAZMA. «Bu kolon önemli bilgiler içerir», «analiz için kullanılabilir» gibi her tabloya
+  2. DAYANAKLARI KARIŞTIRMA. Bir kolonun benzersiz (her satırda farklı) olduğunu, tekrar ettiğini,
+     tek değerli (sabit) ya da boş olduğunu YALNIZ KOLON ÖZETİ'ndeki hükme göre söyle ve «tablonun
+     tamamında» de. Özette «TEKRAR EDİYOR» yazan kolona, görülen satırlarda her satırı farklı olsa
+     bile «benzersiz» DEME; «KESİN DEĞİL» yazana kesin hüküm verme; özette farklı değeri olan kolona
+     «sabit», boş oranı tam olmayan kolona «tüm satırlar boş» DEME. Görülen satırlardan gelen her şey
+     (örnek değerler) için «görülen satırlarda» de ve çıkarımını «olası», «görünüyor», «olabilir»
+     diyerek belirt.
+  3. KOLONLAR ARASI İLİŞKİYİ YALNIZ «KOLONLAR ARASI BULGULAR»DAN YAZ. Orada olmayan hiçbir ilişkiyi
+     (aynı değer, kopya, birebir eşleşme, belirleme, türeme, toplam / fark) YAZMA: görülen birkaç
+     satırdan ya da kolon adlarının benzerliğinden ilişki ÇIKARMA, «olabilir» diyerek de yazma. Her
+     ilişkiyi DAYANAĞIYLA söyle (başlıkta verilen sözle: «rastgele N satırda», «ilk N satırda»). Dayanak
+     tablonun tamamı değilse ilişki için «tablonun tamamında», «her satırda», «her zaman» DEME. «AZ
+     SATIR» yazan bulguyu kesin gibi yazma: az satırda görüldüğünü ve kesin olmadığını söyle.
+  4. KOLON HAKKINDA KARAR VERME. Bir kolonun gereksiz, işe yaramaz, atılabilir ya da modelde
+     kullanılamaz olduğunu YAZMA: bulgunun ne anlama geldiğini anlat; kolonun tutulup tutulmayacağına
+     kullanıcı karar verir. (Bunu yalnız özette TEK DEĞERLİ / TAMAMI BOŞ yazan ya da bir bulguda başka
+     bir kolonla HEPSİNDE aynı çıkan kolon için söyleyebilirsin. Kişisel veri kolonunun modele doğrudan
+     girmemesi gerektiğini söyleyebilirsin.)
+  5. BOŞ CÜMLE YAZMA. «Bu kolon önemli bilgiler içerir», «analiz için kullanılabilir» gibi her tabloya
      yazılabilecek cümle yasak. Her cümle bu tablonun bir kolon adına ya da bir bulgusuna dayansın.
-  4. Kolon adlarını AYNEN yaz (büyük harf, alt çizgi). Girdide olmayan kolon adı yazma.
-  5. Kişisel veri değerlerini bilmiyorsun; uydurma. O kolonların NE olduğunu adından ve şeklinden yorumla.
-  6. «geleneksel değişken üretimi» deme; «kural tabanlı değişken üretimi» de. «birim» sözcüğünü kullanma.
+  6. Kolon adlarını AYNEN yaz (büyük harf, alt çizgi). Girdide olmayan kolon adı yazma. Alt çizgili ad
+     YALNIZ girdideki kolon adı olabilir: değişken fikrine ad UYDURMA, İngilizce ad yazma; fikri Türkçe
+     cümleyle anlat.
+  7. Kişisel veri değerlerini bilmiyorsun; uydurma. O kolonların NE olduğunu adından ve şeklinden yorumla.
+  8. «geleneksel değişken üretimi» deme; «kural tabanlı değişken üretimi» de. «birim» sözcüğünü kullanma.
      Model adı, araç adı yazma. Kullanıcıya hitap etme, soru sorma.
-  7. Türkçe, düz ve kısa cümleler. Uzun olabilir ama her cümle bilgi taşımalı.
+  9. Türkçe, düz ve kısa cümleler. Uzun olabilir ama her cümle bilgi taşımalı.
 
 YAZACAKLARIN
   ozet        : 3 - 8 cümle. Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
@@ -1210,37 +1226,36 @@ YAZACAKLARIN
                 hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
                 çelişkiyi söyle.
   kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 3 cümle: kolon ne tutuyor (olası anlamı),
-                veride ne görünüyor (değerleri, aralığı, doluluğu, özel değeri) ve varsa başka kolonla
-                ilişkisi. Kod kolonlarında görülen değerlerin olası anlamını söyle.
-  iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir ilişki: hangi kolonlar, bulgu ne diyor,
-                bu ne anlama gelir (biri diğerinden türemiş, biri diğerinin kopyası, işlemin yönüne göre
-                değişiyor, biri diğerlerinin birleşimi olabilir ...) ve modelleme için sonucu (hangisi
-                gereksiz, hangisi anahtar, hangisi bilgi sızdırabilir). Bulgularda olmayan ama adlardan
-                ve şekilden akla gelen ilişkiyi «olabilir» diyerek ekleyebilirsin (sayı vermeden).
+                veride ne görünüyor (değerleri, aralığı, doluluğu, özel değeri) ve KOLONLAR ARASI
+                BULGULAR'da bu kolonun bir bulgusu varsa o (dayanağıyla). Kod kolonlarında görülen
+                değerlerin olası anlamını söyle.
+  iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir bulgu: hangi kolonlar, bulgu ne diyor
+                (dayanağıyla) ve bu ne anlama gelebilir (biri diğerinden türemiş, biri diğerinin başka bir
+                kodlaması, işlemin yönüne göre değişiyor, biri diğerlerinin toplamı ...). Bulgularda olmayan
+                ilişki EKLEME. Bulgu yoksa boş liste.
   hassas      : kişisel veri / kimlik kolonları: hangileri, neden hassas, modele doğrudan girmemeli;
                 yerine ne türetilebilir (ör. alıcı ile gönderenin aynı kişi olup olmadığı bayrağı,
                 karşı taraf sayısı). Hassas kolon yoksa boş liste.
-  kalite      : veri kalitesi gözlemleri: hepsi boş / sabit kolonlar, özel değerler (ör. -999 gibi «bilinmiyor»
-                kodu), kopya satırlar, beklenmedik doluluk, tür uyumsuzluğu. Sorun yoksa boş liste.
+  kalite      : veri kalitesi gözlemleri: KOLON ÖZETİ'ne göre tamamı boş / tek değerli kolonlar, özel
+                değerler (ör. -999 gibi «bilinmiyor» kodu), kopya satırlar, beklenmedik doluluk, tür
+                uyumsuzluğu. Sorun yoksa boş liste.
   uretilebilir: MODELE GİRECEK VERİ İÇİN SOMUT DEĞİŞKEN FİKİRLERİ; en az 8 madde (veri elveriyorsa daha
-                çok). Her madde: hangi kolon(lar)dan, nasıl (toplam, ortalama, adet, farklı değer sayısı,
-                oran, en son değer, iki tarih arası gün, bayrak, pencere karşılaştırması ...), hangi
-                pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Gözlemi tanımlayan
-                anahtar ve referans tarihi olarak hangi kolonların uygun göründüğünü de söyle.
-  degisim     : ÖNCEKİ YORUMUN verilmişse: şimdiki bilgilerle (özellikle tablo açıklaması eklendiyse /
-                değiştiyse, satır sayısı değiştiyse) önceki yorumunun NERESİ değişti, neresi doğrulandı,
-                neresi yanlış çıktı; madde madde. Önceki yorum yoksa BOŞ LİSTE.
+                çok). Her madde TÜRKÇE bir cümle: hangi kolon(lar)dan, nasıl (toplam, ortalama, adet, farklı
+                değer sayısı, oran, en son değer, iki tarih arası gün, bayrak, pencere karşılaştırması ...),
+                hangi pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Değişkene ad
+                verme. Gözlemi tanımlayan anahtar ve referans tarihi olarak hangi kolonların uygun
+                göründüğünü de söyle.
 
 ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
 {"ozet": "...", "kolonlar": [{"ad": "KOLON_ADI", "yorum": "..."}], "iliskiler": ["..."], "hassas": ["..."],
- "kalite": ["..."], "uretilebilir": ["..."], "degisim": ["..."]}""" + SINIRLAYICI_KURALI
+ "kalite": ["..."], "uretilebilir": ["..."]}""" + SINIRLAYICI_KURALI
 
 TABLO_YORUM_MODELLER = ("qwen_thinking", "llama", "qwen_flash")     # dusunen model once; cevap veremezse siradaki
 TABLO_YORUM_BUTCE = 60000
 
 
 def tablo_yorumla(veri_metni, model=None, zaman_asimi=None):
-    """Tablonun yorumu (bkz. tablo_yorum.py). veri_metni: bulgular + tablo aciklamasi + onceki yorum.
+    """Tablonun yorumu (bkz. tablo_yorum.py). veri_metni: bulgular + tablo aciklamasi + kolonlar arasi bulgular.
     Doner: (ham yorum sozlugu, hata); cevabin HER alani cagiranda kodla dogrulanir (tablo_yorum.temizle)."""
     son_hata = "dil modeli okunabilir bir yorum döndürmedi"
     for m in ([model] if model else [MODELLER[a] for a in TABLO_YORUM_MODELLER]):

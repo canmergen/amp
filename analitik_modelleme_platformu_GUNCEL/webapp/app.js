@@ -23828,12 +23828,50 @@ function kaynakSayfasiAc(alan, kart) {
 
     /* ---- İLK SATIRLAR: tablo eklenince ilk 20 satırı gösterilir (sunucu tabloyu baştan sona okumaz; satırlar
        kaydedilmez, sayfa açıldıkça yeniden istenir). Geniş tablo kendi kutusunda yatay kayar. ---- */
-    /* ---- DİL MODELİNİN TABLO YORUMU (01 ve 03). Sunucu GÖRÜLEN ilk N satırdan bulguları Python ile hesaplar (kolon profili,
-       kolonlar arası ilişkiler); dil modeli bunları, varsa 02 Tablo Açıklamasını ve varsa ÖNCEKİ yorumu okuyup yazar.
-       Yorumlar saklanır: öncekiler çipten seçilip okunur. Tablo açıklaması sonradan yazılırsa yorum kendiliğinden yenilenir
-       ve «Öncekine Göre Değişen» bölümünü taşır. Kolon yorumları 03'te görünür ve düzenlenebilir. ---- */
-    const YORUM_BOLUM = [["degisim", "Öncekine Göre Değişen"], ["iliskiler", "Kolonlar Arası İlişkiler"], ["hassas", "Hassas Bilgiler"], ["kalite", "Veri Kalitesi"],
+    /* ---- DİL MODELİNİN TABLO YORUMU (01 ve 03). Sunucu GÖRÜLEN ilk N satırdan kolon bulgularını Python ile hesaplar; KOLONLAR
+       ARASI BULGULARI ise dayanağı belli satırlarda ölçer (kolon özetinin rastgele satırları; yoksa tablonun ilk satırları).
+       Dil modeli bunları ve varsa 02 Tablo Açıklamasını okuyup yazar; ilişkiyi yalnız o bulgulardan yazabilir (sunucu denetler).
+       Yorumlar saklanır: öncekiler çipten seçilip okunur. Tablo açıklaması sonradan yazılırsa yorum kendiliğinden yenilenir.
+       Kolon yorumları 03'te görünür ve düzenlenebilir. (Eski kayıtlardaki «degisim» bölümü artık gösterilmez.) ---- */
+    const YORUM_BOLUM = [["iliskiler", "Kolonlar Arası İlişkiler"], ["hassas", "Hassas Bilgiler"], ["kalite", "Veri Kalitesi"],
                          ["uretilebilir", "Modele Girecek Veri İçin Üretilebilecekler"]];
+    /* KOLONLAR ARASI BULGULAR (kodun ölçtüğü; yorumla birlikte saklanır): dayanağı çipte, bulgular tabloda. Dayanak:
+       rastgele satırlar / tablonun tamamı (mavi: bilgi) ya da ilk satırlar (sarı: tablonun tamamını temsil etmeyebilir). */
+    const YORUM_ZAYIF = { az_satir: ["Az satır", "Bakılan satır 1.000 satırdan az: bulgu kesin sayılmaz"],
+                          az_tekrar: ["Az satır", "Değer başına düşen satır az: bulgu kesin sayılmaz"] };
+    const yorumOran = b => {
+        if (!b.bakilan) return "Yok";
+        if (b.uyan >= b.bakilan) return "%100";
+        const y = Math.floor(1000 * b.uyan / b.bakilan) / 10;           /* (aşağı yuvarlanır: hepsi uymuyorsa %100 yazmaz) */
+        return ftOran(y / 100);
+    };
+    const yorumKanit = (il, bolum) => {
+        const d = bolum("kts-yorum-kanit", "Kolonlar Arası Bulgular"), bas = elYap("div", "kts-yorum-kanit-bas");
+        bas.appendChild(d.firstChild);
+        const ilk = il.yontem === "ilk", tam = il.yontem === "tamami";
+        const cip = elYap("span", "kts-cip kts-yorum-dayanak " + (ilk ? "sari" : "mavi"),
+            (tam ? "Tablonun tamamı: " : ilk ? "İlk " : "Rastgele ") + ftBinlik(il.satir) + " satır");
+        cip.title = (ilk ? "Bulgular tablonun ilk satırlarında ölçüldü; ilk satırlar tablonun tamamını temsil etmeyebilir. Kolon özeti yeniden hesaplanınca ilişkiler rastgele satırlarda ölçülür; sonraki yorum onlara dayanır"
+            : tam ? "Bulgular tablonun bütün satırlarında ölçüldü"
+            : "Bulgular, kolon özeti hesaplanırken tablodan rastgele seçilen satırlarda ölçüldü" + (il.kaynak === "hizli" ? " (hızlı taramanın okuduğu dosyalardan)" : ""))
+            + (il.filtreli ? ". Ön filtreden geçen satırlar" : "") + ". Sayıları kod hesapladı";
+        bas.appendChild(cip);
+        d.appendChild(bas);
+        const liste = il.bulgular || [];
+        if (!liste.length) { const yok = elYap("span", "kts-cip gri kts-yorum-kanit-yok", "Yok"); yok.title = "Bu satırlarda kolonlar arasında belirgin bir ilişki ölçülmedi"; bas.appendChild(yok); return; }
+        const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-kanit-tablo"), hr = elYap("tr");
+        ["İlişki", "Kolonlar", "Bakılan Satır", "Uyan Satır", "Oran"].forEach(x => hr.appendChild(elYap("th", "", x)));
+        const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
+        const gv = elYap("tbody");
+        liste.forEach(b => {
+            const tr_ = elYap("tr"), ad = elYap("td", "", b.ad || "");
+            const z = YORUM_ZAYIF[b.zayif];
+            if (z) { const zc = elYap("span", "kts-cip sari kts-kanit-zayif", z[0]); zc.title = z[1]; ad.append(" ", zc); }
+            tr_.append(ad, elYap("td", "gl-dg-kolon", b.gosterim || (b.kolonlar || []).join(", ")), elYap("td", "", ftBinlik(b.bakilan)), elYap("td", "", ftBinlik(b.uyan)), elYap("td", "", yorumOran(b)));
+            gv.appendChild(tr_);
+        });
+        tb.appendChild(gv); sar.appendChild(tb); d.appendChild(sar);
+    };
     const yorumIste = ad => {
         const k = kartlar[ad];
         if (!k) return;
@@ -23901,7 +23939,6 @@ function kaynakSayfasiAc(alan, kart) {
         const bolum = (sinif, baslik) => { const d = elYap("div", "kts-yorum-bolum " + sinif); d.appendChild(elYap("b", "kts-yorum-bolum-ad", baslik)); el.appendChild(d); return d; };
         if (yr.ozet) bolum("kts-yorum-ozet", "Özet").appendChild(elYap("p", "", yr.ozet));
         const maddeler = (anahtar, baslik) => { if (!(yr[anahtar] || []).length) return; const ul = elYap("ul", "kts-yorum-liste"); yr[anahtar].forEach(m => ul.appendChild(elYap("li", "", m))); bolum("kts-yorum-" + anahtar, baslik).appendChild(ul); };
-        maddeler(YORUM_BOLUM[0][0], YORUM_BOLUM[0][1]);
         if ((yr.kolonlar || []).length) {
             const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo"), hr = elYap("tr");
             hr.append(elYap("th", "", "Kolon"), elYap("th", "", "Yorum"));
@@ -23911,7 +23948,9 @@ function kaynakSayfasiAc(alan, kart) {
             tb.appendChild(gv); sar.appendChild(tb);
             bolum("kts-yorum-kolonlar", "Kolonlar").appendChild(sar);
         }
-        YORUM_BOLUM.slice(1).forEach(x => maddeler(x[0], x[1]));
+        /* kodun ölçtüğü bulgular, dil modelinin onlar hakkındaki yorumundan HEMEN ÖNCE (eski yorumda kayıt yoktur: çizilmez) */
+        if (y.iliski && Array.isArray(y.iliski.bulgular)) yorumKanit(y.iliski, bolum);
+        YORUM_BOLUM.forEach(x => maddeler(x[0], x[1]));
     };
     /* İLK SATIRLAR OKUNURKEN «İptal»: okuma sunucuda kesilemez (tek istek); ekran beklemeyi bırakır ve GEÇ GELEN CEVAP
        YOK SAYILIR (her isteğin sıra numarası vardır: yalnız son, iptal edilmemiş isteğin cevabı işlenir). */
@@ -32230,7 +32269,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sa469896ba5", html: "h6004131467" };
+const AMP_DOSYA_SURUM = { stil: "s8d10df9d64", html: "h6004131467" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

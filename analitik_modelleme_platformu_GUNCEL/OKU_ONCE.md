@@ -5043,7 +5043,8 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   (uzunluk, karakter türü, kelime sayısı). İlişki satırlarında yalnız kolon adları ve satır sayıları vardır.
 - **02 Tablo Açıklaması:** varsa dil modeline gider (onaylıysa kesin bilgi olarak); yoksa yorum yalnız satırlardan yapılır.
   Yorum alındıktan sonra tablo açıklaması yazılır / değişirse yorum aynı satır sayısıyla KENDİLİĞİNDEN yenilenir
-  (`tablo_yorum.aciklama_degisti`). Önceki yorum dil modeline verilir; yeni yorum «Öncekine Göre Değişen» bölümünü taşır.
+  (`tablo_yorum.aciklama_degisti`). Önceki yorum dil modeline VERİLMEZ; «Öncekine Göre Değişen» bölümü kaldırıldı (aşağıdaki
+  «Kolonlar Arası Bulgular» başlığına bakın).
 - **Öncesi / sonrası:** son 6 yorum saklanır (`t["yorumlar"]`); yorum bloğundaki çiplerden («Son: …», «Önceki: …»; tarih,
   satır sayısı, tablo açıklamasıyla / yokken) seçilip okunur.
 - **03'te kolon yorumu:** yorum alınınca tabloya «Dil Modelinin Yorumu» sütunu gelir (`t["kolon_yorum"]`). Kutu
@@ -5053,6 +5054,50 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
 - **Düğmenin görünümü:** «Dil Modeline Yorumlat», «Gösterge Paneli Oluştur» ile aynı biçimdedir (çerçeve, gölge, çizgili
   zemin, kutu) ama AÇIK KIRMIZI zeminlidir (yazı koyu; yalnız yazı: kutu ve simge yok). Yorum bloğunun ve 03'teki
   yorum kutusunun vurgu rengi de kırmızıdır.
+
+## Dil modelinin tablo yorumu: «Kolonlar Arası Bulgular» ve kanıt denetimi (`fe_agent/kolon_iliski.py`)
+
+- **Neden (kullanıcının bildirdiği sorun).** Yorum tahmin gibi okunuyordu: neredeyse her kolon için «X ile Y birebir eşleşir, bu
+  nedenle gereksizdir». Kök neden: kolonlar arası ilişkiler YALNIZ ekranda görülen satırlarda (varsayılan 20) aranıyordu; 20
+  satırda neredeyse her iki kolon birebir eşleşiyor görünür. Dil modeli «görülen satırlarda» kaydını düşürüyor, «gereksiz»
+  hükmü ekliyor, İngilizce değişken adı yazıyor ve kolon özetiyle çelişiyordu («sabit değer», «tüm satırlar boş»).
+- **Dayanak (kod karar verir, her zaman yazar).** İlişkiler artık görülen satırlarda ARANMAZ (`tablo_yorum.bulgular` yalnız kolon
+  profilini verir). (1) Kolon özeti hesaplanırken tablodan RASTGELE seçilen satırlarda ölçülür ve özete yazılır
+  (`ozet["iliski"] = {"yontem": "rastgele" | "tamami", "satir", "bulgular", ...}`): Spark işinde ek adım («Kolonlar arası
+  ilişkiler (rastgele satırlar)»; hızlı tarama yapıldıysa onun okuduğu satırlardan, `sample` + `limit`), okuma yolunda parçalar
+  geçerken (`kolon_iliski.Hazne`). En çok 200.000 satır ve 4.000.000 hücre (çok kolonlu tabloda satır azalır; en az 20.000),
+  ilk 60 kolon. Adım isteğe bağlıdır: hata verirse atlanır, özet biter. (2) Özette ilişki yoksa (bu özellikten önce hesaplanmış
+  özet, veritabanı yolu, atlanan adım) yorum işi tablonun İLK 20.000 satırını okur ve dayanağı «ilk N satır» diye yazar; o da
+  okunamazsa görülen satırlara bakar. Özetin sayıları, imzaları ve «özet eskidi» mantığı değişmedi.
+- **Bulgular yapılıdır** (`kolon_iliski.bul`): tür (aynı değer, ikisinden birine eşit, tarihten türemiş, tarihle başlıyor,
+  tarih sırası, içeriyor, birebir eşleşme, belirliyor, toplam ya da fark), kolonlar, bakılan satır, uyan satır, oran, kısa
+  yazım ve dil modeline giden cümle.
+- **Eşikler.** Bakılan satır 1.000'den azsa bulgu «az satır» işaretlidir (atılmaz, kesin yazılamaz). «Belirliyor» / «birebir»:
+  belirleyen kolonda 2 - 250 farklı değer, değer başına ortalama en az 5 satır (altında yazılmaz; 20'den azsa «az satır»),
+  uymayan satır en çok binde 1 ve belirlenen kolonun en sık değerini söylemenin hatasının en çok onda biri. «Aynı değer»: en az
+  5 satır ve yüzde 20; az değerli iki kolonda (ör. iki 0 / 1 bayrağı) rastlantıyla beklenen eşitlik de hesaplanır, gözlenen
+  eşitlik aradaki farkın en az yarısını kapatmalıdır. «Tarih sırası»: bir tarih ötekinden sonra değilse (satırların en az yüzde 95'inde).
+- **Ekran.** Yorumda, dil modelinin «Kolonlar Arası İlişkiler» maddelerinden hemen önce «Kolonlar Arası Bulgular» tablosu
+  (İlişki, Kolonlar, Bakılan Satır, Uyan Satır, Oran) ve dayanak çipi: «Rastgele N satır» / «Tablonun tamamı: N satır» (mavi),
+  «İlk N satır» (sarı; ipucunda nedenini ve kolon özeti yeniden hesaplanınca rastgele satırlarda ölçüleceğini söyler). Bulgu
+  yoksa «Yok». Dayanak ve bulgular her yorumla birlikte saklanır (`yorum["iliski"]`); eski yorumda bölüm çizilmez.
+- **İstem (`llm.SISTEM_TABLO_YORUM`).** İlişki yalnız «KOLONLAR ARASI BULGULAR»dan ve dayanağıyla yazılır; görülen satırlardan
+  ilişki çıkarılmaz. «Hangisi gereksiz» sorusu kalktı: kolonun tutulup tutulmayacağına kullanıcı karar verir. Değişken fikri
+  Türkçe cümledir; ad uydurulmaz. «degisim» bölümü istemden, ayrıştırmadan, kayıttan ve ekrandan kalktı.
+- **Kanıt denetimi (`tablo_yorum.kanit_suz`, `hukum_suz`; çift dikiş).** Şu cümleler ekrana çıkmaz (bir kez uyarılarak yeniden
+  sorulur): (a) iki kolon arasında bulgularda olmayan ilişki («birebir», «aynı», «kopya», «belirler», «türetilmiş», «toplamıdır»),
+  «az satır» bulgusunun kesin yazılması, dayanak tablonun tamamı değilken «tablonun tamamında / her satırda»; (b) «gereksiz, işe
+  yaramaz, atılabilir, kullanılamaz» hükmü (yalnız özette TEK DEĞERLİ / TAMAMI BOŞ olan ya da bir bulguda başka kolonla hepsinde
+  aynı çıkan kolon için kalır; «kullanılmamalı» kişisel veri kolonunda kalır); (c) özetle çelişen «sabit» / «tüm satırlar boş»
+  (hükmü «kesin değil» olan kolonda da: en az iki farklı değerin varlığı kesinse); (d) girdide geçmeyen alt çizgili ad.
+- **Kolon özeti yenilenince** (`tablo_yorum.ozet_degisti`) son yorumun ilişki cümleleri de yeni ölçülen bulgularla denetlenir
+  (yalnız (a) kuralı; yorum başka bir dayanakla yazılmışsa). Bulgularda olmayan ilişki söyleyen yorum kendiliğinden yenilenir:
+  bu özellikten önce yazılmış yorumlar, özet yeniden hesaplanınca böyle temizlenir.
+- **Bilinen sınırlar.** Gerçek dil modeli çağrısı yapılmadı (testlerde cevap taklit edildi); canlı Dataiku'da denenmedi.
+  Veritabanı yolunda (SQL tablosu) özet ilişki ölçmez: yorum ilk 20.000 satıra bakar. Denetim sözcük desenleriyle çalışır:
+  dolaylı anlatılmış bir ilişkiyi kaçırabilir, ilişki olmayan bir cümleyi atabilir (atılan cümle için model bir kez daha sorulur).
+- **Testler.** Sunucu `yorum_kanit_test` 34, `spark_ozet_test` 60 (gerçek yerel Spark; adımın hata verdiği koşular dahil);
+  ekran `yorum_kanit_ui` 89; hata yok.
 
 ## Kayıt klasörü: AMP_KAYITLAR (yeni düzen; `fe_agent/hafiza_duzeni.py`)
 
