@@ -981,7 +981,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             if not satirlar:
                 raise RuntimeError("rastgele satır alınamadı")
             sonuc = kolon_iliski.kur(pd.DataFrame([list(r) for r in satirlar], columns=kol),
-                                     "tamami" if hepsi and kaynak == "tablo" and len(satirlar) >= toplam else "rastgele", kaynak=kaynak, filtreli=bool(filtre))
+                                     "tamami" if hepsi and kaynak == "tablo" and len(satirlar) >= toplam else "rastgele", kaynak=kaynak, filtreli=bool(filtre) or dar)
             with kilit:
                 durum["iliski"] = sonuc
                 adim[kod]["biten"] = 1

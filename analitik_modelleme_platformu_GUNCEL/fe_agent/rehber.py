@@ -657,6 +657,18 @@ SAYFA_BILGISI = (
      "kaldırır; ne değiştiği mavi «Yön değişti» satırında yazar. Öneri yalnız ölçüm varken çıkar; düğmeye basılmadan hiçbir şey "
      "değişmez. Böyle kurulan düzende baz tablonun satırlarını hedefin tablosu belirler, olay tablosu Birleştirme'de kimlik "
      "başına özetlenip ona eklenir.", "calisma"),
+    ("Dil modelinin tablo yorumu: Kolonlar Arası Bulgular ve dayanağı",
+     "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor dayanak rastgele satir ilk satir tablonun tamami az satir kanit tahmin gereksiz kolon",
+     "Genel Bakış bloğundaki «Dil Modelinin Yorumu»nda kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod "
+     "ölçer, dil modeli yalnız ölçüleni yorumlar. Yorumun içinde «Kolonlar Arası Bulgular» tablosu vardır: İlişki (aynı değer, "
+     "birebir eşleşme, belirleme, tarihten türeme, toplam / fark, iki tarihin sırası gibi), Kolonlar, Bakılan Satır, Uyan Satır "
+     "ve Oran. Başlıktaki çip DAYANAĞI yazar: «Rastgele N satır» (kolon özeti hesaplanırken tablodan rastgele seçilen "
+     "satırlar), «Tablonun tamamı: N satır» (küçük tablo) ya da sarı «İlk N satır» (kolon özeti bu ölçümden önce hesaplanmışsa "
+     "tablonun ilk satırları; ilk satırlar tabloyu temsil etmeyebilir, kolon özeti yeniden hesaplanınca rastgele satırlara "
+     "geçilir). Az satırda görülen bulgu sarı «az satır» işaretlidir ve kesin sayılmaz. Dil modelinin bulgularda olmayan bir "
+     "ilişkiyi söyleyen, dayanağından geniş konuşan («her satırda») ya da bir kolona «gereksiz» diyen cümlesi kodla ayıklanır "
+     "ve ekrana çıkmaz («gereksiz» yalnız kolon özetinde tek değerli / tamamı boş olan ya da bir bulguda başka kolonla hep aynı "
+     "çıkan kolon için kalır). Kolonun tutulup tutulmayacağına kullanıcı karar verir.", "calisma"),
     ("Baz tablo planı: bütün tablolardan kimlik × dönem baz tablosu", "baz tablo plani kodla planla dil modeliyle planla kimlik donem izgara pencere saat gun ay once sonra sira zenginlestirme kopru varlik gozlem tablolar arasi olay akisi alt alta ekle union",
      "«Birleştirme» sekmesinin 02 bölümünde iki düğme bütün tablolardan TEK baz tabloya giden adımların tamamını kurar: «Kodla "
      "Planla» dil modeli olmadan; «Dil Modeliyle Planla» kodun planını dil modeline gözden geçirtir (dil modelinin her seçimi "
