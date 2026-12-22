@@ -1631,6 +1631,8 @@ NE ÜRETİLİR (sistem üretir; sen yalnız seçersin)
   hafta sonu; «önce X sonra Y» (bir önceki işlemin türü × bu işlemin türü).
   Dönemlik tablo (aylık bakiye gibi): ay pencerelerinde ortalama, en küçük, en büyük, toplam.
   Kimlik tablosu (kimlik başına tek satır): seçtiğin kolonlar aynen taşınır; tarih kolonlarından «kaç gün önce».
+  Tablolar arası olay akışı (birden çok olay tablosu varsa): olaylar tek zaman sırasına dizilir; «önce A tablosunda
+  sonra B tablosunda» sayıları, kaç farklı tabloda hareket olduğu, hareket olan gün sayısı, olaylar arası süre.
   ORAN, FARK, DEĞİŞİM, PAY gibi türev değişkenler ÜRETİLMEZ (model akışı kendisi üretir): bunları isteme.
 
 SEÇEBİLECEKLERİN (yalnız değiştirmek istediklerini yaz; yazmadığın her şey kodun planındaki gibi kalır)
@@ -1642,8 +1644,11 @@ SEÇEBİLECEKLERİN (yalnız değiştirmek istediklerini yaz; yazmadığın her 
       tablo: satırları gözlem (hedef) tablosu belirler.  olan: seçilen tabloda işlemi olan kimlik × dönemler.
       tam  : her kimlik × her dönem (işlemi olmayan dönem de satır olur).
   "genislik": "dar" | "orta" | "genis"   (kaç pencere / kaç değer; yazmazsan sistem değişken sayısına göre seçer)
+  "akis": false | ["tablo", "..."]       (tablolar arası olay akışı: false kapatır; liste yalnız o olay tablolarını alır)
   "tablolar": [{"tablo": "...",
       "haric": true                         (tablo baz tabloya hiç girmesin; nedenini "gerekce"ye yaz)
+      "sinif": "kimlik" | "olay" | "donemlik" | "varlik" | "coklu"   (yalnız sistemin sınıfı YANLIŞSA; ör. kimlik başına tek
+                                             satırlı tablo «olay» sayıldıysa "kimlik")
       "zaman": "..."                        (olay tarihi kolonu: işlemin YAPILDIĞI tarih; yükleme / kayıt tarihi DEĞİL)
       "olcu_kolonlari": ["..."]             (toplanacak / ortalaması alınacak SAYI kolonları: tutar, bakiye, adet)
       "dilimler": [{"kolon": "...", "degerler": ["..."]}]   (ayrı ayrı sayılacak kategorik değerler)

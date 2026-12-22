@@ -26665,7 +26665,7 @@ function kaynakSayfasiAc(alan, kart) {
         return { liste: c, hata: hata };
     };
     const karsiBos = () => ({ kip: "", kolon: "", gonderen: "", alici: "", kimlik: "" });
-    const tarifBos = () => ({ acik: false, onEk: "", boyutlar: [], capraz: "", araliklar: "", kisaltilan: [], karsi: karsiBos() });
+    const tarifBos = () => ({ acik: false, onEk: "", boyutlar: [], capraz: "", araliklar: "", kisaltilan: [], karsi: karsiBos(), kapsam: "" });
     /* KARŞI TARAF ölçüleri (iki aşamalı toplama: önce kimlik × karşı taraf, sonra kimlik): seçiliyse karşı taraf tanımı istenir */
     const karsiOlcuVar = f => f.olculer.some(o => (tarifBilgi().karsi_islevler || []).indexOf(o.islev) >= 0);
     const karsiYonIster = f => f.olculer.some(o => (tarifBilgi().karsi_yonlu || []).indexOf(o.islev) >= 0);
@@ -26730,6 +26730,7 @@ function kaynakSayfasiAc(alan, kart) {
         if (!dn) return is_.durum === "hata" ? ["kirmizi", "Denetlenemedi"] : ["gri", "Denetlenmedi"];
         if (!dn.guncel) return ["sari", "Yeniden denetlenmeli"];
         if (tip === "birlestir") {
+            if (a.tur === "altalta") return dn.cikti_satir ? ["yesil", "Sorun görülmedi"] : ["kirmizi", "Çıktıda satır yok"];
             if (dn.sol_satir > 0 && !dn.eslesen) return ["kirmizi", "Eşleşme yok"];
             if (dn.sag_tekrar > 0 || (a.tur === "ic" && dn.eslesmeyen > 0)) return ["sari", "Bakmanız gereken var"];
         } else {
@@ -26767,11 +26768,12 @@ function kaynakSayfasiAc(alan, kart) {
                              ayni: d.ayni === false ? "0" : "1", alt: d.alt === null || d.alt === undefined ? "" : String(d.alt), ust: d.ust === null || d.ust === undefined ? "" : String(d.ust), islem: d.islem || ">" })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
-                         kisaltilan: (a.tarif.kisaltilan || []).slice(),
+                         kisaltilan: (a.tarif.kisaltilan || []).slice(), kapsam: a.tarif.kapsam || "",
                          karsi: (k_ => !k_ ? karsiBos() : k_.kolon ? Object.assign(karsiBos(), { kip: "kolon", kolon: k_.kolon }) : Object.assign(karsiBos(), { kip: "yon", gonderen: k_.gonderen || "", alici: k_.alici || "", kimlik: (a.anahtar || []).length > 1 ? (k_.kimlik || "") : "" }))(a.tarif.karsi) } };
         }
         return { tip: "birlestir", ad: a.ad, sol: refKod(a.sol), sag: refKod(a.sag), tur: a.tur, anahtar: a.anahtar.map(p_ => p_.slice()),
-                 hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []), ara: "" };
+                 hepsi: a.kolonlar === null || a.kolonlar === undefined, kolonlar: new Set(a.kolonlar || []), ara: "",
+                 etiket: { ad: (a.etiket || {}).ad || "", sol: (a.etiket || {}).sol || "", sag: (a.etiket || {}).sag || "" } };
     };
     const adimSecili = f => { const sagK = kaynakKolon(f.sag); return Array.from(f.kolonlar).filter(c => !f.anahtar.some(q => q[1] === c) && (!sagK.length || sagK.indexOf(c) >= 0)); };
     const duzeltSecili = f => { const kk = kaynakKolon(f.kaynak); return kk.length ? kk.filter(c => f.kolonlar.has(c)) : Array.from(f.kolonlar); };
@@ -26820,19 +26822,31 @@ function kaynakSayfasiAc(alan, kart) {
                     ikiKolonlu(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
                 araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
+            if (t.kapsam) og.tarif.kapsam = t.kapsam;       /* (değişken açıklamalarına eklenen kapsam notu: form onu göstermez ama korur) */
             /* karşı taraf tanımı yalnız karşı taraf ölçüsü seçiliyken gider (sunucu da öyle saklar) */
             const kr_ = t.karsi || karsiBos();
             if (karsiOlcuVar(f) && kr_.kip) og.tarif.karsi = kr_.kip === "kolon" ? { kolon: kr_.kolon } : Object.assign({ gonderen: kr_.gonderen, alici: kr_.alici }, f.anahtar.length > 1 && kr_.kimlik ? { kimlik: kr_.kimlik } : {});
             return og;
         }
+        /* ALT ALTA EKLEME: sağdan kolon seçilmez; satırın hangi kaynaktan geldiğini yazan kolon isteğe bağlıdır */
+        if (f.tur === "altalta") { const e_ = f.etiket || {}, ad_ = String(e_.ad || "").trim().replace(/\s+/g, "_");
+            return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: null },
+                ad_ ? { etiket: { ad: ad_, sol: etiketSoldaVar(f) ? "" : String(e_.sol || "").trim(), sag: String(e_.sag || "").trim() } } : {}); }
         return Object.assign(g, { sol: refCoz(f.sol), sag: refCoz(f.sag), tur: f.tur, anahtar: f.tur === "capraz" ? [] : f.anahtar.filter(p_ => p_[0] || p_[1]), kolonlar: f.hepsi ? null : adimSecili(f) });
     };
+    const etiketSoldaVar = f => { const ad_ = String((f.etiket || {}).ad || "").trim().replace(/\s+/g, "_"); return !!ad_ && kaynakKolon(f.sol).indexOf(ad_) !== -1; };
     const adimOz = f => { const g = adimGovde("", f); g.ad = g.ad.replace(/\s+/g, "_"); if (g.kolonlar) g.kolonlar = g.kolonlar.slice().sort(); return JSON.stringify(g); };
     const adimKirli = (id, a) => !a || adimOz(adimForm[id]) !== adimOz(adimFormdan(a));
     /* KAYDEDİLEBİLİR Mİ: [tamam, eksik olan]. */
     const adimTam = f => {
         if (!f.ad.trim()) return [false, "Çıktının adını yazın"];
         if (f.tip === "birlestir" && f.tur === "capraz") return f.sol && f.sag ? [true, ""] : [false, "Sol ve sağ kaynak gerekli"];
+        if (f.tip === "birlestir" && f.tur === "altalta") {
+            if (!(f.sol && f.sag && f.anahtar.some(p_ => p_[0] && p_[1]) && !f.anahtar.some(p_ => !p_[0] !== !p_[1]))) return [false, "Sol ve sağ kaynak ve en az bir tam kolon eşleşmesi gerekli"];
+            const e_ = f.etiket || {};
+            if (String(e_.ad || "").trim() && (!String(e_.sag || "").trim() || (!etiketSoldaVar(f) && !String(e_.sol || "").trim()))) return [false, "Kaynak kolonuna yazılacak değerleri girin"];
+            return [true, ""];
+        }
         if (f.tip === "birlestir") return f.sol && f.sag && f.anahtar.some(p_ => p_[0] && p_[1]) && !f.anahtar.some(p_ => !p_[0] !== !p_[1]) ? [true, ""] : [false, "Sol ve sağ kaynak ve en az bir tam anahtar eşleşmesi gerekli"];
         if (!f.kaynak) return [false, "Kaynağı seçin"];
         if (f.tip === "duzelt") {
@@ -26887,7 +26901,7 @@ function kaynakSayfasiAc(alan, kart) {
             ozetAnahtarOner(f_);
             return f_;
         }
-        const f = { tip: "birlestir", ad: "", sol: "", sag: "", tur: "sol", anahtar: [["", ""]], hepsi: true, kolonlar: new Set(), ara: "" };
+        const f = { tip: "birlestir", ad: "", sol: "", sag: "", tur: "sol", anahtar: [["", ""]], hepsi: true, kolonlar: new Set(), ara: "", etiket: { ad: "", sol: "", sag: "" } };
         f.sol = son ? "a:" + son : isk ? "t:" + isk : veri.tablolar.length ? "t:" + veri.tablolar[0].ad : "";
         const sag_ = bos_.filter(x => x !== f.sol);
         f.sag = sag_.length ? sag_[0] : "";
@@ -27606,7 +27620,9 @@ function kaynakSayfasiAc(alan, kart) {
         const sira = a ? i : (bir.adimlar || []).length;
         const secenek = (adimKaynak || []).filter(x => { if (x.ref.tur === "tablo") return true; const n = (bir.adimlar || []).findIndex(y => y.id === x.ref.id); return n >= 0 && n < sira; });
         if (f.tip !== "birlestir") { tekFormCiz(id, a, k, f, secenek); return; }
-        const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.sol, f.sag, f.tur, f.anahtar, f.hepsi, adimMesgul[id] || ""]);
+        if (!f.etiket) f.etiket = { ad: "", sol: "", sag: "" };
+        const altalta = f.tur === "altalta";
+        const imza_ = JSON.stringify([adimKaynakNo, secenek.map(x => refKod(x.ref)), f.sol, f.sag, f.tur, f.anahtar, f.hepsi, adimMesgul[id] || "", altalta && etiketSoldaVar(f)]);
         if (k.formImza === imza_) return;
         k.formImza = imza_;
         const el = k.form;
@@ -27619,8 +27635,8 @@ function kaynakSayfasiAc(alan, kart) {
         adG.oninput = () => { f.ad = adG.value; yan(); };
         el.appendChild(iskAlan("Çıktının Adı", adG, "kts-adim-ad-alan"));
         const ks_ = [["", adimKaynak ? "Kaynak seçin" : "Kaynaklar getiriliyor"]].concat(secenek.map(x => [refKod(x.ref), x.ad + (x.ref.tur === "adim" ? " (adım çıktısı)" : "")]));
-        el.appendChild(iskAlan("Sol Kaynak (Satırları Belirler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sag), f.sol, v => { f.sol = v; f.anahtar = [["", ""]]; adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sol"));
-        el.appendChild(iskAlan("Sağ Kaynak (Kolon Ekler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sol), f.sag, v => { f.sag = v; f.anahtar = [["", ""]]; f.hepsi = true; f.kolonlar = new Set(); if (f.rolAnahtar && f.rolAnahtar.length) rolAnahtarDoldur(f); else adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sag"));
+        el.appendChild(iskAlan(altalta ? "Sol Kaynak (Üstteki Satırlar)" : "Sol Kaynak (Satırları Belirler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sag), f.sol, v => { f.sol = v; f.anahtar = [["", ""]]; adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sol"));
+        el.appendChild(iskAlan(altalta ? "Sağ Kaynak (Alta Eklenen Satırlar)" : "Sağ Kaynak (Kolon Ekler)", iskSec(ks_.filter(o => !o[0] || o[0] !== f.sol), f.sag, v => { f.sag = v; f.anahtar = [["", ""]]; f.hepsi = true; f.kolonlar = new Set(); if (f.rolAnahtar && f.rolAnahtar.length) rolAnahtarDoldur(f); else adimAnahtarOner(f); adimlarCiz(); }), "kts-adim-sag"));
         el.appendChild(iskAlan("Birleştirme Türü", iskSec(Object.keys(bir.turler || {}).map(t_ => [t_, bir.turler[t_]]), f.tur, v => { f.tur = v; adimlarCiz(); }), "kts-adim-tur"));
         /* ANAHTAR EŞLEŞMELERİ: sol kolon = sağ kolon. Sol seçilince sağda aynı adlı kolon varsa kendiliğinden seçilir. */
         const solK = kaynakKolon(f.sol), sagK = kaynakKolon(f.sag);
@@ -27648,11 +27664,22 @@ function kaynakSayfasiAc(alan, kart) {
         });
         const ekleB = elYap("button", "dg-toplu-btn kts-adim-cift-ekle", "Eşleşme Ekle");
         ekleB.type = "button";
-        ekleB.disabled = f.anahtar.length >= 6 || f.anahtar.some(p_ => !p_[0] || !p_[1]);
-        ekleB.title = "İki kaynak birden çok kolonla bağlanıyorsa (ör. müşteri ve dönem) ikinci eşleşmeyi ekleyin";
+        ekleB.disabled = f.anahtar.length >= (altalta ? 12 : 6) || f.anahtar.some(p_ => !p_[0] || !p_[1]);
+        ekleB.title = altalta ? "Alt alta gelecek her kolon için bir eşleşme ekleyin (ör. müşteri numarası, işlem tarihi, tutar)" : "İki kaynak birden çok kolonla bağlanıyorsa (ör. müşteri ve dönem) ikinci eşleşmeyi ekleyin";
         ekleB.onclick = () => { f.anahtar.push(["", ""]); adimlarCiz(); };
         ak.appendChild(ekleB);
-        if (f.tur !== "capraz") el.appendChild(alanKutu("Anahtar Eşleşmeleri (Sol Kolon = Sağ Kolon)", ak, "kts-adim-genis kts-adim-anahtar-alan"));
+        if (f.tur !== "capraz") el.appendChild(alanKutu(altalta ? "Alt Alta Gelecek Kolonlar (Sol Kolon = Sağ Kolon)" : "Anahtar Eşleşmeleri (Sol Kolon = Sağ Kolon)", ak, "kts-adim-genis kts-adim-anahtar-alan"));
+        if (altalta) {
+            /* KAYNAK KOLONU (isteğe bağlı): satırın hangi kaynaktan geldiğini yazar. Kolon solda zaten varsa (zincirleme) soldaki değerler kalır. */
+            const ek_ = elYap("div", "kts-adim-cift kts-adim-etiket"), solda = etiketSoldaVar(f);
+            const giris = (deger, sinif, etiket_, yer, uzunluk, yaz) => { const i_ = document.createElement("input"); i_.type = "text"; i_.className = "kts-adim-ad " + sinif; i_.maxLength = uzunluk; i_.value = deger; i_.placeholder = yer; i_.setAttribute("aria-label", etiket_); i_.oninput = () => { yaz(i_.value); const s_ = etiketSoldaVar(f); if (s_ !== solda) adimlarCiz(); else yan(); }; return i_; };
+            const gSol = giris(solda ? "" : f.etiket.sol, "kts-adim-etiket-sol", "Sol kaynağın satırlarına yazılacak değer", solda ? "Soldaki değerler kalır" : "Sol satırların değeri (ör. KART)", 30, v => { f.etiket.sol = v; });
+            gSol.disabled = solda;
+            ek_.append(giris(f.etiket.ad, "kts-adim-etiket-ad", "Kaynak kolonunun adı", "Kolonun adı (ör. KAYNAK)", 30, v => { f.etiket.ad = v; }), gSol,
+                       giris(f.etiket.sag, "kts-adim-etiket-sag", "Sağ kaynağın satırlarına yazılacak değer", "Sağ satırların değeri (ör. HAVALE)", 30, v => { f.etiket.sag = v; }));
+            el.appendChild(alanKutu("Satırın Geldiği Kaynağı Yazan Kolon (İsteğe Bağlı)", ek_, "kts-adim-genis kts-adim-etiket-alan"));
+            return;
+        }
         /* SAĞDAN GELECEK KOLONLAR: hepsi ya da seçilenler (aranabilir liste). Sağın anahtar kolonları ayrıca gelmez. */
         const alinabilir = sagK.filter(c => !f.anahtar.some(q => q[1] === c));
         const kk = elYap("div", "kts-adim-kolon");
@@ -27761,6 +27788,11 @@ function kaynakSayfasiAc(alan, kart) {
                     if (a.zaman && dn.tarih_bos > 0) bulgular.push(["ornek", "Tarihi boş satır var", ftBinlik(dn.tarih_bos) + " satırın tarihi boş; bu satırlar hiçbir pencereye girmez."]);
                 }
                 if (!bulgular.length) bulgular.push(["tamam", "Sorun görülmedi", "Her anahtar için tek satır üretildi."]);
+            } else if (a.tur === "altalta") {
+                olcu = [["Sol Satır", ftBinlik(dn.sol_satir)], ["Sağ Satır", ftBinlik(dn.sag_satir)], ["Çıktı Satır", ftBinlik(dn.cikti_satir)], ["Çıktı Kolon", ftBinlik(dn.cikti_kolon)]];
+                if (!dn.cikti_satir) bulgular.push(["", "Kaynaklarda satır yok", "Alt alta eklenecek satır bulunmadı."]);
+                else if (!dn.sol_satir || !dn.sag_satir) bulgular.push(["bilgi", (dn.sol_satir ? "Sağ" : "Sol") + " kaynakta satır yok", "Çıktı yalnız öteki kaynağın satırlarından oluşur."]);
+                else bulgular.push(["tamam", "Sorun görülmedi", "İki kaynağın satırları alt alta eklendi."]);
             } else {
                 olcu = [["Sol Satır", ftBinlik(dn.sol_satir)], ["Sağ Satır", ftBinlik(dn.sag_satir)], ["Sağda Tekil Anahtar", ftBinlik(dn.sag_tekil)], ["Sağda Tekrar Eden Satır", ftBinlik(dn.sag_tekrar)],
                               ["Eşleşen Sol Satır", ftBinlik(dn.eslesen)], ["Eşleşme Oranı", dn.sol_satir ? ftOran(dn.eslesen / dn.sol_satir) : "-"], ["Eşleşmeyen Sol Satır", ftBinlik(dn.eslesmeyen)],

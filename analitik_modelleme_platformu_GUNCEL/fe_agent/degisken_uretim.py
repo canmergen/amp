@@ -306,6 +306,11 @@ def dogrula(ham, kolonlar, adim, ad=""):
             dolu.add(kolon_kod[k])
     tarif = {"on_ek": on_ek, "boyutlar": boyutlar, "capraz": capraz, "araliklar": araliklar, "kolon_kod": kolon_kod, "kisaltilan": [],
              "karsi": _karsi_dogrula(ham.get("karsi"), kolonlar, adim)}
+    # KAPSAM: degiskenlerin ACIKLAMASINA eklenen kisa not (or. tablolar arasi olay akisinda hangi tablolarin olaylarinin sayildigi);
+    # yalniz aciklama metnine girer (sorguya girmez).
+    kapsam = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", str(ham.get("kapsam") or ""))).strip()[:200]
+    if kapsam:
+        tarif["kapsam"] = kapsam
     return tarif
 
 
@@ -422,13 +427,18 @@ def _birlesim_sayisi(adim):
     """Boyut birlesimlerinin sayisi, SAYMADAN (carpim buyuyebilir): dilim sayilarinin 0 .. capraz dereceli temel simetrik
     toplamlari."""
     t = adim["tarif"]
-    if any(b.get("zorunlu") for b in t["boyutlar"]):
-        return len(_birlesimler(adim))
-    e = [1] + [0] * len(t["boyutlar"])
-    for i, b in enumerate(t["boyutlar"]):
+    # «her degiskende suzulen» boyutlar carpan olur; kalan derece kadar oteki boyutlarin temel simetrik toplamlari
+    zorunlu = [b for b in t["boyutlar"] if b.get("zorunlu")]
+    serbest = [b for b in t["boyutlar"] if not b.get("zorunlu")]
+    carpan = 1
+    for b in zorunlu:
+        carpan *= len(b["dilimler"])
+    e = [1] + [0] * len(serbest)
+    for i, b in enumerate(serbest):
         for k in range(i + 1, 0, -1):
             e[k] += e[k - 1] * len(b["dilimler"])
-    return sum(e[:(t.get("capraz") or len(t["boyutlar"])) + 1])
+    derece = (t.get("capraz") or len(t["boyutlar"])) - len(zorunlu)
+    return carpan * sum(e[:max(0, derece) + 1]) if derece >= 0 else 0
 
 
 def sayi(adim):
@@ -528,7 +538,7 @@ def ozellikler(adim):
                 cikti.append({"ad": _sigdir(parcalar, dolu), "kolon": o.get("kolon") or "", "islev": islev, "deger": None,
                               "pencere": p["bit"] if p and p["birim"] == "ay" else None,
                               "pencere_gun": p["bit"] if p and p["birim"] == "gun" and p["bas"] == 1 else None,
-                              "aciklama": "%s%s; %s başına." % (metin[0].upper(), metin[1:], ", ".join(adim["anahtar"])),
+                              "aciklama": "%s%s; %s başına%s." % (metin[0].upper(), metin[1:], ", ".join(adim["anahtar"]), (" (%s)" % tarif["kapsam"]) if tarif.get("kapsam") else ""),
                               "dilimler": secim, "p": p, "kaynaklar": kaynaklar,
                               "tam_ad": "_".join([on_ek_tam] + kodlar_tam + ([p["kod"]] if p else []) + [okod_tam])})
                 if ara_tur:     # ayni ara deger (ayni suzgec, pencere, kolon) bir kez hesaplanir

@@ -56,7 +56,7 @@ GENISLIK_SIRASI = ("genis", "orta", "dar")
 DEGISKEN_EN_COK = 3000              # planin toplam degiskeni bunu asarsa daha dar duzey secilir
 DEGISKEN_EN_COK_ORACLE = 950        # Oracle tablosunda en cok 1000 kolon olur
 SINIFLAR = {"gozlem": "Gözlem (hedef)", "olay": "Olay", "donemlik": "Dönemlik", "varlik": "Varlık (alt kimlik)", "coklu": "Çoklu kayıt", "kimlik": "Kimlik", "kod": "Kod / tanım",
-            "bagsiz": "Bağsız"}
+            "bagsiz": "Bağsız", "bos": "Boş"}
 OZETLENEN = ("olay", "donemlik", "varlik", "coklu")
 DILIM_TEKIL_EN_COK = 12             # bundan fazla farkli degeri olan kolon suzgec boyutu olmaz
 SIRA_TEKIL_EN_COK = 6               # «once X sonra Y» icin tur kolonunun en cok farkli degeri
@@ -64,6 +64,11 @@ TASINAN_EN_COK = 40                 # kimlik tablosundan tasinan en cok kolon
 TARIH_EN_COK = 3                    # kimlik tablosunda «kac gun once» uretilen en cok tarih kolonu
 HIZLI_DK = 60                       # «bir onceki islemden hemen sonra»: dakika
 DONEM_ADI = "DONEM"
+# TABLOLAR ARASI OLAY AKISI: olay tarihi ayni bicimde olan olay tablolarinin satirlari ALT ALTA eklenir ve kimligin butun
+# olaylari tek zaman sirasina dizilir. Uretilenler tek tek tablolardan CIKARILAMAYAN bilgilerdir: «once A tablosunda sonra B
+# tablosunda» sayilari, kac farkli tabloda hareket oldugu, herhangi bir tabloda hareket olan gun sayisi, olaylar arasi sure.
+AKIS_TABLO_EN_COK = 5
+AKIS_KOLONU = "OLAYIN_TABLOSU"
 _YUKLEME = re.compile(r"YUKLE|KAYIT|GUNCEL|INSERT|UPDATE|ETL|LOAD|SISTEM|CREATE|MODIF")
 _TAM = re.compile(r"^\d+$")
 _KIMLIK_ADI = re.compile(r"MUSTERI|MBB|KIMLIK|CUSTOMER|CIF|TCKN|VKN|_ID$|_NO$|^ID$|^NO$")
@@ -136,12 +141,15 @@ def _kimlik_es(t, kimlik):
     """{ana kimlik kolonu: bu tablodaki karsiligi} | None (tablo ana kimligi tasimiyor)."""
     ust = dict((k.upper(), k) for k in t["sira"])
     es = dict((a, ust[a.upper()]) for a in kimlik if a.upper() in ust)
-    if len(es) == len(kimlik):
-        return es
-    rol = t["rol"].get("kimlik") or []
-    if kimlik and len(rol) == len(kimlik):         # adi farkli: kullanicinin sectigi kimlik kolonlari sirayla eslenir
-        return dict(zip(kimlik, rol))
-    return None
+    return es if len(es) == len(kimlik) else None       # (adi farkli kimlik: gercekler'de, rolden ve DENETLENEREK eslenir)
+
+
+def _aralik_ayrik(a, b):
+    """Iki SAYI kolonunun deger araliklari hic kesismiyor mu (ozetten; olculemiyorsa False)."""
+    try:
+        return a.get("asil_tur") == "sayısal" and b.get("asil_tur") == "sayısal" and (float(a["en_kucuk"]) > float(b["en_buyuk"]) or float(a["en_buyuk"]) < float(b["en_kucuk"]))
+    except (TypeError, ValueError, KeyError):
+        return False
 
 
 def _zaman_sec(t, haric):
@@ -165,7 +173,7 @@ def _uyumlu(a, b):
 
 def gercekler(klasor, veri):
     """{"tablolar": {ad: gercek}, "kimlik": [...], "kimlik_kaynagi": "rol" | "tahmin" | "", "iliskiler": [...]}"""
-    tablolar = {}
+    tablolar, notlar = {}, []
     for ad in ks.calisilan_tablolar(veri):
         t = (veri.get("tablo") or {}).get(ad) or {}
         ozet = t.get("ozet") or {}
@@ -174,10 +182,15 @@ def gercekler(klasor, veri):
         except Exception:       # pylint: disable=broad-except
             dag = {}
         rl = ks.roller(t)
-        sira = list(t.get("kolonlar") or [])
-        tablolar[ad] = {"ad": ad, "gorunen": ks.gorunen_ad(ad).split(".")[-1], "satir": int(ozet.get("satir") or 0), "sira": sira,
+        # tablonun TURETILEN (yeni) kolonlari adimlardan okunamaz (yalniz sade veri setine yazilir): plana girmez
+        turetilen = set(ks.turet_adlari(t))
+        sira = [k for k in (t.get("kolonlar") or []) if k not in turetilen]
+        if turetilen & set(t.get("kolonlar") or []):
+            notlar.append("«%s» tablosunun yeni (türetilen) kolonları plana girmez (%s): bu kolonlar da kullanılsın isterseniz tablonun sade veri setini yazdırıp onu ekleyin."
+                          % (ks.gorunen_ad(ad).split(".")[-1], ", ".join(sorted(turetilen & set(t.get("kolonlar") or []))[:6])))
+        tablolar[ad] = {"ad": ad, "gorunen": ks.gorunen_ad(ad).split(".")[-1], "satir": int(ozet.get("satir") or 0), "sira": sira, "ozet_var": "satir" in ozet,
                         "kolonlar": dict((k, _kolon_gercegi(k, (ozet.get("kolon") or {}).get(k), dag.get(k))) for k in sira),
-                        "rol": dict((kod, list(rl[kod]["kolonlar"])) for kod, _a in ks.ROLLER), "aciklama": str(t.get("tablo_aciklama") or "")[:600],
+                        "rol": dict((kod, [c for c in rl[kod]["kolonlar"] if c in sira]) for kod, _a in ks.ROLLER), "aciklama": str(t.get("tablo_aciklama") or "")[:600],
                         # serbest metin kolonlarinin KONULARI (fe_agent/metin_tema.py: kod saydi, dil modeli ayirdi, kod olctu)
                         "tema": dict((k, [x for x in (v.get("temalar") or []) if isinstance(x, dict) and x.get("ad") and x.get("sozcukler")])
                                      for k, v in (t.get("metin_tema") or {}).items() if isinstance(v, dict) and k in sira) if isinstance(t.get("metin_tema"), dict) else {}}
@@ -185,6 +198,28 @@ def gercekler(klasor, veri):
     for t in tablolar.values():
         t["kimlik_es"] = _kimlik_es(t, kimlik) if kimlik else None
         t["kopru"] = None
+    # ADI FARKLI KIMLIK: kullanicinin «Tekil Kimlik» rolu, DENETLENEREK ana kimlikle eslenir. Rol kolonu, ana kimligi tasiyan bir
+    # tabloda AYRI bir kolon olarak geciyorsa o tablonun yabanci anahtaridir (uye isyeri, sube ...): ana kimlik DEGILDIR.
+    tasiyan = [t for t in tablolar.values() if t["kimlik_es"]]
+    for t in tablolar.values():
+        rol = t["rol"].get("kimlik") or []
+        if t["kimlik_es"] or not kimlik or len(rol) != len(kimlik):
+            continue
+        uygun = bool(tasiyan)
+        for a, y in zip(kimlik, rol):
+            yg = t["kolonlar"][y]
+            if any(y.upper() in set(c.upper() for c in o["sira"]) for o in tasiyan):
+                uygun = False
+            for o in tasiyan[:1]:
+                ag = o["kolonlar"][o["kimlik_es"][a]]
+                if not _uyumlu(ag, yg) or _aralik_ayrik(ag, yg):
+                    uygun = False
+        if uygun:
+            t["kimlik_es"] = dict(zip(kimlik, rol))
+            notlar.append("«%s» tablosunda kimlik adı farklı: %s (Tekil Kimlik rolünden)." % (t["gorunen"], ", ".join("%s = %s" % (y, a) for a, y in zip(kimlik, rol))))
+        else:
+            notlar.append("«%s» tablosunun Tekil Kimlik rolündeki %s, baz tablonun kimliği (%s) sayılmadı: başka bir tablonun anahtarı ya da türü / değer aralığı uyuşmuyor."
+                          % (t["gorunen"], ", ".join(rol), ", ".join(kimlik)))
     # KOPRU: ana kimligi tasimayan tablo, ana kimligi tasiyan bir tabloyla TEKIL ortak anahtar uzerinden kimlige baglanir
     iliskiler = []
     for x in tablolar.values():
@@ -201,11 +236,8 @@ def gercekler(klasor, veri):
                     continue                    # (tarih ya da ondalikli sayi kolonu anahtar sayilmaz: rastlanti tekillik)
                 if _tekil_mi(x, xc):
                     continue                    # (iki tabloda da tekil: satir numarasi gibi; cok satir -> tek satir baglantisi degil)
-                try:                            # sayi anahtarlarin deger araliklari hic kesismiyorsa baglanti yoktur
-                    if lg["asil_tur"] == "sayısal" and (float(xg["en_kucuk"]) > float(lg["en_buyuk"]) or float(xg["en_buyuk"]) < float(lg["en_kucuk"])):
-                        continue
-                except (TypeError, ValueError):
-                    pass
+                if _aralik_ayrik(xg, lg):
+                    continue                    # (sayi anahtarlarin deger araliklari hic kesismiyor: baglanti yok)
                 if x["kimlik_es"] and xc in x["kimlik_es"].values():
                     continue                    # (ana kimlik uzerinden baglanti: zenginlestirme degil, dogrudan birlestirme)
                 iliskiler.append({"tablo": x["ad"], "kod_tablo": l["ad"], "anahtar": [[xc, lc]]})
@@ -215,9 +247,21 @@ def gercekler(klasor, veri):
         bagli = bool(t["kimlik_es"]) or bool(t["kopru"])
         anahtar = list((t["kimlik_es"] or {}).values()) + ([t["kopru"]["anahtar"][0][0]] if t["kopru"] else [])
         t["zaman"] = _zaman_sec(t, anahtar) if bagli else ""
+        t["zaman_belirsiz"] = []
+        gozlem = bool(t["rol"].get("hedef")) and bool(t["kimlik_es"])
+        if gozlem and not any(t["kolonlar"].get(k, {}).get("bicim") for k in t["rol"].get("donem") or []):
+            # GOZLEM TABLOSUNUN REFERANS TARIHI tahmin edilmez (yanlis kolon = hedef sizintisi): tek tarih kolonu varsa o (not dusulur);
+            # birden cok varsa kullanici «Donem» rolunu secer
+            aday = [k for k in t["sira"] if t["kolonlar"][k]["bicim"] and k not in anahtar and k not in (t["rol"].get("hedef") or [])]
+            t["zaman"] = aday[0] if len(aday) == 1 else ""
+            t["zaman_belirsiz"] = aday if len(aday) > 1 else []
+            if len(aday) == 1:
+                notlar.append("«%s» tablosunda gözlem tarihi olarak %s kullanıldı (Dönem rolü seçilmemiş; tablodaki tek tarih kolonu)." % (t["gorunen"], aday[0]))
         z = t["kolonlar"].get(t["zaman"]) or {}
         tekil = bool(t["kimlik_es"]) and len(t["kimlik_es"]) == 1 and _tekil_mi(t, list(t["kimlik_es"].values())[0])
-        if t["rol"].get("hedef") and t["kimlik_es"]:
+        if t["ozet_var"] and not t["satir"]:
+            t["sinif"] = "bos"
+        elif gozlem:
             t["sinif"] = "gozlem"
         elif not bagli:
             t["sinif"] = "kod" if any(i["kod_tablo"] == t["ad"] for i in iliskiler) else "bagsiz"
@@ -229,7 +273,12 @@ def gercekler(klasor, veri):
             t["sinif"] = "olay" if z.get("bicim") in D.GUN_BICIMLERI else "donemlik"
         else:
             t["sinif"] = "coklu"
-    return {"tablolar": tablolar, "kimlik": kimlik, "kimlik_kaynagi": kaynak, "iliskiler": iliskiler}
+    if len(kimlik) > 1:
+        for t in tablolar.values():
+            if t["sinif"] in ("olay", "donemlik", "varlik", "coklu") and t["kimlik_es"]:
+                notlar.append("Kimlik birden çok kolon olduğundan «%s» tablosunun kimlik başına tek satır olup olmadığı kolon özetinden ölçülemedi; «%s» sayıldı. "
+                              "Kimlik tablosuysa dil modeline yazın." % (t["gorunen"], SINIFLAR[t["sinif"]].lower()))
+    return {"tablolar": tablolar, "kimlik": kimlik, "kimlik_kaynagi": kaynak, "iliskiler": iliskiler, "notlar": notlar}
 
 
 # ===========================================================================
@@ -292,17 +341,33 @@ def _pencereler(t, zaman, olcek, duzey):
         pass
     sig = lambda liste, sinir: [p for p in liste if sinir is None or p <= max(1, sinir)]      # noqa: E731
     if g["bicim"] == "yyyymm":
-        return {"saat": [], "gun": [], "ay": [] if duzey == "gun" else sig(olcek["ay"], ay_sayisi)}
+        return {"saat": [], "gun": [], "ay": sig(olcek["ay"], ay_sayisi)}       # (gunluk donemde de: ay farki referans gununun ayina gore, o ay HARIC)
     return {"saat": list(olcek["saat"]) if g["saatli"] and g["bicim"] == "tarih" else [],
             "gun": sig(olcek["gunluk"] if duzey != "ay" else olcek["gun"], gun_sayisi),
             "ay": sig(olcek["ay"], ay_sayisi) if duzey == "ay" else []}
+
+
+def _sayi_dilimleri(t, kolon):
+    """Olcu kolonunun SAYI DILIMLERI (sinirlar kolon ozetinden): eksi / arti (kolonda ikisi de varsa) ve yuzde 95'lik degerden buyukler."""
+    import math
+    og, cikti = t["kolonlar"][kolon], []
+    if 0.0 < og["negatif"] < 1.0:
+        cikti += [{"ust": "0", "kod": "EKSI", "etiket": "%s eksi olan" % kolon}, {"alt": "0", "kod": "ARTI", "etiket": "%s sıfır ya da artı olan" % kolon}]
+    try:
+        p95, medyan = float(og["p95"]), float(og["medyan"])
+        if math.isfinite(p95) and math.isfinite(medyan) and p95 > medyan and p95 > 0:
+            sinir = D._deger_dogrula(repr(round(p95, 2)) if p95 != int(p95) else str(int(p95)), "sayı")
+            cikti.append({"alt": sinir, "kod": "BUYUK", "etiket": "%s en az %s olan (tablonun yüzde 95'lik değeri)" % (kolon, sinir)})
+    except (TypeError, ValueError, OverflowError, AdimHatasi):
+        pass
+    return cikti
 
 
 def _tablo_plani(g, t, olcek, duzey, kodlar):
     """Bir tablonun plandaki kaydi (kodun secimleri)."""
     sinif = t["sinif"]
     kayit = {"tablo": t["ad"], "sinif": sinif, "on_ek": _kod(t["gorunen"], kodlar)}
-    if sinif in ("bagsiz", "kod", "gozlem"):
+    if sinif in ("bagsiz", "kod", "gozlem", "bos"):
         return kayit
     anahtar = list((t["kimlik_es"] or {}).values())
     kopru = t["kopru"]
@@ -349,18 +414,7 @@ def _tablo_plani(g, t, olcek, duzey, kodlar):
     alt = [k for i, k in enumerate(alt) if k not in alt[:i] and k not in anahtar][:3]
     # SAYI DILIMLERI (ilk olcu kolonunda; sinirlar kolon OZETINDEN, kod olctu): eksi / arti (kolonda ikisi de varsa: giden / gelen
     # ayrimi) ve tablonun yuzde 95'lik degerinden buyuk olanlar (buyuk islem)
-    sayi_dilim = []
-    if olculer:
-        og = t["kolonlar"][olculer[0]]
-        if 0.0 < og["negatif"] < 1.0:
-            sayi_dilim += [{"ust": "0", "kod": "EKSI", "etiket": "%s eksi olan" % olculer[0]}, {"alt": "0", "kod": "ARTI", "etiket": "%s sıfır ya da artı olan" % olculer[0]}]
-        try:
-            p95, medyan = float(og["p95"]), float(og["medyan"])
-            if p95 > medyan and p95 > 0:
-                sinir = D._deger_dogrula(repr(round(p95, 2)) if p95 != int(p95) else str(int(p95)), "sayı")
-                sayi_dilim.append({"alt": sinir, "kod": "BUYUK", "etiket": "%s en az %s olan (tablonun yüzde 95'lik değeri)" % (olculer[0], sinir)})
-        except (TypeError, ValueError, AdimHatasi):
-            pass
+    sayi_dilim = _sayi_dilimleri(t, olculer[0]) if olculer else []
     # KARSI TARAF: adi karsi taraf gibi olan alt kimlik (alici, gonderen, karsi, IBAN): en yogun / tekrar eden karsi taraf olculeri
     karsi = next((k for k in alt if _KARSI_ADI.search(k.upper())), "")
     kayit.update({"kimlik": dict(t["kimlik_es"] or {}), "kopru": copy.deepcopy(kopru), "zaman": zaman, "olcu_kolonlari": olculer, "dilimler": dilimler,
@@ -380,6 +434,31 @@ def _tablo_plani(g, t, olcek, duzey, kodlar):
     return kayit
 
 
+def _akis_plani(T, plan, istenen=None):
+    """Tablolar arasi olay akisina girecek tablolar: {"tablolar": [ad ...], "etiket": {ad: kaynak degeri}} | None. Olay tarihi
+    AYNI bicimde ve turde olan olay tablolari birlikte alinabilir (alt alta eklenen kolonlarin tipi uyusmali); en kalabalik grup secilir."""
+    grup = {}
+    for k in plan["tablolar"]:
+        if k.get("haric") or k["sinif"] != "olay" or not k.get("zaman") or (istenen is not None and k["tablo"] not in istenen):
+            continue
+        z = T[k["tablo"]]["kolonlar"][k["zaman"]]
+        if z["bicim"] in D.GUN_BICIMLERI and (T[k["tablo"]]["kimlik_es"] or k.get("kopru")):
+            grup.setdefault((z["bicim"], z.get("asil_tur") or ""), []).append(k)
+    en = max(grup.values(), key=lambda l: (len(l), sum(T[k["tablo"]]["satir"] for k in l))) if grup else []
+    if len(en) < 2:
+        return None
+    en = sorted(en, key=lambda k: -T[k["tablo"]]["satir"])[:AKIS_TABLO_EN_COK]
+    etiket, dolu = {}, set()
+    for k in en:
+        taban = re.sub(r"[^A-Z0-9_]", "", T[k["tablo"]]["gorunen"].translate(D._TR).upper())[:20] or k["on_ek"]
+        e, n = taban, 2
+        while e in dolu:
+            e, n = "%s_%d" % (taban[:17], n), n + 1
+        dolu.add(e)
+        etiket[k["tablo"]] = e
+    return {"tablolar": [k["tablo"] for k in en], "etiket": etiket}
+
+
 def kod_plani(g, tercih=None):
     """Kodun plani (dil modeli olmadan): {"kimlik", "donem": {"duzey", "dahil"}, "izgara", "genislik", "tablolar", "notlar"}."""
     tercih = tercih or {}
@@ -388,17 +467,21 @@ def kod_plani(g, tercih=None):
         raise AdimHatasi("Önce en az bir tablo ekleyin.")
     if not g["kimlik"]:
         raise AdimHatasi("Baz tablonun kimlik kolonu belirlenemedi: tabloların «Roller» bölümünde Tekil Kimlik kolonunu seçin (ör. müşteri numarası).")
-    ozetsiz = [t["gorunen"] for t in T.values() if not t["satir"]]
+    ozetsiz = [t["gorunen"] for t in T.values() if not t["ozet_var"]]
     if ozetsiz:
         raise AdimHatasi("Plan kolon özetine dayanır; şu tabloların kolon özeti henüz yok: %s. Önce kolon özetini hesaplatın." % ", ".join(ozetsiz))
     genislik = tercih.get("genislik") if tercih.get("genislik") in GENISLIK else "orta"
     olcek = GENISLIK[genislik]
     gozlem = [t for t in T.values() if t["sinif"] == "gozlem"]
     zamanli = sorted([t for t in T.values() if t["sinif"] in ("olay", "donemlik") and t["kimlik_es"]], key=lambda t: (0 if t["sinif"] == "olay" else 1, -t["satir"]))
+    belirsiz = [t for t in gozlem if t["zaman_belirsiz"]]
+    if belirsiz:
+        raise AdimHatasi("«%s» gözlem tablosunda birden çok tarih kolonu var (%s): gözlem tarihinin hangisi olduğunu tablonun «Roller» bölümünde Dönem olarak seçin. "
+                         "Yanlış kolon (ör. hedefin gerçekleştiği tarih) hedef sızıntısına yol açar." % (belirsiz[0]["gorunen"], ", ".join(belirsiz[0]["zaman_belirsiz"])))
     kimlikler = [t for t in T.values() if t["sinif"] == "kimlik"]
     kimlikli = kimlikler + sorted([t for t in T.values() if t["kimlik_es"] and t["sinif"] not in ("kimlik", "gozlem")], key=lambda t: -t["satir"])
     kopru_zamanli = sorted([t for t in T.values() if t["sinif"] in ("olay", "donemlik") and not t["kimlik_es"]], key=lambda t: -t["satir"])
-    notlar = []
+    notlar = list(g.get("notlar") or [])
     izgara = None
     ist = tercih.get("izgara") if isinstance(tercih.get("izgara"), dict) else {}
     if gozlem and ist.get("tur") in (None, "", "tablo"):
@@ -427,11 +510,23 @@ def kod_plani(g, tercih=None):
     kodlar = set()
     plan = {"kimlik": list(g["kimlik"]), "donem": {"duzey": duzey, "dahil": bool(dahil)}, "izgara": izgara, "genislik": genislik, "notlar": notlar,
             "tablolar": [_tablo_plani(g, t, olcek, duzey, kodlar) for t in T.values()]}
+    plan["akis"] = _akis_plani(T, plan)
     if izgara["tur"] in ("olan", "tam") and duzey != "yok":
         notlar.append("Verinin başladığı ilk dönemlerde uzun pencereler eksik geçmişle hesaplanır (ilk dönemde «son 6 ay» yalnız o dönemi görür); "
                       "modelde bu ilk dönemleri dışarıda bırakmayı düşünün.")
-    if duzey != "yok" and any(k["sinif"] == "kimlik" and k.get("kolonlar") for k in plan["tablolar"]):
-        notlar.append("Kimlik tablosunun kolonları BUGÜNKÜ değerleriyle bütün dönemlere taşınır; geçmiş dönemde farklı olabilecek kolonları (segment, adres) modelde buna göre değerlendirin.")
+    if duzey != "yok" and any((k["sinif"] == "kimlik" and k.get("kolonlar")) or k["sinif"] == "coklu" or k.get("zengin") or k.get("kopru") for k in plan["tablolar"]):
+        notlar.append("Tarihsiz bilgiler (kimlik tablosunun taşınan kolonları, tarihsiz tabloların özetleri, kod tablosundan eklenen kolonlar, kimlik eşlemeleri) BUGÜNKÜ "
+                      "değerleriyle bütün dönemlere taşınır; dönemin referansından SONRAKİ bir değişikliği de yansıtabilir. Hedefle ilişkili olabilecek kolonları "
+                      "(kapanış tarihi, güncel durum) plandan çıkarın.")
+    if len(gozlem) > 1:
+        notlar.append("Birden çok gözlem (hedef) tablosu var; baz tablonun satırlarını «%s» belirliyor. Plana girmeyen: %s."
+                      % (T[izgara["tablo"]]["gorunen"], ", ".join(t["gorunen"] for t in gozlem if t["ad"] != izgara["tablo"])))
+    kullanilan_kod = set(z["tablo"] for k in plan["tablolar"] for z in k.get("zengin") or []) | set(k["kopru"]["tablo"] for k in plan["tablolar"] if k.get("kopru"))
+    for t in T.values():
+        if t["sinif"] == "kod" and t["ad"] not in kullanilan_kod:
+            notlar.append("«%s» kod tablosu plana girmedi: bağlandığı olay tablosu yok ya da süzgeç olabilecek az değerli bir kolonu yok." % t["gorunen"])
+        if t["sinif"] == "bos":
+            notlar.append("«%s» tablosu boş (hiç satır yok): plana girmedi." % t["gorunen"])
     if g["kimlik_kaynagi"] == "tahmin":
         notlar.append("Kimlik kolonu rollerden seçilmediği için kodla seçildi: %s. Yanlışsa tabloların «Roller» bölümünde Tekil Kimlik kolonunu seçin." % ", ".join(g["kimlik"]))
     for t in T.values():
@@ -450,13 +545,18 @@ def _liste(v):
     return list(v) if isinstance(v, (list, tuple)) else []
 
 
-def _pencere_al(ham, secenek, notlar_metni, birim, red):
+def _pencere_al(ham, secenek, notlar_metni, birim, red, en_cok):
     cikti = []
     for p in _liste(ham):
         try:
+            if isinstance(p, bool) or (isinstance(p, float) and p != int(p)):
+                raise ValueError
             p = int(p)
-        except (TypeError, ValueError):
-            red.append("%s penceresi sayı değil (%s)" % (birim, str(p)[:20]))
+        except (TypeError, ValueError, OverflowError):
+            red.append("%s penceresi tam sayı değil (%s)" % (birim, str(p)[:20]))
+            continue
+        if not 1 <= p <= en_cok:
+            red.append("%s penceresi 1 ile %d arasında olmalı (%s)" % (birim, en_cok, str(p)[:20]))
             continue
         if p not in secenek and not re.search(r"(?<!\d)%d(?!\d)" % p, notlar_metni):
             red.append("%d %s penceresi hazır seçeneklerde yok ve siz yazmadınız" % (p, birim))
@@ -482,7 +582,7 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
             red.append("dönem düzeyi geçersiz (%s)" % str(d["duzey"])[:20])
         if isinstance(d.get("dahil"), bool):
             plan["donem"]["dahil"] = d["dahil"]
-    if ham.get("genislik") in GENISLIK:
+    if isinstance(ham.get("genislik"), str) and ham["genislik"] in GENISLIK:
         plan["genislik"] = ham["genislik"]
     iz = ham.get("izgara") if isinstance(ham.get("izgara"), dict) else {}
     if iz.get("tur") in ("olan", "tam", "tablo") and plan["izgara"]["tur"] != "kimlik":
@@ -519,9 +619,22 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
         if k["sinif"] not in OZETLENEN + ("kimlik",):
             continue
         kolonlar = t["kolonlar"]
+        # SINIF: kod tabloyu yanlis siniflandiysa (or. iki kolonlu kimlikte kimlik tablosu «olay» sayildiysa) dil modeli duzeltir
+        ys = x.get("sinif") if isinstance(x.get("sinif"), str) else ""
+        if ys and ys != k["sinif"]:
+            zb = (kolonlar.get(t["zaman"]) or {}).get("bicim")
+            uygun = t["kimlik_es"] and ad not in (plan["izgara"]["tablo"], plan["izgara"].get("kimlik_tablo")) and (
+                ys in ("kimlik", "coklu") or (ys in ("olay", "varlik") and zb in D.GUN_BICIMLERI) or (ys == "donemlik" and zb == "yyyymm"))
+            if uygun:
+                yeni = _tablo_plani(g, dict(t, sinif=ys), GENISLIK[plan["genislik"]], plan["donem"]["duzey"], set())
+                yeni.update({"on_ek": k["on_ek"]}, **({"gerekce": k["gerekce"]} if k.get("gerekce") else {}))
+                k.clear()
+                k.update(yeni)
+            else:
+                red.append(on + "sınıf «%s» yapılamaz (tablo kimliği taşımıyor, baz tablonun satırlarını belirliyor ya da tarih kolonu uygun değil)" % ys[:20])
         if k["sinif"] == "kimlik":
             if x.get("kolonlar") is not None:
-                secim = [c for c in _liste(x["kolonlar"]) if c in kolonlar and c not in (t["kimlik_es"] or {}).values() and not kolonlar[c]["gizli"]]
+                secim = [c for c in _liste(x["kolonlar"]) if isinstance(c, str) and c in kolonlar and c not in (t["kimlik_es"] or {}).values() and not kolonlar[c]["gizli"]]
                 red += [on + "«%s» kolonu taşınamaz (tabloda yok, kimlik kolonu ya da kişisel veri)" % str(c)[:40] for c in _liste(x["kolonlar"]) if c not in secim]
                 k["kolonlar"] = secim[:TASINAN_EN_COK]
                 k["tarihler"] = [c for c in k["tarihler"] if c in secim]
@@ -534,6 +647,8 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
                     yeni_sinif = "olay" if kolonlar[z]["bicim"] in D.GUN_BICIMLERI else "donemlik"
                     k.update({"zaman": z, "sinif": yeni_sinif})
                     k.update(_pencereler(t, z, GENISLIK[plan["genislik"]], plan["donem"]["duzey"]))
+                    if plan["izgara"]["tablo"] == ad and plan["izgara"]["tur"] in ("olan", "tam"):
+                        plan["izgara"]["donem_kolon"] = z          # (donemler de AYNI tarih kolonundan: pencere ile donem ayri tarihlere bakmasin)
                     if k.get("sira") and not (kolonlar[z]["bicim"] in D.GUN_BICIMLERI and (kolonlar[z]["saatli"] or k["sira"]["esit_sira"])):
                         k["sira"] = None
             else:
@@ -542,12 +657,14 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
             secim = []
             for c in _liste(x["olcu_kolonlari"]):
                 c = str(c)
-                if c in kolonlar and kolonlar[c]["asil_tur"] == "sayısal" and c not in anahtar and c != k["zaman"] and not kolonlar[c]["bicim"]:
+                if c in kolonlar and kolonlar[c]["asil_tur"] == "sayısal" and c not in anahtar and c != k["zaman"] and not kolonlar[c]["bicim"] \
+                        and not kolonlar[c]["kimlik_benzeri"] and not kolonlar[c]["gizli"]:
                     if c not in secim:
                         secim.append(c)
                 else:
-                    red.append(on + "«%s» ölçülemez (tabloda yok ya da sayı kolonu değil)" % c[:40])
+                    red.append(on + "«%s» ölçülemez (tabloda yok, sayı kolonu değil ya da kimlik benzeri / kişisel veri)" % c[:40])
             k["olcu_kolonlari"] = secim[:4]
+            k["sayi_dilim"] = _sayi_dilimleri(t, secim[0]) if secim else []     # (dilim sinirlari ILK olcu kolonunun ozetinden)
         if x.get("dilimler") is not None:
             secim = []
             for dl in _liste(x["dilimler"]):
@@ -586,14 +703,23 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
             z = kolonlar[k["zaman"]]
             mevcut = k.get("sira") or {"esit_sira": [c for c in t["sira"] if c not in anahtar and c != k["zaman"] and _tekil_mi(t, c)][:1],
                                        "sure": "dakika" if z["saatli"] and z["bicim"] == "tarih" else "gun"}
-            if s in (False, None, ""):
+            if s is False or s == "":
                 k["sira"] = None
             elif isinstance(s, dict) and z["bicim"] in D.GUN_BICIMLERI:
                 c = str(s.get("kolon") or "")
                 if c in kolonlar and c not in anahtar and not kolonlar[c]["gizli"] and kolonlar[c]["degerler"]:
                     tip = "sayı" if kolonlar[c]["asil_tur"] == "sayısal" else "metin"
-                    degerler = [v for v in [str(v) for v in _liste(s.get("degerler"))] if v in kolonlar[c]["degerler"] or BO._notta_var(v, notlar_metni)] \
-                        or _gecerli_degerler(kolonlar[c], SIRA_TEKIL_EN_COK)[1]
+                    degerler = []
+                    for v in [str(v) for v in _liste(s.get("degerler"))]:
+                        if v not in kolonlar[c]["degerler"] and not BO._notta_var(v, notlar_metni):
+                            continue
+                        try:
+                            v = D._deger_dogrula(v, tip)
+                        except AdimHatasi:
+                            continue
+                        if v not in degerler:
+                            degerler.append(v)
+                    degerler = degerler or _gecerli_degerler(kolonlar[c], SIRA_TEKIL_EN_COK)[1]
                     k["sira"] = dict(mevcut, kolon=c, degerler=degerler[:SIRA_TEKIL_EN_COK], tip=tip)
                     if not (z["saatli"] or mevcut["esit_sira"]):
                         k.setdefault("uyari", []).append("Olay tarihi saat taşımıyor ve eşit zamanda sırayı veren tekil bir kolon yok: aynı gün yapılan "
@@ -602,10 +728,16 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
                     red.append(on + "«%s» sıra kolonu olamaz (tabloda yok, kişisel veri ya da değerleri bilinmiyor)" % c[:40])
         if isinstance(x.get("gecmis"), bool) and k.get("zaman") and kolonlar[k["zaman"]]["bicim"] in D.GUN_BICIMLERI and k["sinif"] != "varlik":
             k["gecmis"] = x["gecmis"]           # «butun gecmis» penceresi (referanstan onceki butun olaylar)
-        for alan_, secenek, birim in (("saat", SAAT_SECENEK, "saat"), ("gun", GUN_SECENEK, "gün"), ("ay", AY_SECENEK, "ay")):
+        for alan_, secenek, birim, en_cok in (("saat", SAAT_SECENEK, "saat", D.PENCERE_SAAT_EN_COK), ("gun", GUN_SECENEK, "gün", D.PENCERE_GUN_EN_COK),
+                                              ("ay", AY_SECENEK, "ay", D.PENCERE_AY_EN_COK)):
             if x.get(alan_) is not None and k.get("zaman"):
                 z = kolonlar[k["zaman"]]
-                p = _pencere_al(x[alan_], secenek, notlar_metni, birim, red)
+                if not isinstance(x[alan_], (list, tuple)):
+                    red.append(on + "%s pencereleri liste değil (%s)" % (birim, str(x[alan_])[:20]))
+                    continue
+                p = _pencere_al(x[alan_], secenek, notlar_metni, birim, red, en_cok)
+                if not p and len(x[alan_]):
+                    continue                    # (verilen pencerelerin HICBIRI gecmedi: kodun pencereleri kalir; bos liste = «bu pencereyi istemiyorum»)
                 if alan_ == "saat" and p and z["bicim"] != "tarih":
                     red.append(on + "olay tarihi saat taşımıyor: saat penceresi kurulamaz")
                     p = []
@@ -615,13 +747,35 @@ def plan_birlestir(g, plan, ham, notlar_metni=""):
                 if alan_ == "gun" and p and z["bicim"] not in D.GUN_BICIMLERI:
                     red.append(on + "olay tarihi gün içermiyor: gün penceresi kurulamaz")
                     p = []
-                if alan_ == "ay" and p and plan["donem"]["duzey"] == "gun":
+                if alan_ == "ay" and p and plan["donem"]["duzey"] == "gun" and z["bicim"] != "yyyymm":
                     red.append(on + "günlük dönemde ay penceresi kurulmaz")
                     p = []
                 k[alan_] = p
-        if k.get("zaman") and not (k["saat"] or k["gun"] or k["ay"]):
+        if k.get("zaman") and not (k["saat"] or k["gun"] or k["ay"] or k.get("gecmis")):
             k.update(_pencereler(t, k["zaman"], GENISLIK[plan["genislik"]], plan["donem"]["duzey"]))
             red.append(on + "hiç pencere kalmadı: kodun pencereleri kullanıldı")
+    if plan["izgara"]["donem_kolon"] and plan["donem"]["duzey"] == "gun" and T[plan["izgara"]["tablo"]]["kolonlar"][plan["izgara"]["donem_kolon"]]["bicim"] == "yyyymm":
+        plan["donem"]["duzey"] = "ay"           # (olay tarihi degisince donem kolonu YYYYAA olduysa)
+        red.append("dönem kolonu YYYYAA biçiminde: günlük dönem kurulamaz")
+    # TABLOLAR ARASI OLAY AKISI: tablolarin son haliyle (sinif, olay tarihi, haric) yeniden; "akis": false kapatir, liste kisitlar
+    ak, istenen = ham.get("akis"), None
+    if ak is False:
+        plan["akis"] = None
+        return plan, red
+    if isinstance(ak, (list, tuple)):
+        istenen = set()
+        for x in ak:
+            ad = ad_bul.get(str(x or "").upper()) if isinstance(x, str) else None
+            if ad:
+                istenen.add(ad)
+            else:
+                red.append("olay akışı: «%s» tablosu sayfada yok" % str(x)[:40])
+    elif ak not in (None, True):
+        red.append("olay akışı seçimi geçersiz (false ya da tablo listesi olmalı)")
+    plan["akis"] = _akis_plani(T, plan, istenen)
+    if istenen is not None and not plan["akis"]:
+        red.append("olay akışı: seçilen tablolardan en az ikisi aynı biçimde olay tarihi taşıyan olay tablosu olmalı; kodun seçimi kullanıldı")
+        plan["akis"] = _akis_plani(T, plan)
     return plan, red
 
 
@@ -633,7 +787,10 @@ class _Derleyici(object):
         self.g, self.plan, self.T = g, plan, g["tablolar"]
         self.kopya = copy.deepcopy({k: v for k, v in veri.items() if k != "baz_oneri"})
         self.kayitlar, self.notlar, self.ek = [], [], {}
-        self.dolu = set(str(a.get("ad") or "").upper() for a in B._adimlar(self.kopya)) | set(t["gorunen"].upper() for t in self.T.values())
+        self.akis_kaynak = {}                   # tablo -> (kimlik kolonlarini tasiyan kaynak, kimlik kolonlari, olay tarihi)
+        self.dolu = set(str(a.get("ad") or "").upper() for a in B._adimlar(self.kopya)) | set(t["gorunen"].upper() for t in self.T.values()) \
+            | set(ks.gorunen_ad(x).split(".")[-1].upper() for x in veri.get("tablolar") or [])       # (kenara alinan tablolar da)
+        self.izg_k, self._izg_k_govde, self._izg_k_no = None, None, 0
 
     def ad(self, taban):
         taban = re.sub(r"[^A-Za-z0-9_]", "", str(taban).translate(D._TR)).upper()[:30] or "ADIM"
@@ -649,6 +806,8 @@ class _Derleyici(object):
     def ekle(self, govde, gerekce="", ek=None):
         """Adimi dogrular ve oneri kaydina yazar. Doner: (ref, cikti kolonlari [(cikti, taraf, kaynak)])."""
         govde = dict(govde, ad=self.ad(govde["ad"]))
+        if len(B._adimlar(self.kopya)) >= B.ADIM_EN_COK:
+            raise _CokAdim()
         adim = B.adim_dogrula(self.kopya, govde)
         adim["id"] = "o%d" % (len(self.kayitlar) + 1)
         cikti = B.cikti_kolonlari(self.kopya, adim)
@@ -663,6 +822,8 @@ class _Derleyici(object):
         """Son adimlari atar (bir tablonun derlemesi yarida kalinca)."""
         atilan = set(k["ad"].upper() for k in self.kayitlar[n:])
         del self.kayitlar[n:]
+        if self._izg_k_no > n:                  # (izgara anahtari adimi da atildi: gerekince yeniden kurulur)
+            self.izg_k, self._izg_k_no = None, 0
         self.kopya["adimlar"] = [a for a in B._adimlar(self.kopya) if str(a.get("ad") or "").upper() not in atilan or not str(a.get("id") or "").startswith("o")]
         self.dolu -= atilan
 
@@ -691,9 +852,10 @@ class _Derleyici(object):
                 self.donem_bicim = z["bicim"]
             else:
                 self.referans = None
-            self.izg_k, _c = self.ekle({"tip": "duzelt", "ad": "IZGARA_ANAHTAR", "kaynak": tref, "kolonlar": self.kimlik + ([zk] if zk else []),
-                                        "suz": dolu(self.kimlik + ([zk] if zk else [])), "tekil": {"acik": True, "anahtar": []}},
-                                       "Gözlem tablosunun kimlik ve dönem kolonları, tekrar etmeyecek biçimde: öteki tablolar bununla birleşir.")
+            # (anahtar adimi ILK gerektiginde kurulur: hic kullanilmazsa bosta kalan adim tarifi bozar)
+            self._izg_k_govde = ({"tip": "duzelt", "ad": "IZGARA_ANAHTAR", "kaynak": tref, "kolonlar": self.kimlik + ([zk] if zk else []),
+                                  "suz": dolu(self.kimlik + ([zk] if zk else [])), "tekil": {"acik": True, "anahtar": []}},
+                                 "Gözlem tablosunun kimlik ve dönem kolonları, tekrar etmeyecek biçimde: öteki tablolar bununla birleşir.")
             return
         if iz["tur"] == "kimlik":
             self.donem, self.referans = "", None
@@ -738,15 +900,26 @@ class _Derleyici(object):
     def _tekillestir(self, t, anahtar, kolonlar, ad_, gerekce):
         """Tablonun secili kolonlari, anahtar basina TEK satir (anahtar tekrar ederse birlestirme satir cogaltmasin)."""
         tref = {"tur": "tablo", "ad": t["ad"]}
-        sirala = next((k for k in kolonlar if k not in anahtar), None) or next((k for k in t["sira"] if k not in anahtar), None)
+        # hangi satirin kalacagi: once TARIH kolonu (en yeni satir), yoksa en cok farkli degeri olan kolon (esitlik en az olsun)
+        aday = [k for k in t["sira"] if k not in anahtar]
+        sirala = next(iter(sorted(aday, key=lambda k: (0 if t["kolonlar"][k]["bicim"] else 1, -(t["kolonlar"][k].get("tekil") or 0)))), None)
+        if len(anahtar) == 1 and sirala:
+            g_ = t["kolonlar"][anahtar[0]]
+            dolu = t["satir"] * (1.0 - g_["bos"])
+            if g_.get("tekil") is not None and not g_["yaklasik"] and float(g_["tekil"]) < dolu and not any("«%s» tablosunda %s" % (t["gorunen"], anahtar[0]) in n_ for n_ in self.notlar):
+                self.notlar.append("«%s» tablosunda %s bazı satırlarda tekrar ediyor: anahtar başına %s kolonuna göre en yeni satır alınır (eşitlikte hangi satırın "
+                                   "kalacağı belirsizdir; kesinlik için tabloyu önce tekilleştirin)." % (t["gorunen"], anahtar[0], sirala))
         tekil = {"acik": True, "anahtar": list(anahtar), "sirala": sirala, "yon": "son"} if sirala else {"acik": True, "anahtar": []}
         return self.ekle({"tip": "duzelt", "ad": ad_, "kaynak": tref, "kolonlar": list(anahtar) + [k for k in kolonlar if k not in anahtar], "tekil": tekil}, gerekce)[0]
 
-    def _referansli(self, kaynak_ref, kaynak_kimlik, gereken, ad_, gorunen):
+    def _referansli(self, kaynak_ref, kaynak_kimlik, gereken, ad_, gorunen, gerekce=None):
         """Kaynagi izgaranin anahtarlariyla birlestirir (her donem icin kimligin BUTUN satirlari). Doner: (ref, {kaynak kolonu: ciktidaki adi})."""
+        if self.izg_k is None:
+            self.izg_k, _c = self.ekle(*self._izg_k_govde)
+            self._izg_k_no = len(self.kayitlar)
         ref, cikti = self.ekle({"tip": "birlestir", "ad": ad_, "sol": self.izg_k, "sag": kaynak_ref, "tur": "sol",
                                 "anahtar": [[a, y] for a, y in zip(self.kimlik, kaynak_kimlik)], "kolonlar": list(gereken)},
-                               "Her kimlik × dönem satırına «%s» tablosunun o kimliğe ait satırları eklenir; pencereler dönemin referansına göre süzülür." % gorunen)
+                               gerekce or "Her kimlik × dönem satırına «%s» tablosunun o kimliğe ait satırları eklenir; pencereler dönemin referansına göre süzülür." % gorunen)
         return ref, dict((kaynak, c) for c, taraf, kaynak in cikti if taraf == "R")
 
     def _tip_denetle(self, t):
@@ -773,15 +946,16 @@ class _Derleyici(object):
             ref, cikti = self.ekle({"tip": "birlestir", "ad": on + "_KIMLIKLI", "sol": ref, "sag": kp, "tur": "ic", "anahtar": [[xc, lc]], "kolonlar": les},
                                    "«%s» tablosu kimlik kolonunu taşımıyor: kimlik «%s» tablosundan %s üzerinden gelir." % (gorunen, l["gorunen"], xc))
             es = dict((kaynak, c) for c, taraf, kaynak in cikti if taraf == "R")
-            kimlik_y = [es[y] for y in les]
-        ek_ad = {}                              # zenginlestirilen kolon -> kaynaktaki adi
+            kimlik_y = [xc if y == lc else es[y] for y in les]      # (kimlik kolonu birlestirme anahtarinin kendisiyse soldaki adiyla)
+        akis_ref = ref                          # (tablolar arasi olay akisi icin: kimlik kolonlarini tasiyan, zenginlestirilmemis kaynak)
+        ek_ad = {}                              # (kod tablosu, kolon) -> zenginlestirilmis kaynaktaki adi
         for z in k.get("zengin") or []:
             l = T[z["tablo"]]
             xc, lc = z["anahtar"][0]
             zl = self._tekillestir(l, [lc], z["kolonlar"], "%s_%s_KOD" % (on, _kod(l["gorunen"], set())), "«%s» tablosunun süzgeçte kullanılacak kolonları (anahtar başına tek satır)." % l["gorunen"])
             ref, cikti = self.ekle({"tip": "birlestir", "ad": on + "_ZENGIN", "sol": ref, "sag": zl, "tur": "sol", "anahtar": [[xc, lc]], "kolonlar": list(z["kolonlar"])},
                                    "Tabloların birleşmesinden doğan bilgi: «%s» satırlarına «%s» tablosundan %s eklenir (%s üzerinden)." % (gorunen, l["gorunen"], ", ".join(z["kolonlar"]), xc))
-            ek_ad.update((kaynak, c) for c, taraf, kaynak in cikti if taraf == "R")
+            ek_ad.update(((z["tablo"], kaynak), c) for c, taraf, kaynak in cikti if taraf == "R")
         zaman = k.get("zaman") or ""
         zg = t["kolonlar"].get(zaman) or {}
         sira = k.get("sira") if zaman and zg.get("bicim") in D.GUN_BICIMLERI and k["sinif"] != "varlik" else None
@@ -796,7 +970,7 @@ class _Derleyici(object):
             ref, _c = self.ekle({"tip": "duzelt", "ad": on + "_SIRA", "kaynak": ref, "turet": turet},
                                 "Kimliğin işlemleri zaman sırasına dizilir: bir önceki işlemin değeri ve aradan geçen süre («önce X sonra Y» ve işlemler arası süre için).")
         dilimler = [d for d in k.get("dilimler") or [] if d.get("degerler")]
-        dilim_kolon = lambda d: ek_ad.get(d["kolon"], d["kolon"])                           # noqa: E731
+        dilim_kolon = lambda d: ek_ad.get((d.get("tablo"), d["kolon"]), d["kolon"])         # noqa: E731
         olculer = list(k.get("olcu_kolonlari") or [])
         konular = [x for x in k.get("konular") or [] if x["kolon"] in t["kolonlar"] and x.get("temalar")]
         gereken = [x for x in [zaman] + olculer + [dilim_kolon(d) for d in dilimler] + list(k.get("alt_kimlikler") or []) + [sure_ad, onceki_ad, (sira or {}).get("kolon") or ""]
@@ -822,10 +996,13 @@ class _Derleyici(object):
                 gunlu = zg["bicim"] in D.GUN_BICIMLERI
         saat = list(k.get("saat") or []) if zaman_govde and (zg.get("saatli") or k.get("saat_zorla")) and zg.get("bicim") == "tarih" and k["sinif"] != "varlik" else []
         gun = list(k.get("gun") or []) if zaman_govde and gunlu else []
-        ay = list(k.get("ay") or []) if zaman_govde and self.plan["donem"]["duzey"] != "gun" else []
+        ay = list(k.get("ay") or []) if zaman_govde and (self.plan["donem"]["duzey"] != "gun" or zg.get("bicim") == "yyyymm") else []
         gecmis = bool(k.get("gecmis")) and bool(zaman_govde) and donemli
         if zaman_govde and not (saat or gun or ay or gecmis):
             zaman_govde = None
+        if donemli and not zaman_govde:
+            # donemli baz tabloda tarihli tablo PENCERESIZ ozetlenmez: kimligin butun gecmisi (gelecek dahil) her doneme yazilirdi
+            raise AdimHatasi("olay tarihi «%s» için dönemin referansına göre kurulabilen bir pencere yok" % zaman)
         pencere = lambda s, g_, a, tum=True: dict(zaman_govde, saat_pencereler=s, gun_pencereler=g_, pencereler=a, **({"gecmis": True} if gecmis and tum else {})) if zaman_govde else None      # noqa: E731
         cikti = []
         es = [[a, a] for a in anahtar] if donemli else [[a, y] for a, y in zip(self.kimlik, kimlik_y)]
@@ -898,7 +1075,86 @@ class _Derleyici(object):
                                "tarif": {"on_ek": on, "boyutlar": sb, "capraz": 2}, "zaman": pencere(saat[-1:], gun[-2:], ay[:2], False)},
                               "«Önce X sonra Y»: bir önceki işlemin %s değeri ile bu işlemin %s değeri birlikte sayılır (sıra önemlidir)." % (sira["kolon"], sira["kolon"]))
             cikti.append((r, es))
+        if zaman:
+            self.akis_kaynak[k["tablo"]] = (akis_ref, list(kimlik_y), zaman)
         return cikti
+
+    def akis(self):
+        """TABLOLAR ARASI OLAY AKISI (bkz. AKIS_KOLONU). Doner: [(ozet ref, anahtar eslesmesi)]."""
+        ak, T = self.plan.get("akis"), self.T
+        uye = [x for x in (ak or {}).get("tablolar") or [] if x in self.akis_kaynak]
+        if len(uye) < 2:
+            return []
+        P = dict((k["tablo"], k) for k in self.plan["tablolar"])
+        ref, kim0, z0 = self.akis_kaynak[uye[0]]
+        zgler = [T[x]["kolonlar"][self.akis_kaynak[x][2]] for x in uye]
+        zb = zgler[0]["bicim"]
+        kaynak_ad = AKIS_KOLONU
+        while kaynak_ad.upper() in set(x.upper() for x in kim0 + [z0]):
+            kaynak_ad = "A" + kaynak_ad[:29]
+        adlar = ", ".join(T[x]["gorunen"] for x in uye)
+        for i, x in enumerate(uye[1:]):
+            r, kim, z = self.akis_kaynak[x]
+            ref, _c = self.ekle({"tip": "birlestir", "ad": "AKIS" if i == len(uye) - 2 else "AKIS_%d" % (i + 1), "sol": ref, "sag": r, "tur": "altalta",
+                                 "anahtar": [[a, b] for a, b in zip(kim0, kim)] + [[z0, z]],
+                                 "etiket": {"ad": kaynak_ad, "sol": ak["etiket"][uye[0]] if i == 0 else "", "sag": ak["etiket"][x]}},
+                                "Tablolar arası olay akışı: %s tablolarının olayları alt alta eklenir (kimlik, olay tarihi ve olayın geldiği tablo)." % adlar)
+        saatli = zb == "tarih" and all(z.get("saatli") for z in zgler)
+        sure_ad, onceki_ad = "OLAYLAR_ARASI_%s" % ("DK" if saatli else "GUN"), "ONCEKI_TABLO"
+        ortak = {"anahtar": list(kim0), "zaman": z0, "bicim": zb, "sira": [kaynak_ad]}
+        ref, _c = self.ekle({"tip": "duzelt", "ad": "AKIS_SIRA", "kaynak": ref, "turet": [dict(ortak, ad=sure_ad, tur="sure", birim="dakika" if saatli else "gun"),
+                                                                                         dict(ortak, ad=onceki_ad, tur="onceki", kolon=kaynak_ad)]},
+                            "Kimliğin BÜTÜN tablolardaki olayları tek zaman sırasına dizilir: bir önceki olayın hangi tablodan geldiği ve aradan geçen süre.")
+        if not saatli:
+            self.notlar.append("Tablolar arası olay akışında (%s) olay tarihi saat taşımayan tablo var: aynı gün içindeki olayların sırası bilinemez "
+                               "(aynı günün olayları tablo adına göre sıralanır); «önce A sonra B» sayıları gün düzeyinde yorumlanmalıdır." % adlar)
+        gereken = [z0, kaynak_ad, onceki_ad, sure_ad]
+        k0 = P[uye[0]]
+        if self.donem:
+            kaynak, m = self._referansli(ref, kim0, gereken, "AKIS_DONEMLI", "", "Her kimlik × dönem satırına kimliğin bütün tablolardaki olayları eklenir; pencereler dönemin referansına göre süzülür.")
+            anahtar = self.kimlik + [self.donem]
+            zaman_govde = {"bicim": zb, "referans": dict(self.referans)}
+            es = [[a, a] for a in anahtar]
+        else:
+            kaynak, m, anahtar = ref, {}, list(kim0)
+            tarih = BO.referans_tarihi({"takvim": {"son": max([z.get("son") for z in zgler if z.get("son")] or [None]), "duzey": "gün"}})
+            if tarih is None:
+                raise AdimHatasi("olayların son tarihi bilinmiyor")
+            zaman_govde = {"bicim": zb, "referans": {"tur": "sabit", "tarih": tarih.isoformat()}}
+            es = [[a, y] for a, y in zip(self.kimlik, kim0)]
+        c = lambda kolon: m.get(kolon, kolon)                                                # noqa: E731
+        zaman_govde["kolon"] = c(z0)
+        saat = list(k0.get("saat") or []) if saatli else []
+        gun = list(k0.get("gun") or [])
+        ay = list(k0.get("ay") or []) if self.plan["donem"]["duzey"] != "gun" else []
+        if not (saat or gun or ay):
+            raise AdimHatasi("ortak pencere yok")
+        pencere = lambda s, g_, a: dict(zaman_govde, saat_pencereler=s, gun_pencereler=g_, pencereler=a)      # noqa: E731
+        on = _kod("AKIS", set(k["on_ek"] for k in self.plan["tablolar"]))
+        kapsam = "%s tablolarının olayları birlikte, tek zaman sırasında" % adlar
+        r1, _c = self.ekle({"tip": "ozetle", "ad": "AKIS_GENEL", "kaynak": kaynak, "anahtar": anahtar,
+                            "olculer": [{"islev": "gun"}, {"kolon": c(kaynak_ad), "islev": "tekil"}, {"kolon": c(sure_ad), "islev": "ortalama"}, {"kolon": c(sure_ad), "islev": "enk"}],
+                            "tarif": {"on_ek": on, "kapsam": kapsam}, "zaman": pencere(saat, gun, ay)},
+                           "Tablolar arası: herhangi bir tabloda hareket olan gün sayısı, kaç farklı tabloda hareket olduğu ve (tablo ayırmadan) olaylar arası süre.")
+        kodlar = {}
+        def kod(tablo, on_):
+            v = ak["etiket"][tablo]
+            aday = (on_ + re.sub(r"[^A-Z0-9]", "", v))[:6]          # (dilim kodu en cok 6 karakter)
+            if aday in kodlar.values():
+                aday = "%s%d" % (on_, uye.index(tablo) + 1)
+            kodlar[(tablo, on_)] = aday
+            return aday
+        sb = [{"tur": "deger", "kolon": c(onceki_ad), "tip": "metin", "ad": "Bir önceki olayın tablosu", "zorunlu": True,
+               "dilimler": [{"degerler": [ak["etiket"][x]], "kod": kod(x, "O"), "etiket": "bir önceki olayı «%s» tablosunda olan" % T[x]["gorunen"]} for x in uye]},
+              {"tur": "deger", "kolon": c(kaynak_ad), "tip": "metin", "ad": "Olayın tablosu",
+               "dilimler": [{"degerler": [ak["etiket"][x]], "kod": kod(x, "S"), "etiket": "«%s» tablosundaki" % T[x]["gorunen"]} for x in uye]}]
+        if saatli and self.plan["genislik"] != "dar":
+            sb.append({"tur": "aralik", "kolon": c(sure_ad), "ad": "Hemen ardından",
+                       "dilimler": [{"ust": HIZLI_DK, "kod": "HIZLI", "etiket": "bir önceki olaydan sonraki %d dakika içinde olan" % HIZLI_DK}]})
+        r2, _c = self.ekle({"tip": "ozetle", "ad": "AKIS_SIRALI", "kaynak": kaynak, "anahtar": anahtar, "olculer": [{"islev": "adet"}],
+                            "tarif": {"on_ek": on, "boyutlar": sb, "capraz": len(sb), "kapsam": kapsam}, "zaman": pencere(saat[-1:], gun[-2:], ay[:2])},
+                           "Tablolar arası «önce A sonra B»: bir önceki olayın tablosu ile bu olayın tablosu birlikte sayılır (sıra önemlidir).")
+        return [(r1, es), (r2, es)]
 
     def kimlik_tablosu(self, k):
         """Kimlik tablosu: kolonlari aynen tasinir; tarih kolonlarindan «kac gun once»."""
@@ -937,6 +1193,12 @@ class _Derleyici(object):
             except AdimHatasi as e:
                 self.geri_al(n)
                 self.notlar.append("«%s» tablosu plana alınamadı: %s" % (self.T[k["tablo"]]["gorunen"], str(e)[:300]))
+        n = len(self.kayitlar)
+        try:
+            parcalar += self.akis()
+        except AdimHatasi as e:
+            self.geri_al(n)
+            self.notlar.append("Tablolar arası olay akışı kurulamadı: %s" % str(e)[:300])
         if not parcalar:
             raise AdimHatasi("Plandan hiçbir değişken çıkmadı: tabloların rollerini ve kolon özetlerini kontrol edin. %s" % " ".join(self.notlar))
         # SON: DONEMLI parcalar (anahtari izgaranin butun anahtarlari; her biri izgaranin HER satirini bir kez tasir) once kendi
@@ -963,6 +1225,10 @@ class _Derleyici(object):
             baz, _c = self.ekle({"tip": "birlestir", "ad": "BAZ_TABLO" if son else "BAZ_%d" % (i + 1), "sol": baz, "sag": r, "tur": "sol", "anahtar": es, "kolonlar": None},
                                 "Baz tablo: bütün parçalar kimlik × dönem anahtarıyla birleşti." if son else "Kimlik düzeyindeki bilgiler baz tablonun satırlarına eklenir.")
         return self.kayitlar
+
+
+class _CokAdim(Exception):
+    """Derleme sirasinda sayfanin adim siniri doldu (bir tablonun atlanmasiyla gecistirilmez: plan butun olarak kurulamaz)."""
 
 
 def derle(veri, g, plan):
@@ -995,8 +1261,12 @@ def _sinir(veri):
     try:
         from fe_agent import sunucu_tablo
         for ad in ks.calisilan_tablolar(veri):
-            if sunucu_tablo.sunucu_mu(ad) and sunucu_tablo._tip(sunucu_tablo.ad_coz(ad)[0]) == "Oracle":
-                return DEGISKEN_EN_COK_ORACLE
+            if sunucu_tablo.sunucu_mu(ad):
+                tip = sunucu_tablo._tip(sunucu_tablo.ad_coz(ad)[0])
+                if tip in ("Oracle",) + tuple(D._UST):          # Oracle 1000, SQL Server / Synapse 1024 kolon
+                    return DEGISKEN_EN_COK_ORACLE
+                if tip == "PostgreSQL":                         # PostgreSQL 1600 kolon
+                    return 1500
     except Exception:           # pylint: disable=broad-except
         pass
     return DEGISKEN_EN_COK
@@ -1008,24 +1278,34 @@ def kur(klasor, veri, ham=None, notlar_metni=""):
     "red", "gercek", "degisken"}."""
     g = gercekler(klasor, veri)
     sinir = _sinir(veri)
-    secili = (ham or {}).get("genislik") if (ham or {}).get("genislik") in GENISLIK else None
+    ham = ham if isinstance(ham, dict) else None
+    secili = ham["genislik"] if ham and isinstance(ham.get("genislik"), str) and ham["genislik"] in GENISLIK else None
     son = None
     for genislik in ([secili] if secili else GENISLIK_SIRASI):
         plan = kod_plani(g, {"genislik": genislik, "duzey": ((ham or {}).get("donem") or {}).get("duzey") if isinstance((ham or {}).get("donem"), dict) else None})
         red = []
         if ham:
             plan, red = plan_birlestir(g, plan, dict(ham, genislik=genislik), notlar_metni)
-        adimlar, notlar = derle(veri, g, plan)
+        try:
+            adimlar, notlar = derle(veri, g, plan)
+        except _CokAdim:
+            raise AdimHatasi("Plan, sayfadaki %d adımla birlikte en çok adım sayısını (%d) aşıyor. Önce kullanılmayan eski adımları silin ya da tablo sayısını azaltın "
+                             "(ör. bazı tabloları plandan çıkarmasını dil modeline yazın)." % (len(B._adimlar(veri)), B.ADIM_EN_COK))
         degisken = sum(a["degisken"] for a in adimlar)
-        son = {"plan": plan, "adimlar": adimlar, "notlar": list(plan["notlar"]) + notlar, "red": red, "gercek": g, "degisken": degisken, "sinir": sinir}
-        if degisken <= sinir:
+        # baz tablonun KOLON sayisi: uretilen degiskenler + tasinan kolonlar (veritabaninin kolon siniri bununla karsilastirilir)
+        T_ = g["tablolar"]
+        tasinan = sum(len(k.get("kolonlar") or []) for k in plan["tablolar"] if k["sinif"] == "kimlik" and not k.get("haric")) \
+            + (len(T_[plan["izgara"]["tablo"]]["sira"]) if plan["izgara"]["tur"] == "tablo" else len(plan["kimlik"]) + 1)
+        son = {"plan": plan, "adimlar": adimlar, "notlar": list(plan["notlar"]) + notlar, "red": red, "gercek": g, "degisken": degisken, "sinir": sinir, "kolon": degisken + tasinan}
+        if degisken + tasinan <= sinir:
             break
     son["derinlik"] = derinlik(son["adimlar"])
     if son["derinlik"] > DERINLIK_UYARI:
         son["notlar"].append("Sorgu yaklaşık %d düzey iç içe kuruluyor; SQL Server en çok 32 düzey alt sorguya izin verir. Tablo sayısını azaltın ya da "
                              "tabloları önce ayrı veri seti olarak hazırlayıp planı onlarla kurun." % son["derinlik"])
-    if son["degisken"] > sinir:
-        son["notlar"].append("Plan %d değişken üretiyor; önerilen sınır %d. Pencereleri ya da süzgeç boyutlarını azaltmayı düşünün." % (son["degisken"], sinir))
+    if son["kolon"] > sinir:
+        son["notlar"].append("Plan %d değişken üretiyor (taşınan kolonlarla %d kolon); önerilen sınır %d. Pencereleri ya da süzgeç boyutlarını azaltmayı düşünün."
+                             % (son["degisken"], son["kolon"], sinir))
     return son
 
 
@@ -1076,6 +1356,9 @@ def plan_metni(g, plan, degisken=None):
             if k.get("tarihler"):
                 ek.append("kaç gün önce: %s" % ", ".join(k["tarihler"]))
         parca.append("%s (%s)%s" % (t["gorunen"], SINIFLAR[k["sinif"]], (": " + "; ".join(ek) + ".") if ek else "."))
+    if plan.get("akis"):
+        parca.append("Tablolar arası olay akışı (%s): önce hangi tabloda sonra hangi tabloda işlem yapıldığı, kaç farklı tabloda hareket olduğu, hareket olan gün sayısı."
+                     % ", ".join(T[x]["gorunen"] for x in plan["akis"]["tablolar"]))
     if degisken is not None:
         parca.append("Toplam %d değişken." % degisken)
     return " ".join(parca)
@@ -1104,6 +1387,8 @@ def bilgi_metni(g, plan):
         if k.get("sira"):
             x["sira"] = {"kolon": k["sira"]["kolon"], "degerler": k["sira"]["degerler"]}
         sade["tablolar"].append(x)
+    if plan.get("akis"):
+        sade["akis"] = [T[x]["gorunen"] for x in plan["akis"]["tablolar"]]
     return "\n".join(satirlar) + "\n\nKODUN PLANI (JSON):\n" + json.dumps(sade, ensure_ascii=False)
 
 
@@ -1156,14 +1441,20 @@ def yaz(durum, not_metni="", kip="kod"):
                 if aday["red"]:         # CIFT DIKIS: gecmeyen secimler dil modeline geri verilir, bir kez duzelttirilir
                     ham2, _h = llm_mod.baz_plan_oner(tablolar_metni, plan_bilgi, notlar, "", secenek, duzelt=aday["red"], onceki_cevap=ham)
                     if isinstance(ham2, dict):
-                        aday2 = kur(klasor, veri, gerekce_temizle(ham2), notlar_metni)
-                        if len(aday2["red"]) < len(aday["red"]):
-                            aday, ham = aday2, ham2
+                        try:                    # (ikinci tur kurulamazsa ilk turun gecerli plani KALIR)
+                            aday2 = kur(klasor, veri, gerekce_temizle(ham2), notlar_metni)
+                            if len(aday2["red"]) < len(aday["red"]):
+                                aday, ham = aday2, ham2
+                        except Exception:       # pylint: disable=broad-except
+                            pass
                 sonuc, kaynak_kip = aday, "llm"
                 llm_yorum = BO._temiz(ham.get("yorum"), kaynak_metin, BO.YORUM_EN_UZUN)
                 sorular = [s for s in (BO._temiz(s, kaynak_metin, BO.SORU_EN_UZUN) for s in _liste(ham.get("sorular"))[:BO.SORU_EN_COK]) if s]
             except AdimHatasi as e:
                 yorum_ek.append("Dil modelinin seçimleriyle plan kurulamadı (%s); kodun planı gösteriliyor." % str(e)[:200])
+            except Exception as e:      # pylint: disable=broad-except
+                # dil modelinin cevabi beklenmeyen bir bicimdeyse (her alan dogrulanir; yine de) kodun plani kalir
+                yorum_ek.append("Dil modelinin cevabı işlenemedi (%s); kodun planı gösteriliyor." % type(e).__name__)
         else:
             yorum_ek.append("Dil modeli plan yazamadı (%s); kodun planı gösteriliyor." % str(hata or "cevap okunamadı")[:200])
     g, plan = sonuc["gercek"], sonuc["plan"]

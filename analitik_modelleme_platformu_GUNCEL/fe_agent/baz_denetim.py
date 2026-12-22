@@ -67,6 +67,8 @@ def anahtar(veri, ref):
                 return [c for c, _tr, _k in cikti]          # birebir ayni satirlar teke indi: ciktinin BUTUN kolonlari birlikte tekildir
             alt = list(tekil["anahtar"]) if tekil and tekil.get("anahtar") else bul(adim["kaynak"])
             taraf = "K"
+        elif adim.get("tur") == "altalta":
+            return None                                     # (alt alta eklemede tekil anahtar bilinmez)
         elif adim.get("tur") == "capraz":
             # CAPRAZ birlestirme (kimlik x donem izgarasi): anahtar = solun anahtari + sagin anahtari
             sol_, sag_ = bul(adim["sol"]), bul(adim["sag"])

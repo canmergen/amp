@@ -104,13 +104,17 @@ def _izler(veri, ref, kolonlar):
         for c, taraf, kaynak in B.cikti_kolonlari(veri, adim, bellek):
             if c != kolon:
                 continue
+            if taraf == "F" and B._tip(adim) == "birlestir":
+                # ALT ALTA eklemenin kaynak kolonu (satirin hangi kaynaktan geldigi)
+                e = adim.get("etiket") or {}
+                return {"adim": adim["ad"], "aciklama": "Satırın geldiği kaynak (%s)." % " / ".join(x for x in (e.get("sol"), e.get("sag")) if x), "olcu": None, "kaynaklar": []}
             if taraf == "F" and B._tip(adim) == "duzelt":
                 # DUZELTME adiminin urettigi YENI KOLON (donem, segment, hedef, onceki islemin degeri, sure)
                 t = next(x for x in adim.get("turet") or [] if x["ad"] == kolon)
                 kaynaklar = []
                 for k in donusum.turet_kullanilan(t):
-                    kk = B.koken(veri, adim["kaynak"], k)
-                    kaynaklar.append(list(kk) if kk else [adim["ad"], k])
+                    kk = B.kokenler(veri, adim["kaynak"], k)
+                    kaynaklar += [list(x) for x in kk] if kk else [[adim["ad"], k]]
                 metin = donusum.turet_metni(t)
                 iz = {"adim": adim["ad"], "aciklama": metin.split(": ", 1)[-1][:1].upper() + metin.split(": ", 1)[-1][1:] + ".", "olcu": None, "kaynaklar": kaynaklar, "turet": t["tur"]}
                 try:
@@ -130,8 +134,8 @@ def _izler(veri, ref, kolonlar):
                     b = bilgi[adim["id"]][kolon]
                     kaynaklar = []
                     for k in b["kaynaklar"]:
-                        kk = B.koken(veri, adim["kaynak"], k)
-                        kaynaklar.append(list(kk) if kk else [adim["ad"], k])      # (uretilmis ara kolon: adimin adiyla)
+                        kk = B.kokenler(veri, adim["kaynak"], k)       # (alt alta eklenen kolon: BUTUN kaynak tablolar)
+                        kaynaklar += [list(x) for x in kk] if kk else [[adim["ad"], k]]      # (uretilmis ara kolon: adimin adiyla)
                     iz.update({"kaynaklar": kaynaklar, "sql": b["sql"], "yardimci": b["yardimci"], "tam_ad": b.get("tam_ad") or ""})
                 except (AdimHatasi, KeyError):
                     pass
@@ -148,6 +152,10 @@ def _adim_metni(veri, a, no):
     girdi = " + ".join(B.ref_adi(veri, g) for g in B._girdiler(a))
     if tip == "birlestir" and a["tur"] == "capraz":
         ek = "çapraz: her satır her satırla (anahtarsız)"
+    elif tip == "birlestir" and a["tur"] == "altalta":
+        e = a.get("etiket")
+        ek = "satırlar alt alta; kolonlar: %s%s" % (", ".join(p[0] if p[0] == p[1] else "%s = %s" % (p[0], p[1]) for p in a["anahtar"]),
+                                                   "; kaynak kolonu %s (%s)" % (e["ad"], " / ".join(x for x in (e.get("sol"), e.get("sag")) if x)) if e else "")
     elif tip == "birlestir":
         ek = "%s; anahtar: %s" % ("soldaki bütün satırlar" if a["tur"] == "sol" else "yalnız eşleşen satırlar",
                                   ", ".join("%s = %s" % (p[0], p[1]) for p in a["anahtar"]))

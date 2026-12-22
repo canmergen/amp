@@ -67,13 +67,19 @@ from fe_agent.akis_durum import AdimHatasi
 DENETIM_SATIR = 1000000      # pandas yolunda denetim icin tablo basina okunan en cok satir (yalniz anahtar kolonlar)
 ONIZLEME_OKUMA = 20000       # pandas yolunda onizleme icin tablo basina okunan en cok satir
 ANAHTAR_EN_COK = 6
+ALTALTA_KOLON_EN_COK = 12     # alt alta eklemede eslesen kolon sayisi
 ADIM_EN_COK = 80
 IS_ON_EK = "#adim:"
 # ADIM TIPLERI. birlestir: iki kaynak (bu modul). duzelt / ozetle: tek kaynak (adim_donusum.py).
 TIPLER = {"birlestir": "Birleştirme", "duzelt": "Düzeltme", "ozetle": "Özetleme"}
 TURLER = {"sol": "Soldaki bütün satırlar kalsın", "ic": "Yalnız eşleşen satırlar kalsın",
           # CAPRAZ: anahtarsiz; soldaki HER satir sagdaki HER satirla eslesir (kimlik x donem izgarasi boyle kurulur)
-          "capraz": "Her satır her satırla eşleşsin (anahtarsız; kimlik × dönem ızgarası)"}
+          "capraz": "Her satır her satırla eşleşsin (anahtarsız; kimlik × dönem ızgarası)",
+          # ALT ALTA: iki kaynagin SATIRLARI alt alta eklenir (UNION ALL). Eslesen kolonlar ciktida SOL kolonun adiyla durur; istenirse
+          # satirin hangi kaynaktan geldigini soyleyen bir kolon eklenir ("etiket": {"ad", "sol", "sag"}). Ayri tablolardaki olaylar
+          # boyle tek bir olay akisina iner (tablolar arasi sira: once kart islemi, sonra havale ...).
+          "altalta": "Satırlar alt alta eklensin (eşleşen kolonlarla; ayrı tablolardaki olaylar tek akışta)"}
+ETIKET_DEGER = re.compile(r"^[A-Za-z0-9_ ÇĞİÖŞÜçğıöşü.-]{1,30}$")
 CAPRAZ_EN_COK = 500000000         # capraz birlestirmenin cikti satiri bundan fazlaysa denetim uyarir (sol satir x sag satir)
 EK = "_SAG"                  # sagdan gelen kolonun adi solda da varsa eklenen son ek
 _CIKTI_AD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
@@ -173,6 +179,14 @@ def cikti_kolonlari(veri, adim, bellek=None):
         return cikti
     sol_k = ref_kolonlari(veri, adim["sol"], sira, bellek)
     sag_k = ref_kolonlari(veri, adim["sag"], sira, bellek)
+    if adim.get("tur") == "altalta":
+        # (eslesen kolonlar SOL kolonun adiyla; kaynak kolonu solda zaten varsa oradan gelir (zincirleme), yoksa uretilir)
+        cikti = [(a, "L", a) for a, _b in adim.get("anahtar") or []]
+        e = adim.get("etiket")
+        if e:
+            cikti.append((e["ad"], "F", None))
+        bellek[adim["id"]] = cikti
+        return cikti
     sag_anahtar = set(p[1] for p in adim.get("anahtar") or [])
     secili = adim.get("kolonlar")
     secili = None if secili is None else set(secili)
@@ -204,6 +218,26 @@ def koken(veri, ref, kolon):
     return None
 
 
+def kokenler(veri, ref, kolon):
+    """Kolonun geldigi BUTUN (tablo, kolon) ciftleri: alt alta eklemede kolon iki kaynaktan da gelir. Uretilmis kolonda []."""
+    if ref["tur"] == "tablo":
+        return [(ref["ad"], kolon)]
+    try:
+        adim = _adim(veri, ref["id"])
+        for c, taraf, kaynak in cikti_kolonlari(veri, adim):
+            if c == kolon:
+                if taraf == "F":
+                    return []
+                if _tip(adim) == "birlestir" and adim.get("tur") == "altalta":
+                    sag = dict((a, b) for a, b in adim["anahtar"]).get(kaynak)
+                    cikti = kokenler(veri, adim["sol"], kaynak) + (kokenler(veri, adim["sag"], sag) if sag else [])
+                    return [x for i, x in enumerate(cikti) if x not in cikti[:i]]
+                return kokenler(veri, adim["sol"] if taraf == "L" else adim["sag"] if taraf == "R" else adim["kaynak"], kaynak)
+    except AdimHatasi:
+        pass
+    return []
+
+
 def _yapi(veri, adim, sira):
     """Adimin yapisini sinar (kaynaklar duruyor mu, kullandigi kolonlar yerinde mi). Hata: AdimHatasi."""
     tip = _tip(adim)
@@ -224,6 +258,14 @@ def _yapi(veri, adim, sira):
         for k in adim["kolonlar"]:
             if k not in sag_k:
                 raise AdimHatasi("«%s» kolonu sağ kaynakta («%s») yok." % (k, ref_adi(veri, adim["sag"])))
+    e = adim.get("etiket") if adim.get("tur") == "altalta" else None
+    if e:
+        if e["ad"] in [p[0] for p in adim["anahtar"]]:
+            raise AdimHatasi("Kaynak kolonunun adı («%s») eşleşen kolonlardan biriyle aynı olamaz." % e["ad"])
+        if e["ad"] not in sol_k and not e.get("sol"):
+            raise AdimHatasi("Sol kaynağın satırlarına yazılacak değeri girin (ör. KART).")
+        if any(e["ad"].upper() == k.upper() for k in sol_k if k != e["ad"]):
+            raise AdimHatasi("Kaynak kolonunun adı («%s») sol kaynaktaki bir kolonla yalnız harf büyüklüğüyle ayrışıyor; başka bir ad verin." % e["ad"])
 
 
 def adim_dogrula(veri, govde):
@@ -273,14 +315,31 @@ def adim_dogrula(veri, govde):
         if any(a == x[0] or b == x[1] for x in anahtar):
             raise AdimHatasi("Bir kolon yalnız bir anahtar eşleşmesinde kullanılabilir.")
         anahtar.append([a, b])
+    etiket = None
+    if tur == "altalta":
+        e = govde.get("etiket") if isinstance(govde.get("etiket"), dict) else {}
+        e_ad = re.sub(r"\s+", "_", str(e.get("ad") or "").strip())
+        if e_ad:
+            if not _CIKTI_AD.match(e_ad):
+                raise AdimHatasi("Kaynak kolonunun adı harfle başlamalı; yalnız harf (Türkçe karakter olmadan), rakam ve _ içerebilir; en çok 30 karakter.")
+            etiket = {"ad": e_ad, "sol": str(e.get("sol") or "").strip(), "sag": str(e.get("sag") or "").strip()}
+            for deger, taraf in ((etiket["sol"], "Sol"), (etiket["sag"], "Sağ")):
+                if deger and not ETIKET_DEGER.match(deger):
+                    raise AdimHatasi("%s kaynağın satırlarına yazılacak değer en çok 30 karakter olmalı; yalnız harf, rakam, boşluk, nokta, - ve _ içerebilir." % taraf)
+            if not etiket["sag"]:
+                raise AdimHatasi("Sağ kaynağın satırlarına yazılacak değeri girin (ör. HAVALE).")
+            if etiket["sol"] and etiket["sol"] == etiket["sag"]:
+                raise AdimHatasi("Sol ve sağ kaynağın değerleri aynı olamaz (satırın hangi kaynaktan geldiği anlaşılmaz).")
     if tur == "capraz":
         if anahtar:
             raise AdimHatasi("Çapraz birleştirmede anahtar seçilmez: her satır her satırla eşleşir.")
+    elif not anahtar and tur == "altalta":
+        raise AdimHatasi("En az bir kolon eşleşmesi seçin (alt alta eklenecek kolonlar; ör. müşteri numarası ve işlem tarihi).")
     elif not anahtar:
         raise AdimHatasi("En az bir anahtar eşleşmesi seçin (iki kaynağı bağlayan kolonlar; ör. müşteri numarası).")
-    if len(anahtar) > ANAHTAR_EN_COK:
-        raise AdimHatasi("En çok %d anahtar eşleşmesi seçilebilir." % ANAHTAR_EN_COK)
-    kolonlar = govde.get("kolonlar")
+    if len(anahtar) > (ALTALTA_KOLON_EN_COK if tur == "altalta" else ANAHTAR_EN_COK):
+        raise AdimHatasi("En çok %d %s eşleşmesi seçilebilir." % ((ALTALTA_KOLON_EN_COK, "kolon") if tur == "altalta" else (ANAHTAR_EN_COK, "anahtar")))
+    kolonlar = govde.get("kolonlar") if tur != "altalta" else None
     if kolonlar is not None:
         gorulen = []
         for k in kolonlar if isinstance(kolonlar, (list, tuple)) else []:
@@ -289,7 +348,11 @@ def adim_dogrula(veri, govde):
                 gorulen.append(k)
         kolonlar = gorulen
     adim = {"id": id_, "ad": ad, "tip": "birlestir", "sol": sol, "sag": sag, "tur": tur, "anahtar": anahtar, "kolonlar": kolonlar}
+    if etiket:
+        adim["etiket"] = etiket
     _yapi(veri, adim, sira)
+    if etiket and etiket["ad"] in ref_kolonlari(veri, sol, sira):
+        etiket["sol"] = ""              # (kaynak kolonu solda ZATEN var: soldaki degerler oldugu gibi kalir)
     return adim
 
 
@@ -340,6 +403,8 @@ def imza(veri, adim):
                 alt.append("yok")
     if _tip(adim) == "birlestir":       # (onceki surumle ayni imza: kayitli denetimler guncel kalsin)
         icerik = [adim["sol"], adim["sag"], adim["tur"], adim["anahtar"], adim.get("kolonlar"), alt]
+        if adim.get("etiket"):
+            icerik.append(adim["etiket"])
     else:
         icerik = [dict((k, v) for k, v in adim.items() if k not in ("id", "ad")), alt]
     return hashlib.sha1(json.dumps(icerik, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
@@ -409,6 +474,25 @@ def _sql_from(veri, adim, girinti=0, vt=""):
         _sql_kaynak(veri, adim["sag"], girinti, vt), bos, _sql_on(adim))
 
 
+def _altalta_sql(veri, adim, girinti, vt, kolonlar=None):
+    """ALT ALTA ekleme (UNION ALL): iki SELECT; kolonlar SOL kolonun adiyla. kolonlar: yalniz bu cikti kolonlari (None = hepsi)."""
+    bos = "  " * girinti
+    e = adim.get("etiket")
+    sol_var = bool(e) and not e.get("sol")          # (kaynak kolonu solda zaten var)
+    sol_s, sag_s = [], []
+    for a, b in adim["anahtar"]:
+        if kolonlar is None or a in kolonlar:
+            sol_s.append("%s  L.%s" % (bos, _guvenli(a)))
+            sag_s.append("%s  R.%s AS %s" % (bos, _guvenli(b), _guvenli(a)))
+    if e and (kolonlar is None or e["ad"] in kolonlar):
+        sol_s.append("%s  %s" % (bos, "L.%s" % _guvenli(e["ad"]) if sol_var else "'%s' AS %s" % (e["sol"], _guvenli(e["ad"]))))
+        sag_s.append("%s  '%s' AS %s" % (bos, e["sag"], _guvenli(e["ad"])))
+    if not sol_s:                                   # (yalniz satir sayisi isteniyorsa)
+        sol_s, sag_s = ["%s  1 AS AMP_BIR" % bos], ["%s  1 AS AMP_BIR" % bos]
+    return "%sSELECT\n%s\n%sFROM %s L\n%sUNION ALL\n%sSELECT\n%s\n%sFROM %s R" % (
+        bos, ",\n".join(sol_s), bos, _sql_kaynak(veri, adim["sol"], girinti, vt), bos, bos, ",\n".join(sag_s), bos, _sql_kaynak(veri, adim["sag"], girinti, vt))
+
+
 def adim_sql(veri, adim, girinti=0, vt=None):
     """Adimin ciktisini veren SELECT (ic ice alt sorgu; yalniz okur)."""
     vt = _vt(veri, adim) if vt is None else vt
@@ -419,6 +503,8 @@ def adim_sql(veri, adim, girinti=0, vt=None):
             return donusum.ozetle_sql(adim, kaynak_sql, vt, girinti)
         return donusum.duzelt_sql(adim, kaynak_sql, ref_kolonlari(veri, adim["kaynak"], _sira(veri, adim["id"])), vt, girinti)
     bos = "  " * girinti
+    if adim["tur"] == "altalta":
+        return _altalta_sql(veri, adim, girinti, vt)
     secim = []
     for cikti, taraf, kaynak in cikti_kolonlari(veri, adim):
         secim.append("%s  %s.%s%s" % (bos, taraf, _guvenli(kaynak), "" if cikti == kaynak else " AS %s" % _guvenli(cikti)))
@@ -431,6 +517,9 @@ def denetim_sqlleri(veri, adim, vt=""):
     sol_an = [_guvenli(p[0]) for p in adim["anahtar"]]
     sag_an = [_guvenli(p[1]) for p in adim["anahtar"]]
     bos = lambda takma, kolonlar: "SUM(CASE WHEN %s THEN 1 ELSE 0 END)" % " OR ".join("%s.%s IS NULL" % (takma, k) for k in kolonlar)
+    if adim["tur"] == "altalta":
+        return {"sol": "SELECT COUNT(*), 0 FROM %s L" % sol, "sag": "SELECT COUNT(*), 0 FROM %s R" % sag, "sag_tekil": "SELECT COUNT(*) FROM %s R" % sag,
+                "eslesen": "SELECT COUNT(*) FROM %s L" % sol, "cikti": "SELECT COUNT(*) FROM (\n%s\n) X" % _altalta_sql(veri, adim, 1, vt, kolonlar=[])}
     if adim["tur"] == "capraz":
         return {"sol": "SELECT COUNT(*), 0 FROM %s L" % sol, "sag": "SELECT COUNT(*), 0 FROM %s R" % sag, "sag_tekil": "SELECT COUNT(*) FROM %s R" % sag,
                 "eslesen": "SELECT COUNT(*) FROM %s L WHERE EXISTS (SELECT 1 FROM %s R)" % (sol, sag), "cikti": "SELECT COUNT(*)\n%s" % _sql_from(veri, adim, 0, vt)}
@@ -545,9 +634,30 @@ def _anahtar_tablolari(sol, sag, adim):
     return pd.DataFrame(lk), pd.DataFrame(rk)
 
 
+def _altalta_pandas(sol, sag, adim, kolonlar):
+    """ALT ALTA ekleme (pandas): once sol, sonra sag satirlar; kolonlar sol kolonun adiyla. Eslesen kolonlarin tipi uyusmali (SQL gibi)."""
+    import pandas as pd
+    es = dict((a, b) for a, b in adim["anahtar"])
+    e = adim.get("etiket")
+    istenen = [c for c, _t, _k in kolonlar]
+    lt, rt = {}, {}
+    for c in istenen:
+        if c in es:
+            lt[c], rt[c] = _anahtar_uyumla(sol[c].reset_index(drop=True), sag[es[c]].reset_index(drop=True), c, es[c])
+        elif e and c == e["ad"]:
+            lt[c] = pd.Series([e["sol"]] * len(sol), dtype=object) if e.get("sol") else sol[c].reset_index(drop=True)
+            rt[c] = pd.Series([e["sag"]] * len(sag), dtype=object)
+    lt, rt = pd.DataFrame(lt, index=range(len(sol))), pd.DataFrame(rt, index=range(len(sag)))
+    # (bos bir taraf ciktinin kolon tiplerini bozmasin: yalniz satiri olan taraflar eklenir)
+    parcalar = [p for p in (lt, rt) if len(p)] or [lt]
+    return pd.concat(parcalar, ignore_index=True)[istenen] if len(parcalar) > 1 else parcalar[0].reset_index(drop=True)[istenen]
+
+
 def birlestir_pandas(sol, sag, adim, kolonlar):
     """Adimin ciktisi (pandas). kolonlar: cikti_kolonlari'nin (istenen kismi). Bos anahtar ESLESMEZ (SQL gibi)."""
     import pandas as pd
+    if adim["tur"] == "altalta":
+        return _altalta_pandas(sol, sag, adim, kolonlar)
     sol_al = [(c, k) for c, t, k in kolonlar if t == "L"]
     sag_al = [(c, k) for c, t, k in kolonlar if t == "R"]
     if adim["tur"] == "capraz":
@@ -573,6 +683,8 @@ def olc_pandas(sol, sag, adim, cikti_kolon):
     """Denetim olculeri (pandas): SQL yoluyla ayni yapi. Ciktiyi kurmadan, anahtar sayimlariyla hesaplar."""
     if adim["tur"] == "capraz":
         return _sonuc_kur(int(len(sol)), 0, int(len(sag)), 0, int(len(sag)), int(len(sol)) if len(sag) else 0, int(len(sol)) * int(len(sag)), cikti_kolon)
+    if adim["tur"] == "altalta":
+        return _sonuc_kur(int(len(sol)), 0, int(len(sag)), 0, int(len(sag)), int(len(sol)), int(len(sol)) + int(len(sag)), cikti_kolon)
     lk, rk = _anahtar_tablolari(sol, sag, adim)
     anahtarlar = list(lk.columns)
     sol_bos = int(lk.isna().any(axis=1).sum())
@@ -646,6 +758,15 @@ def _df(veri, ref, gereken, limit, okunan):
 
 
 def _adim_girdileri(veri, adim, kolonlar, limit, okunan):
+    if adim["tur"] == "altalta":
+        # (yalniz istenen cikti kolonlari; hicbiri istenmiyorsa satir saymak icin ilk eslesme)
+        es = dict((a, b) for a, b in adim["anahtar"])
+        e = adim.get("etiket")
+        adlar = [c for c, _t, _k in kolonlar]
+        istenen = [c for c in adlar if c in es]
+        sol_al = istenen + ([e["ad"]] if e and not e.get("sol") and e["ad"] in adlar else [])
+        return (_df(veri, adim["sol"], _sirali(sol_al or [adim["anahtar"][0][0]]), limit, okunan),
+                _df(veri, adim["sag"], _sirali([es[c] for c in istenen] or [adim["anahtar"][0][1]]), limit, okunan))
     sol_al = [k for _c, t, k in kolonlar if t == "L"] + [p[0] for p in adim["anahtar"]]
     sag_al = [k for _c, t, k in kolonlar if t == "R"] + [p[1] for p in adim["anahtar"]]
     return (_df(veri, adim["sol"], _sirali(sol_al), limit, okunan),

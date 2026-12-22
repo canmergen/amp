@@ -397,7 +397,9 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
         if rk:
             _rkk, ro = _kolon_ozeti(veri, ref, rk)
             referans = {"tur": "kolon", "kolon": rk, "bicim": iskelet.bicim_bul(ro)}
-            if z.get("donem_sonu") is True:     # referans kolonundaki donemin BITIMI (pencereler donemi de kapsar)
+            # referans kolonundaki DONEMIN bitimi (pencereler donemi de kapsar). Yalniz YYYYAA donem kolonunda: gozlem TARIHI
+            # kolonunda kabul edilmez (gozlem gununun kalani pencereye girer: hedef sizintisi)
+            if z.get("donem_sonu") is True and referans["bicim"] == "yyyymm":
                 referans["sonu"] = True
         else:
             tarih = referans_tarihi(o)
@@ -422,6 +424,11 @@ def ne_yapar(veri, adim, ek=None):
     """Adimin ne yaptigi, duz Turkce, KODLA (adimin dogrulanmis seciminden)."""
     ek = ek or {}
     tip = B._tip(adim)
+    if tip == "birlestir" and adim["tur"] == "altalta":
+        e = adim.get("etiket")
+        return "%s ile %s satırları alt alta eklenir (eşleşen kolonlar: %s)%s." % (
+            B.ref_adi(veri, adim["sol"]), B.ref_adi(veri, adim["sag"]), ", ".join(p[0] if p[0] == p[1] else "%s = %s" % (p[0], p[1]) for p in adim["anahtar"]),
+            "; satırın hangi kaynaktan geldiği %s kolonunda yazar" % e["ad"] if e else "")
     if tip == "birlestir" and adim["tur"] == "capraz":
         return "%s ile %s çapraz birleşir: soldaki her satır sağdaki her satırla eşleşir (anahtarsız)." % (B.ref_adi(veri, adim["sol"]), B.ref_adi(veri, adim["sag"]))
     if tip == "birlestir":

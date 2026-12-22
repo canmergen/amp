@@ -301,12 +301,16 @@ def _turet_sql(t, vt, takma="T"):
     if t["tur"] == "sure":
         z = "%s.%s" % (takma, _guvenli(t["zaman"]))
         gun = _gun_sql(z, t["bicim"], vt)
-        if t["birim"] == "gun":
-            return "(%s - LAG(%s) %s)" % (gun, gun, _sira_bolme_sql(t, takma))
-        # dakika: once gun farki (kucuk sayi), sonra gun ici saniye farki; 60.0'a bolunur (ondalikli)
-        sn = _gun_ici_sn_sql(z, vt)
         b = _sira_bolme_sql(t, takma)
-        return "(((%s - LAG(%s) %s) * 86400 + (%s - LAG(%s) %s)) / 60.0)" % (gun, gun, b, sn, sn, b)
+        # ESIT AN: ayni kimligin ayni anda (ve ayni sira degerinde) birden cok islemi varsa hangisinin «once» oldugu bilinemez;
+        # o satirlarin HEPSINDE sure 0 sayilir (sonuc veritabanina ve satir sirasina bagli olmaz)
+        esit = "COUNT(*) OVER (PARTITION BY %s)" % ", ".join("%s.%s" % (takma, _guvenli(k)) for k in t["anahtar"] + [t["zaman"]] + t["sira"])
+        if t["birim"] == "gun":
+            fark = "(%s - LAG(%s) %s)" % (gun, gun, b)
+        else:       # dakika: once gun farki (kucuk sayi), sonra gun icindeki saniyelerin farki; 60'a ondalikli bolunur
+            sn = _gun_ici_sn_sql(z, vt)
+            fark = _bolum_sql("(%s * 86400 + (%s - LAG(%s) %s))" % (_genis_sayi("(%s - LAG(%s) %s)" % (gun, gun, b), vt), sn, sn, b), 60, vt)
+        return "CASE WHEN %s IS NULL THEN NULL WHEN %s > 1 THEN 0 ELSE %s END" % (z, esit, fark)
     if t["tur"] == "donem":
         if t.get("duzey") == "gun":
             if t["bicim"] == "tarih":
@@ -329,9 +333,14 @@ def _turet_pandas(df, t):
     if t["tur"] == "sure":
         gun = _gun_pandas(df[t["zaman"]], t["bicim"])
         if t["birim"] == "gun":
-            return gun - _sira_pandas(df, t, gun)
-        sn = _gun_ici_sn_pandas(df[t["zaman"]])
-        return ((gun - _sira_pandas(df, t, gun)) * 86400 + (sn - _sira_pandas(df, t, sn))) / 60.0
+            fark = gun - _sira_pandas(df, t, gun)
+        else:
+            sn = _gun_ici_sn_pandas(df[t["zaman"]])
+            fark = ((gun - _sira_pandas(df, t, gun)) * 86400 + (sn - _sira_pandas(df, t, sn))) / 60.0
+        # esit an (ayni kimlik, ayni zaman, ayni sira degeri): sure 0 (SQL ile ayni kural)
+        dolu = df[t["zaman"]].notna()
+        esit = df.duplicated(t["anahtar"] + [t["zaman"]] + t["sira"], keep=False) & dolu
+        return fark.where(~esit, 0.0).where(dolu)
     if t["tur"] == "donem":
         if t.get("duzey") == "gun":
             if t["bicim"] == "tarih":
@@ -358,7 +367,7 @@ def turet_metni(t):
         sira = "%s içinde %s sırasıyla%s" % (", ".join(t["anahtar"]), t["zaman"], (" (eşit zamanda %s)" % ", ".join(t["sira"])) if t["sira"] else "")
         if t["tur"] == "onceki":
             return "%s: bir önceki işlemin %s değeri (%s)" % (t["ad"], t["kolon"], sira)
-        return "%s: bir önceki işlemden bu yana geçen süre, %s (%s)" % (t["ad"], SURE_BIRIMLERI[t["birim"]], sira)
+        return "%s: bir önceki işlemden bu yana geçen süre, %s (%s; aynı anda birden çok işlem varsa 0)" % (t["ad"], SURE_BIRIMLERI[t["birim"]], sira)
     if t["tur"] == "donem":
         return "%s: %s kolonundan dönem (%s)" % (t["ad"], t["kolon"], "YYYYAAGG" if t.get("duzey") == "gun" else "YYYYAA")
     if t["tur"] == "segment":
@@ -848,9 +857,26 @@ def _gun_ici_sn_sql(kolon, vt):
     """Zaman damgasinin GUN ICINDEKI saniyesi (0 - 86399; saniyenin kesri atilir)."""
     if vt == "Oracle":
         return "TO_NUMBER(TO_CHAR(%s, 'SSSSS'))" % kolon
+    # (kolon DATE tipindeyse SQL Server DATEPART(HOUR ...) ve PostgreSQL EXTRACT(HOUR ...) hata verir: once zaman damgasina cevrilir)
     if vt in _UST:
-        return "(DATEPART(HOUR, %s) * 3600 + DATEPART(MINUTE, %s) * 60 + DATEPART(SECOND, %s))" % (kolon, kolon, kolon)
-    return "(EXTRACT(HOUR FROM %s) * 3600 + EXTRACT(MINUTE FROM %s) * 60 + FLOOR(EXTRACT(SECOND FROM %s)))" % (kolon, kolon, kolon)
+        k = "CAST(%s AS DATETIME2)" % kolon
+        return "(DATEPART(HOUR, %s) * 3600 + DATEPART(MINUTE, %s) * 60 + DATEPART(SECOND, %s))" % (k, k, k)
+    k = "CAST(%s AS TIMESTAMP)" % kolon
+    return "(EXTRACT(HOUR FROM %s) * 3600 + EXTRACT(MINUTE FROM %s) * 60 + FLOOR(EXTRACT(SECOND FROM %s)))" % (k, k, k)
+
+
+def _genis_sayi(ifade, vt):
+    """Gun farki saniyeye cevrilmeden once 64 bit sayiya alinir (SQL Server'da INT x 86400, 68 yili asan farkta tasar)."""
+    return ("CAST(%s AS BIGINT)" % ifade) if vt in _UST else ifade
+
+
+def _bolum_sql(ifade, bolen, vt):
+    """Ondalikli bolme: Spark'ta DOUBLE (yoksa DECIMAL 6 haneye yuvarlar), SQL Server'da FLOAT, digerlerinde «/ N.0»."""
+    if vt == "Spark":
+        return "(CAST(%s AS DOUBLE) / %d)" % (ifade, bolen)
+    if vt in _UST:
+        return "(CAST(%s AS FLOAT) / %d)" % (ifade, bolen)
+    return "(%s / %d.0)" % (ifade, bolen)
 
 
 def _ref_saatli(referans):
@@ -869,7 +895,7 @@ def _sn_fark_sql(adim, vt):
         an = "(%s * 86400.0 + %s)" % (_gun_sql(olay_k, z["bicim"], vt), olay_sn)
         return "(MAX(%s) OVER (PARTITION BY %s) - %s)" % (an, ", ".join("K.%s" % _guvenli(k) for k in adim["anahtar"]), an)
     ref_sn = _gun_ici_sn_sql("K.%s" % _guvenli(z["referans"]["kolon"]), vt) if _ref_saatli(z["referans"]) else "0"
-    return "(%s * 86400 + (%s - %s))" % (_gun_fark_sql(adim, vt), ref_sn, olay_sn)
+    return "(%s * 86400 + (%s - %s))" % (_genis_sayi(_gun_fark_sql(adim, vt), vt), ref_sn, olay_sn)
 
 
 def _gun_fark_sql(adim, vt):
