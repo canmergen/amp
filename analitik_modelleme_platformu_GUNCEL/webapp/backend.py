@@ -47,6 +47,8 @@ GORSELLER = {
     "tasarim_tahtasi": "excalidraw.png",
     "degiskenler":     "degiskenler.png",
     "ozet":            "ozet.png",
+    # Sohbet cizimi: suruklenen yuvarlak ASISTAN dugmesi ve Ana Sayfa'daki sohbet kartlari (sol bardaki «Model Sohbeti»
+    # satiri kaldirildi). "katiple_sohbet" artik kullanilmiyor; eski on yuz istegi kirilmasin diye duruyor.
     "model_sohbeti":   "model_sohbeti.png",
     "katiple_sohbet":  "katiple_sohbet.png",
     "gorunum":         "gorunum.png",
@@ -57,7 +59,7 @@ GORSELLER = {
     # Ana Sayfa'nın üst bölümündeki görsel
     "anasayfa_aciklama": "anasayfa_aciklama.png",
     # ROBOT HER YERDE AYNI GORSEL (robot_head.png): sohbetteki avatar (ilk mesajda, normal konusmada,
-    # arkada is surerken) ve soldaki suruklenen Platform Rehberi dugmesi. On yuz hepsini "robot"
+    # arkada is surerken) ve asistan sohbetindeki mesaj gorseli (suruklenen dugmenin gorseli "model_sohbeti"dir). On yuz hepsini "robot"
     # anahtarindan ister; eski anahtarlar (karsilama, bot, dusunme, rehber) da ayni dosyayi verir.
     # Asistan sohbetinde KULLANICININ mesajlarinin yanindaki yuz: 5 sutun x 3 satir yuzden olusan tek gorsel; on yuz
     # sayfa her yuklendiginde icinden rastgele bir yuzu keser (app.js: rehberKur, KISI_IZGARA).

@@ -4252,7 +4252,6 @@ mark.dg-acik-yeni { background: transparent; color: inherit; text-decoration: un
 }
 #sol-bar .ust-sekme > .guncelleme-rozet,
 #sol-bar .ust-kume-ad > .guncelleme-rozet { margin-left: auto; }
-#sol-bar .ust-kume-ad[aria-expanded="true"] > .guncelleme-rozet { display: none; }
 #sol-bar .guncelleme-rozet + svg.ok { margin-left: 6px; }
 /* Dikey düğmede (180° döndürülmüş) görünürde sağ üst köşe. */
 .dg-dikey { position: relative; }
@@ -8965,4 +8964,4 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 13%; }
 .kts-kanit-zayif { margin-left: 4px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sbac3eaeb0d; }
+:root { --amp-stil-surum: s7bc5789b3a; }

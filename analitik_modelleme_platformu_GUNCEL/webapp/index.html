@@ -64,7 +64,8 @@
          validasyon, model sonucu), DEĞİŞKENLER (kendi seçim paneliyle: Veri ve
          Sözlük, Dağılım ve SFA, Değişken Kontrolleri) ve ÖZET (doküman). İki analiz kutusu .analiz-sekme
          sınıfını taşır: sekme mantığı (aktif, çizim) o sınıfa bağlı.
-         GÖSTERGE PANELİ ayrı blok. Asistan sohbetinin sol barda satırı YOK: her sayfada görünen
+         GÖSTERGE PANELİ ayrı blok. «Model Sohbeti» satırı KALDIRILDI: açık çalışmanın modeli de
+         asistana sorulur. Asistan sohbetinin sol barda satırı YOK: her sayfada görünen
          sürüklenebilir yuvarlak düğmeyle açılır (app.js: rehberKur). -->
     <nav id="ust-sekmeler" aria-label="Sayfalar">
       <!-- ANA SAYFA: MODEL PLATFORMU kümesinin üstünde ayrı satır; kendi
@@ -75,21 +76,15 @@
       <!-- Çalışma Alanları: ortasında bölüm adı olan çizgi; altında Model
            Platformu kümesi ve kilitli alanlar. -->
       <div class="sol-bolum-ayrac" role="separator"><span>Çalışma Alanları</span></div>
-      <!-- MODEL PLATFORMU: başta kapalı; başlığa basınca içindeki sayfalar
-           açılır ve Model Akışı seçilir, yeniden basınca kapanır; dışındaki
-           bir sayfaya geçilince kendiliğinden kapanır (app.js: kumeAcKapa,
-           kumeleriEsle). -->
-      <div class="ust-kume acilir">
-        <button class="ust-kume-ad" type="button" aria-expanded="false"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8 4.5v9l-8 4.5-8-4.5V7z"></path><path d="M4 7l8 4.5L20 7M12 11.5V21"></path></svg>Model Platformu<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+      <!-- MODEL PLATFORMU: HER ZAMAN AÇIK (içindeki sayfalar sol barda hep
+           görünür; küme kapanmaz). Başlığa basınca, kümenin dışındaki bir
+           sayfadaysa Model Akışı açılır (app.js: kumeAcKapa, kumeleriEsle). -->
+      <div class="ust-kume acilir acik">
+        <button class="ust-kume-ad" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l8 4.5v9l-8 4.5-8-4.5V7z"></path><path d="M4 7l8 4.5L20 7M12 11.5V21"></path></svg>Model Platformu</button>
         <button class="ust-sekme" data-ust="akis" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><path d="M6.5 10v4a3 3 0 0 0 3 3H14"></path></svg>Model Akışı<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
         <button class="ust-sekme analiz-sekme" data-tab="ozet" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 17.5a9 9 0 1 1 17 0"></path><path d="M12 13.5l4.5-4.5"></path><circle cx="12" cy="13.5" r="1.3"></circle><path d="M3 20.5h18"></path></svg>Model Karnesi<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
         <button class="ust-sekme analiz-sekme" data-tab="degisken" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg>Model Değişkenleri<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
         <button class="ust-sekme" data-ust="dokuman" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6M8 13h8M8 17h6"></path></svg>Model Özeti<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
-        <!-- MODEL SOHBETİ (model platformu içi, çalışmaya bağlı sohbet): içerik
-             hazırlanana kadar kilitli. Aşağıdaki ayrı Katip'le Sohbet
-             alanından farklıdır. -->
-        <button class="ust-sekme kapali" data-ust="model_sohbet" type="button" aria-disabled="true"
-                title="Model Sohbeti henüz kapalı: hazırlanıyor"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>Model Sohbeti<svg class="kilit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></button>
       </div>
       <div class="ust-kume tekli">
         <button class="ust-sekme" data-ust="dashboard" type="button"><svg class="ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>Gösterge Paneli</button>
@@ -282,10 +277,10 @@
               kararlar sizin onayınızla uygulanır.</p>
           </article>
           <article class="as-kart" data-ayrinti="sohbet" role="button" tabindex="0" aria-expanded="false">
-            <img class="as-kart-ikon" data-as-ikon="katiple_sohbet" alt="">
+            <img class="as-kart-ikon" data-as-ikon="model_sohbeti" alt="">
             <h3>Asistanla Sohbet</h3>
-            <p>Her sayfadaki yuvarlak düğmeyle açılır: platformu, bulunduğunuz ekranı ya da
-              genel bir konuyu sorun. Yalnız konuşur; işlem yapmaz.</p>
+            <p>Her sayfadaki yuvarlak düğmeyle açılır: platformu, bulunduğunuz ekranı, açık
+              çalışmanın modelini ya da genel bir konuyu sorun. Yalnız konuşur; işlem yapmaz.</p>
           </article>
           <article class="as-kart" data-ayrinti="gosterge" role="button" tabindex="0" aria-expanded="false">
             <img class="as-kart-ikon" data-as-ikon="gosterge_paneli" alt="">
@@ -574,10 +569,10 @@
                 <h3>Model Özeti</h3>
                 <p>Künye ve 20 bölümden oluşan model dokümanı. Akışın son durumundan her açılışta yeniden üretilir, eksik bölümler ayrıca listelenir ve Word olarak indirilir.</p>
               </div>
-              <div class="as-sayfa kapali">
+              <div class="as-sayfa">
                 <img class="as-sayfa-ikon" data-as-ikon="model_sohbeti" alt="">
-                <h3>Model Sohbeti <span class="as-rozet">Hazırlanıyor</span></h3>
-                <p>Açık çalışmanın verisi, kararları ve sonuçları üzerine yapay zekâ ile sohbet.</p>
+                <h3>Model Üzerine Sohbet</h3>
+                <p>Açık çalışmada yapılanları ve kurulan modelin sonuçlarını asistana sorun: her sayfadaki yuvarlak düğmeyle açılır. Sayıları çalışmanın kaydından okur; kendisi hesap yapmaz.</p>
               </div>
             </div>
           </section>
@@ -612,7 +607,8 @@
           <header class="as-ayrinti-bas">
             <h2 class="as-bolum-baslik">Asistanla Sohbet</h2>
             <p class="as-ayrinti-giris">Platformu anlatır (adımlar, amaçları, analizler, hesaplar, ölçüler),
-            bulunduğunuz ekranı bilir (açık tablo, açık pano) ve genel soruları cevaplar. Gösterge
+            bulunduğunuz ekranı bilir (açık tablo, açık pano), açık çalışmada yapılanları ve kurulan modelin
+            sonuçlarını çalışmanın kaydından okuyup anlatır ve genel soruları cevaplar. Gösterge
             Paneli'nde açık panonun kartlarını kodun hesapladığı sayılarla yorumlar; kendisi hesap yapmaz.
             Platform dışı cevabı «Genel bilgi» diye etiketler. İşlem yapmaz, hiçbir şeyi değiştirmez. Her
             sayfada görünen yuvarlak düğmeyle açılır; pencereyi «Büyüt» ile ekrana yayabilirsiniz.</p>
@@ -711,4 +707,4 @@
 
 </div>
 <!-- DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) -->
-<span id="amp-html-surum" data-surum="h6004131467" hidden></span>
+<span id="amp-html-surum" data-surum="h23070fa308" hidden></span>

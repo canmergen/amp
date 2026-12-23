@@ -29,8 +29,8 @@ Ham veriden final modele kadar model geliştirme sürecini tek ve izlenebilir bi
 | `gosterge_paneli` | `gosterge_paneli.png` | Sol bar: Model Karnesi ve Gösterge Paneli |
 | `degiskenler` | `degiskenler.png` | Sol bar: Model Değişkenleri |
 | `ozet` | `ozet.png` | Sol bar: Model Özeti |
-| `model_sohbeti` | `model_sohbeti.png` | Sol bar ve Ana Sayfa: Model Sohbeti |
-| `katiple_sohbet` | `katiple_sohbet.png` | Sol bar ve Ana Sayfa: Asistanla Sohbet |
+| `model_sohbeti` | `model_sohbeti.png` | Yuvarlak asistan düğmesi; Ana Sayfa: «Asistanla Sohbet» ve «Model Üzerine Sohbet» kartları |
+| `katiple_sohbet` | `katiple_sohbet.png` | Artık kullanılmıyor (asistan `model_sohbeti` çizimini kullanır) |
 | `gorunum` | `gorunum.png` | Sol bar: Görünüm düğmesi |
 | `arsiv` | `arsiv.png` | Sol bar: Arşiv |
 | `yeni_calisma` | `yeni_calisma.png` | Sol bar: Yeni Çalışma |
@@ -311,9 +311,8 @@ sistemin serifsiz fontu (Segoe UI, Arial) kullanılır.
   - Model Karnesi
   - Model Değişkenleri (Veri ve Sözlük, Dağılım ve SFA, Değişken Kontrolleri)
   - Model Özeti
-  - Model Sohbeti (kapalı)
-- Sayfa satırları kartsız, düz liste; satırlarda ok yok (ok yalnız açılıp
-  kapanan Model Platformu başlığında ve Arşiv'de). Model Platformu'nun
+- Sayfa satırları kartsız, düz liste; satırlarda ok yok (ok yalnız
+  Arşiv'de; Model Platformu kümesi hep açıktır, başlığında ok yoktur). Model Platformu'nun
   alt sayfaları içeride, ağaç çizgisiyle bağlı: başlığın altından inen
   dikey siyah çizgi son alt sayfanın ortasında biter, her alt sayfaya
   çizgi üstündeki küçük boş düğümden kısa yatay kol uzanır; seçili alt
@@ -7814,3 +7813,12 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Bilinen sınırlar.** Canlı Dataiku'da denenmedi; çok büyük tabloda (milyarlarca satır) tarif işinin başka tablodan kolon alan görünümle süresi ölçülmedi. Pandas ön izlemesinde kolon alınan tablo 2.000.000 satırdan büyükse eşleşmeler eksik kalır (kapsam «tam değil» yazar; Spark işi tamamını okur). «Kimlik × Dönem İskeleti» (`iskelet.py`) tabloyu hâlâ kaynak haliyle okur: iskeletin kolonu yeni bir kolonsa denetimi okuyamaz (bu değişiklikten önce de böyleydi). Yön önerisi yalnız eşleşme ölçümü yapılmışsa çıkar.
 - **Testler.** Sunucu: `ekle_ic_test` 12 (seçenek: doğrulama, pandas = gerçek yerel Spark = adımları sırayla uygulayan bağımsız hesap, altı adım sırası), `hazir_birlesim_test` 19 (hazırlanmış tablo: pandas = yerel Spark = elle hesap; özetleme ve birleştirme adımları; tarif, iş isteği, örneklem; reçetenin kendisi dataiku taklidiyle uçtan uca; kodla plan yeni kolonları kullanır ve planın tarifi Spark = pandas), `yon_test` 13 (gerçek ölçümle: önerinin çıktığı ve çıkmadığı durumlar, uygulama, nedeniyle durma). Güncellenen: `denetci_test` 30 (7. madde: yeni kolon plana girer; bozuk tanım nedeniyle durur), `yeni_kolon_test` 14. Ekran: `ekle3_ui.js` 13 (çipler, kayıt, «Ne zaman», yön önerisi, uygulama ve mesaj; adım yüksekliği değişmez), `ekle_ui.js` 26 (satır listeleri güncellendi).
 - **Tam tur (birleştirmeden sonra).** Sunucu: 120 test dosyasının 120'si hatasız (112 hafif + 8 ağır model testi; `model_cift_test` ve `olcut_test` ötekilerle aynı anda koşarken zaman aşımına düştü, tek başına geçti: 14 ve 20). Ekran: 109 dosya, 2.813 kontrol, 0 hata.
+
+## Sol bar: «Model Platformu» hep açık; «Model Sohbeti» kalktı, model asistana sorulur
+
+- **«Model Platformu» kümesi her zaman açıktır** (`index.html`: `.ust-kume.acilir.acik`; `app.js`: `kumeAyarla`, `kumeleriEsle`, `kumeAcKapa`). İçindeki sayfalar (Model Akışı, Model Karnesi, Model Değişkenleri, Model Özeti) sol barda hep görünür; küme başlıktan ya da başka bir sayfaya geçilince kapanmaz. Başlıktaki açılır / kapanır oku kaldırıldı. Başlığa basınca, kümenin dışındaki bir sayfadaysa Model Akışı açılır; içindeyken bir şey değişmez. Sol barın ölçeği zaten açık hâle göre hesaplanıyordu: sayfa değiştirince barın ve kümenin boyu değişmez. «Model Değişkenleri» güncelleme rozeti artık yalnız kendi satırında görünür (başlıkta ayrıca yazılmaz).
+- **«Model Sohbeti» satırı kaldırıldı** (kilitli, «hazırlanıyor» diye duran satır). Kurulan model ayrı bir sayfada değil, her sayfadaki yuvarlak ASİSTAN düğmesinde sorulur.
+- **Asistan düğmesinin görseli sohbet çizimidir** (`GORSELLER["model_sohbeti"]`; eski «Model Sohbeti» satırının çizimi). Yuvarlağın içine sığdırılır (`object-fit: contain`, 7 px iç boşluk). Robotun görseli (`robot`) yalnız sohbetteki asistan mesajlarının yanında kalır; «görsel ayarı»ndaki robot kesimi de yalnız onu değiştirir. Ana Sayfa'da «Asistanla Sohbet» kartı aynı çizimi kullanır; Model Platformu ayrıntısındaki beşinci kart «Model Üzerine Sohbet» oldu (kart sayısı ve düzen aynı).
+- **Asistan açık çalışmanın modelini bilir** (`rehber.calisma_parcasi`). Her soruda «AÇIK ÇALIŞMADA YAPILANLAR» bölümü gider: çalışmanın künyesi ve tamamlanan / şu anki her adımda kayıttan okunan satırlar (model karşılaştırması, final modelin set bazlı performansı, seçilen ve elenen değişken sayıları, stabilite, SFA ...) ile henüz yapılmayan adımların listesi. Bilgi `calisma_ozeti.py`'den gelir: dil modeli yoktur, hiçbir şey hesaplanmaz, sayılar Model Özeti'nin aynı alanlarından okunur (Notlar'daki «Çalışma Özeti Ekle» ve tahtadaki «Çalışmadan Çiz» ile aynı kaynak). En çok `CALISMA_SINIRI` = 6.000 harf. Talimata «MODEL VE ÇALIŞMA SORULARI» kuralı eklendi: bu bölümden cevapla, adımı numarasıyla söyle, sayıları aynen yaz, tamamlanmamış adımın sonucunu uydurma. **Çift dikiş:** çalışmanın satırlarında sayı varsa cevaptaki sayılar verilen bilgiyle karşılaştırılır (`sayi_denetimi`; önceden yalnız ekran verisi varken yapılırdı); bilgide olmayan sayı mesajın altında işaretlenir. Sayısal sonucu olmayan yeni çalışmada denetim eskisi gibi kapalıdır.
+- **Bilinen sınırlar.** Gerçek dil modeli çağrısı yapılmadı. Asistan çalışmanın özet satırlarını bilir; tek tek değişkenlerin SFA sonuçlarını, katsayıları ya da grafikleri bilmez (bunlar özet satırlarında yoktur). Sohbet çiziminin gerçek dosyası bu ortamda yok: yuvarlağa sığması benzer oranlı bir sınama görseliyle denendi.
+- **Testler.** Sunucu: `asistan_model_test` 10 (çalışma bilgisi kayıttaki satırların aynısı; sınır; bilgi bölümü; kayıttaki sayıyı yazan cevapta işaret yok, uydurma sayı işaretlenir; talimat; durum değişmez), `rehber_test` 21, `asistan_test` 69. Ekran: `kume_ui.js` 11 (küme her sayfada açık, başlık kapatmaz, barın boyu değişmez; «Model Sohbeti» satırı yok; düğmenin görseli ve sığması; karşılama metni; Ana Sayfa kartları).

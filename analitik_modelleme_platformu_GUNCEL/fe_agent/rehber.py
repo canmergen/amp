@@ -53,7 +53,10 @@ KONUŞURSUN.
    yapıldığı ve amacı; kullanılan kontroller, analizler, hesaplar, dönüşümler ve
    ölçüler (IV, WoE, C-value, Gini, PSI, şans ihtimali, uyum gibi); ekrandaki
    terimlerin anlamı; kodun ve dil modelinin kararlarının neye dayandığı;
-   çalışmanın o anki durumu; ve ŞU AN EKRANDA bölümünde verilenler (açık sayfa,
+   çalışmanın o anki durumu; AÇIK ÇALIŞMADA YAPILANLAR bölümünde verilenler
+   (kullanıcının açık çalışmasında her adımda ne yapıldığı ve KURULAN MODEL:
+   model karşılaştırması, final modelin performansı, seçilen ve elenen değişken
+   sayıları, stabilite); ve ŞU AN EKRANDA bölümünde verilenler (açık sayfa,
    açık tablo, açık pano ve kartlarının sayıları). Kullanıcı «burada», «bu
    ekranda», «bu tablo», «bu pano», «bu grafik» derse ŞU AN EKRANDA bölümüne bak.
 2) "genel" - PLATFORM DIŞI: genel bilgi, istatistik ve modelleme kavramları,
@@ -75,6 +78,14 @@ KURALLAR:
   («İş akışında ise ... adımındasınız: ...»). En sonda o sayfada sorabileceği
   bir iki şeyi öner (ör. «Bir notu çevirmek ya da özetlemek isterseniz
   sorabilirsiniz»).
+- MODEL VE ÇALIŞMA SORULARI: kullanıcı «modelim», «bu model», «bu çalışma»,
+  «model nasıl çıktı», «performansı ne», «kaç değişken seçildi», «şu adımda ne
+  oldu» gibi bir şey sorarsa AÇIK ÇALIŞMADA YAPILANLAR bölümünden cevapla: bilginin
+  hangi adımdan geldiğini numarasıyla söyle ve sayıları oradaki gibi AYNEN yaz.
+  Yorum yaparken (ör. eğitim ile test sonucunun yakınlığı, baz modelle zengin
+  modelin farkı, kayma gösteren değişkenler) yalnız orada yazan sayıları kıyasla.
+  O bölümde OLMAYAN bir sonucu uydurma: adım henüz tamamlanmadıysa «bu adım henüz
+  tamamlanmadı; sonucu bende yok» de ve sonucun hangi adımda oluşacağını söyle.
 - "ic" cevabında YALNIZ sana verilen BİLGİ bölümüne dayan. Bilgide olmayan bir
   şeyi uydurma, tahmin etme; o zaman "Bu bilgi bende yok." de ve bilgide olan en
   yakın konuyu söyle. Platform ya da kullanıcının verisi hakkında genel
@@ -619,7 +630,8 @@ SAYFA_BILGISI = (
      "Ana Sayfa platformun giriş sayfasıdır ve iş akışının bir adımı değildir. Beş kart vardır; karta basınca o alanın "
      "ne işe yaradığı açılır: Model Platformu (adım adım iş akışı; beş faz: Çalışma Kurulumu, Değişken Mühendisliği, "
      "Veri Anlama ve Hazırlama, Değişken Değerlendirme, Modelleme ve Finalizasyon), Asistanla Sohbet (bu sohbet: "
-     "platformu, açık ekranı ve genel konuları anlatır; işlem yapmaz), "
+     "platformu, açık ekranı, açık çalışmada yapılanları ve kurulan modelin sonuçlarını, genel konuları anlatır; işlem "
+     "yapmaz; ayrı bir «Model Sohbeti» sayfası yoktur, model de bu sohbette sorulur), "
      "Gösterge Paneli (tablolardan analiz kartlarıyla pano kurma), Notlar (kişisel notlar, dil modeli yardımıyla) ve "
      "Tasarım Tahtası (kutu ve oklarla şema çizme). Alanlara sol menüden geçilir.", "anasayfa"),
     ("Kaynak Tablolar sayfası: tablo sekmesi, bloklar ve bölümler", "kaynak tablolar sekme blok bolum yapilandirma genel bakis tanimlar duzenleme orneklem onayla simdilik gec",
@@ -837,10 +849,43 @@ def _durum_parcasi(durum):
     return " ".join(par)
 
 
-def bilgi_kur(durum, soru, sinir=BILGI_SINIRI, ekran_metni="", sayfa=None):
-    """Dil modeline verilecek bilgi: is akisinin ozeti (her zaman), o anki adim ve durum (her zaman), EKRAN bilgisi
-    (verildiyse; ekran_parcasi), soruyla en ilgili parcalar (sozcuk eslesmesi; sinira kadar). sayfa: acik sayfanin
-    kodu; o sayfanin bilgi parcalari one alinir. Doner: (metin, kullanilan parca basliklari)."""
+CALISMA_SINIRI = 6000         # «AÇIK ÇALIŞMADA YAPILANLAR» bolumunun en cok harfi
+
+
+def calisma_parcasi(durum, sinir=CALISMA_SINIRI):
+    """ACIK CALISMADA YAPILANLAR (asistan KURULAN MODEL uzerine konusabilsin): calismanin kunyesi ve tamamlanan / su anki
+    her adimda kayittan okunan «yapilanlar» (calisma_ozeti.py: dil modeli YOK; sayilar Model Ozeti'nin ayni alanlarindan;
+    hicbir sey hesaplanmaz). Doner: (metin, veri_var): veri_var, adimlarin yapilanlarinda en az bir SAYI varsa True (o
+    zaman cevaptaki sayilar verilen bilgiyle denetlenir; sayisi olmayan yeni calismada denetim eskisi gibi kapalidir).
+    Calisma yoksa / okunamazsa ("", False)."""
+    if not isinstance(durum, dict) or not durum:
+        return "", False
+    try:
+        from fe_agent import calisma_ozeti as CO
+        agac = CO.fazlar(durum)
+        satirlar = ["Genel: " + "; ".join(CO.kunye(durum, agac=agac))]
+        sayili = False
+        for f in agac:
+            for a in f["adimlar"]:
+                if a["yapilanlar"]:
+                    sayili = sayili or any(ch.isdigit() for s_ in a["yapilanlar"] for ch in s_)
+                    satirlar.append("%s %s (%s): %s" % (a["kod"], a["baslik"], "şu anki adım" if a["hal"] == "aktif" else "tamamlandı", "; ".join(a["yapilanlar"])))
+        sirada = [a["kod"] for f in agac for a in f["adimlar"] if a["hal"] == "sirada"]
+        if sirada:
+            satirlar.append("Henüz yapılmayan adımlar (sonuçları yok): %s." % ", ".join(sirada))
+    except Exception:           # pylint: disable=broad-except
+        return "", False
+    metin = "\n".join(satirlar)
+    return (metin if len(metin) <= sinir else metin[:sinir - 1].rstrip() + "…"), sayili
+
+
+def bilgi_kur(durum, soru, sinir=BILGI_SINIRI, ekran_metni="", sayfa=None, calisma_metni=None):
+    """Dil modeline verilecek bilgi: is akisinin ozeti (her zaman), o anki adim ve durum (her zaman), ACIK CALISMADA
+    YAPILANLAR (calisma_parcasi; calisma_metni verilmediyse burada kurulur), EKRAN bilgisi (verildiyse; ekran_parcasi),
+    soruyla en ilgili parcalar (sozcuk eslesmesi; sinira kadar). sayfa: acik sayfanin kodu; o sayfanin bilgi parcalari
+    one alinir. Doner: (metin, kullanilan parca basliklari)."""
+    if calisma_metni is None:
+        calisma_metni = calisma_parcasi(durum)[0]
     ozet, adimlar, aktif_metin = _akis_parcalari(durum)
     parcalar = list(adimlar)
     parcalar += [{"baslik": b, "anahtar": a, "metin": m} for b, a, m in KAVRAMLAR + KURAL_URETIM]
@@ -862,6 +907,8 @@ def bilgi_kur(durum, soru, sinir=BILGI_SINIRI, ekran_metni="", sayfa=None):
         return v + (2.0 if p.get("aktif") else 0.0)
     sirali = sorted(parcalar, key=lambda p: -puan(p))
     bas = "İŞ AKIŞI (bütün fazlar ve adımlar):\n%s\n\nŞU ANKİ DURUM: %s %s" % (ozet, aktif_metin, _durum_parcasi(durum))
+    if calisma_metni:
+        bas += "\n\nAÇIK ÇALIŞMADA YAPILANLAR (çalışmanın kaydından; sayıları kod yazdı):\n" + calisma_metni
     if ekran_metni:
         bas += "\n\nŞU AN EKRANDA:\n" + ekran_metni
     kalan = sinir - len(bas)
@@ -1303,7 +1350,10 @@ def cevapla(durum, mesaj, gecmis=None, ozet=None, ekran=None, kullanici=None):
         return {"cevap": "Sorunuzu yazın.", "konu_disi": False, "genel": False, "kaynak": [], "yeni_sayilar": []}
     onceki_sorular = " ".join(str((g or {}).get("metin") or "") for g in (gecmis or [])[-2:] if isinstance(g, dict) and g.get("rol") == "kullanici")
     ekran_metni, sayfa, veri_var = ekran_parcasi(durum, ekran, mesaj, kullanici)
-    bilgi, adlar = bilgi_kur(durum, mesaj + " " + onceki_sorular, ekran_metni=ekran_metni, sayfa=sayfa)
+    # ACIK CALISMA (kurulan model): yapilanlar yazildiysa cevaptaki sayilar da denetlenir (cift dikis)
+    calisma_metni, calisma_var = calisma_parcasi(durum)
+    veri_var = veri_var or calisma_var
+    bilgi, adlar = bilgi_kur(durum, mesaj + " " + onceki_sorular, ekran_metni=ekran_metni, sayfa=sayfa, calisma_metni=calisma_metni)
     onceki = _gecmis_metni(gecmis)
     istek = "%s\n\n%s%s%s" % (llm._veri_blogu("BİLGİ:", bilgi),          # pylint: disable=protected-access
                               (llm._veri_blogu("ÖNCEKİ KONUŞMALARIN ÖZETİ:", ozet) + "\n\n") if ozet else "",   # pylint: disable=protected-access

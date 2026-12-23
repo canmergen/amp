@@ -182,7 +182,7 @@ saydamKirp(GORSEL.kurumLogo, src => { katipLogoEl.src = src; },
    çizim gelene kadar o yer boş kalır, sonra çizim aynı boyda yerine
    geçer; yüklenemezse yer boş kalır. Kenarlardaki saydam ve beyaz
    boşluk kırpılır. Aynı görsel birden çok
-   satırda kullanılabilir: Model Sohbeti ile Katip'le Sohbet aynı, Model
+   satırda kullanılabilir: Model
    Göstergeleri ile Gösterge Paneli aynı çizimi kullanır. */
 const SOL_BAR_IKONLARI = [
     ['#sol-bar .ust-sekme[data-ust="anasayfa"] > svg.ikon', "anasayfa"],
@@ -191,7 +191,6 @@ const SOL_BAR_IKONLARI = [
     ['#sol-bar .ust-sekme[data-tab="ozet"] > svg.ikon', "gosterge_paneli"],
     ['#sol-bar .ust-sekme[data-tab="degisken"] > svg.ikon', "degiskenler"],
     ['#sol-bar .ust-sekme[data-ust="dokuman"] > svg.ikon', "ozet"],
-    ['#sol-bar .ust-sekme[data-ust="model_sohbet"] > svg.ikon', "model_sohbeti"],
     ['#sol-bar .ust-sekme[data-ust="dashboard"] > svg.ikon', "gosterge_paneli"],
     ['#sol-bar .ust-sekme[data-ust="notlar"] > svg.ikon', "notlar"],
     ['#sol-bar .ust-sekme[data-ust="tasarim"] > svg.ikon', "tasarim_tahtasi"],
@@ -4834,8 +4833,7 @@ if (dgPanelEl) dgPanelEl.querySelectorAll("[data-alt]").forEach(b => {
    Model Değişkenleri'nin beş bölümünden her biri bir birimdir. Birimin
    içeriği her sunucu yanıtında bir imzaya indirgenir; imza, kullanıcının
    o bölümü en son GÖRDÜĞÜ imzadan farklıysa bölüm "yeni" sayılır. Sol
-   bardaki Model Değişkenleri satırının (Model Platformu kapalıyken
-   başlığının) zemini sayı yerine yavaşça kırmızılaşıp açılır; görünüm
+   bardaki Model Değişkenleri satırının zemini sayı yerine yavaşça kırmızılaşıp açılır; görünüm
    şeridindeki düğmelerde o görünümün sayısı durur.
    GÖRÜLDÜ: bölümün başlığı ekranda 0,1 sn göründüğünde; sayı her bölümde
    bir azalır, hepsi görülünce rozet kalkar.
@@ -4935,9 +4933,6 @@ function rozetleriCiz() {
     const yeni = yeniBirimler();
     rozetYaz(document.querySelector('#sol-bar .ust-sekme[data-tab="degisken"]'),
              yeni.length, "bölümde görülmemiş güncelleme");
-    /* Model Platformu kapalıyken sayı başlığında görünür (style.css). */
-    rozetYaz(document.querySelector("#sol-bar .ust-kume-ad"),
-             yeni.length, "bölümde görülmemiş güncelleme (Model Değişkenleri)");
     if (dgPanelEl) dgPanelEl.querySelectorAll("[data-alt]").forEach(b => {
         rozetYaz(b, yeni.filter(x => x.alt === b.dataset.alt).length,
                  "bölümde görülmemiş güncelleme");
@@ -6604,33 +6599,22 @@ document.addEventListener("keydown", e => {
     sayfaAc("anasayfa");
 })();
 
-/* MODEL PLATFORMU kümesi başta kapalı; başlığa basınca içindeki sayfalar
-   açılır ve Model Akışı seçilir (o an kümenin sayfalarından biri zaten
-   açıksa o kalır); yeniden basınca küme kapanır, açık sayfa değişmez.
-   Açılır kümeler açık sayfayı izler (kumeleriEsle): sol bardan ya da
-   başka bir yoldan kümenin dışındaki bir sayfaya geçilince küme kapanır,
-   içindeki bir sayfaya geçilince (Yeni Çalışma, Arşiv'den çalışma
-   açma) açılır. Yalnız sayfa değişince uygulanır: aynı sayfadayken
-   başlıktan kapatılan küme kendiliğinden yeniden açılmaz. */
-function kumeAyarla(kume, acik) {
-    kume.classList.toggle("acik", acik);
-    const ad = kume.querySelector(".ust-kume-ad");
-    if (ad) ad.setAttribute("aria-expanded", acik ? "true" : "false");
+/* MODEL PLATFORMU kümesi HER ZAMAN AÇIKTIR: içindeki sayfalar sol barda hep
+   görünür; küme başlıktan ya da başka bir sayfaya geçilince KAPANMAZ.
+   Başlığa basınca, kümenin dışındaki bir sayfadaysa Model Akışı açılır;
+   kümenin sayfalarından biri zaten açıksa bir şey değişmez. */
+function kumeAyarla(kume) {
+    kume.classList.add("acik");
 }
 function kumeIcindeMi(kume, sayfa) {
     return [...kume.querySelectorAll(".ust-sekme[data-ust]")]
         .some(b => UST_SAYFA[b.dataset.ust] === sayfa);
 }
-function kumeleriEsle(sayfa) {
-    document.querySelectorAll("#sol-bar .ust-kume.acilir").forEach(kume => {
-        const icerde = kumeIcindeMi(kume, sayfa);
-        if (kume.classList.contains("acik") !== icerde) kumeAyarla(kume, icerde);
-    });
+function kumeleriEsle() {
+    document.querySelectorAll("#sol-bar .ust-kume.acilir").forEach(kumeAyarla);
 }
 function kumeAcKapa(kume) {
-    const acik = !kume.classList.contains("acik");
-    kumeAyarla(kume, acik);
-    if (!acik) return;
+    kumeAyarla(kume);
     const akis = kume.querySelector('.ust-sekme[data-ust="akis"]');
     if (akis && !kumeIcindeMi(kume, acikSayfa())) akis.click();
 }
@@ -30546,7 +30530,7 @@ calismaAc();
     const dugme = elYap("button", "", "");
     dugme.id = "rehber-dugme";
     dugme.type = "button";
-    dugme.title = "Asistan: platformu, bulunduğunuz ekranı ya da genel bir konuyu sorun. Sürükleyerek taşıyabilirsiniz.";
+    dugme.title = "Asistan: platformu, bulunduğunuz ekranı, açık çalışmanın modelini ya da genel bir konuyu sorun. Sürükleyerek taşıyabilirsiniz.";
     dugme.setAttribute("aria-label", "Asistan sohbetini aç");
     /* TEMEL GÖRÜNÜM SATIR İÇİNDE: stil dosyası eski kalsa da (yalnız kod güncellendiyse) düğme yuvarlak,
        sabit ve en üstte görünür; stil dosyası yalnız inceltir. */
@@ -30556,15 +30540,19 @@ calismaAc();
         + "background:#ffffff;color:var(--kirmizi,#d0141a);box-shadow:0 4px 14px rgba(0,0,0,0.28);";
     dugme.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="pointer-events:none">'
         + '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>';
-    /* GÖRSEL: robotun görseli (backend.py: GORSELLER["robot"]; sohbetteki avatarla aynı) kırmızı halkalı yuvarlağın içinde.
-       Kenarlardaki boşluk kırpılır; görsel yüklenemezse çizgi simge kalır. */
-    saydamKirp(getWebAppBackendUrl("gorsel/robot"), src => {
+    /* DÜĞMENİN GÖRSELİ: SOHBET ÇİZİMİ (backend.py: GORSELLER["model_sohbeti"]; sol bardaki eski «Model Sohbeti» satırının
+       çizimi) kırmızı halkalı yuvarlağın içinde. Kenarlardaki boşluk kırpılır; çizim köşeleri yuvarlağa taşmasın diye
+       içeriden boşlukla sığdırılır. Görsel yüklenemezse çizgi simge kalır. */
+    solBarGorseli("model_sohbeti").then(src => {
         const g = new Image();
         g.alt = "";
         g.draggable = false;
-        g.style.cssText = "width:100%;height:100%;object-fit:contain;padding:3px;box-sizing:border-box;pointer-events:none;user-select:none;";
+        g.style.cssText = "width:100%;height:100%;object-fit:contain;padding:7px;box-sizing:border-box;pointer-events:none;user-select:none;";
         g.onload = () => { dugme.textContent = ""; dugme.appendChild(g); dugme.classList.add("gorselli"); };
         g.src = src;
+    }, () => { /* çizgi simge kalır */ });
+    /* ROBOTUN GÖRSELİ (backend.py: GORSELLER["robot"]): YALNIZ sohbetteki asistan mesajlarının yanındaki yuvarlak görsel. */
+    saydamKirp(getWebAppBackendUrl("gorsel/robot"), src => {
         yuzSrc.rehber = src;
         yuzleriYaz();
         /* (görsel ayarı: kırpılmış ham görsel saklanır; ayar varsa ondan kesilir) */
@@ -30572,7 +30560,7 @@ calismaAc();
         h_.onload = () => { robotHam = h_; robotYaz(); if (ayarPanel) ayarCiz(); };
         h_.src = src;
     }, () => { /* çizgi simge kalır */ }, true, false);
-    /* MESAJLARDAKİ YUVARLAK GÖRSELLER: asistanın mesajının SOLUNDA robotun görseli (düğmedekiyle aynı), kullanıcının
+    /* MESAJLARDAKİ YUVARLAK GÖRSELLER: asistanın mesajının SOLUNDA robotun görseli, kullanıcının
        mesajının SAĞINDA «kisiler» görselinden (people.png: KISI_IZGARA sütun × satır yüz) bir yüz. Kullanıcı bir yüz
        SEÇTİYSE («Görselimi Seç»; sunucuda kullanıcıya özel saklanır) hep o yüz gelir; seçmediyse yüz sayfa HER
        YÜKLENDİĞİNDE rastgele seçilir ve o yükleme boyunca aynı kalır. Görsel gelene kadar / gelmezse çizgi simge durur. */
@@ -30687,9 +30675,7 @@ calismaAc();
         const kesik = kesimMi(ayar.robot);
         try { yuzSrc.rehber = kesik ? kes(robotHam, 0, 0, robotHam.naturalWidth, robotHam.naturalHeight, ayar.robot, 200) : robotHam.src; } catch (e) { return; }
         yuzKesik.rehber = kesik;
-        const g = dugme.querySelector("img");
-        if (g) { g.src = yuzSrc.rehber; g.style.objectFit = kesik ? "cover" : "contain"; g.style.padding = kesik ? "0" : "3px"; }
-        yuzleriYaz(true);
+        yuzleriYaz(true);         /* (düğmenin görseli sohbet çizimidir: robot kesimi yalnız mesajlardaki görseli değiştirir) */
     }
     (function kisiSec() {
         const ham = new Image();
@@ -30722,7 +30708,7 @@ calismaAc();
     kapat.type = "button";
     bas.append(elYap("b", "", "Asistan"), temizle, buyut, kapat);
     const not = elYap("div", "rehber-not", "");
-    not.appendChild(elYap("span", "rehber-not-metin", "Platformu, bulunduğunuz ekranı ve genel konuları sorabilirsiniz. İşlem yapmaz, hiçbir şeyi değiştirmez."));
+    not.appendChild(elYap("span", "rehber-not-metin", "Platformu, bulunduğunuz ekranı, açık çalışmanın modelini ve genel konuları sorabilirsiniz. İşlem yapmaz, hiçbir şeyi değiştirmez."));
     /* «Görselimi Seç» (herkes): kullanıcı sohbette kendi mesajlarının yanında duracak yüzü seçer; seçim sunucuda
        kullanıcıya özel saklanır. «Görsel Ayarı» (YALNIZ YÖNETİCİ; diğerlerinde kilitli): yüzlerin ve asistanın görselinin
        yuvarlağa nasıl oturduğu, herkes için. Yöneticinin kim olduğunu sunucu belirler. */
@@ -31060,7 +31046,7 @@ calismaAc();
         }
         bosMu = true;
         ekranOrnekCiz();
-        msjEkle("rehber", "Merhaba. Platformu, bulunduğunuz ekranı ya da genel bir konuyu sorabilirsiniz: hangi adımda ne yapılıyor, bu ekranda ne var, bir ölçü ne anlama geliyor.");
+        msjEkle("rehber", "Merhaba. Platformu, bulunduğunuz ekranı, açık çalışmanın modelini ya da genel bir konuyu sorabilirsiniz: hangi adımda ne yapılıyor, bu ekranda ne var, model nasıl çıktı, bir ölçü ne anlama geliyor.");
         const o = elYap("div", "rehber-ornekler");
         ornekSorular().forEach(t => { const b = elYap("button", "", t); b.type = "button"; b.onclick = () => sor(t); o.appendChild(b); });
         liste.appendChild(o);
@@ -32314,7 +32300,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sbac3eaeb0d", html: "h6004131467" };
+const AMP_DOSYA_SURUM = { stil: "s7bc5789b3a", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
