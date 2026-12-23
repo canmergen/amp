@@ -406,8 +406,14 @@ html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
    oranında görünür (.72 = .8 x .9); bkz. app.js solBarOlcekle.
    --sol-icerik: sol barın eni ve boyu aynı kalır, içindeki sayfa
    satırları ve alttaki düğmeler (yazı ve çizimler) bu kat büyür. */
-:root { --olcek: .7128; --sol-olcek: .72; --sol-icerik: 1.2; --ekran-kat: .9; }
+:root { --olcek: .7128; --sol-olcek: .72; --sol-icerik: 1.2; --ekran-kat: .9; --icerik-olcek: .8; }
 html { zoom: var(--olcek); }
+/* İÇERİK ÖLÇEĞİ (--icerik-olcek): Model Akışı'nın SAĞDAKİ içerik alanı (#sohbet: adım kartları; .kts-sayfa: Kaynak Tablolar sayfası)
+   tarayıcıda %80 yakınlaştırmadaki gibi görünür: yazılar, kutular, tablolar ve boşluklar BİRLİKTE küçülür. Sol bar, üstteki
+   konum şeridi ve İş Akışı paneli bu alanın DIŞINDADIR: boyları değişmez. Alanın ekrandaki yeri ve eni aynı kalır; içine
+   1 / ölçek kadar daha geniş içerik sığar. Tek yerden değişir: 1 = küçültme yok. Bu alanların içinde ekran pikselinden
+   tasarım pikseline çevirirken ekranOlcegi() yerine ogeOlcegi(öğe) kullanılır (app.js). */
+#sohbet, .kts-sayfa { zoom: var(--icerik-olcek); }
 
 /* Uygulama ekranın tamamını kullanır. --kabuk-*: uygulama kabuğunun
    ekrandaki kenarları; ekrana göre yerleşen (position: fixed) paneller de
@@ -8964,4 +8970,4 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 13%; }
 .kts-kanit-zayif { margin-left: 4px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s7bc5789b3a; }
+:root { --amp-stil-surum: s9b60478c30; }

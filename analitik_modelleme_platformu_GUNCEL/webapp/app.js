@@ -665,6 +665,16 @@ function suankiEn(el) { return Math.round(el.getBoundingClientRect().width / ekr
 function ekranOlcegi() {
     return parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
 }
+/* Bir öğenin ETKİN ölçeği: html zoom'u × üst öğelerinin zoom'u. Model Akışı'nın içerik alanı (#sohbet, .kts-sayfa) ayrıca küçültülür
+   (style.css: --icerik-olcek): o alanın İÇİNDEKİ bir öğenin ekran pikseli bu orana bölünerek kendi tasarım pikseline çevrilir. */
+function ogeOlcegi(el) {
+    if (!el || el.nodeType !== 1) return ekranOlcegi();
+    /* (tarayıcı etkin ölçeği veriyorsa o; GÖRÜNMEYEN öğede 1 döndüğü için o zaman üst öğelerden hesaplanır) */
+    if (typeof el.currentCSSZoom === "number" && el.currentCSSZoom > 0 && el.getClientRects().length) return el.currentCSSZoom;
+    let z = 1;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) z *= parseFloat(getComputedStyle(e).zoom) || 1;
+    return z || 1;
+}
 
 function genislikUygula() {
     if (panelEni.sol === null) kabukEl.style.removeProperty("--panel-en");
@@ -8009,7 +8019,7 @@ function comboYap(etiket, degisince, baslangic, secenekler) {
         if (!sohbetEl) return;
         const g = giris.getBoundingClientRect();
         const alan = sohbetEl.getBoundingClientRect();
-        const yukari = (g.top - alan.top) / ekranOlcegi();
+        const yukari = (g.top - alan.top) / ogeOlcegi(sohbetEl);
         const gerekli = Math.min(LISTE_YUKSEKLIGI, liste.scrollHeight + 8);
         if (yukari < gerekli) sohbetEl.scrollTop -= (gerekli - yukari + 8);
     }
@@ -32300,7 +32310,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s7bc5789b3a", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s9b60478c30", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
