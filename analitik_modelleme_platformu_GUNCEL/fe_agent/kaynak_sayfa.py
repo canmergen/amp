@@ -81,7 +81,25 @@ _TIP_ADI = {"string": "metin", "bigint": "tam sayı", "int": "tam sayı", "small
             "date": "tarih", "dateonly": "tarih", "datetimenotz": "tarih"}
 # "iyilestirme": dil modelinin SOZLUKTEKI tanimi esas alarak yazdigi metin; "dil modeli": sozluk yokken kendi yorumu
 KAYNAK_ADI = {"elle": "Elle", "sozluk": "Sözlük", "dil modeli": "Dil modeli", "iyilestirme": "Sözlük + dil modeli",
-              "kural": "Kural"}           # kural: SADE tabloda kuralla turetilen kolonun kodla yazilan tanimi
+              "kural": "Kural",           # kural: SADE tabloda kuralla turetilen kolonun kodla yazilan tanimi
+              "tablo": "Başka tablo"}     # tablo: sayfadaki BASKA bir tablonun ayni adli kolonundan getirilen aciklama
+# ---------------------------------------------------------------------------
+# KOLON ACIKLAMASI ZORUNLUDUR: «KULLANDIGIN HER KOLON ACIKLANMIS OLSUN». Calisilan her kolonun (yeni kolonlar dahil)
+# durumu kodla belirlenir (aciklama_durumu):
+#   ""         ACIKLANMIS: metin gecerli (yer tutucu, kolon adinin tekrari, yalniz sayi, cok kisa DEGIL) ve ya ONAYLI ya da
+#              kaynagi onaysiz da sayilanlardan (sozluk: sozlukteki tanim; kural: yeni kolonun kodla yazilan tanimi; elle:
+#              kullanicinin yazdigi).
+#   "yok"      aciklama yok
+#   "gecersiz" metin aciklama niteliginde degil (_sozluk_metin_sinama)
+#   "onay"     dil modelinin yazdigi ya da baska tablodan getirilen metin ONAY BEKLIYOR (onaylanmamis oneri sayilmaz)
+# IKI KAPI: (1) «Tanımlar» blogu eksik kolon varken ONAYLANAMAZ (blok_onay_kaydet; «Şimdilik Geç» onaysiz ilerletir);
+# (2) BAZ TABLO, baz tabloya giren ya da bir degiskenin girdisi olan kolonlardan biri eksikken OLUSTURULMAZ
+# (baz_tarif.aciklama_denetimi; kesin engel). Bilinmeyen kolonun yeri «Çalışılacak Kolonlar»dan cikarilmaktir.
+# Sozluge (veriye) DOKUNULMAZ: aciklamalar taslakta ve kalici hafizada tutulur.
+# ---------------------------------------------------------------------------
+ACIKLAMA_ONAYSIZ = ("sozluk", "kural", "elle")
+ACIKLAMA_NEDEN = {"yok": "Açıklama yok", "gecersiz": "Açıklama geçersiz", "onay": "Onay bekliyor"}
+ACIKLAMA_EKSIK_EN_COK = 60       # sayfaya adi giden en cok eksik kolon
 NOT_EN_COK = 8               # bir kolon icin tutulan kullanici notu (dil modeline)
 NOT_EN_UZUN = 1000           # (kullanici rahat yazabilsin; dil modeline tamami gider)
 TABLO_ACIKLAMA_EN_UZUN = 1500   # tablo aciklamasi (dil modeli yazar)
@@ -487,13 +505,89 @@ def _rol_imza(t):
                       ensure_ascii=False)
 
 
+def aciklama_durumu(t, kolon):
+    """Kolonun aciklama durumu: "" (aciklanmis) | "yok" | "gecersiz" | "onay" (bkz. KOLON ACIKLAMASI ZORUNLUDUR)."""
+    a = (t.get("aciklama") or {}).get(kolon)
+    a = a if isinstance(a, dict) else {}
+    metin = str(a.get("metin") or "").strip()
+    if not metin:
+        return "yok"
+    if _sozluk_metin_sinama(kolon, metin):
+        return "gecersiz"
+    return "" if a.get("onay") or a.get("kaynak") in ACIKLAMA_ONAYSIZ else "onay"
+
+
+def aciklama_eksikleri(t):
+    """Calisilan kolonlardan ACIKLANMAMIS olanlar: [{"kolon", "neden"}] (tablonun kolon sirasiyla)."""
+    cikti = []
+    for k in t.get("kolonlar") or []:
+        neden = aciklama_durumu(t, k)
+        if neden:
+            cikti.append({"kolon": k, "neden": neden})
+    return cikti
+
+
+def _eksik_metni(eksik, en_cok=6):
+    """«A, B, C ve 4 kolon daha»."""
+    adlar = [e["kolon"] if isinstance(e, dict) else str(e) for e in eksik]
+    return ", ".join(adlar[:en_cok]) + ((" ve %d kolon daha" % (len(adlar) - en_cok)) if len(adlar) > en_cok else "")
+
+
+def _ortak_aciklamalar(veri, tablo, t):
+    """Bu tablonun ACIKLAMASI OLMAYAN kolonlari icin sayfadaki BASKA tablolarin AYNI ADLI (buyuk / kucuk harf ayirmadan),
+    ACIKLANMIS kolonlari: {kolon: {"tablo", "metin"}} (ilk bulunan tablo)."""
+    cikti = {}
+    bos = [e["kolon"] for e in aciklama_eksikleri(t) if e["neden"] == "yok"]
+    if not bos or not isinstance(veri, dict):
+        return cikti
+    for ad in veri.get("tablolar") or []:
+        t2 = (veri.get("tablo") or {}).get(ad)
+        if ad == tablo or not isinstance(t2, dict):
+            continue
+        harita = dict((str(k).upper(), k) for k in (t2.get("kolonlar") or []))
+        for k in bos:
+            k2 = harita.get(str(k).upper())
+            if k not in cikti and k2 is not None and not aciklama_durumu(t2, k2):
+                cikti[k] = {"tablo": ad, "metin": str(t2["aciklama"][k2]["metin"]).strip()}
+    return cikti
+
+
+def aciklama_eksik_alani(t, veri=None, tablo=None):
+    """Sayfaya giden: {"sayi", "kolonlar": [{"kolon", "neden"}] (en cok ACIKLAMA_EKSIK_EN_COK), "nedenler": {neden: sayi},
+    "neden_adi", "ortak": baska tablodan getirilebilecek kolon sayisi}."""
+    eksik = aciklama_eksikleri(t)
+    nedenler = {}
+    for e in eksik:
+        nedenler[e["neden"]] = nedenler.get(e["neden"], 0) + 1
+    return {"sayi": len(eksik), "kolonlar": eksik[:ACIKLAMA_EKSIK_EN_COK], "nedenler": nedenler, "neden_adi": dict(ACIKLAMA_NEDEN),
+            "ortak": len(_ortak_aciklamalar(veri, tablo, t)) if tablo else 0}
+
+
+def aciklama_ortak_getir(durum, tablo):
+    """Aciklamasi OLMAYAN kolonlara, sayfadaki baska tablolarin ayni adli ACIKLANMIS kolonlarinin metnini getirir (kaynak
+    "tablo"; ONAYSIZ: kullanici bakip onaylar). Var olan aciklamaya dokunulmaz. Doner: getirilen kolon sayisi."""
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        bulunan = _ortak_aciklamalar(veri, tablo, t)
+        acik = t.setdefault("aciklama", {})
+        for k, b in bulunan.items():
+            acik[k] = {"metin": b["metin"][:1500], "kaynak": "tablo", "onay": False, "tablo": b["tablo"]}
+        return len(bulunan)
+    return _guncelle(_klasor(durum), islev)
+
+
 def blok_onaylari(t):
-    """{blok: "onay" | ""; yapi icin ayrica "gec"} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner)."""
+    """{blok: "onay" | ""; yapi ve tanim icin ayrica "gec"} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari ""
+    doner). TANIMLAR: onay ancak ACIKLANMAMIS kolon yokken gecerlidir; onaylandiktan sonra eksik cikarsa (yeni kolon, silinen
+    aciklama; ya da onay bu kuraldan ONCE verildiyse) karar «şimdilik geçildi»ye doner: sonraki bloklar acik kalir ama blok
+    onayli GORUNMEZ (hicbir onay kendiliginden verilmez)."""
     imza = _rol_imza(t)
     b = t.get("blok_onay") if isinstance(t.get("blok_onay"), dict) else {}
     cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("gec" if t.get("rol_gec") else "")}
     for kod in BLOK_ONAY[1:]:
         cikti[kod] = "onay" if b.get(kod) == "onay" else ""
+    if b.get("tanim") == "gec" or (b.get("tanim") == "onay" and aciklama_eksikleri(t)):
+        cikti["tanim"] = "gec"
     return cikti
 
 
@@ -503,13 +597,20 @@ def rol_onayli(t):
 
 
 def blok_onay_kaydet(durum, tablo, blok, karar):
-    """Bir blogun kararini kaydeder. karar: "onay" | "" (karari geri al); yapilandirmada ayrica "gec" (simdilik gec)."""
+    """Bir blogun kararini kaydeder. karar: "onay" | "" (karari geri al); yapilandirmada ve tanimlarda ayrica "gec"
+    (simdilik gec). TANIMLAR, aciklanmamis kolon varken ONAYLANAMAZ (nedeni ve ne yapilacagi yazilir)."""
     blok, karar = str(blok or ""), str(karar or "")
-    if blok not in BLOK_ONAY or karar not in (("onay", "gec", "") if blok == "yapi" else ("onay", "")):
+    if blok not in BLOK_ONAY or karar not in (("onay", "gec", "") if blok in ("yapi", "tanim") else ("onay", "")):
         raise AdimHatasi("Onay isteği geçersiz.")
 
     def islev(veri):
         t = _tablo(veri, tablo)
+        if blok == "tanim" and karar == "onay":
+            eksik = aciklama_eksikleri(t)
+            if eksik:
+                raise AdimHatasi("Tanımlar onaylanamaz: %d kolonun açıklaması eksik (%s). Açıklamaları tamamlayıp onaylayın, "
+                                 "kullanmayacağınız kolonu «Çalışılacak Kolonlar»dan çıkarın ya da «Şimdilik Geç» ile ilerleyin."
+                                 % (len(eksik), _eksik_metni(eksik)))
         if blok != "yapi":
             b = dict(t.get("blok_onay") or {}) if isinstance(t.get("blok_onay"), dict) else {}
             b.pop(blok, None)
@@ -3071,19 +3172,26 @@ def sozluk_kullan(durum, tablo, kolon):
     _guncelle(_klasor(durum), islev)
 
 
-def onayla(durum, tablo, kolon=None, onay=True):
-    """Aciklamayi onaylar / onayini kaldirir. kolon None: aciklamasi olan butun kolonlar. Onayli aciklamaya dil modeli
-    ve sozluk DOKUNMAZ. Doner: durumu degisen kolon sayisi."""
+def onayla(durum, tablo, kolon=None, onay=True, kolonlar=None):
+    """Aciklamayi onaylar / onayini kaldirir. kolon None: aciklamasi olan butun kolonlar; kolonlar (liste) verildiyse YALNIZ
+    onlar (ekranda suzulmus listenin toplu onayi). Onayli aciklamaya dil modeli ve sozluk DOKUNMAZ. Toplu onayda aciklama
+    niteliginde olmayan metin ATLANIR. Doner: durumu degisen kolon sayisi."""
     onay = bool(onay)
+    secili = set(str(k) for k in kolonlar) if isinstance(kolonlar, (list, tuple)) and not kolon else None
 
     def islev(veri):
         t = _tablo(veri, tablo)
         acik = t.setdefault("aciklama", {})
         if kolon and not (acik.get(kolon) or {}).get("metin"):
             raise AdimHatasi("«%s» için açıklama yok; önce açıklamayı yazın ya da dil modeline yazdırın." % kolon)
+        if kolon and onay and _sozluk_metin_sinama(kolon, acik[kolon]["metin"]):
+            raise AdimHatasi("«%s» açıklaması onaylanamaz (%s): kolonun ne tuttuğunu anlatan bir açıklama yazın."
+                             % (kolon, _sozluk_metin_sinama(kolon, acik[kolon]["metin"])))
         n = 0
-        for k in ([kolon] if kolon else list(acik)):
+        for k in ([kolon] if kolon else [x for x in list(acik) if secili is None or x in secili]):
             a = acik.get(k)
+            if onay and a and a.get("metin") and _sozluk_metin_sinama(k, a["metin"]):
+                continue                # (toplu onay: aciklama niteliginde olmayan metin ONAYLANMAZ; eksik listesinde kalir)
             if a and a.get("metin") and bool(a.get("onay")) != onay:
                 a["onay"] = onay
                 n += 1
@@ -3099,7 +3207,7 @@ def not_sil(durum, tablo, kolon):
 
 
 def kolonlar(durum, tablo):
-    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak", "onay", "sozluk", "sozluk_uyari", "notlar", "ozet"}].
+    """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak", "onay", "sozluk", "sozluk_uyari", "notlar", "eksik", "eksik_neden", "ozet"}].
     sozluk: sozlukteki metin (aciklama baska olsa da HER ZAMAN doner); sozluk_uyari: o metin kolon aciklamasi
     niteliginde degilse nedeni. tur: veri setinin semasindan; ozet: kolon ozeti hesaplandiysa."""
     klasor = _klasor(durum)
@@ -3137,6 +3245,9 @@ def kolonlar(durum, tablo):
         cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
                       "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
                       "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
+                      # eksik: kolon ACIKLANMIS sayilmiyorsa nedeni ("yok" | "gecersiz" | "onay"; bkz. aciklama_durumu);
+                      # eksik_neden: metin aciklama niteliginde degilse kodun buldugu neden
+                      "eksik": aciklama_durumu(t, k), "eksik_neden": _sozluk_metin_sinama(k, a.get("metin") or ""),
                       # yorum: dil modelinin veriye bakarak yazdigi kolon yorumu (tablo_yorum); yorum_elle: kullanici duzenledi
                       "yorum": ((t.get("kolon_yorum") or {}).get(k) or {}).get("metin") or "",
                       "yorum_elle": bool(((t.get("kolon_yorum") or {}).get(k) or {}).get("elle")),
@@ -3729,6 +3840,8 @@ def alan(durum):
                           "tablo_onay": bool(t.get("tablo_onay")) and bool(t.get("tablo_aciklama")),
                           "tablo_notlar": list(t.get("tablo_notlar") or []), "hafizadan": t.get("hafizadan"),
                           "aciklamali": len(acik), "kaynak_sayim": sayim,
+                          # ACIKLAMASI EKSIK KOLONLAR (zorunluluk): sayi, adlar, nedenler; «Tanımlar» onayini ve baz tabloyu kapatir
+                          "aciklama_eksik": aciklama_eksik_alani(t, veri, ad),
                           "oneri_is": _is_durumu(klasor, ad, "oneri"),
                           # dil modelinin tablo yorumu (01 / 03): isin durumu ve saklanan yorumlar (eskiden yeniye)
                           # yorum_hazir: kolon ozeti var (yorum ancak o zaman istenebilir)
@@ -3777,6 +3890,10 @@ def alan(durum):
     from fe_agent import adim_birlestirme, baz_oneri, iskelet, tam_ozet
     isk = iskelet.alan(klasor, veri)
     bir = adim_birlestirme.alan(klasor, veri)
+    if (bir.get("baz") or {}).get("ref"):
+        # BAZ TABLOYA GIREN kolonlardan aciklamasi eksik olanlar (kesin engel; «Baz Tabloyu Oluştur» bununla kapanir)
+        from fe_agent import baz_tarif
+        bir["baz"]["aciklama_eksik"] = baz_tarif.aciklama_eksik_alani(veri)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
             "onizleme_secenek": list(ONIZLEME_SECENEK),
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
@@ -3989,7 +4106,9 @@ def islem(durum, ad, govde):
     elif ad == "kolon_yaz":
         cikti["yazilan"] = kolon_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("not"))
     elif ad == "onayla":
-        cikti["degisen"] = onayla(durum, tablo, str(govde.get("kolon") or "") or None, govde.get("onay", True))
+        cikti["degisen"] = onayla(durum, tablo, str(govde.get("kolon") or "") or None, govde.get("onay", True), govde.get("kolonlar"))
+    elif ad == "aciklama_ortak_getir":
+        cikti["getirilen"] = aciklama_ortak_getir(durum, tablo)
     elif ad == "sozluk_kullan":
         sozluk_kullan(durum, tablo, str(govde.get("kolon") or ""))
     elif ad == "not_sil":

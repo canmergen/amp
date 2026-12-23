@@ -385,7 +385,13 @@ def ham_veri_girdi(durum, mesaj, yeniden_sor=False):
             # kurar ve yazar. Kurulamiyorsa nedeni soylenir, sayfa acik kalir.
             from fe_agent import baz_tarif
             try:
-                tarif = baz_tarif.kur(kaynak_sayfa._oku(kaynak_sayfa._klasor(durum)))
+                sayfa_verisi = kaynak_sayfa._oku(kaynak_sayfa._klasor(durum))
+                tarif = baz_tarif.kur(sayfa_verisi)
+                # KOLON ACIKLAMASI ZORUNLUDUR: baz tabloya giren bir kolonun aciklamasi eksikse adim ONAYLANMAZ (sayfa acik
+                # kalir, hangi tablo / kolon oldugu yazar); ayni denetim baz_tarif.olustur'da da vardir.
+                engel = baz_tarif.aciklama_engeli(baz_tarif.aciklama_denetimi(sayfa_verisi, tarif))
+                if engel:
+                    raise AdimHatasi(engel)
             except AdimHatasi as e:
                 durum["_secim_alani"] = sayfa
                 return False, "%s\n\n%s" % (e, KAYNAK_SAYFA_METNI)

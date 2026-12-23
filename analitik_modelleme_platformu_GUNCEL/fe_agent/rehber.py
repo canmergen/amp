@@ -669,6 +669,20 @@ SAYFA_BILGISI = (
      "kaldırır; ne değiştiği mavi «Yön değişti» satırında yazar. Öneri yalnız ölçüm varken çıkar; düğmeye basılmadan hiçbir şey "
      "değişmez. Böyle kurulan düzende baz tablonun satırlarını hedefin tablosu belirler, olay tablosu Birleştirme'de kimlik "
      "başına özetlenip ona eklenir.", "calisma"),
+    ("Kolon açıklaması zorunlu: Tanımlar onayı, açıklaması eksik kolon, baz tablo neden oluşturulamıyor",
+     "kolon aciklamasi zorunlu aciklamasi eksik tanimlar onaylanamiyor onayla kapali simdilik gec baz tablo olusturulamaz olusturulamiyor sozluk aciklama gecersiz onay bekliyor oteki tablolardan getir listedekileri onayla hepsini onayla sozlukte olmayanlari indir yalniz eksikler",
+     "Kullanılan her kolon açıklanmış olmalıdır. Bir kolon şu durumlardan birindeyse açıklanmış sayılır: sözlükte geçerli tanımı "
+     "var; yeni kolon ve tanımını kod yazdı; kullanıcı elle yazdı; ya da açıklamayı kullanıcı onayladı. Dil modelinin yazdığı ve "
+     "başka tablodan getirilen açıklama ONAYLANANA kadar sayılmaz. Kolon adının tekrarı, yer tutucu, yalnız sayı ya da çok kısa "
+     "metin açıklama sayılmaz (durum kırmızı «Geçersiz» yazar, onaylanamaz). Eksik kolon varken Kaynak Tablolar'da «Tanımlar» "
+     "bloğunun «Onayla»sı kapalıdır; yanındaki kırmızı «Açıklaması eksik: N kolon» çipine tıklayınca yalnız eksik kolonlar "
+     "listelenir. «Şimdilik Geç» sonraki bloğu açar ama onay sayılmaz. KESİN ENGEL baz tablodadır: baz tabloya giren ya da bir "
+     "değişkenin girdisi olan kolonlardan birinin açıklaması eksikse «Baz Tabloyu Oluştur» çalışmaz; Birleştirme sekmesinde hangi "
+     "tablonun hangi kolonlarının eksik olduğu yazar ve «Eksikleri Göster» o tabloya götürür. Baz tabloya girmeyen kolonun eksiği "
+     "baz tabloyu durdurmaz. Çözüm yolları: açıklamayı yazmak; sözlük uygulamak; «Öteki Tablolardan Getir» ile aynı adlı kolonun "
+     "başka tablodaki açıklamasını getirmek; «Onaylanmamışları Dil Modeli Yazsın» ile yazdırıp «Hepsini Onayla» (süzgeç açıkken "
+     "«Listedekileri Onayla») ile toplu onaylamak; ya da kullanılmayacak kolonu «Çalışılacak Kolonlar»dan çıkarmak. Sözlüğe "
+     "dokunulmaz: «Sözlükte Olmayanları İndir» sözlükte tanımı olmayan kolonları buradaki açıklamalarıyla dosyaya yazar.", "calisma"),
     ("Dil modelinin tablo yorumu: Kolonlar Arası Bulgular ve dayanağı",
      "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor dayanak rastgele satir ilk satir tablonun tamami az satir kanit tahmin gereksiz kolon",
      "Genel Bakış bloğundaki «Dil Modelinin Yorumu»nda kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod "

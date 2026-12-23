@@ -8969,5 +8969,13 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 .dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(1) { width: 21%; }
 .dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 13%; }
 .kts-kanit-zayif { margin-left: 4px; }
+/* KOLON AÇIKLAMASI ZORUNLUDUR: «Tanımlar» onay çubuğundaki kırmızı «Açıklaması eksik» çipi (tıklanır), geçersiz açıklama durumu,
+   toplu onay düğmesinin iki yazısı da sığsın (yazı değişince yanındakiler kaymaz) ve baz tablodaki kesin engel satırları. */
+button.kts-eksik-cip { font-family: inherit; color: var(--metin); line-height: inherit; cursor: pointer; }
+button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: color-mix(in srgb, var(--kirmizi) 18%, var(--yuzey)); }
+.kts-onay-durum.gecersiz { border-color: var(--kirmizi); background: color-mix(in srgb, var(--kirmizi) 10%, var(--yuzey)); }
+.kts-sozluk .kts-hepsi-onay { min-width: 190px; text-align: center; }
+.kts-baz-eksik-satir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); margin-top: var(--b-2); }
+.kts-baz-eksik-kolon { flex: 1 1 320px; min-width: 0; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s9b60478c30; }
+:root { --amp-stil-surum: s3d8626d4cc; }

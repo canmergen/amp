@@ -229,6 +229,28 @@ def kur(veri):
             "sorgu": _sorgu(veri, ref, lehce, gorunum)}
 
 
+def aciklama_eksik_alani(veri):
+    """Sayfaya giden: baz tabloya giren kolonlardan aciklamasi eksik olanlar. {"sayi", "metin" (engelin tam metni),
+    "tablolar": [{"tablo", "gorunen", "sayi", "kolonlar": [{"kolon", "neden"}] (en cok 60)}]}; baz tablo kurulamiyorsa None.
+    Veri OKUNMAZ: yalniz taslaktaki tanimlardan (iz) cikar."""
+    try:
+        ref, _ = B.sonuc_ref(veri)
+        if not ref:
+            return None
+        kolonlar = B.ref_kolonlari(veri, ref, len(B._adimlar(veri)))
+        eksik = aciklama_denetimi(veri, {"kolonlar": kolonlar, "iz": _izler(veri, ref, kolonlar)})
+    except Exception:           # pylint: disable=broad-except
+        return None             # (gecersiz adim vb.: nedeni zaten baska yerde yazar; engel olustur() icinde yine denetlenir)
+    tablolar = []
+    for e in eksik:
+        if not tablolar or tablolar[-1]["tablo"] != e["tablo"]:
+            tablolar.append({"tablo": e["tablo"], "gorunen": e["gorunen"], "sayi": 0, "kolonlar": []})
+        tablolar[-1]["sayi"] += 1
+        if len(tablolar[-1]["kolonlar"]) < ks.ACIKLAMA_EKSIK_EN_COK:
+            tablolar[-1]["kolonlar"].append({"kolon": e["kolon"], "neden": e["neden"]})
+    return {"sayi": len(eksik), "metin": aciklama_engeli(eksik), "tablolar": tablolar, "neden_adi": dict(ks.ACIKLAMA_NEDEN)}
+
+
 def kod(tarif):
     """Tarifin KOD metni: basinda ne yaptigini anlatan yorum satirlari, altinda sorgu."""
     bas = ["-- BAZ TABLO TARİFİ", "-- Sonuç: %s (%d kolon, %d tanesi üretilen değişken)" % (
@@ -355,12 +377,50 @@ def _motor(tablolar):
     return "spark" if motor.sec(tablolar)[0] == motor.SPARK else "pandas"
 
 
+def aciklama_denetimi(veri, tarif):
+    """KESIN ENGEL: baz tabloya GIREN (oldugu gibi tasinan) ya da bir degiskenin GIRDISI olan kaynak kolonlardan
+    ACIKLANMAMIS olanlar: [{"tablo", "gorunen", "kolon", "neden"}] (tablo, sonra kolon sirasiyla; her kolon bir kez).
+    Kural ve nedenler kaynak_sayfa.aciklama_durumu'ndandir. Sayfada olmayan tablo / kolon sayilmaz."""
+    gorulen, cikti = set(), []
+    for k in tarif.get("kolonlar") or []:
+        iz = (tarif.get("iz") or {}).get(k) or {}
+        kaynaklar = [[iz["tablo"], iz["kolon"]]] if "tablo" in iz else [list(x) for x in iz.get("kaynaklar") or []] + ([list(iz["olcu"])] if iz.get("olcu") else [])
+        for tablo, kolon in kaynaklar:
+            t = (veri.get("tablo") or {}).get(tablo)
+            if (tablo, kolon) in gorulen or not isinstance(t, dict) or kolon not in (t.get("kolonlar") or []):
+                continue
+            gorulen.add((tablo, kolon))
+            neden = ks.aciklama_durumu(t, kolon)
+            if neden:
+                cikti.append({"tablo": tablo, "gorunen": ks.gorunen_ad(tablo), "kolon": kolon, "neden": neden})
+    sira = dict((t, i) for i, t in enumerate(veri.get("tablolar") or []))
+    return sorted(cikti, key=lambda e: (sira.get(e["tablo"], 999), list((veri["tablo"][e["tablo"]].get("kolonlar") or [])).index(e["kolon"])))
+
+
+def aciklama_engeli(eksik, en_cok=8):
+    """Eksik listesinden kullaniciya yazilan neden (bos liste: "")."""
+    if not eksik:
+        return ""
+    par = []
+    for tablo in sorted(set(e["gorunen"] for e in eksik), key=lambda g: [e["gorunen"] for e in eksik].index(g)):
+        l = [e for e in eksik if e["gorunen"] == tablo]
+        par.append("%s: %s%s" % (tablo.split(".")[-1], ", ".join("%s (%s)" % (e["kolon"], ks.ACIKLAMA_NEDEN[e["neden"]].lower()) for e in l[:en_cok]),
+                                 (" ve %d kolon daha" % (len(l) - en_cok)) if len(l) > en_cok else ""))
+    return ("Baz tablo oluşturulamaz: baz tabloya giren %d kolonun açıklaması eksik. %s. Kaynak Tablolar'da ilgili tablonun «Tanımlar» "
+            "bloğunda açıklamaları tamamlayıp onaylayın ya da kullanmayacağınız kolonu «Çalışılacak Kolonlar»dan çıkarın."
+            % (len(eksik), "; ".join(par)))
+
+
 def olustur(durum, ad):
     """Baz tabloyu tariften kurar ve `ad` veri setine yazar. Doner: (baz | None, tarif, {"satir", "kolon", "yol"}).
-    baz: sonuc bellekteyse pandas tablosu (kucuk sonuc); buyuk sonucta None (veri setinden okunur)."""
+    baz: sonuc bellekteyse pandas tablosu (kucuk sonuc); buyuk sonucta None (veri setinden okunur). Baz tabloya giren bir
+    kolonun aciklamasi eksikse OLUSTURULMAZ (aciklama_denetimi; hicbir sey calistirilmadan nedeniyle durur)."""
     klasor = ks._klasor(durum)
     veri = ks._oku(klasor)
     tarif = kur(veri)
+    engel = aciklama_engeli(aciklama_denetimi(veri, tarif))
+    if engel:
+        raise AdimHatasi(engel)
     tablolar = [t["ad"] for t in tarif["tablolar"]]
     kolon = len(tarif["kolonlar"])
     baz = None
