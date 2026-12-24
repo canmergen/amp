@@ -2035,8 +2035,85 @@ def ornek_taraflari(t):
 # kuralindan kodla yazilir. Kaynak tablo «kenara» alinir (t["kenarda"]): sekmesi durur ama birlestirme / baz tablo
 # adimlarina ONERILMEZ (calisilan_tablolar); kullanici isterse geri alir.
 # ===========================================================================
-def sade_adi(tablo):
+SADE_AD_KALIP = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
+
+
+def sade_varsayilan_adi(tablo):
     return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_SADE"
+
+
+def sade_adi(tablo, t=None):
+    """Sade veri setinin adi: kullanici ad verdiyse (t["sade_ad"]; sade_ad_kaydet) o, vermediyse <TABLO>_SADE."""
+    ozel = str(t.get("sade_ad") or "").strip() if isinstance(t, dict) else ""
+    return ozel or sade_varsayilan_adi(tablo)
+
+
+def _sade_ad_engeli(veri, tablo, t, ad):
+    """Verilen ad bu tablonun sade veri setine NEDEN verilemez ("" : verilebilir). VAR OLAN BIR VERI SETININ UZERINE YAZILMAZ:
+    ad, sayfadaki baska bir tablonun ya da projedeki baska bir veri setinin adi olamaz. Tek istisna bu tablonun daha once
+    yazdigi sade veri setidir (yeniden uygulanir)."""
+    kisa = lambda a_: str(a_).split(".")[-1].upper()      # noqa: E731
+    kendi = set()
+    if isinstance(t.get("sade_veri"), dict) and t["sade_veri"].get("ad"):
+        kendi.add(kisa(t["sade_veri"]["ad"]))
+    for a_ in veri.get("tablolar") or []:
+        t2 = (veri.get("tablo") or {}).get(a_) or {}
+        if (t2.get("sade_kaynak") or {}).get("tablo") == tablo:
+            kendi.add(kisa(a_))
+    if kisa(ad) in kendi:
+        return ""
+    if kisa(ad) == kisa(gorunen_ad(tablo)) or any(kisa(gorunen_ad(a_)) == kisa(ad) for a_ in veri.get("tablolar") or []):
+        return "«%s» adında bir tablo sayfada zaten var; var olan tablonun üzerine yazılmaz. Başka bir ad verin." % ad
+    try:
+        var = _dataset_var_mi(ad)
+    except Exception:           # pylint: disable=broad-except
+        var = False
+    if var:
+        return "Projede «%s» adında bir veri seti zaten var; var olan veri setinin üzerine yazılmaz. Başka bir ad verin." % ad
+    return ""
+
+
+def sade_ad_kaydet(durum, tablo, ad):
+    """Sade veri setine kullanicinin verdigi adi kaydeder (bos ad: varsayilana doner). Doner: gecerli ad."""
+    ad = str(ad or "").strip()
+    klasor = _klasor(durum)
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "sade")) or {}).get("durum") == "calisiyor":
+            raise AdimHatasi("Veri seti yazılırken adı değiştirilemez; iş bitince ya da iptal edince değiştirin.")
+
+    def islev(veri):
+        t = _tablo(veri, tablo)
+        if sunucu_tablo.sunucu_mu(tablo) or t.get("sade_kaynak"):
+            raise AdimHatasi("Bu tablo için sade veri seti yazılmaz; ad verilemez.")
+        if not ad or ad == sade_varsayilan_adi(tablo):
+            t.pop("sade_ad", None)
+            return sade_varsayilan_adi(tablo)
+        if not SADE_AD_KALIP.match(ad):
+            raise AdimHatasi("Veri setinin adı harfle başlamalı ve yalnız harf (Türkçe karakter olmadan), rakam ve alt çizgi "
+                             "içermelidir; en çok 64 karakter (ör. ISLEM_HEDEFLI).")
+        engel = _sade_ad_engeli(veri, tablo, t, ad)
+        if engel:
+            raise AdimHatasi(engel)
+        t["sade_ad"] = ad
+        return ad
+    return _guncelle(klasor, islev)
+
+
+def tablo_sirala(durum, sira):
+    """Sayfadaki tablolarin (sekmelerin) SIRASINI degistirir. sira: tablo adlari (istenen sirayla). Listede olmayan tablo
+    eski sirasiyla sona eklenir; sayfada olmayan ad yok sayilir (tablo eklenmez / cikarilmaz). Doner: yeni sira."""
+    istenen = [str(a) for a in sira] if isinstance(sira, (list, tuple)) else []
+
+    def islev(veri):
+        var = list(veri.get("tablolar") or [])
+        yeni = []
+        for a in istenen:
+            if a in var and a not in yeni:
+                yeni.append(a)
+        yeni += [a for a in var if a not in yeni]
+        veri["tablolar"] = yeni
+        return yeni
+    return _guncelle(_klasor(durum), islev)
 
 
 def sade_turetleri(t):
@@ -2728,7 +2805,11 @@ def sade_olustur(durum, tablo, esli=False):
         turet = duzenleme.dogrula(turet, t.get("tur") or {}, _tum_kolonlar(t), ekle_tablolari(veri, tablo))      # (tablo degismis olabilir)
     except ValueError as e:
         raise AdimHatasi(str(e))
-    ad, imza = sade_adi(tablo), sade_ayar_imzasi(t)
+    ad, imza = sade_adi(tablo, t), sade_ayar_imzasi(t)
+    if t.get("sade_ad"):                # (kullanicinin verdigi ad: var olan baska bir veri setinin uzerine yazilmaz)
+        engel = _sade_ad_engeli(veri, tablo, t, ad)
+        if engel:
+            raise AdimHatasi(engel)
     istek = dict({"filtre": filtre, "turet": turet, "kolonlar": kolonlar}, **ek)
     if ek.get("ozet"):
         # KIMLIK BASINA OZETLEME: ise adimin SORGUSU gider (yeni kolonlari eklenmis, suzulmus, kolonlari secilmis veri uzerinde
@@ -3866,7 +3947,9 @@ def alan(durum):
                           # SADE TABLO: turetilen kolon tanimlari, sinirlar, son olusturulan veri seti (etiket sayimlariyla), isi;
                           # guncel: sade tablo SIMDIKI ayarlarla mi kuruldu; tanim_var: filtre / turetme / kolon secimi var mi;
                           # sade_kaynak: bu tablo bir sade tabloysa kaynagi; kenarda: sonraki adimlara onerilmiyor
-                          "sade": {"olur": not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak"), "ad": sade_adi(ad),
+                          "sade": {"olur": not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak"), "ad": sade_adi(ad, t),
+                                   # ad_ozel: adi kullanici verdi; ad_varsayilan: vermeseydi yazilacak ad
+                                   "ad_ozel": bool(t.get("sade_ad")), "ad_varsayilan": sade_varsayilan_adi(ad),
                                    "turet": sade_turetleri(t), "turet_sinir": {"kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL},
                                    "diger": duzenleme.DIGER, "son": t.get("sade_veri") or None, "is": _is_durumu(klasor, ad, "sade"),
                                    "tanim_var": bool(ornek_filtresi(t) or sade_turetleri(t) or t.get("kolon_secim") or sade_ek_ayarlar(t)),
@@ -3874,7 +3957,8 @@ def alan(durum):
                                    "ozetleme": sade_ozet.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
                                    "tekrar": sade_tekrar(t), "turet_metin": dict((x["ad"], duzenleme.aciklama(x)) for x in sade_turetleri(t)),
                                    "turet_tur": dict((x["ad"], duzenleme.TUR_ADI[duzenleme.tur(x)]) for x in sade_turetleri(t)),
-                                   "guncel": (not t.get("sade_veri")) or (t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)},
+                                   "guncel": (not t.get("sade_veri")) or ((t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)
+                                                                           and (t.get("sade_veri") or {}).get("ad") == sade_adi(ad, t))},
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or []),
                                            "ozet_kimlik": list(t["sade_kaynak"].get("ozet_kimlik") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
@@ -3939,6 +4023,10 @@ def islem(durum, ad, govde):
         sade_tekrar_kaydet(durum, tablo, bool(govde.get("tekrar")))
     elif ad == "sade_olustur":
         sade_olustur(durum, tablo)
+    elif ad == "sade_ad_kaydet":
+        cikti["sade_ad"] = sade_ad_kaydet(durum, tablo, govde.get("ad"))
+    elif ad == "tablo_sirala":
+        cikti["sira"] = tablo_sirala(durum, govde.get("sira"))
     elif ad == "kenara_al":
         kenara_al(durum, tablo, bool(govde.get("kenarda")))
     elif ad == "calisma_verisi_kaydet":

@@ -8979,10 +8979,17 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-baz-eksik-kolon { flex: 1 1 320px; min-width: 0; }
 /* HAZIRLIK ADIMLARINI UYGULA: adımların altındaki tek satır (düğme, durum çipleri, «Süzülmüş Tabloyla Devam Et»); ekleme
    düğmeleriyle aynı hizada. */
-.kts-hazir-bolum > .kts-hazir-uygula { gap: var(--b-2); padding-left: calc(var(--b-3) + 1px); }      /* (başlığı adım kutularının içindeki satır başlıklarıyla aynı hizada) */
-.kts-hazir-bolum > .kts-hazir-uygula > b { flex: 0 0 11rem; }
+.kts-hazir-bolum > .kts-hazir-uygula, .kts-hazir-bolum > .kts-hazir-uygula-adsatir { gap: var(--b-2); padding-left: calc(var(--b-3) + 1px); }      /* (başlığı adım kutularının içindeki satır başlıklarıyla aynı hizada) */
+.kts-hazir-bolum > .kts-hazir-uygula > b, .kts-hazir-bolum > .kts-hazir-uygula-adsatir > b { flex: 0 0 11rem; }
 .kts-hazir-uygula > .dg-toplu-btn { flex: 0 0 auto; height: var(--btn-h); }
 .kts-hazir-uygula > .kts-hazir-uygula-btn { min-width: 210px; text-align: center; }
 .kts-hazir-bolum > .kts-hazir-uygula-is, .kts-hazir-bolum > .kts-hazir-uygula-iptal { margin: 0; }
+/* YAZILACAK VERİ SETİNİN ADI (Uygulama satırının üstünde; kendi sınıfı var, «Uygulama» satırı TEK kalır) ve TABLO SEKMELERİNİ SIRALAMA: sürüklenen sekme soluk, bırakılacak
+   yer sekmenin kenarında içe doğru çizgi (sekmelerin yeri ve boyu değişmez). */
+.kts-hazir-uygula-adsatir > .kts-hazir-uygula-ad { flex: 0 1 340px; min-width: 0; }
+.kts-sekme[draggable="true"] { cursor: grab; }
+.kts-sekme.kts-sekme-suruklenen { opacity: .5; }
+.kts-sekme.kts-sekme-birak-once { box-shadow: inset 4px 0 0 var(--metin); }
+.kts-sekme.kts-sekme-birak-sonra { box-shadow: inset -4px 0 0 var(--metin); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s325ffb8f82; }
+:root { --amp-stil-surum: s213b1fa6eb; }

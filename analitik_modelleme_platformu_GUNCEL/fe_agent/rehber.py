@@ -681,6 +681,17 @@ SAYFA_BILGISI = (
      "roller orada seçilir. Kaynak tablo SİLİNMEZ, kenara alınır; sekmesindeki «Geri Getir» ile ona dönülür. Adımlar sonradan "
      "değişirse satır sarı «Adımlar değişti: yeniden uygulayın» yazar. Bu, Blok 4'teki «Sade Veri Seti» ile aynı iş ve aynı veri "
      "setidir; düğme eksik ya da kaydedilemeyen adım varken kapalıdır ve nedeni yanında yazar.", "calisma"),
+    ("Yazılacak veri setine ad vermek; tablo sekmelerini sıralamak",
+     "veri setinin adi yeni veri setine ad vermek adini kendim belirlemek sade veri seti adi varsayilan ad sekmeleri siralamak sekme surukle tablo sirasi yer degistir alt ok yeniden sirala",
+     "«Adımları Uygula»nın yazdığı veri setinin adını siz verebilirsiniz: «Uygulama» satırının hemen üstündeki «Veri setinin adı» "
+     "kutusuna adı yazıp Enter'a basın ya da kutudan çıkın; ad o anda kaydedilir. Kutu boşken varsayılan ad kullanılır (TABLO_SADE; "
+     "kutuda soluk yazıyla görünür). Ad harfle başlamalı, yalnız harf (Türkçe karakter olmadan), rakam ve alt çizgi içermelidir. "
+     "Sayfadaki bir tablonun ya da projede var olan bir veri setinin adı kabul edilmez: var olan verinin üzerine yazılmaz; neden "
+     "kutunun yanında kırmızı yazar. Uygulandıktan sonra adı değiştirirseniz satır sarı «Veri setinin adı değişti: yeniden "
+     "uygulayın» yazar; yeniden uygulayınca yeni adla AYRI bir veri seti yazılır, önceki veri seti ve sekmesi silinmez. İş sürerken "
+     "ad değiştirilemez. Tablo sekmelerini sıralamak için sekmeyi sürükleyip istediğiniz sekmenin soluna ya da sağına bırakın "
+     "(bırakılacak yer sekmenin kenarındaki çizgiyle görünür) ya da sekme seçiliyken Alt + ← / → tuşlarına basın. Sıra kaydedilir; "
+     "«Birleştirme» sekmesi hep sonda kalır. Sıralama yalnız sekmelerin dizilişini değiştirir, tablolara dokunmaz.", "calisma"),
     ("Kolon açıklaması zorunlu: Tanımlar onayı, açıklaması eksik kolon, baz tablo neden oluşturulamıyor",
      "kolon aciklamasi zorunlu aciklamasi eksik tanimlar onaylanamiyor onayla kapali simdilik gec baz tablo olusturulamaz olusturulamiyor sozluk aciklama gecersiz onay bekliyor oteki tablolardan getir listedekileri onayla hepsini onayla sozlukte olmayanlari indir yalniz eksikler",
      "Kullanılan her kolon açıklanmış olmalıdır. Bir kolon şu durumlardan birindeyse açıklanmış sayılır: sözlükte geçerli tanımı "

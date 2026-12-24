@@ -23484,6 +23484,38 @@ function kaynakSayfasiAc(alan, kart) {
         if (ad === BIR) b_.appendChild(elYap("span", "dg-sekme-sayi", ""));
         b_.appendChild(elYap("span", "kts-sekme-ad", etiket));
         b_.onclick = () => sekmeSec(ad);
+        /* SIRALAMA: tablo sekmesi SÜRÜKLENEREK ya da Alt + ← / → ile yer değiştirir («Birleştirme» hep sonda). Sıra sunucuda
+           saklanır (tablo_sirala); bırakılacak yer sekmenin kenarındaki çizgiyle gösterilir (sekmeler kaymaz). */
+        if (ad !== BIR) {
+            b_.draggable = true;
+            b_.setAttribute("aria-keyshortcuts", "Alt+ArrowLeft Alt+ArrowRight");
+            const iz_ = () => sekmeBar.querySelectorAll(".kts-sekme-suruklenen, .kts-sekme-birak-once, .kts-sekme-birak-sonra").forEach(x => x.classList.remove("kts-sekme-suruklenen", "kts-sekme-birak-once", "kts-sekme-birak-sonra"));
+            const sonraMi = e => { const r_ = b_.getBoundingClientRect(); return e.clientX > r_.left + r_.width / 2; };
+            b_.addEventListener("dragstart", e => { sekmeSuruklenen = ad; b_.classList.add("kts-sekme-suruklenen"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ad); } catch (h) { /* eski tarayıcı */ } });
+            b_.addEventListener("dragend", () => { sekmeSuruklenen = ""; iz_(); });
+            b_.addEventListener("dragover", e => {
+                if (!sekmeSuruklenen || sekmeSuruklenen === ad) return;
+                e.preventDefault();
+                const sn_ = sonraMi(e);
+                b_.classList.toggle("kts-sekme-birak-once", !sn_); b_.classList.toggle("kts-sekme-birak-sonra", sn_);
+            });
+            b_.addEventListener("dragleave", () => b_.classList.remove("kts-sekme-birak-once", "kts-sekme-birak-sonra"));
+            b_.addEventListener("drop", e => {
+                if (!sekmeSuruklenen || sekmeSuruklenen === ad) return;
+                e.preventDefault();
+                const kim_ = sekmeSuruklenen, sn_ = sonraMi(e);
+                sekmeSuruklenen = ""; iz_();
+                sekmeTasi(kim_, ad, sn_);
+            });
+            b_.addEventListener("keydown", e => {
+                if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                e.preventDefault();
+                const s_ = sekmeSirasi(), i_ = s_.indexOf(ad), j_ = i_ + (e.key === "ArrowLeft" ? -1 : 1);
+                if (i_ < 0 || j_ < 0 || j_ >= s_.length) return;
+                sekmeTasi(ad, s_[j_], e.key === "ArrowRight");
+                b_.focus();
+            });
+        }
         /* TABLOYU ÇIKAR: sekmenin ucundaki «×». Basıldığı anda tablo çıkarılır (ayrıca sorulmaz). */
         if (ad !== BIR) {
             const x_ = elYap("span", "kts-sekme-cikar", "×");
@@ -23503,6 +23535,17 @@ function kaynakSayfasiAc(alan, kart) {
         }
         sekmeDugme[ad] = b_;
         return b_;
+    };
+    let sekmeSuruklenen = "";
+    const sekmeSirasi = () => Array.from(sekmeBar.querySelectorAll(".kts-sekme")).map(e => e.dataset.tablo).filter(a => a && a !== BIR);
+    /* `ad` sekmesini `hedef` sekmesinin önüne (sonra: arkasına) koyar: ekranda HEMEN, sunucuda kalıcı */
+    const sekmeTasi = (ad, hedef, sonra) => {
+        const once_ = sekmeSirasi(), s_ = once_.filter(a => a !== ad), i_ = s_.indexOf(hedef);
+        if (i_ < 0) return;
+        s_.splice(i_ + (sonra ? 1 : 0), 0, ad);
+        if (JSON.stringify(s_) === JSON.stringify(once_)) return;
+        s_.forEach(a => sekmeBar.insertBefore(sekmeDugme[a], birDugme));
+        istek("tablo_sirala", { sira: s_, sessiz: 1 });
     };
     const birDugme = sekmeYap(BIR, "Birleştirme", "Tablolar burada adım adım birleştirilir");
     birDugme.classList.add("kts-sekme-bir");
@@ -25231,6 +25274,25 @@ function kaynakSayfasiAc(alan, kart) {
                 const eksikA = eksikSira >= 0 ? g_.hazir[eksikSira] : null;
                 const neden = eksikA ? (eksikSira + 1) + ". adım eksik" + (eksikA.tur === "ekle" && ekleEksik(eksikA, eksikSira) ? ": " + ekleEksik(eksikA, eksikSira) : "") + "; tamamlanınca kaydedilir"
                     : g_.hazirHata ? "Adımlar kaydedilemedi" : sdMesgul ? "" : mesgulOv ? "Örneklem işi sürüyor; bitince uygulayın" : guncel_ ? "" : "";
+                /* YAZILACAK VERİ SETİNİN ADI: boş bırakılırsa varsayılan (<TABLO>_SADE). Kutudan çıkınca / Enter ile kaydedilir. Var
+                   olan bir veri setinin ya da sayfadaki bir tablonun adı kabul edilmez (sunucu denetler; üzerine yazılmaz). */
+                const ar_ = elYap("div", "kts-ozet-kaynak kts-hazir-uygula-adsatir");
+                ar_.appendChild(elYap("b", "", "Veri setinin adı"));
+                const ag_ = yazi(g_.sadeAdTaslak !== undefined ? g_.sadeAdTaslak : (sd_.ad_ozel ? sd_.ad : ""), sd_.ad_varsayilan || sd_.ad, "Yazılacak veri setinin adı", "kts-hazir-uygula-ad", od_ + ":sadead", v => {
+                    const ad_ = v.trim();
+                    g_.sadeAdHata = ""; g_.sadeAdTaslak = ad_;
+                    istek("sade_ad_kaydet", { tablo: t.ad, ad: ad_, sessiz: 1 }).then(j => {
+                        if (j && j.tamam) { g_.sadeAdTaslak = undefined; g_.sadeAdHata = ""; } else g_.sadeAdHata = hataMetni(j);
+                        /* (cevapla gelen YENİ tablo kaydıyla çizilir: bu işlevin elindeki `t` isteğin öncesine aittir) */
+                        k.ornekImza = null; ornekCiz(veri.tablolar.find(x => x.ad === t.ad) || t, k);
+                    });
+                });
+                ag_.maxLength = 64;
+                ag_.title = "Boş bırakırsanız «" + (sd_.ad_varsayilan || sd_.ad) + "» adıyla yazılır. Harfle başlamalı; yalnız harf (Türkçe karakter olmadan), rakam ve alt çizgi. Var olan bir veri setinin adı verilemez";
+                ar_.appendChild(ag_);
+                if (g_.sadeAdHata) ar_.appendChild(elYap("span", "kts-cip kirmizi kts-hazir-uygula-ad-hata", g_.sadeAdHata));
+                else ar_.appendChild(elYap("span", "kts-cip " + (sd_.ad_ozel ? "mavi" : "gri") + " kts-hazir-uygula-ad-durum", sd_.ad_ozel ? "Sizin verdiğiniz ad" : "Varsayılan ad"));
+                el.appendChild(ar_);
                 const ur_ = elYap("div", "kts-ozet-kaynak kts-hazir-uygula");
                 ur_.appendChild(elYap("b", "", "Uygulama"));
                 const ub_ = elYap("button", "dg-toplu-btn kts-hazir-uygula-btn", ss_ ? "Adımları Yeniden Uygula" : "Adımları Uygula");
@@ -25246,7 +25308,12 @@ function kaynakSayfasiAc(alan, kart) {
                 else if (!ss_) ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-durum", "Henüz uygulanmadı"));
                 else {
                     if (guncel_) ur_.appendChild(elYap("span", "kts-cip yesil kts-hazir-uygula-durum", "Uygulandı: " + ss_.ad));
-                    else { const dc_ = elYap("span", "kts-cip sari kts-hazir-uygula-durum", "Adımlar değişti: yeniden uygulayın"); dc_.title = "«" + ss_.ad + "» önceki adımlarla yazıldı; şimdiki adımlar farklı"; ur_.appendChild(dc_); }
+                    else {
+                        const adD_ = ss_.ad !== sd_.ad;
+                        const dc_ = elYap("span", "kts-cip sari kts-hazir-uygula-durum", adD_ ? "Veri setinin adı değişti: yeniden uygulayın" : "Adımlar değişti: yeniden uygulayın");
+                        dc_.title = adD_ ? "Önceki uygulama «" + ss_.ad + "» adıyla yazıldı; şimdi «" + sd_.ad + "» adıyla yazılacak (önceki veri seti silinmez)" : "«" + ss_.ad + "» önceki adımlarla yazıldı; şimdiki adımlar farklı";
+                        ur_.appendChild(dc_);
+                    }
                     ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-satir", ftBinlik(ss_.satir) + " satır kaldı"));
                     if (t.ozet && t.ozet.tam && t.ozet.satir && !t.ozet.filtre_metin) ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-pay", "Tablonun " + ftOran(ss_.satir / t.ozet.satir) + " kadarı"));
                 }
@@ -28995,8 +29062,11 @@ function kaynakSayfasiAc(alan, kart) {
             blokOnayCiz(t, k);
             const sd = sekmeDugme[t.ad];
             sd.querySelector(".kts-sekme-ad").textContent = kisaAd(t);
-            sd.title = gorunenAd(t) + (t.yer ? " (" + t.yer + ")" : "") + " · " + ftBinlik(t.kolon) + " kolon";
+            sd.title = gorunenAd(t) + (t.yer ? " (" + t.yer + ")" : "") + " · " + ftBinlik(t.kolon) + " kolon · sıralamak için sürükleyin (ya da Alt + ← / →)";
         });
+        /* SEKME SIRASI sunucudaki tablo sırasını izler (başka bir pencereden değiştiyse de); sürükleme sürerken dokunulmaz */
+        if (!sekmeSuruklenen && JSON.stringify(sekmeSirasi()) !== JSON.stringify(veri.tablolar.map(x => x.ad).filter(a => sekmeDugme[a])))
+            veri.tablolar.forEach(x => { if (sekmeDugme[x.ad]) sekmeBar.insertBefore(sekmeDugme[x.ad], birDugme); });
         Object.keys(sekmeDugme).forEach(ad => { const sc = ad === secili; sekmeDugme[ad].classList.toggle("secili", sc); sekmeDugme[ad].setAttribute("aria-selected", sc ? "true" : "false"); });
         birDugme.querySelector(".dg-sekme-sayi").textContent = ftBinlik(adlar.length);
         sekmeBar.hidden = !adlar.length;
@@ -32454,7 +32524,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s325ffb8f82", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s213b1fa6eb", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -40227,5 +40297,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, datasetleriYukle: typeof datasetleriYukle, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselBekleKarti: typeof gelenekselBekleKarti, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarAc: typeof calismalarAc, ntCipleriGuncelle: typeof ntCipleriGuncelle, ntStilKartlar: typeof ntStilKartlar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, datasetleriYukle: typeof datasetleriYukle, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselBekleKarti: typeof gelenekselBekleKarti, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismaSil: typeof calismaSil, ntGeriBagCiz: typeof ntGeriBagCiz, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
