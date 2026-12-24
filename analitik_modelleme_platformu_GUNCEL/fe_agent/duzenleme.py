@@ -405,6 +405,52 @@ def _ekle_cok_satir(oteki_adi, ciftler):
                         % (oteki_adi, " + ".join(g for _s, g in ciftler)))
 
 
+# ON SUZME («eşleşmeyen satır tablodan çıkarılsın» seceneginde): buyuk tablo (ör. 16 milyar satir) kucuk bir tabloyla (ör. 10
+# milyon) eslestirilip cogu satiri atiliyorsa Spark iki tabloyu anahtara gore YENIDEN DIZER (butun satirlar, butun
+# kolonlariyla tasinir): asil yavas kisim budur. Bunun yerine oteki tablonun anahtarlarinin 8 baytlik OZETI (xxhash64)
+# bellege alinir (10 milyon anahtar ~80 MB) ve buyuk tablo OKUNURKEN tek geciste suzulur; asil birlestirme yalniz kalan
+# satirlarla yapilir. SONUC DEGISMEZ: on suzme yalniz «eslesmesi mumkun olmayan» satirlari atar (ozet cakismasi fazladan satir
+# birakabilir; onlari asil birlestirme ayiklar). Guvenli olmadigi durumda YAPILMAZ (eski yol): anahtar sayisi siniri asiyorsa;
+# eslesme kolonlari farkli SAYI tiplerindeyse ya da ondalikliysa (ayni deger farkli ozet verebilir). Sinir proje degiskeniyle
+# degistirilir (amp_ekle_on_suzme_en_cok; 0: on suzme kapali).
+EKLE_ON_SUZME_EN_COK = 30000000
+EKLE_OZET_AD = "AMP_EK_OZET"
+
+
+def _ekle_on_suzme_siniri():
+    try:
+        import dataiku
+        deger = (dataiku.get_custom_variables() or {}).get("amp_ekle_on_suzme_en_cok")
+        return int(str(deger).strip()) if deger is not None and str(deger).strip() else EKLE_ON_SUZME_EN_COK
+    except Exception:           # pylint: disable=broad-except
+        return EKLE_ON_SUZME_EN_COK
+
+
+def _spark_on_suz(df, sag, ciftler, gecici, sol_tip, sag_tip, sayisal, sinir=None):
+    """df'i, anahtari `sag`da OLAMAYACAK satirlardan arindirir (bkz. yukaridaki aciklama). Yapilamiyorsa df'i OLDUGU GIBI doner."""
+    from pyspark.sql import functions as F
+    sinir = _ekle_on_suzme_siniri() if sinir is None else int(sinir)
+    if sinir <= 0:
+        return df
+    sol_ifade, sag_ifade = [], []
+    for (s_, _g), a in zip(ciftler, gecici):
+        if sol_tip[s_] == sag_tip[a]:
+            if sol_tip[s_] in ("float", "double"):
+                return df               # (0.0 / -0.0 ve NaN: esit sayilan degerler farkli ozet verebilir)
+            sol_ifade.append(df[s_]); sag_ifade.append(sag[a])
+        elif sayisal(sol_tip[s_]) and sayisal(sag_tip[a]):
+            return df                   # (farkli sayi tipleri sayi olarak karsilastirilir: ozetleri ayni cikmayabilir)
+        else:
+            sol_ifade.append(df[s_].cast("string")); sag_ifade.append(sag[a].cast("string"))    # (asil birlestirme de metin olarak karsilastirir)
+    try:
+        anahtar = sag.select(F.xxhash64(*sag_ifade).alias(EKLE_OZET_AD)).distinct()
+        if anahtar.limit(sinir + 1).count() > sinir:
+            return df
+        return df.join(F.broadcast(anahtar), F.xxhash64(*sol_ifade) == anahtar[EKLE_OZET_AD], "left_semi")
+    except Exception:           # pylint: disable=broad-except
+        return df
+
+
 def spark_ekle(df, diger, grup):
     """grup: ayni tablodan ayni eslesmeyle alinan «ekle» tanimlari. df'e o kolonlari TEK left join ile ekler; df'in satir sayisi
     DEGISMEZ (oteki tabloda ayni anahtar icin birden cok satir varsa nedeniyle durur; anahtari bos olan oteki satirlar
@@ -429,7 +475,10 @@ def spark_ekle(df, diger, grup):
         dogrudan = sol_tip[s_] == sag_tip[a] or (sayisal(sol_tip[s_]) and sayisal(sag_tip[a]))
         esit = (df[s_] == sag[a]) if dogrudan else (df[s_].cast("string") == sag[a].cast("string"))
         kosul = esit if kosul is None else (kosul & esit)
-    return df.join(sag, kosul, "inner" if grup[0].get("yalniz_eslesen") else "left").drop(*gecici)
+    if not grup[0].get("yalniz_eslesen"):
+        return df.join(sag, kosul, "left").drop(*gecici)
+    # (kosul, on suzmeden ONCEKI df'in kolonlariyla kuruldu: suzulmus df ayni kolonlari tasir, kosul gecerli kalir)
+    return _spark_on_suz(df, sag, ciftler, gecici, sol_tip, sag_tip, sayisal).join(sag, kosul, "inner").drop(*gecici)
 
 
 def spark_uygula(df, turet, digerler=None):
