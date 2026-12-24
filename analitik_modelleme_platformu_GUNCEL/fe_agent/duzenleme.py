@@ -410,10 +410,15 @@ def _ekle_cok_satir(oteki_adi, ciftler):
 # kolonlariyla tasinir): asil yavas kisim budur. Bunun yerine oteki tablonun anahtarlarinin 8 baytlik OZETI (xxhash64)
 # bellege alinir (10 milyon anahtar ~80 MB) ve buyuk tablo OKUNURKEN tek geciste suzulur; asil birlestirme yalniz kalan
 # satirlarla yapilir. SONUC DEGISMEZ: on suzme yalniz «eslesmesi mumkun olmayan» satirlari atar (ozet cakismasi fazladan satir
-# birakabilir; onlari asil birlestirme ayiklar). Guvenli olmadigi durumda YAPILMAZ (eski yol): anahtar sayisi siniri asiyorsa;
+# birakabilir; onlari asil birlestirme ayiklar). BELLEK: ozet tablosu surucude ve her yurutucude durur (10 milyon anahtar icin
+# yaklasik 0,5 GB). Guvenli olmadigi durumda YAPILMAZ (eski yol): anahtar sayisi siniri asiyorsa;
 # eslesme kolonlari farkli SAYI tiplerindeyse ya da ondalikliysa (ayni deger farkli ozet verebilir). Sinir proje degiskeniyle
 # degistirilir (amp_ekle_on_suzme_en_cok; 0: on suzme kapali).
-EKLE_ON_SUZME_EN_COK = 30000000
+# SURUCU -> YURUTUCU BAGLANTISI OLMAYAN ORTAM (canlida goruldu: «The Spark driver cannot call into the executors»): bir gorevin
+# sonucu 1 MB'i gecerse surucu onu yurutucuden CEKMEK ister ve baglanamaz (120 sn bekleyip duser). Ozetler bu yuzden KUCUK
+# PARCALAR halinde toplanir (parca basina EKLE_OZET_PARCA_SATIR satir ~ 0,25 MB): her gorev sonucunu surucuye dogrudan yollar.
+EKLE_ON_SUZME_EN_COK = 15000000
+EKLE_OZET_PARCA_SATIR = 12000
 EKLE_OZET_AD = "AMP_EK_OZET"
 
 
@@ -444,8 +449,10 @@ def _spark_on_suz(df, sag, ciftler, gecici, sol_tip, sag_tip, sayisal, sinir=Non
             sol_ifade.append(df[s_].cast("string")); sag_ifade.append(sag[a].cast("string"))    # (asil birlestirme de metin olarak karsilastirir)
     try:
         anahtar = sag.select(F.xxhash64(*sag_ifade).alias(EKLE_OZET_AD)).distinct()
-        if anahtar.limit(sinir + 1).count() > sinir:
+        adet = anahtar.limit(sinir + 1).count()
+        if adet > sinir:
             return df
+        anahtar = anahtar.repartition(max(1, adet // EKLE_OZET_PARCA_SATIR + 1))        # (kucuk parcalar: bkz. yukaridaki aciklama)
         return df.join(F.broadcast(anahtar), F.xxhash64(*sol_ifade) == anahtar[EKLE_OZET_AD], "left_semi")
     except Exception:           # pylint: disable=broad-except
         return df
