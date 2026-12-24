@@ -681,6 +681,18 @@ SAYFA_BILGISI = (
      "roller orada seçilir. Kaynak tablo SİLİNMEZ, kenara alınır; sekmesindeki «Geri Getir» ile ona dönülür. Adımlar sonradan "
      "değişirse satır sarı «Adımlar değişti: yeniden uygulayın» yazar. Bu, Blok 4'teki «Sade Veri Seti» ile aynı iş ve aynı veri "
      "setidir; düğme eksik ya da kaydedilemeyen adım varken kapalıdır ve nedeni yanında yazar.", "calisma"),
+    ("Başka tablodan kolon alan iş neden uzun sürüyor ya da yarıda kesiliyor: yayınlamalı ve sıralamalı birleştirme",
+     "is cok uzun suruyor adimlari uygula yarida kesildi sparkcontext was shut down yurutucu dustu bellek yetmedi birlestirme yontemi yayinlamali siralamali broadcast shuffle hizlandir bellek kac gb olmali amp_ekle_yayin_en_cok_mb hedefi baska tablodan alirken hiz",
+     "Başka tablodan kolon alan adım iki yöntemden biriyle çalışır; yöntemi kod seçer ve işin kaydına «AMP BİRLEŞTİRME YÖNTEMİ» diye "
+     "başlayan satırla yazar. YAYINLAMALI: öteki tablo belleğe sığıyorsa her yürütücüye kopyalanır ve büyük tablo okunurken satır "
+     "satır ona bakılır; büyük tablo yeniden dizilmez, iş tek geçişte biter. SIRALAMALI: öteki tablo belleğe sığmıyorsa iki tablo da "
+     "eşleşme kolonuna göre yeniden dizilir; çok büyük tabloda saatler sürer ve yürütücülerin belleği ya da diski yetmezse iş "
+     "yarıda kesilir. Sığıp sığmadığı ölçülür: öteki tablonun satır sayısı ile bir satırının bayt olarak boyu çarpılır; sonuç "
+     "sürücü ve yürütücü belleğinin dörtte birini geçmiyorsa yayınlanır. Geçiyorsa kayıttaki satır kaç GB bellek gerektiğini "
+     "yazar; o bellekle bir Spark ayarı seçilirse iş yayınlamalı çalışır. İşi hafifletmenin yolları: öteki tablodan yalnız gerekli "
+     "kolonları almak ve 1.2'de büyük tablonun yalnız gerekli kolonlarını seçmek. Sınır proje değişkeniyle elle verilebilir "
+     "(amp_ekle_yayin_en_cok_mb; megabayt, 0: yayınlama kapalı). «Eşleşmeyi Denetle» ayrı bir ölçüm işidir; «Adımları Uygula» için "
+     "gerekli değildir.", "calisma"),
     ("Yazılacak veri setine ad vermek; tablo sekmelerini sıralamak",
      "veri setinin adi yeni veri setine ad vermek adini kendim belirlemek sade veri seti adi varsayilan ad sekmeleri siralamak sekme surukle tablo sirasi yer degistir alt ok yeniden sirala",
      "«Adımları Uygula»nın yazdığı veri setinin adını siz verebilirsiniz: «Uygulama» satırının hemen üstündeki «Veri setinin adı» "

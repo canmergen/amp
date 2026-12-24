@@ -410,6 +410,7 @@ def recete_calistir():
             dkuspark.write_with_schema(dataiku.Dataset(veri_cikti[0]), sade)
             yazilan = dkuspark.get_dataframe(sql, dataiku.Dataset(veri_cikti[0]))
             sonuc.update({"yontem": "sade", "satir": int(yazilan.count()), "kolon": len(yazilan.columns), "turet_sayim": turet_sayimi(yazilan, turet)})
+            sonuc["birlestirme"] = [dict(x) for x in duzenleme.EKLE_KARARLAR]       # (baska tablodan kolon: hangi yontemle birlestirildi, neden)
             if hedef_ek:
                 # eklenen hedefin yazilan tablodaki degerleri (bos = eslesmeyen satir): [[deger | None, satir]], coktan aza
                 hk_ = [c for c in yazilan.columns if c.lower() == str(hedef_ek.get("ad") or hedef_ek.get("kolon")).lower()]

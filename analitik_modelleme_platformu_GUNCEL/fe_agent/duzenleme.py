@@ -458,6 +458,125 @@ def _spark_on_suz(df, sag, ciftler, gecici, sol_tip, sag_tip, sayisal, sinir=Non
         return df
 
 
+# ===========================================================================
+# YAYINLAMALI BIRLESTIRME («broadcast»): oteki tablo BELLEGE SIGIYORSA surucude toplanir, her yurutucuye kopyalanir ve buyuk
+# tablo OKUNURKEN satir satir ona bakilir. Buyuk tablo HIC yeniden dizilmez (shuffle yok, diske ara dosya yazilmaz): is tek
+# geciste biter; ayrica on suzmeye gerek kalmaz (birlestirmenin kendisi okurken suzer). Sigmiyorsa eski yol: on suzme +
+# siralamali birlestirme (iki taraf da anahtara gore yeniden dizilir).
+# KARAR (kod verir, kayda yazar): oteki tablonun tahmini boyutu (satir sayisi x satir bayti; metin kolonlarinin ortalama
+# uzunlugu OLCULUR) surucu ve yurutucu belleginin EKLE_YAYIN_ORAN kadarini ve surucunun sonuc sinirini (maxResultSize)
+# gecmiyorsa yayinlanir. Proje degiskeni amp_ekle_yayin_en_cok_mb: sinir elle verilir (MB; 0: yayinlama KAPALI).
+# Toplama KUCUK PARCALARLA yapilir (surucu -> yurutucu baglantisi olmayan ortam; bkz. on suzme aciklamasi).
+# ===========================================================================
+EKLE_YAYIN_ORAN = 0.25
+EKLE_YAYIN_EN_COK_SATIR = 100000000
+EKLE_YAYIN_PARCA_BAYT = 300000
+EKLE_YAYIN_SURE_SN = 7200
+EKLE_SIRALI_PARCA = 2000                # (siralamali yolda, buyuk tabloda: yeniden dizme parcasi en az bu kadar)
+EKLE_SIRALI_BUYUK_BAYT = 20 * 1024 ** 3
+EKLE_KARARLAR = []                      # (bu surecte verilen kararlar: isin sonucuna ve kayda yazilir)
+
+
+def _bellek_bayt(metin):
+    """Spark bellek yazimi («4g», «4096m», «512mb», «1073741824») -> bayt; anlasilmazsa None."""
+    m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)b?\s*$", str(metin or "").lower())
+    if not m:
+        return None
+    # (Spark: birimsiz bellek ayari bayt sayilir)
+    return int(float(m.group(1)) * {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4}[m.group(2)])
+
+
+def _spark_bellekleri(spark):
+    """(surucu bayt, yurutucu bayt, sonuc siniri bayt | 0: sinirsiz). Okunamayan deger Spark'in varsayilanidir (1 GB)."""
+    gb = 1024 ** 3
+    ayar = spark.sparkContext.getConf()
+    try:
+        surucu = int(spark.sparkContext._jvm.java.lang.Runtime.getRuntime().maxMemory())     # pylint: disable=protected-access
+    except Exception:           # pylint: disable=broad-except
+        surucu = _bellek_bayt(ayar.get("spark.driver.memory", "1g")) or gb
+    if str(ayar.get("spark.master", "")).startswith("local"):
+        yurutucu = surucu               # (yerel kip: yurutucu surucunun kendisidir)
+    else:
+        yurutucu = _bellek_bayt(ayar.get("spark.executor.memory", "1g")) or gb
+    sonuc = _bellek_bayt(ayar.get("spark.driver.maxResultSize", "1g"))
+    return surucu, yurutucu, gb if sonuc is None else sonuc
+
+
+def _ekle_yayin_elle():
+    """Proje degiskeni amp_ekle_yayin_en_cok_mb (MB) -> bayt; verilmemisse None (sinir bellekten hesaplanir)."""
+    try:
+        import dataiku
+        deger = (dataiku.get_custom_variables() or {}).get("amp_ekle_yayin_en_cok_mb")
+        return int(float(str(deger).strip()) * 1024 ** 2) if deger is not None and str(deger).strip() else None
+    except Exception:           # pylint: disable=broad-except
+        return None
+
+
+def _mb(bayt):
+    return int(round(bayt / float(1024 ** 2)))
+
+
+def spark_yayin_karari(sag, elle=None):
+    """`sag` (oteki tablonun eslesme + alinan kolonlari) yayinlanabilir mi? Doner: {"yayin", "neden", "satir", "satir_bayt",
+    "tahmin", "sinir", "surucu", "yurutucu", "parca"}. Olculemezse yayin=False (eski yol)."""
+    from pyspark.sql import functions as F
+    k = {"yayin": False, "neden": "", "satir": None, "satir_bayt": None, "tahmin": None, "sinir": None, "surucu": None, "yurutucu": None, "parca": 1}
+    try:
+        elle = _ekle_yayin_elle() if elle is None else int(elle)
+        if elle is not None and elle <= 0:
+            k["neden"] = "yayınlama kapalı (amp_ekle_yayin_en_cok_mb = 0)"
+            return k
+        metin = [ad for ad, tip in sag.dtypes if tip in ("string", "binary")]
+        q = lambda ad: F.col("`%s`" % ad.replace("`", "``"))        # noqa: E731
+        olcu = sag.agg(F.count(F.lit(1)), *[F.avg(F.length(q(ad))) for ad in metin]).collect()[0]
+        satir = int(olcu[0] or 0)
+        # satir bayti (Spark'in satir bicimi): 8 baslik + kolon basina 8; metin: 8'in katina yuvarlanmis uzunluk; genis ondalik 16
+        bayt = 8 + 8 * len(sag.dtypes) + sum(16 for _a, tip in sag.dtypes if tip.startswith("decimal") and int(re.findall(r"\d+", tip)[0]) > 18)
+        bayt += sum(int((float(u or 0) + 7) // 8 * 8) for u in olcu[1:])
+        surucu, yurutucu, sonuc = _spark_bellekleri(sag.sparkSession if hasattr(sag, "sparkSession") else sag.sql_ctx.sparkSession)
+        tahmin = satir * bayt
+        sinir = elle if elle is not None else int(EKLE_YAYIN_ORAN * min(surucu, yurutucu))
+        k.update({"satir": satir, "satir_bayt": bayt, "tahmin": tahmin, "sinir": sinir, "surucu": surucu, "yurutucu": yurutucu,
+                  "parca": max(1, tahmin // EKLE_YAYIN_PARCA_BAYT + 1)})
+        if satir > EKLE_YAYIN_EN_COK_SATIR:
+            k["neden"] = "öteki tablo %d satır; yayınlama için en çok %d satır" % (satir, EKLE_YAYIN_EN_COK_SATIR)
+        elif tahmin > sinir:
+            gerek = int(tahmin / EKLE_YAYIN_ORAN / 1024 ** 3) + 1
+            k["neden"] = ("öteki tablo belleğe sığmıyor: tahmini %d MB, sınır %d MB (sürücü belleği %d MB, yürütücü belleği %d MB). "
+                          "Yayınlamalı birleştirme için ikisi de en az %d GB olmalı" % (_mb(tahmin), _mb(sinir), _mb(surucu), _mb(yurutucu), gerek))
+        elif sonuc and elle is None and 0.7 * tahmin > 0.9 * sonuc:
+            k["neden"] = "öteki tablo sürücünün sonuç sınırını aşıyor: tahmini %d MB, spark.driver.maxResultSize %d MB" % (_mb(tahmin), _mb(sonuc))
+        else:
+            k["yayin"] = True
+            k["neden"] = "öteki tablo belleğe sığıyor: tahmini %d MB, sınır %d MB" % (_mb(tahmin), _mb(sinir))
+    except Exception as e:      # pylint: disable=broad-except
+        k["neden"] = "öteki tablonun boyutu ölçülemedi (%s)" % str(e)[:200]
+    return k
+
+
+def _ekle_karar_yaz(oteki_adi, k):
+    """Karari KAYDA (isin ciktisi) yazar ve EKLE_KARARLAR'a ekler."""
+    satir = "AMP BİRLEŞTİRME YÖNTEMİ · %s · %s · %s" % (oteki_adi, "YAYINLAMALI (tek geçiş, yeniden dizme yok)" if k["yayin"] else "SIRALAMALI (ön süzme + yeniden dizme)", k["neden"])
+    EKLE_KARARLAR.append({"tablo": oteki_adi, "yontem": "yayin" if k["yayin"] else "sirali", "neden": k["neden"], "satir": k["satir"],
+                          "tahmin_mb": None if k["tahmin"] is None else _mb(k["tahmin"]), "sinir_mb": None if k["sinir"] is None else _mb(k["sinir"])})
+    try:
+        print(satir, flush=True)
+    except Exception:           # pylint: disable=broad-except
+        pass
+
+
+def _sirali_parca_ayarla(df):
+    """SIRALAMALI yolda, sol tablo cok buyukse yeniden dizme parcasi sayisini yukseltir (gorev basina dusen veri kuculur:
+    yurutucu bellegi ve ag tamponu rahatlar). Kucuk tabloda DOKUNULMAZ (gereksiz cok dosya yazilmasin)."""
+    try:
+        spark = df.sparkSession if hasattr(df, "sparkSession") else df.sql_ctx.sparkSession
+        boyut = int(str(df._jdf.queryExecution().optimizedPlan().stats().sizeInBytes()))      # pylint: disable=protected-access
+        if boyut >= EKLE_SIRALI_BUYUK_BAYT and int(spark.conf.get("spark.sql.shuffle.partitions", "200")) < EKLE_SIRALI_PARCA:
+            spark.conf.set("spark.sql.shuffle.partitions", str(EKLE_SIRALI_PARCA))
+    except Exception:           # pylint: disable=broad-except
+        pass
+
+
 def spark_ekle(df, diger, grup):
     """grup: ayni tablodan ayni eslesmeyle alinan «ekle» tanimlari. df'e o kolonlari TEK left join ile ekler; df'in satir sayisi
     DEGISMEZ (oteki tabloda ayni anahtar icin birden cok satir varsa nedeniyle durur; anahtari bos olan oteki satirlar
@@ -474,6 +593,14 @@ def spark_ekle(df, diger, grup):
     sag = sag.where(dolu)
     if sag.groupBy(*gecici).count().where(F.col("count") > 1).limit(1).count():
         raise _ekle_cok_satir(oteki_adi, ciftler)
+    karar = spark_yayin_karari(sag)             # (YAYINLAMALI mi SIRALAMALI mi: bkz. yukaridaki aciklama)
+    _ekle_karar_yaz(oteki_adi, karar)
+    if karar["yayin"]:
+        try:
+            (df.sparkSession if hasattr(df, "sparkSession") else df.sql_ctx.sparkSession).conf.set("spark.sql.broadcastTimeout", str(EKLE_YAYIN_SURE_SN))
+        except Exception:           # pylint: disable=broad-except
+            pass
+        sag = sag.repartition(int(karar["parca"]))              # (kucuk parcalarla toplanir)
     sol_tip, sag_tip = dict(df.dtypes), dict(sag.dtypes)
     sayisal = lambda tip: tip in ("tinyint", "smallint", "int", "bigint", "float", "double") or tip.startswith("decimal")    # noqa: E731
     kosul = None
@@ -482,6 +609,9 @@ def spark_ekle(df, diger, grup):
         dogrudan = sol_tip[s_] == sag_tip[a] or (sayisal(sol_tip[s_]) and sayisal(sag_tip[a]))
         esit = (df[s_] == sag[a]) if dogrudan else (df[s_].cast("string") == sag[a].cast("string"))
         kosul = esit if kosul is None else (kosul & esit)
+    if karar["yayin"]:
+        return df.join(F.broadcast(sag), kosul, "inner" if grup[0].get("yalniz_eslesen") else "left").drop(*gecici)
+    _sirali_parca_ayarla(df)
     if not grup[0].get("yalniz_eslesen"):
         return df.join(sag, kosul, "left").drop(*gecici)
     # (kosul, on suzmeden ONCEKI df'in kolonlariyla kuruldu: suzulmus df ayni kolonlari tasir, kosul gecerli kalir)
