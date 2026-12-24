@@ -333,15 +333,17 @@ def recete_calistir():
     girdiler = recipe.get_input_names_for_role("main")
     ciktilar = recipe.get_output_names_for_role("main")
     kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
-    veri_cikti = [c for c in ciktilar if not kisa(c).upper().endswith("_SONUC")]
-    klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
-    if not girdiler or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
-        raise RuntimeError("Örneklem recipe'inin girdisi (tablo; varsa hedef tablosu ve kolon alınan öteki tablolar), bir çıktı veri seti ve bir sonuç klasörü olmalı.")
-    klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     try:
         istek = json.loads(dataiku.get_custom_variables().get(ISTEK_DEGISKENI) or "{}")
     except Exception:           # pylint: disable=broad-except
         istek = {}
+    # (klasor ciktisi recipe'e KIMLIGIYLE gelir: veri seti istekteki ciktinin ADINDAN taninir, kalan cikti klasordur)
+    from fe_agent import spark_is
+    veri_cikti, klasor_cikti = spark_is.cikti_ayir(ciktilar, istek.get("cikti"))
+    if not girdiler or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
+        raise RuntimeError("Örneklem recipe'inin girdisi (tablo; varsa hedef tablosu ve kolon alınan öteki tablolar), bir çıktı veri seti ve bir sonuç klasörü olmalı "
+                           "(girdi %d; çıktılar: %s)." % (len(girdiler), ", ".join(kisa(c) for c in ciktilar) or "yok"))
+    klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     sonuc = {"kosu_id": istek.get("kosu_id"), "_baslangic": datetime.datetime.now().isoformat()}
     try:
         dosyalar = [str(d) for d in (istek.get("dosyalar") or []) if d]

@@ -108,15 +108,18 @@ def recete_calistir():
     girdiler = recipe.get_input_names_for_role("main")
     ciktilar = recipe.get_output_names_for_role("main")
     kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
-    veri_cikti = [c for c in ciktilar if not kisa(c).upper().endswith("_SONUC")]
-    klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
-    if not girdiler or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
-        raise RuntimeError("Baz tablo recipe'inin en az bir girdisi, bir çıktı veri seti ve bir sonuç klasörü olmalı.")
-    klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     try:
         istek = json.loads(dataiku.get_custom_variables().get(ISTEK_DEGISKENI) or "{}")
     except Exception:           # pylint: disable=broad-except
         istek = {}
+    # (klasor ciktisi recipe'e KIMLIGIYLE gelir: veri seti istekteki ciktinin ADINDAN taninir, kalan cikti klasordur; istek
+    #  baska bir cikti icinse / yoksa projenin veri seti listesinden ayrilir: spark_is.cikti_ayir)
+    from fe_agent import spark_is
+    veri_cikti, klasor_cikti = spark_is.cikti_ayir(ciktilar, istek.get("cikti"))
+    if not girdiler or len(veri_cikti) != 1 or len(klasor_cikti) != 1:
+        raise RuntimeError("Baz tablo recipe'inin en az bir girdisi, bir çıktı veri seti ve bir sonuç klasörü olmalı "
+                           "(girdi %d; çıktılar: %s)." % (len(girdiler), ", ".join(kisa(c) for c in ciktilar) or "yok"))
+    klasor = dataiku.Folder(kisa(klasor_cikti[0]))
     # istek bu recipe'in ciktisi icin mi? Degilse (elle calistirma) klasorde sakli tarif kullanilir.
     if kisa(istek.get("cikti") or "") != kisa(veri_cikti[0]) or not istek.get("sorgu"):
         sakli = _json_oku(klasor, TARIF_DOSYA)

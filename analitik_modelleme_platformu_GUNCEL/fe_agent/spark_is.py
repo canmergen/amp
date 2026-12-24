@@ -580,6 +580,30 @@ def hata_ozeti(is_):
 # ===========================================================================
 # DIS ARAYUZ
 # ===========================================================================
+def cikti_ayir(ciktilar, veri_adi=None):
+    """Recipe'in ciktilarini ayirir: (veri seti ciktilari, klasor ciktilari). RECIPE ICINDEN cagrilir.
+    Klasor ciktisi recipe'e ADIYLA degil KIMLIGIYLE gelir ("PROJE.a1B2c3D4"): adinin _SONUC ile bitmesine GUVENILMEZ
+    (canli Dataiku'da is «bir çıktı veri seti ve bir sonuç klasörü olmalı» diye duruyordu). Sira:
+      1) veri_adi (istekte yazan cikti veri seti) ciktilar arasindaysa veri seti ODUR; kalan her cikti klasordur;
+      2) degilse projenin veri seti listesine bakilir: adi listede olan veri setidir, olmayan klasordur;
+      3) liste okunamazsa eski kural: adi _SONUC ile biten klasor, kalani veri seti."""
+    kisa = lambda ad: str(ad).split(".")[-1]         # noqa: E731
+    ciktilar = [str(c) for c in ciktilar or []]
+    if veri_adi:
+        veri = [c for c in ciktilar if kisa(c).upper() == kisa(veri_adi).upper()]
+        if veri:
+            return veri, [c for c in ciktilar if c not in veri]
+    try:
+        adlar = set(str(d.get("name")).upper() for d in dataiku.api_client().get_default_project().list_datasets())
+        veri = [c for c in ciktilar if kisa(c).upper() in adlar]
+        if veri and len(veri) < len(ciktilar):
+            return veri, [c for c in ciktilar if c not in veri]
+    except Exception:           # pylint: disable=broad-except
+        pass
+    veri = [c for c in ciktilar if not kisa(c).upper().endswith("_SONUC")]
+    return veri, [c for c in ciktilar if c not in veri]
+
+
 def tanim_al(is_adi, ad_eki=None, cikti_adi=None):
     """ISLER[is_adi]; ad_eki verilirse recipe ve ciktilar CALISMAYA OZEL
     adlarla ("compute_AMP_VERISETI_V8", "AMP_VERISETI_V8", "AMP_SONUC_V8").

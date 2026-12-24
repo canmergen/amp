@@ -428,8 +428,9 @@ def recete_calistir():
     ciktilar = recipe.get_output_names_for_role("main")
     if len(girdiler) != 1:
         raise RuntimeError("AMP_VERISETI recipe'inin tek girdisi olmalı.")
-    veri_cikti = [c for c in ciktilar if c.split(".")[-1] == "AMP_VERISETI"] or \
-        [c for c in ciktilar if "SONUC" not in c.upper()]
+    # (calismaya ozel adli ciktida veri seti projenin veri seti listesinden taninir: klasor ciktisi recipe'e KIMLIGIYLE
+    #  gelir, adina guvenilmez; spark_is.cikti_ayir)
+    veri_cikti = [c for c in ciktilar if c.split(".")[-1] == "AMP_VERISETI"] or spark_is.cikti_ayir(ciktilar)[0]
     klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
     if not veri_cikti or not klasor_cikti:
         raise RuntimeError("AMP_VERISETI recipe'inin çıktıları AMP_VERISETI "
@@ -475,8 +476,7 @@ def baz_recete_calistir():
 
     girdiler = recipe.get_input_names_for_role("main")
     ciktilar = recipe.get_output_names_for_role("main")
-    veri_cikti = [c for c in ciktilar if c.split(".")[-1] == "MODELLEME_BAZ"] or \
-        [c for c in ciktilar if "SONUC" not in c.split(".")[-1].upper()]
+    veri_cikti = [c for c in ciktilar if c.split(".")[-1] == "MODELLEME_BAZ"] or spark_is.cikti_ayir(ciktilar)[0]
     klasor_cikti = [c for c in ciktilar if c not in veri_cikti]
     if len(girdiler) < 2 or not veri_cikti or not klasor_cikti:
         raise RuntimeError("compute_AMP_BAZ recipe'inin en az iki girdisi, "

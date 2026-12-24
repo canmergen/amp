@@ -1728,7 +1728,10 @@ def hedef_ek_secenekleri(veri, tablo):
     for ad in _hedef_ek_adaylari(veri, tablo):
         t2 = veri["tablo"][ad]
         oteki = _tum_kolonlar(t2)
-        kucuk = dict((str(c).lower(), c) for c in oteki)
+        # O TABLODAN «başka tablodan kolon» adimiyla ALINMIS kolonlar eslesme adayi DEGILDIR (adi iki tabloda da ayni diye
+        # «ortak» sayilirdi: eslesme denetimi alinan kolonlari da aday sayip «en çok 6 aday» sinirina takiliyordu)
+        alinan = set(str(x.get("ad")).lower() for x in sade_turetleri(t) if isinstance(x, dict) and duzenleme.tur(x) == "ekle" and x.get("tablo") == ad)
+        kucuk = dict((str(c).lower(), c) for c in oteki if str(c).lower() not in alinan)
         hedef = [k for k in roller(t2)["hedef"]["kolonlar"] if k in oteki][:1]
         # o tabloda HER ROLUN (tekil kimlik, hedef, donem, segment) secili ilk kolonu: form o rolu alirken hazir getirir
         rol_kolon = dict((kod, ([k for k in roller(t2)[kod]["kolonlar"] if k in oteki] or [""])[0]) for kod, _ad in ROLLER)
