@@ -7848,3 +7848,18 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Geri dönüş.** Kaynak tablo silinmez, kenara alınır; sekmesindeki «Geri Getir» ile yeniden kullanılır. Yeni tabloya kaynağın rolleri ve kolon açıklamaları taşınır; başka tablodan alınan kolonun açıklaması koddan yazılır (açıklama zorunluluğuna takılmaz).
 - **Sınırlar.** İş tablonun tamamını okur; çok büyük tabloda uzun sürer. Yeni (sade) tablonun sekmesinde Blok 4 «Düzenleme» yoktur: kimlik başına özetleme kaynak tabloda tanımlanır ve yeniden uygulanınca aynı veri setine yazılır.
 - **Testler.** Sunucu: `uygula_test` 7. Ekran: `uygula_ui.js` 12.
+
+## app.js parçaları (`webapp/js_parcalari`) ve eksik yapıştırma uyarısı
+
+- **Neden.** `app.js` 2,7 MB oldu; GitHub bu boyuttaki dosyayı sayfada göstermiyor ve dosya indirilemeyen bir bilgisayarda kopyalanamıyordu.
+- **Ne yapıldı.** `araclar/surum_yaz.py` artık `app.js`'i sıralı parçalara da yazar: `webapp/js_parcalari/js1.js`, `js2.js`, ... Parçalar alt alta eklenince `app.js`'in BİREBİR aynısıdır (araç her çalıştırmada bunu kendi üretiminden garanti eder; `--denetle` parçaların güncel olduğunu da denetler). Her parça `PARCA_EN_COK` (950.000 bayt) sınırını geçmeyecek şekilde sırayla doldurulur; eşit bölünmez.
+- **Kesim yeri.** Yalnız üst düzey bir kapanış satırından (`}`, `};`, `});`, `})();` tek başına, satır başında) sonra kesilir: yorumun, metnin ya da fonksiyonun ortasında kesilmez. Bu yüzden yapıştırırken parçanın sonundaki satır sonu kaybolsa ya da araya boş satır girse de kod geçerli kalır (üç durum da sınandı). Tek bir üst düzey blok sınırdan büyürse araç nedenini yazıp durur.
+- **Eksik parça uyarısı.** `app.js`'in başında bir zamanlayıcı, sonunda `AMP_JS_ORNEK` satırı vardır (dosyanın her yerinden eşit aralıklarla seçilmiş üst düzey fonksiyonlar; `surum_yaz.py` yazar). Son satır çalışmadıysa ya da örnek fonksiyonlardan biri tanımsızsa sayfanın üstünde kırmızı «JS sekmesi (app.js) sonuna kadar çalışmadı» uyarısı çıkar. Parçaların her biri tek başına da geçerli kod olduğu için bu uyarı olmadan unutulan parça sessizce bozuk sayfa verirdi.
+- **Kullanım.** `webapp/js_parcalari/README.md`. `app.js` asıl dosya olarak durur; testler onu kullanır.
+- **Testler.** Ekran: `parca_ui.js` 3 (parçaların hepsi: uyarı yok; son parça eksik: uyarı; orta parça eksik: uyarı).
+
+## Canlıda bulunan iki hata: iş «çıktı veri seti ve sonuç klasörü olmalı» diye duruyordu; eşleşme denetimi alınan kolonları aday sayıyordu
+
+- **İşin durması.** Sade veri seti, örneklem ve baz tablo işleri (`ornek_spark`, `tarif_spark`) çıktılarından hangisinin sonuç klasörü olduğunu adının `_SONUC` ile bitmesinden anlıyordu. Canlı Dataiku'da klasör çıktısı işe ADIYLA değil KİMLİĞİYLE gelir (`PROJE.a1B2c3D4`); iki çıktı da veri seti sayılıyor ve iş daha veriyi okumadan duruyordu. Testlerde klasör adıyla taklit edildiği için yakalanmamıştı. Düzeltme: `spark_is.cikti_ayir` (veri seti istekteki çıktının adından tanınır, kalan klasördür; istek yoksa projenin veri seti listesinden; o da okunamazsa eski kural). `amp_spark`'ın çalışmaya özel adlı çıktılardaki yedek kuralı da aynı yardımcıya bağlandı. Hata mesajı artık girdi sayısını ve çıktı adlarını da yazar. İş testleri klasörü kimliğiyle taklit edecek şekilde güncellendi.
+- **Eşleşme denetimi.** «Başka tablodan kolon» adımıyla alınan kolonun adı iki tabloda da aynı olduğu için `hedef_ek_secenekleri` onu «ortak kolon» (eşleşme adayı) sayıyordu; üç kolon alınınca aday sayısı 7'ye çıkıp «en çok 6 eşleşme adayı» sınırına takılıyordu. Artık o tablodan adımla alınmış kolonlar aday sayılmaz.
+- **Testler.** Sunucu: `cikti_ayir_test` 5; `uygula_test` 8; güncellenenler `ekle_is_test`, `rol_ek_is_test`, `hazir_birlesim_test`.
