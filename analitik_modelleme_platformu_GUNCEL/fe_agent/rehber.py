@@ -669,6 +669,18 @@ SAYFA_BILGISI = (
      "kaldırır; ne değiştiği mavi «Yön değişti» satırında yazar. Öneri yalnız ölçüm varken çıkar; düğmeye basılmadan hiçbir şey "
      "değişmez. Böyle kurulan düzende baz tablonun satırlarını hedefin tablosu belirler, olay tablosu Birleştirme'de kimlik "
      "başına özetlenip ona eklenir.", "calisma"),
+    ("Hazırlık adımlarını hemen uygulamak: Adımları Uygula, süzülmüş tabloyla devam",
+     "adimlari uygula filtre hemen calissin filtre uygulanmiyor onay tusu yok suzulmus tabloyla devam et filtrelenmis tablo yeni veri seti sade veri seti kenara alindi geri getir eksik adim kaydedilmedi hazirlik adimlari",
+     "Hazırlık adımı (yeni kolon, başka tablodan kolon, filtre) tamamlandığı anda kendiliğinden KAYDEDİLİR; ayrı bir kaydet düğmesi "
+     "yoktur. Eksik adım kaydedilmez: adımın «Ne yapılacak» satırı neyin eksik olduğunu yazar. Kaydedilen adım bir tariftir ve "
+     "tablo okunurken uygulanır; «İlk Satırlar» ön izlemesi filtreyi göstermez. Filtrenin HEMEN çalışması ve devamın süzülmüş "
+     "tabloyla yürümesi için adımların altındaki «Uygulama» satırında «Adımları Uygula»ya basılır: tablo baştan sona okunur, "
+     "hazırlık adımları ve kolon seçimi uygulanmış hali «TABLO_SADE» adıyla yeni veri seti olarak yazılır (Dataiku işi; çok büyük "
+     "tabloda uzun sürer, «İptal» ile durdurulur). İş bitince satırda yeşil «Uygulandı», kalan satır sayısı ve «Süzülmüş Tabloyla "
+     "Devam Et» çıkar; yeni tablo sayfaya ayrı sekme olarak gelir, kaynağın rolleri ve kolon açıklamaları ona taşınır, hedef gibi "
+     "roller orada seçilir. Kaynak tablo SİLİNMEZ, kenara alınır; sekmesindeki «Geri Getir» ile ona dönülür. Adımlar sonradan "
+     "değişirse satır sarı «Adımlar değişti: yeniden uygulayın» yazar. Bu, Blok 4'teki «Sade Veri Seti» ile aynı iş ve aynı veri "
+     "setidir; düğme eksik ya da kaydedilemeyen adım varken kapalıdır ve nedeni yanında yazar.", "calisma"),
     ("Kolon açıklaması zorunlu: Tanımlar onayı, açıklaması eksik kolon, baz tablo neden oluşturulamıyor",
      "kolon aciklamasi zorunlu aciklamasi eksik tanimlar onaylanamiyor onayla kapali simdilik gec baz tablo olusturulamaz olusturulamiyor sozluk aciklama gecersiz onay bekliyor oteki tablolardan getir listedekileri onayla hepsini onayla sozlukte olmayanlari indir yalniz eksikler",
      "Kullanılan her kolon açıklanmış olmalıdır. Bir kolon şu durumlardan birindeyse açıklanmış sayılır: sözlükte geçerli tanımı "

@@ -25202,6 +25202,48 @@ function kaynakSayfasiAc(alan, kart) {
                 te_.appendChild(filtreEkle);
                 el.appendChild(te_);
             }
+            /* ADIMLARI UYGULA: hazırlık adımları (ve kolon seçimi) uygulanmış tablo HEMEN yeni veri seti olarak yazılır (4.4'teki «Sade
+               Veri Seti» ile AYNI iş ve aynı veri seti); bitince tablo sayfaya ayrı sekme olarak gelir, sonraki adımlar onunla yürür.
+               Kaynak tablo silinmez, kenara alınır (geri getirilebilir). Eksik ya da kaydedilmemiş adım varken kapalıdır; nedeni
+               yanında yazar. Satır TEK yerde durur: 03'te adım varsa orada, yoksa 05'te. */
+            if (buBolum.length && sd_.olur && (!sonra || !onceSay())) {
+                const ss_ = sd_.son, guncel_ = !!ss_ && sd_.guncel !== false, eksikSira = g_.hazir.findIndex((a, i) => !adimTam(a, i));
+                const eksikA = eksikSira >= 0 ? g_.hazir[eksikSira] : null;
+                const neden = eksikA ? (eksikSira + 1) + ". adım eksik" + (eksikA.tur === "ekle" && ekleEksik(eksikA, eksikSira) ? ": " + ekleEksik(eksikA, eksikSira) : "") + "; tamamlanınca kaydedilir"
+                    : g_.hazirHata ? "Adımlar kaydedilemedi" : sdMesgul ? "" : mesgulOv ? "Örneklem işi sürüyor; bitince uygulayın" : guncel_ ? "" : "";
+                const ur_ = elYap("div", "kts-ozet-kaynak kts-hazir-uygula");
+                ur_.appendChild(elYap("b", "", "Uygulama"));
+                const ub_ = elYap("button", "dg-toplu-btn kts-hazir-uygula-btn", ss_ ? "Adımları Yeniden Uygula" : "Adımları Uygula");
+                ub_.type = "button";
+                ub_.disabled = !!neden || sdMesgul || guncel_;
+                ub_.title = neden ? neden : guncel_ ? "Adımlar bu haliyle uygulandı; adımları değiştirirseniz yeniden uygulayabilirsiniz"
+                    : "Hazırlık adımları (" + bolumNo(t, 3) + ", " + bolumNo(t, 5) + ") ve kolon seçimi (" + bolumNo(t, 2) + ") şimdi uygulanır: tablo baştan sona okunur, süzülmüş hali «" + sd_.ad
+                      + "» adıyla yeni veri seti olarak yazılır (Dataiku işi; çok büyük tabloda uzun sürer). Yeni tablo sayfaya ayrı sekme olarak gelir; bu tablo silinmez, kenara alınır";
+                ub_.onclick = () => { ub_.disabled = true; istek("sade_olustur", { tablo: t.ad }); };
+                ur_.appendChild(ub_);
+                if (neden) ur_.appendChild(elYap("span", "kts-cip sari kts-hazir-uygula-neden", neden));
+                else if (sdMesgul) ur_.appendChild(elYap("span", "kts-cip mavi kts-hazir-uygula-durum", "Uygulanıyor"));
+                else if (!ss_) ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-durum", "Henüz uygulanmadı"));
+                else {
+                    if (guncel_) ur_.appendChild(elYap("span", "kts-cip yesil kts-hazir-uygula-durum", "Uygulandı: " + ss_.ad));
+                    else { const dc_ = elYap("span", "kts-cip sari kts-hazir-uygula-durum", "Adımlar değişti: yeniden uygulayın"); dc_.title = "«" + ss_.ad + "» önceki adımlarla yazıldı; şimdiki adımlar farklı"; ur_.appendChild(dc_); }
+                    ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-satir", ftBinlik(ss_.satir) + " satır kaldı"));
+                    if (t.ozet && t.ozet.tam && t.ozet.satir && !t.ozet.filtre_metin) ur_.appendChild(elYap("span", "kts-cip gri kts-hazir-uygula-pay", "Tablonun " + ftOran(ss_.satir / t.ozet.satir) + " kadarı"));
+                }
+                if (ss_ && !sdMesgul) {
+                    const var_ = veri.tablolar.some(x => x.ad === ss_.ad);
+                    const gb_ = elYap("button", "dg-toplu-btn kts-hazir-uygula-git", "Süzülmüş Tabloyla Devam Et");
+                    gb_.type = "button"; gb_.disabled = !var_;
+                    gb_.title = var_ ? "«" + ss_.ad + "» sekmesi açılır; rolleri ve sonraki adımları o tabloda sürdürürsünüz. Bu tablo kenarda durur; «Geri Getir» ile dönebilirsiniz"
+                        : "«" + ss_.ad + "» sayfada yok; yukarıdaki «Tabloyu Ekle» ile ekleyin";
+                    gb_.onclick = () => sekmeSec(ss_.ad);
+                    ur_.appendChild(gb_);
+                }
+                el.appendChild(ur_);
+                if (sdMesgul) el.appendChild(isSatiri("kts-hazir-uygula-is", "Adımlar uygulanıyor: «" + sd_.ad + "» yazılıyor. Geçen süre " + sureYaz(sdIs.sure) + ".", t.ad, "sade", sdIs));
+                else if (sdIs.durum === "iptal") el.appendChild(iptalNotu("kts-hazir-uygula-iptal"));
+                else if (sdIs.durum === "hata") el.appendChild(iskBulgu("", "Adımlar uygulanamadı", sdIs.hata || ""));
+            }
             el.classList.toggle("kts-bolum-kapali", el.children.length === 1);     /* (yalnız başlık: kapalı görünüm) */
             };
             bolumCiz(k.hazirBolum, false);
@@ -32392,7 +32434,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s3d8626d4cc", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s325ffb8f82", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
