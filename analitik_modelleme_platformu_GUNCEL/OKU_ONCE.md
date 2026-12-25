@@ -7906,3 +7906,13 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Özet karşılaştırması.** `ozet_fark.kolon_karsilastir` her kolona `ornek: [a, b]` yazar (o taraftaki ölçüler hızlı taramadan mı). «Farklı Değer» hücresi o durumda «en az N» yazar: hızlı taramadan gelen sayı alt sınırdır (süzülmüş tabloda kaynaktan çok farklı değer görünmesinin nedeni buydu).
 - **Sınırlar.** Canlı kümede denenmedi. 16,7 milyar satırlık tabloda sayım, tam taramayla birlikte en çok iki okuma daha demektir (yalnız ilgili kolonlar). Okuma yolunda (Spark'sız, parça parça okunan tablo) sayım yok: o yolda satırlar tablonun tamamından eşit olasılıkla seçilir, bulgular «Doğrulanmadı» görünür. Eski kayıtlı yorumlarda `tam` alanı yoktur: «Doğrulanmadı» görünür; kolon özeti ve yorum yenilenince dolar.
 - **Testler.** `iliski_tam_test` 18 (gerçek yerel Spark: dokuz ilişki türünde Spark sayımı pandas ölçümüyle birebir; seçilen satırlarda hepsi uyan ilişkinin tablonun tamamındaki uymayan satırları kesin sayılır). Ekran: `yorum_kanit_ui.js` 91, `karsi_ui.js` 15.
+
+## Kaynak Tablolar: neredeyim (onaylanan blok grileşir, «Sırada», «Aşamalar»)
+
+- **Neden.** Kullanıcı «Onayla»ya bastıktan sonra geçilen kısmın bittiğini göremiyordu; neye basacağını, nasıl onaylayacağını ve onaylanan yere nasıl döneceğini anlamıyordu. «Onayla» basılı bir çipti ve onayı geri almak için aynı çipe yeniden basmak gerekiyordu.
+- **Onaylanan blok.** `blokOnayCiz` bloğa `kts-blok-tamam` verir: başlık şeridi ve bölüm numaraları gri, gövde %55 opak (bloğun kendi zemini ve çerçevesi durur; yer ve boy değişmez). Gövdenin üzerine gelince ya da içine odaklanınca opaklık 1 olur (dönüp bakılabilir); onay çubuğundayken gri kalır. Başlıkta yeşil «Onaylandı» çipi (`kts-blok-durum`).
+- **Sıradaki blok.** Onay bekleyen ilk açık blok `kts-blok-sirada`: başlığında sarı «Sırada», «Onayla» düğmesi kurumun kırmızısıyla dolu (basılacak düğme).
+- **Onay çubuğu.** Onaylanınca yeşil «Onaylandı» çipi çıkar ve düğmenin adı «Onayı Geri Al» olur (aynı düğme, aynı istek: `blok_onay` karar boş). «Şimdilik Geç» değişmedi; onay olmadığı için blok grileşmez.
+- **Aşamalar satırı.** Tablo kartının başında (`k.asama`): her blok için tek çip «<no> <ad>: <durum>» (yeşil Onaylandı, sarı Sırada / Geçildi, gri Kapalı, mavi Açık). Çipe basınca o bloğa kaydırılır. Sıradaki çip `aria-current="step"` taşır.
+- **Sınır.** Yalnız blok onaylarının görünümü değişti; blokların içindeki adımlar (hazırlık adımları, kolon açıklamaları) aynı.
+- **Testler.** Ekran: `asama_ui.js` 11; güncellenen `rol_ui.js` 130, `zorunlu_ui.js` 17.

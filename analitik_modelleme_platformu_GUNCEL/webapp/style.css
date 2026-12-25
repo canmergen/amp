@@ -8991,5 +8991,24 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-sekme.kts-sekme-suruklenen { opacity: .5; }
 .kts-sekme.kts-sekme-birak-once { box-shadow: inset 4px 0 0 var(--metin); }
 .kts-sekme.kts-sekme-birak-sonra { box-shadow: inset -4px 0 0 var(--metin); }
+/* NEREDEYİM (blok onayları): ONAYLANAN blok «bitti» diye grileşir: başlığı gri, içi soluk. Üzerine gelince ya da içine
+   odaklanınca yeniden net görünür (dönüp bakılabilir); yer ve boy DEĞİŞMEZ. SIRADAKİ bloğun «Onayla» düğmesi dolu renklidir
+   (basılacak düğme odur). «Aşamalar» satırı tablonun üstünde bütün blokları durumuyla gösterir. */
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas { background: var(--yuzey-alt); color: var(--metin-tamam); }
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas > .kts-blok-no { background: var(--metin-tamam); color: var(--yuzey); }
+.kts-tablo > .kts-blok.kts-blok-tamam .kts-bolum-no { background: var(--metin-tamam); color: var(--yuzey); }      /* (bölüm numaraları da gri: blok bitti) */
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde { opacity: .55; transition: opacity .15s; }
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde:hover, .kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde:focus-within { opacity: 1; }      /* (yalnız İÇİNE gelince: onay çubuğundayken gri kalır) */
+@media (prefers-reduced-motion: reduce) { .kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde { transition: none; } }
+.kts-blok-bas > .kts-blok-durum { flex: none; }
+.kts-blok-bas > .kts-blok-durum-onay { color: var(--yesil); background: var(--yuzey); border-color: var(--yesil); }
+.kts-blok-bas > .kts-blok-durum-sirada { color: var(--metin); background: var(--amber-acik); border-color: var(--amber); }
+.kts-blok.kts-blok-sirada > .kts-blok-onay .kts-onay-evet:not(.secili):not(:disabled) { color: #fff; background: var(--kirmizi); border-color: var(--kirmizi); }
+.kts-blok-onay .kts-onay-evet.secili { color: var(--metin); background: var(--yuzey); border-color: var(--kenar-guclu); }      /* («Onayı Geri Al»: yeşil «Onaylandı» çipi yanında durur) */
+.kts-blok-onay > .kts-blok-onay-tamam { flex: none; }
+.kts-asama > .kts-asama-cip { cursor: pointer; font: inherit; font-size: var(--fs-kucuk, inherit); }
+.kts-asama > .kts-asama-cip[aria-current="step"] { font-weight: var(--fw-kalin); }
+.kts-tablo-bas > .kts-asama { flex: 0 0 100%; }
+.kts-tablo-bas > .kts-asama[hidden], .kts-asama[hidden] { display: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s213b1fa6eb; }
+:root { --amp-stil-surum: s57f16b2ffe; }
