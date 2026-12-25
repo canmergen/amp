@@ -8292,13 +8292,20 @@ function kaynakSayfasiAc(alan, kart) {
             gizle.onclick = () => { g_.ozetKapali = !g_.ozetKapali; ozetCiz(t, k); };
             bas.appendChild(gizle);
         }
+        /* HESABI İPTAL: iki yerde AYNI iş: bölüm başlığında «İptal» ve (kullanıcının baktığı yerde) «Hesap Adımları» başlığında
+           «Hesabı İptal Et». Birine basınca ikisi de «İptal ediliyor» olur. */
+        const ozetIptalIpucu = () => (orn_ && orn_.tamam ? "Tam tarama bırakılır; özet o ana kadarki haliyle kalır (kesinleşmeyen ölçüler hızlı taramadan, «Yaklaşık» işaretli)"
+            : "Hesap bırakılır (o an çalışan sorgu bitince); önceki özet varsa durur");
+        const ozetIptalEt = () => {
+            el.parentNode && k.kok.querySelectorAll(".kts-ozet-durdur, .kts-ozet-adim-iptal").forEach(b_ => { b_.disabled = true; b_.textContent = "İptal ediliyor"; });
+            istek("is_iptal", { tablo: t.ad, tur: "ozet" });
+        };
         if (is_.durum === "calisiyor") {
             const durdur = elYap("button", "dg-toplu-btn kts-ozet-durdur", is_.asama === "durduruluyor" ? "İptal ediliyor" : "İptal");
             durdur.type = "button";
-            durdur.title = orn_ && orn_.tamam ? "Tam tarama bırakılır; özet o ana kadarki haliyle kalır (kesinleşmeyen ölçüler hızlı taramadan, «Yaklaşık» işaretli)"
-                : "Hesap bırakılır (o an çalışan sorgu bitince); önceki özet varsa durur";
+            durdur.title = ozetIptalIpucu();
             durdur.disabled = is_.asama === "durduruluyor";
-            durdur.onclick = () => { durdur.disabled = true; durdur.textContent = "İptal ediliyor"; istek("is_iptal", { tablo: t.ad, tur: "ozet" }); };
+            durdur.onclick = ozetIptalEt;
             bas.appendChild(durdur);
         }
         /* TAMAMINI TARA: çok büyük tabloda özet örneklemden sonra durur (ölçüler örneklemden; kategorik değerler, takvim ve kesin
@@ -8383,11 +8390,16 @@ function kaynakSayfasiAc(alan, kart) {
             if (adimCanli_) k.ozetIsNot = sb_;          /* iş sürerken süre burada, yerinde güncellenir (bölüm yeniden kurulmaz) */
             ab.append(elYap("b", "", "Hesap Adımları"), sb_);
             k.ozetHaberEl = elYap("span", "kts-cip sari kts-ozet-haber", "");
-            k.ozetHaberEl.title = "İş çalışırken 20 saniyede bir ilerleme yazar. Yazmıyorsa durmuş olabilir: Dataiku'da Jobs ekranından işin günlüğüne bakın. Durmuşsa «Durdur»a basın; hızlı tarama bittiyse o ana kadarki özet kalır";
+            k.ozetHaberEl.title = "İş çalışırken 20 saniyede bir ilerleme yazar. Yazmıyorsa durmuş olabilir: Dataiku'da Jobs ekranından işin günlüğüne bakın. Durmuşsa «Hesabı İptal Et»e basın; hızlı tarama bittiyse o ana kadarki özet kalır";
             const hs_ = is_.durum === "calisiyor" ? Number(oz_.haber_sn || 0) : 0;
             k.ozetHaberEl.hidden = !hs_;
             k.ozetHaberEl.textContent = hs_ ? "İşten " + sureDir(hs_) + " haber gelmiyor" : "";
             ab.appendChild(k.ozetHaberEl);
+            if (is_.durum === "calisiyor") {
+                const ai_ = elYap("button", "islem-iptal kts-is-iptal kts-ozet-adim-iptal", is_.asama === "durduruluyor" ? "İptal ediliyor" : "Hesabı İptal Et");
+                ai_.type = "button"; ai_.title = ozetIptalIpucu(); ai_.disabled = is_.asama === "durduruluyor"; ai_.onclick = ozetIptalEt;
+                ab.appendChild(ai_);
+            }
             /* SPARK KAYNAĞI: iş kaç yürütücü / çekirdekle çalışıyor (süre çekirdek sayısıyla ters orantılı) */
             const ky = oz_.kaynak;
             let kaynakEl = null;

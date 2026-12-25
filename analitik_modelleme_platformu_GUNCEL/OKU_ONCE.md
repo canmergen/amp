@@ -7935,3 +7935,9 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Olası neden ve düzeltme.** `_katman_haritasi` dosya × dönem × segment sayımını (yüz binlerce satır olabilir) gruplamadan sonra az sayıda BÜYÜK parçadan topluyordu; bir görevin sonucu 1 MB'ı geçince sürücü onu yürütücüden çekmek ister ve bu ortamda bağlanamaz (ön süzmede görülen aynı sorun). Artık `ozet_spark.kucuk_parca_topla` ile toplanır: sınırdan sonra parça başına yaklaşık 1.000 satır. Kök neden canlı kayıtta doğrulanmadı; düzeltme aynı ortamda daha önce işe yarayan yöntemdir.
 - **Hata metni.** `ozet_spark.hata_ozu`: Spark hatasının ilk satırı («An error occurred while calling …») yerine asıl nedeni («: org.apache.spark…» satırı) ve son «Caused by» satırını da yazar; yığın satırları atılır. Dosya seçimi uyarısında ve ilişki adımlarının atlanma nedeninde kullanılır.
 - **Testler.** `kucuk_parca_test` 6 (gerçek yerel Spark), `katman_test` 66, `spark_ozet_test` 60; ekran `asama_ui.js` 12, `rol_ui.js` 130.
+
+## Kolon özeti: «Hesabı İptal Et» adımların başlığında da
+
+- **Neden.** Kullanıcı süren özet hesabını iptal edemediğini söyledi. «İptal» düğmesi vardı ama yalnız bölüm başlığında, «Özeti Gizle» ile «Yeniden Hesapla» arasında küçük bir düğmeydi; adım tablosuna bakan kullanıcı görmüyordu.
+- **Ne yapıldı.** İş sürerken «Hesap Adımları» başlığının satırında ikinci, açık adlı bir düğme: «Hesabı İptal Et» (`kts-ozet-adim-iptal`; öteki işlerin iptal düğmesiyle aynı biçim). Baştaki «İptal» duruyor; ikisi aynı işi yapar (`is_iptal`, tür `ozet`). Birine basınca ikisi de hemen «İptal ediliyor» olur ve kapanır.
+- **Testler.** `ozet_ui.js` 75.
