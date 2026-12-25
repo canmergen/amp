@@ -168,10 +168,13 @@ def _metin(a, b):
 
 
 def kolon_karsilastir(ad, a, b, sayim_a=None, sayim_b=None, satir_a=None, satir_b=None):
-    """Tek kolon: {"ad", "tur", "tur_b", "durum", "olculer", "kayma", "degerler", "isaretli", "siddet"}.
-    durum: "fark" (en az bir olcu isaretli) | "ayni" | "bekliyor" (bir tarafta olculer henuz hesaplanmadi)."""
+    """Tek kolon: {"ad", "tur", "tur_b", "durum", "olculer", "kayma", "degerler", "isaretli", "siddet", "ornek"}.
+    durum: "fark" (en az bir olcu isaretli) | "ayni" | "bekliyor" (bir tarafta olculer henuz hesaplanmadi).
+    ornek: [a, b] o taraftaki FARKLI DEGER SAYISI veri setinin tamamindan DEGIL (hizli taramadan ya da yaklasik): sayi bir
+    alt sinirdir / yaklasiktir, ekranda «en az» diye yazilir. Kategorik kolonun degerleri tek tek sayildiysa kesindir."""
     tur_a, tur_b = a.get("tur") or "metin", b.get("tur") or "metin"
-    cikti = {"ad": ad, "tur": tur_a, "tur_b": tur_b if tur_b != tur_a else "", "olculer": [], "kayma": None, "degerler": None}
+    cikti = {"ad": ad, "tur": tur_a, "tur_b": tur_b if tur_b != tur_a else "", "olculer": [], "kayma": None, "degerler": None,
+             "ornek": [bool(a.get("ornekten")), bool(b.get("ornekten"))]}
     if a.get("bekliyor") or b.get("bekliyor"):
         cikti.update(durum="bekliyor", isaretli=[], siddet=0.0)
         return cikti

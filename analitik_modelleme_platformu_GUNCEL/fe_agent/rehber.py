@@ -718,6 +718,19 @@ SAYFA_BILGISI = (
      "başka tablodaki açıklamasını getirmek; «Onaylanmamışları Dil Modeli Yazsın» ile yazdırıp «Hepsini Onayla» (süzgeç açıkken "
      "«Listedekileri Onayla») ile toplu onaylamak; ya da kullanılmayacak kolonu «Çalışılacak Kolonlar»dan çıkarmak. Sözlüğe "
      "dokunulmaz: «Sözlükte Olmayanları İndir» sözlükte tanımı olmayan kolonları buradaki açıklamalarıyla dosyaya yazar.", "calisma"),
+    ("Kolonlar Arası Bulgular: seçilen satırlar, tablonun tamamında sayım, «Doğrulanmadı»",
+     "rastgele satir ayni zannediliyor ayni degil tablonun tamami dogrulanmadi hepsi uyuyor satir uymuyor sayilamadi hizli taramanin dosyalari iliski kesin mi kolonlar arasi bulgular bakilan satir uyan satir tam tarama en az farkli deger fark var ne demek",
+     "Kolonlar arası ilişkiler önce SEÇİLEN satırlarda aranır (en çok 200.000 satır; çok büyük tabloda yalnız hızlı taramanın okuduğu "
+     "dosyalardan). «Bakılan Satır» ve «Uyan Satır» bu satırlar içindir. Seçilen satırların hepsinde uyan bir ilişki tablonun tamamında "
+     "uymayabilir: uymayan satırlar seyrekse ya da okunmayan dosyalardaysa seçimde hiç görünmez. Bu yüzden tabloda «Tablonun Tamamı» "
+     "kolonu vardır: kolon özeti tablonun tamamıyla hesaplandığında her ilişki bütün satırlarda yeniden SAYILIR (kod sayar). Yeşil "
+     "«Hepsi uyuyor»: tablonun tamamında uymayan satır yok. Sarı «N satır uymuyor»: ilişki kesin değil, N satır kurala uymuyor. Sarı "
+     "«Doğrulanmadı»: ilişki yalnız seçilen satırlarda ölçüldü; tablonun tamamında sayılmadı (çok büyük tabloda tam tarama "
+     "istenmediyse). Gri «Sayılamadı»: kural tablonun tamamında aynı anlamla yazılamadı; nedeni çipin ipucunda. Dil modeli de bu "
+     "sayımı görür: sayılmamış ya da uymayan satırı olan ilişkiye «aynıdır», «hep», «her zaman» yazamaz; yazarsa cümle atılır. "
+     "Özet karşılaştırmasında «Fark var», kolonun iki veri setindeki ÖZETİNİN (boş oranı, dağılım, ortalama, tarih aralığı) belirgin "
+     "farklı olduğunu söyler; satırların tek tek karşılaştırması değildir ve süzülmüş tabloda beklenen bir sonuçtur. «Farklı Değer» "
+     "sayısının başında «en az» yazıyorsa o sayı hızlı taramadan gelir: tablonun tamamındaki sayı bundan az olamaz, çok olabilir.", "calisma"),
     ("Dil modelinin tablo yorumu: Kolonlar Arası Bulgular ve dayanağı",
      "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor dayanak rastgele satir ilk satir tablonun tamami az satir kanit tahmin gereksiz kolon",
      "Genel Bakış bloğundaki «Dil Modelinin Yorumu»nda kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod "

@@ -382,6 +382,7 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
       d) AD: girdide (kolon adlari, tablo adi, aciklamalar) GECMEYEN alt cizgili ad (dil modelinin uydurdugu degisken adi).
     (c: kolon ozetiyle celisen «sabit / bos» iddiasi hukum_suz'dedir.)
     iliski: kolon_iliski kaydi (bulgular yapili). hukum: {kolon: kod}. Kolon yorumunda cumle o kolon hakkindadir."""
+    from fe_agent import kolon_iliski
     adlar = sorted((str(k) for k in kolonlar), key=len, reverse=True)
     bulgular = [b for b in ((iliski or {}).get("bulgular") or []) if isinstance(b, dict)]
     tamami = (iliski or {}).get("yontem") == "tamami"
@@ -421,8 +422,13 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
                 return neden(ad + ", KOLONLAR ARASI BULGULAR'da bu ilişki yok")
             if all(b.get("zayif") for b in destek) and not _YUMUSAK.search(k_):
                 return neden(ad + ", bulgu az satıra dayanıyor (kesin yazılamaz)")
-            if not tamami and _TAMAMI.search(k_):
-                return neden(ad + ", ilişki tablonun tamamı için söylenmiş (dayanak tablonun tamamı değil)")
+            sayim = [kolon_iliski.tam_sayimi(b, iliski) for b in destek]
+            hepsi_sayildi = all(x["durum"] == "sayildi" for x in sayim)
+            if not tamami and not hepsi_sayildi and _TAMAMI.search(k_):
+                return neden(ad + ", ilişki tablonun tamamı için söylenmiş (tablonun tamamında sayılmadı)")
+            # (tablonun tamaminda sayildi ve UYMAYAN satir var: «her satırda / her zaman / kopya» yazilamaz)
+            if hepsi_sayildi and all(x["uyan"] < x["bakilan"] for x in sayim) and (_TAMAMI.search(k_) or any(i_ == "kopya" for i_, _l in iddia)):
+                return neden(ad + ", tablonun tamamında uymayan satır var (kesin yazılamaz)")
         return True
 
     def suz(metin, ek_kolon=None):
@@ -455,7 +461,7 @@ def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, ilis
     if iliski:
         dayanak, soz = kolon_iliski.dayanak_metni(iliski)
         s.append("KOLONLAR ARASI BULGULAR (Python ile hesaplandı. DAYANAK: %s. İlişkiyi yazarken «%s» de):" % (dayanak, soz))
-        s += ["  - " + b["metin"] for b in iliski.get("bulgular") or []] or ["  (bu satırlarda belirgin bir ilişki bulunmadı: ilişki YAZMA)"]
+        s += ["  - " + b["metin"] + kolon_iliski.tam_metni(b, iliski) for b in iliski.get("bulgular") or []] or ["  (bu satırlarda belirgin bir ilişki bulunmadı: ilişki YAZMA)"]
     else:
         s.append("KOLONLAR ARASI BULGULAR: YOK (hesaplanamadı). Kolonlar arası ilişki YAZMA.")
     s.append("PENCERE SEÇENEKLERİ (platformda tanımlı; değişken önerirken yalnız bunları kullan): %s gün; %s ay."

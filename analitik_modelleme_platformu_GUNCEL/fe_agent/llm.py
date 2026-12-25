@@ -1204,6 +1204,10 @@ KURALLAR
      ilişkiyi DAYANAĞIYLA söyle (başlıkta verilen sözle: «rastgele N satırda», «ilk N satırda»). Dayanak
      tablonun tamamı değilse ilişki için «tablonun tamamında», «her satırda», «her zaman» DEME. «AZ
      SATIR» yazan bulguyu kesin gibi yazma: az satırda görüldüğünü ve kesin olmadığını söyle.
+     Bulgunun sonunda «TABLONUN TAMAMINDA SAYILDI» yazıyorsa O sayıları da söyle; uymayan satır varsa
+     sayısını yaz ve ilişkiyi kesin gibi yazma. «TABLONUN TAMAMINDA SAYILMADI» yazıyorsa ilişkinin yalnız
+     seçilen satırlarda görüldüğünü, tablonun tamamında doğrulanmadığını söyle; seçilen satırların
+     hepsinde uysa bile «aynıdır», «hep», «her zaman», «kopyasıdır», «bütünlüğü sağlar» DEME.
   4. KOLON HAKKINDA KARAR VERME. Bir kolonun gereksiz, işe yaramaz, atılabilir ya da modelde
      kullanılamaz olduğunu YAZMA: bulgunun ne anlama geldiğini anlat; kolonun tutulup tutulmayacağına
      kullanıcı karar verir. (Bunu yalnız özette TEK DEĞERLİ / TAMAMI BOŞ yazan ya da bir bulguda başka

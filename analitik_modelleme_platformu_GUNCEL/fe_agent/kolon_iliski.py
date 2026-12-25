@@ -193,9 +193,11 @@ def satir_siniri(kolon_sayisi):
     return int(min(SATIR_EN_COK, max(SATIR_EN_AZ, HUCRE_EN_COK // kolon)))
 
 
-def _bulgu(tur, kolonlar, bakilan, uyan, gosterim, metin, oncelik, zayif=""):
+def _bulgu(tur, kolonlar, bakilan, uyan, gosterim, metin, oncelik, zayif="", ek=None):
     b = {"tur": tur, "kolonlar": [str(k) for k in kolonlar], "bakilan": int(bakilan), "uyan": int(uyan),
          "oran": round(float(uyan) / float(bakilan), 6) if bakilan else None, "gosterim": gosterim, "metin": metin}
+    if ek:                      # (yapili ek bilgi: tarih yazimi, toplam / fark islemi; bkz. iliski_tam)
+        b.update(ek)
     zayif = zayif or ("az_satir" if int(bakilan) < GUCLU_SATIR else "")
     if zayif:
         b["zayif"] = zayif
@@ -313,6 +315,7 @@ def bul(df):
                 dizi[gecerli] = sayi[gecerli].astype(str).astype(object)
                 return dizi
             bicim = (("yıl-ay (YYYYAA)", yazim(y * 100 + m)), ("yıl-ay-gün (YYYYAAGG)", yazim(y * 10000 + m * 100 + g)), ("yıl (YYYY)", yazim(y)))
+            bicim_kod = {"yıl-ay": "yil_ay", "yıl-ay-gün": "yil_ay_gun", "yıl": "yil"}
             ozet = [pd.util.hash_array(dz) for _ad, dz in bicim]
             for x in kol:
                 if x == d or x in tarih:
@@ -328,7 +331,7 @@ def bul(df):
                     if float(e) / nb >= TUREME_ORAN:
                         cikti.append(_bulgu("tarihten", [x, d], nb, e, "%s = %s (%s)" % (x, d, ad.split(" (")[0]),
                                             "TARİHTEN TÜREMİŞ: %s, %s tarihinin %s yazımına eşit: ikisi de dolu %s satırın %s tanesinde (yüzde %s)"
-                                            % (x, d, ad, binlik(nb), binlik(e), pay_metni(e, nb)), 5.0))
+                                            % (x, d, ad, binlik(nb), binlik(e), pay_metni(e, nb)), 5.0, ek={"bicim": bicim_kod[ad.split(" (")[0]]}))
                         break
                 else:
                     if X[x] is None:
@@ -470,7 +473,7 @@ def bul(df):
             if float((np.abs(xa - xb) <= tol).sum()) / nb >= TOPLAM_ORAN or float((np.abs(xa - xc) <= tol).sum()) / nb >= TOPLAM_ORAN:
                 return nb, []   # (A zaten B ya da C ile ayni: ucuncu kolon cogu satirda sifir)
             return nb, [(ad, int((np.abs(xa - deger) <= tol).sum())) for ad, deger in
-                        (("%s + %s" % (b, c), xb + xc), ("%s - %s" % (b, c), xb - xc), ("%s - %s" % (c, b), xc - xb))]
+                        (((b, "+", c), xb + xc), ((b, "-", c), xb - xc), ((c, "-", b), xc - xb))]
         uclu = {}               # ayni uc kolon tek bulgu (A = B + C ile B = A - C ayni seyi soyler): toplam yazimi yeglenir
         for a in olcu:
             for i, b in enumerate(olcu):
@@ -482,10 +485,12 @@ def bul(df):
                         if not any(float(e) / nb >= TOPLAM_ORAN - 0.05 for _ad, e in sonuc):
                             continue
                     nb, sonuc = dene(a, b, c)
-                    for ad, e in sonuc:
-                        if float(e) / nb >= TOPLAM_ORAN and (frozenset((a, b, c)) not in uclu or " + " in ad):
+                    for islem, e in sonuc:
+                        ad = "%s %s %s" % islem
+                        if float(e) / nb >= TOPLAM_ORAN and (frozenset((a, b, c)) not in uclu or islem[1] == "+"):
                             uclu[frozenset((a, b, c))] = _bulgu("toplam", [a, b, c], nb, e, "%s = %s" % (a, ad),
-                                                                "TOPLAM / FARK: %s = %s: üçü de dolu %s satırın %s tanesinde (yüzde %s)" % (a, ad, binlik(nb), binlik(e), pay_metni(e, nb)), 5.0)
+                                                                "TOPLAM / FARK: %s = %s: üçü de dolu %s satırın %s tanesinde (yüzde %s)" % (a, ad, binlik(nb), binlik(e), pay_metni(e, nb)), 5.0,
+                                                                ek={"islem": list(islem)})
         cikti.extend(uclu.values())
     except Exception:           # pylint: disable=broad-except
         pass
@@ -528,16 +533,50 @@ def dayanak_metni(iliski):
     if iliski.get("yontem") == "tamami":
         return "tablonun TAMAMI: %s satır%s" % (n, ek), "tablonun tamamında (%s satır)" % n
     if iliski.get("yontem") == "rastgele":
+        if iliski.get("kaynak") == "hizli":         # (cok buyuk tablo: yalniz hizli taramanin okudugu dosyalar)
+            return ("hızlı taramanın okuduğu DOSYALARDAN rastgele seçilen %s satır%s; tablonun tamamı DEĞİL, okunmayan dosyalar farklı olabilir" % (n, ek),
+                    "seçilen %s satırda" % n)
         return "tablodan RASTGELE seçilen %s satır%s; tablonun tamamı DEĞİL" % (n, ek), "rastgele %s satırda" % n
     return "tablonun İLK %s satırı; tablonun tamamı DEĞİL, ilk satırlar tablonun tamamını temsil etmeyebilir" % n, "ilk %s satırda" % n
 
 
+def tam_sayimi(b, iliski=None):
+    """Bulgunun TABLONUN TAMAMINDAKI sayimi: {"durum", "bakilan", "uyan", "neden"}.
+    durum: "sayildi" (iliski_tam butun satirlarda saydi; ya da bulgu zaten tablonun tamamindan olculdu) |
+           "sayilamadi" (kural Spark'ta ayni anlamla yazilamadi / sorgu calismadi; nedeni yazar) |
+           "yok" (yalniz secilen satirlarda olculdu; tablonun tamaminda SAYILMADI)."""
+    tam = b.get("tam") if isinstance(b.get("tam"), dict) else {}
+    if tam.get("durum") == "sayildi":
+        return {"durum": "sayildi", "bakilan": int(tam.get("bakilan") or 0), "uyan": int(tam.get("uyan") or 0), "neden": ""}
+    if isinstance(iliski, dict) and iliski.get("yontem") == "tamami":
+        return {"durum": "sayildi", "bakilan": int(b.get("bakilan") or 0), "uyan": int(b.get("uyan") or 0), "neden": ""}
+    if tam.get("durum") == "sayilamadi":
+        return {"durum": "sayilamadi", "bakilan": None, "uyan": None, "neden": str(tam.get("neden") or "")}
+    return {"durum": "yok", "bakilan": None, "uyan": None, "neden": ""}
+
+
+def tam_metni(b, iliski=None):
+    """Dil modeline giden bulgu cumlesinin SONUNA eklenen, tablonun tamamina dair bilgi (sayilar kodun saydigidir)."""
+    if isinstance(iliski, dict) and iliski.get("yontem") == "tamami":
+        return ""               # (bulgunun kendisi tablonun tamamindan)
+    t = tam_sayimi(b, iliski)
+    if t["durum"] == "sayildi":
+        uymayan = t["bakilan"] - t["uyan"]
+        return (" | TABLONUN TAMAMINDA SAYILDI: %s satırın %s tanesinde (yüzde %s); %s" % (
+            binlik(t["bakilan"]), binlik(t["uyan"]), pay_metni(t["uyan"], t["bakilan"]) if t["bakilan"] else "0",
+            "uymayan satır YOK" if not uymayan else "%s satır UYMUYOR: «hep», «her zaman», «aynıdır», «kopyasıdır» YAZMA; uymayan satır sayısını söyle" % binlik(uymayan)))
+    return (" | TABLONUN TAMAMINDA SAYILMADI: yalnız seçilen satırlarda ölçüldü. Bu ilişki için «hep», «her zaman», «aynıdır», «kopyasıdır», "
+            "«sağlar» YAZMA; seçilen satırlarda görüldüğünü ve tablonun tamamında doğrulanmadığını söyle")
+
+
 def sayfa_kaydi(iliski):
-    """Yorumla birlikte saklanan ve sayfaya giden kayit: dayanak + yapili bulgular (dil modeline giden cumle haric)."""
+    """Yorumla birlikte saklanan ve sayfaya giden kayit: dayanak + yapili bulgular (dil modeline giden cumle haric).
+    Her bulguda "tam": tablonun tamamindaki sayimi (tam_sayimi)."""
     return {"yontem": iliski.get("yontem"), "satir": int(iliski.get("satir") or 0), "kaynak": iliski.get("kaynak") or "",
-            "filtreli": bool(iliski.get("filtreli")),
+            "filtreli": bool(iliski.get("filtreli")), "tam_satir": iliski.get("tam_satir"),
             "bulgular": [{"tur": b["tur"], "ad": TUR_ADLARI[b["tur"]], "kolonlar": list(b["kolonlar"]), "gosterim": b.get("gosterim") or ", ".join(b["kolonlar"]),
-                          "bakilan": int(b.get("bakilan") or 0), "uyan": int(b.get("uyan") or 0), "zayif": b.get("zayif") or ""}
+                          "bakilan": int(b.get("bakilan") or 0), "uyan": int(b.get("uyan") or 0), "zayif": b.get("zayif") or "",
+                          "tam": tam_sayimi(b, iliski)}
                          for b in iliski.get("bulgular") or []]}
 
 

@@ -111,6 +111,12 @@ TAKVIM_EN_COK = 40000        # bundan fazla farkli gun / deger cikan kolonun tak
 # herhangi bir nedenle basarisiz olursa atlanir, is surer (yorum isi o zaman tablonun ilk satirlarina bakar).
 ILISKI_ADIM = ("iliski", "Kolonlar arası ilişkiler (rastgele satırlar)")
 ILISKI_HIZLI_ADIM = ("o_iliski", "Hızlı tarama: kolonlar arası ilişkiler (rastgele satırlar)")
+# ILISKILERIN TABLONUN TAMAMINDA SAYILMASI (fe_agent/iliski_tam.py): secilen satirlarda bulunan iliskiler ADAYDIR; her biri
+# tablonun BUTUN satirlarinda yeniden sayilir (bulguya "tam" yazilir). Tablonun tamami okundugu islerde yapilir (kucuk /
+# orta tablo; cok buyuk tabloda yalniz tam tarama istendiyse). Adim ISTEGE BAGLIDIR: hata verirse atlanir, is surer.
+ILISKI_TAM_ADIM = ("iliski_tam", "Kolonlar arası ilişkiler: tablonun tamamında sayım")
+ILISKI_TAM_ATLAMA = ("tam tarama istenmedi", "İlişkiler yalnız seçilen satırlarda ölçüldü; tablonun tamamında sayılmadı. Sayılması için kolon özeti "
+                     "tablonun tamamıyla hesaplanmalı")
 ILISKI_ATLAMA = ("hızlı tarama yok", "Bu adım hızlı taramanın okuduğu satırlardan rastgele satır alır; hızlı tarama yapılamadığında çok büyük tablo bu "
                  "adım için baştan sona okunmaz. Dil modelinin yorumu ilişkileri tablonun ilk satırlarında arar")
 
@@ -1094,6 +1100,28 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         #  rastgele satir icin tablonun tamami bir kez daha okunmaz)
         cok_buyuk = bool(ornek_satir and satir > ornek_satir * ORNEK_KAT)
         iliski_adimi(ILISKI_ADIM, TAKVIM_ADIM[0], df, satir, "tablo", neden=ILISKI_ATLAMA if cok_buyuk else None)
+    # ILISKILERIN TABLONUN TAMAMINDA SAYILMASI: secilen satirlarda bulunan bulgular butun satirlarda yeniden sayilir
+    il = durum.get("iliski")
+    if isinstance(il, dict) and il.get("yontem") == "rastgele" and il.get("bulgular"):
+        kod = ILISKI_TAM_ADIM[0]
+        try:
+            adim_ekle([a_["kod"] for a_ in durum["adimlar"]][-1], (ILISKI_TAM_ADIM,))
+            if orneklem_yeter:
+                atla(kod, *ILISKI_TAM_ATLAMA)
+            else:
+                from fe_agent import iliski_tam
+                baslat(kod, len(il["bulgular"]))
+                bilgi = iliski_tam.dogrula(df, il["bulgular"], once=grupla)
+                with kilit:
+                    il["tam_satir"] = satir
+                    il["tam_sayim"] = bilgi
+                    adim[kod]["biten"] = int(bilgi["sayilan"])
+                bitir(kod)
+        except Exception as e:      # pylint: disable=broad-except
+            try:
+                atla(kod, str(e).split("\n")[0])
+            except Exception:       # pylint: disable=broad-except
+                pass
     with kilit:
         return json.loads(json.dumps(durum, default=str))
 
