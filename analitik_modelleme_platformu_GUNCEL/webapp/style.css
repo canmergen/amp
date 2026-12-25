@@ -9010,5 +9010,8 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-asama > .kts-asama-cip[aria-current="step"] { font-weight: var(--fw-kalin); }
 .kts-tablo-bas > .kts-asama { flex: 0 0 100%; }
 .kts-tablo-bas > .kts-asama[hidden], .kts-asama[hidden] { display: none; }
+/* ÖZET KARŞILAŞTIRMASI: «Ne Değişti» hücresinde her değişen ölçü AYRI satırda, düz sözle */
+.kts-karsi-tablo .kts-karsi-ne { white-space: normal; }
+.kts-karsi-tablo .kts-karsi-ne-satir + .kts-karsi-ne-satir { margin-top: 2px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s57f16b2ffe; }
+:root { --amp-stil-surum: s3137dbb42f; }

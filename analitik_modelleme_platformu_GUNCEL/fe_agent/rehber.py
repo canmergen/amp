@@ -737,9 +737,19 @@ SAYFA_BILGISI = (
      "«Doğrulanmadı»: ilişki yalnız seçilen satırlarda ölçüldü; tablonun tamamında sayılmadı (çok büyük tabloda tam tarama "
      "istenmediyse). Gri «Sayılamadı»: kural tablonun tamamında aynı anlamla yazılamadı; nedeni çipin ipucunda. Dil modeli de bu "
      "sayımı görür: sayılmamış ya da uymayan satırı olan ilişkiye «aynıdır», «hep», «her zaman» yazamaz; yazarsa cümle atılır. "
-     "Özet karşılaştırmasında «Fark var», kolonun iki veri setindeki ÖZETİNİN (boş oranı, dağılım, ortalama, tarih aralığı) belirgin "
-     "farklı olduğunu söyler; satırların tek tek karşılaştırması değildir ve süzülmüş tabloda beklenen bir sonuçtur. «Farklı Değer» "
-     "sayısının başında «en az» yazıyorsa o sayı hızlı taramadan gelir: tablonun tamamındaki sayı bundan az olamaz, çok olabilir.", "calisma"),
+     "«Farklı değer» sayısının başında «en az» yazıyorsa o sayı hızlı taramadan gelir: tablonun tamamındaki sayı bundan az olamaz, çok "
+     "olabilir.", "calisma"),
+    ("Kaynak Tabloyla Karşılaştırma nasıl okunur: Ne Değişti, Değişti, Aynı, Ölçüler",
+     "kaynak tabloyla karsilastirma ne demek anlamiyorum fark var degisti ayni ne degisti olculer psi kayma bos orani farkli deger suzulmus tablo kaynakla ayni mi orneklem tabloyu temsil ediyor mu en az karsilastirilamaz",
+     "Karşılaştırma, kaynaktan üretilen tablonun (süzülmüş / özetlenmiş tablo ya da örneklem) kolonlarının ÖZETİNİ kaynağınkiyle yan "
+     "yana koyar; satırları tek tek karşılaştırmaz. Başlıktaki cümle bu tablonun kaynağın satırlarının yüzde kaçını taşıdığını ve "
+     "ortak kolonların kaçında özetin belirgin değiştiğini söyler. Tabloda her kolon bir satırdır. «Ne Değişti» kolonu değişen her "
+     "ölçüyü düz sözle, iki taraftaki değeriyle yazar: ör. «Boş oranı: kaynak tabloda %16,9, bu tabloda %5,3»; «Değerlerin payı çok "
+     "değişti: kaynak tablodaki 17 değer bu tabloda yok» (kategorik kolonda değerlerin dağılımı değişmiştir). «Durum»: mavi «Değişti» "
+     "ya da yeşil «Aynı». Süzülmüş tabloda «Değişti» beklenen bir sonuçtur, hata değildir (yalnız eşleşen satırlar kaldığı için "
+     "dönemler azalır, boş oranı değişir). Örneklemde «Değişti» sarıdır: örneklem tabloyu temsil etmelidir, fark büyükse örnekleme "
+     "ayarına bakılır. «Ölçüler» düğmesi o kolonun bütün ölçülerini iki tarafta yan yana gösterir. «Yalnız Değişenler» / «Bütün "
+     "Kolonlar» hangi kolonların listeleneceğini seçer. Neyin «belirgin» sayıldığı (eşikler) başlık cümlesinin ipucunda yazar.", "calisma"),
     ("Dil modelinin tablo yorumu: Kolonlar Arası Bulgular ve dayanağı",
      "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor dayanak rastgele satir ilk satir tablonun tamami az satir kanit tahmin gereksiz kolon",
      "Genel Bakış bloğundaki «Dil Modelinin Yorumu»nda kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod "

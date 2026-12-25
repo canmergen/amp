@@ -7916,3 +7916,14 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Aşamalar satırı.** Tablo kartının başında (`k.asama`): her blok için tek çip «<no> <ad>: <durum>» (yeşil Onaylandı, sarı Sırada / Geçildi, gri Kapalı, mavi Açık). Çipe basınca o bloğa kaydırılır. Sıradaki çip `aria-current="step"` taşır.
 - **Sınır.** Yalnız blok onaylarının görünümü değişti; blokların içindeki adımlar (hazırlık adımları, kolon açıklamaları) aynı.
 - **Testler.** Ekran: `asama_ui.js` 11; güncellenen `rol_ui.js` 130, `zorunlu_ui.js` 17.
+
+## Kaynak Tabloyla Karşılaştırma: düz sözle (`karsiCiz`)
+
+- **Neden.** Kullanıcı bölümü anlamadı: yan yana sayı kolonları (Boş Oranı / Farklı Değer, iki taraf), «Kayma», «PSI 3,65», nedeni yazmayan «Fark var» ve «Sade» sözü hiç bilmeyen birine bir şey söylemiyordu.
+- **Başlık cümlesi.** «<bu tablo>, <kaynak> tablosundan üretildi; satırlarının %X kadarını taşıyor. Ortak N kolonun M tanesinde özet belirgin değişti, K tanesinde değişmedi.» (örneklemde «… tablosunun örneklemidir»). Sayılar sunucudan.
+- **Ana tablo beş kolon:** Kolon, Tür, **Ne Değişti**, Durum, Ayrıntı. «Ne Değişti» eşiği aşan her ölçüyü ayrı satırda, iki taraftaki değeriyle yazar (`neDegisti`): «Boş oranı: kaynak tabloda %16,9, bu tabloda %5,3». Kategorik kolonda: «Değerlerin payı (çok) değişti: kaynak tablodaki N değer bu tabloda yok» (`degerler.yalniz_a / yalniz_b`). «PSI» ve «Kayma» sözleri ana tabloda yok; eşikler başlık cümlesinin ipucunda durur.
+- **Durum.** «Değişti» / «Aynı». Kaynaktan üretilen tabloda değişim bilgidir (mavi); örneklemde uyarıdır (sarı). İpucu hangi ölçülerin değiştiğini yazar.
+- **Ölçüler (ayrıntı).** Değişmedi: bütün ölçüler iki tarafta yan yana. Hızlı taramadan gelen «Farklı değer» «en az N» yazar ve farkı hesaplanmaz («Karşılaştırılamaz»).
+- **Öteki sözler.** «Yalnız Değişenler» / «Bütün Kolonlar»; «<tablo>: bazı ölçüler hızlı taramadan»; «Yalnız <tablo> tablosunda».
+- **Sunucu değişmedi** (`ozet_fark.py` aynı ölçüleri verir); yalnız çizim değişti.
+- **Testler.** `karsi_ui.js` 19.

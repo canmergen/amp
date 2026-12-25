@@ -25697,7 +25697,9 @@ function kaynakSayfasiAc(alan, kart) {
        istenir; özetlerden biri yeniden hesaplanınca (imza değişir) yeniden istenir. Kendi kabında çizilir: özet bölümü yeniden
        kurulunca kap yerine geri konur (açık ayrıntılar kaybolmaz).
        ================================================================================================================ */
-    const KARSI_ROL = { kaynak: ["Kaynak", "Sade", "Kaynak Tabloyla Karşılaştırma"], ornek: ["Tablo", "Örneklem", "Tabloyla Karşılaştırma"] };
+    /* (roller DÜZ SÖZLE: 0 kaynak tarafın adı, 1 bu tarafın adı, 2 başlık, 3 «…da», 4 «…daki», 5 «…da» (bu taraf), 6 bu tarafın ne olduğu) */
+    const KARSI_ROL = { kaynak: ["Kaynak Tablo", "Bu Tablo", "Kaynak Tabloyla Karşılaştırma", "kaynak tabloda", "kaynak tablodaki", "bu tabloda", "tablosundan üretildi"],
+                        ornek: ["Tablo", "Örneklem", "Tabloyla Karşılaştırma", "tabloda", "tablodaki", "örneklemde", "tablosunun örneklemidir"] };
     const karsiCiz = (t, k) => {
         const kr_ = t.karsilastirma, g_ = gor(t.ad);
         if (!kr_ || g_.ozetKapali) { if (k.karsiEl) k.karsiEl.remove(); k.karsiImza = ""; return; }
@@ -25737,10 +25739,12 @@ function kaynakSayfasiAc(alan, kart) {
             return;
         }
         const es_ = v.esikler || {}, sayi_ = x => String(x).replace(".", ",");
-        bilgi.textContent = v.a + " ile " + v.b + ": ortak " + ftBinlik(v.ortak) + " kolonun " + ftBinlik(v.farkli) + " tanesinde belirgin fark var.";
+        /* DÜZ SÖZLE ÖZET: bu veri seti kaynağın ne kadarı; ortak kolonların kaçında özet değişti, kaçında değişmedi (sayılar koddan) */
+        bilgi.textContent = v.b + ", " + v.a + " " + rol[6] + (v.satir_oran !== null && v.satir_oran !== undefined ? "; satırlarının " + ftOran(v.satir_oran) + " kadarını taşıyor" : "") + ". Ortak " + ftBinlik(v.ortak) + " kolonun "
+            + ftBinlik(v.farkli) + " tanesinde özet belirgin değişti, " + ftBinlik(Math.max(0, v.ortak - v.farkli - (v.bekleyen || 0))) + " tanesinde değişmedi" + (v.bekleyen ? ", " + ftBinlik(v.bekleyen) + " tanesi hesaplanıyor" : "") + ".";
         bilgi.title = "Belirgin fark eşikleri: pay ölçülerinde (boş, sıfır, negatif, değer payı) " + sayi_(Math.round(es_.oran * 1000) / 10) + " puan; ortalama ve medyanda kaynağın standart sapmasının "
             + sayi_(es_.smd) + " katı; standart sapmada " + sayi_(es_.sapma_oran) + " kat; kategorik kolonda PSI " + sayi_(es_.psi) + " (" + sayi_(es_.psi_buyuk) + " ve üstü büyük kayma); metin uzunluğu ve tarih aralığında yüzde " + sayi_(Math.round(es_.bagil * 100));
-        [["fark", "Yalnız Fark Olanlar"], ["hepsi", "Bütün Kolonlar"]].forEach(m => {
+        [["fark", "Yalnız Değişenler"], ["hepsi", "Bütün Kolonlar"]].forEach(m => {
             const b_ = elYap("button", "gl-cip gl-cip-tik" + (st.mod === m[0] ? " secili" : ""), m[1]);
             b_.type = "button"; b_.setAttribute("aria-pressed", st.mod === m[0] ? "true" : "false");
             b_.onclick = () => { st.mod = m[0]; yenile(); };
@@ -25751,11 +25755,11 @@ function kaynakSayfasiAc(alan, kart) {
         if (v.satir_oran !== null && v.satir_oran !== undefined) { const c_ = elYap("span", "kts-cip gri kts-karsi-oran", ftOran(v.satir_oran)); c_.title = v.b + " satır sayısı / " + v.a + " satır sayısı"; sr_.appendChild(c_); }
         [[v.a_tam, v.a], [v.b_tam, v.b]].forEach(x => {
             if (x[0]) return;
-            const c_ = elYap("span", "kts-cip mavi kts-karsi-yaklasik", x[1] + ": bazı ölçüler yaklaşık");
-            c_.title = "Bu veri setinin kolon özetinde ortalama, sapma, yüzdelik ve farklı değer sayısı hızlı taramadan geliyor; karşılaştırma o değerlerle yapıldı";
+            const c_ = elYap("span", "kts-cip mavi kts-karsi-yaklasik", x[1] + ": bazı ölçüler hızlı taramadan");
+            c_.title = "Bu veri setinin kolon özetinde ortalama, sapma, yüzdelik ve farklı değer sayısı tablonun tamamından değil, hızlı taramadan geliyor; karşılaştırma o değerlerle yapıldı";
             sr_.appendChild(c_);
         });
-        [[v.yalniz_a, "Yalnız " + v.a], [v.yalniz_b, "Yalnız " + v.b]].forEach(x => {
+        [[v.yalniz_a, "Yalnız " + v.a + " tablosunda"], [v.yalniz_b, "Yalnız " + v.b + " tablosunda"]].forEach(x => {
             if (!(x[0] || []).length) return;
             const r_ = satirYap(x[1]);
             x[0].slice(0, 12).forEach(ad_ => r_.appendChild(elYap("span", "kts-cip gri", ad_)));
@@ -25766,45 +25770,53 @@ function kaynakSayfasiAc(alan, kart) {
         const isaretli_ = x => (x > 0 ? "+" : x < 0 ? "−" : "");
         const farkYaz = (bicim, x) => (x === null || x === undefined ? "Yok" : bicim === "oran" ? isaretli_(x) + sayi_((Math.abs(x) * 100).toFixed(1)) + " puan"
             : isaretli_(x) + (bicim === "adet" ? ftBinlik(Math.abs(Math.round(x))) : ozetSayi(Math.abs(x)) || "0"));
-        const durumCip = (isaret, ipucu) => { const c_ = elYap("span", "kts-cip " + (isaret ? "sari" : "yesil"), isaret ? "Fark var" : "Fark yok"); if (ipucu) c_.title = ipucu; return c_; };
+        /* DURUM: «Değişti» kaynaktan ÜRETİLEN tabloda BİLGİDİR (süzme / özetleme özeti değiştirir: mavi); ÖRNEKLEMDE uyarıdır
+           (örneklem tabloyu temsil etmeli: sarı). «Aynı» yeşil. */
+        const durumCip = (isaret, ipucu) => { const c_ = elYap("span", "kts-cip " + (isaret ? (kr_.tur === "ornek" ? "sari" : "mavi") : "yesil"), isaret ? "Değişti" : "Aynı"); if (ipucu) c_.title = ipucu; return c_; };
+        /* NE DEĞİŞTİ: eşiği aşan her ölçü DÜZ SÖZLE, iki taraftaki değeriyle (ör. «Boş oranı: kaynak tabloda %16,9, bu tabloda %5,3»);
+           kategorik kolonda dağılımın değiştiği ve kaynaktaki kaç değerin burada olmadığı. Sayılar koddan. */
+        const neDegisti = c => {
+            const satirlar_ = [];
+            (c.olculer || []).filter(o => o.isaret).forEach(o => {
+                if (o.kod === "psi") {
+                    const dg_ = c.degerler || {}, buyuk_ = (c.kayma || {}).buyuk || (o.fark !== null && o.fark >= (es_.psi_buyuk || 0.25));
+                    satirlar_.push("Değerlerin payı " + (buyuk_ ? "çok değişti" : "değişti") + (dg_.yalniz_a ? ": " + rol[4] + " " + ftBinlik(dg_.yalniz_a) + " değer " + rol[5] + " yok" : "")
+                        + (dg_.yalniz_b ? (dg_.yalniz_a ? "; " : ": ") + rol[5].replace(/d[ae]$/, m_ => m_ + "ki") + " " + ftBinlik(dg_.yalniz_b) + " değer " + rol[3] + " yok" : ""));
+                } else satirlar_.push(o.ad + ": " + rol[3] + " " + yaz(o.bicim, o.a) + ", " + rol[5] + " " + yaz(o.bicim, o.b));
+            });
+            return satirlar_;
+        };
         const kolonlar_ = (v.kolonlar || []).filter(c => st.mod === "hepsi" || c.durum === "fark");
         const sar = elYap("div", "kts-isk-sar kts-karsi-sar"), tb = elYap("table", "dg-tablo kts-dag-tablo kts-karsi-tablo"), hr = elYap("tr"), thd = elYap("thead"), gv = elYap("tbody");
-        ["Kolon", "Tür", "Boş Oranı (" + rol[0] + ")", "Boş Oranı (" + rol[1] + ")", "Farklı Değer (" + rol[0] + ")", "Farklı Değer (" + rol[1] + ")", "Kayma", "Durum", "Ayrıntı"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
+        ["Kolon", "Tür", "Ne Değişti", "Durum", "Ayrıntı"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
         thd.appendChild(hr); tb.append(thd, gv); sar.appendChild(tb);
         if (!kolonlar_.length) {
             const tr_ = elYap("tr"), td_ = elYap("td", "kts-karsi-bos", "");
-            td_.colSpan = 9;
-            td_.appendChild(elYap("span", "kts-cip " + (v.ortak ? "yesil" : "gri"), v.ortak ? "Belirgin farkı olan kolon yok" : "Ortak kolon yok"));
+            td_.colSpan = 5;
+            td_.appendChild(elYap("span", "kts-cip " + (v.ortak ? "yesil" : "gri"), v.ortak ? "Özeti belirgin değişen kolon yok" : "Ortak kolon yok"));
             tr_.appendChild(td_); gv.appendChild(tr_);
         }
         kolonlar_.forEach(c => {
             const ol_ = {}; (c.olculer || []).forEach(o => { ol_[o.kod] = o; });
-            const tr_ = elYap("tr"), bos_ = ol_.bos || {}, tek_ = ol_.tekil || {}, ky_ = c.kayma;
-            const kayma_ = !ky_ ? "Yok" : ky_.tur === "psi" ? "PSI " + sayi_(Number(ky_.deger).toFixed(2)) : ky_.deger === null ? "Ortalama farklı (kaynakta sapma yok)" : "Ortalama farkı: " + sayi_(Number(ky_.deger).toFixed(2)) + " sapma";
-            const tdD = elYap("td", ""), tdA = elYap("td", "");
+            const tr_ = elYap("tr");
+            const tdD = elYap("td", ""), tdA = elYap("td", ""), tdN = elYap("td", "kts-karsi-ne");
+            if (c.durum === "bekliyor") tdN.textContent = "Hesaplanıyor";
+            else { const ns_ = neDegisti(c); if (!ns_.length) tdN.textContent = "Belirgin değişiklik yok"; else ns_.forEach(m_ => tdN.appendChild(elYap("div", "kts-karsi-ne-satir", m_))); }
             if (c.durum === "bekliyor") { const c_ = elYap("span", "kts-cip gri", "Bekliyor"); c_.title = "Bu kolonun ölçüleri henüz hesaplanmadı"; tdD.appendChild(c_); }
-            else tdD.appendChild(durumCip(c.durum === "fark", c.durum === "fark" ? "Eşiği aşan ölçüler: " + (c.isaretli || []).join(", ") : "Hiçbir ölçü eşiği aşmıyor"));
+            else tdD.appendChild(durumCip(c.durum === "fark", c.durum === "fark" ? "Belirgin değişen ölçüler: " + (c.isaretli || []).map(x_ => (x_ === "PSI" ? "değerlerin payı" : x_)).join(", ") : "Hiçbir ölçü belirgin değişmedi"));
             if (c.durum !== "bekliyor") {
                 const ab_ = elYap("button", "dg-toplu-btn kts-karsi-ayrinti-btn", st.acik[c.ad] ? "Gizle" : "Ölçüler");
                 ab_.type = "button"; ab_.setAttribute("aria-expanded", st.acik[c.ad] ? "true" : "false"); ab_.setAttribute("aria-label", c.ad + ": " + (st.acik[c.ad] ? "ölçüleri gizle" : "ölçüleri göster"));
                 ab_.onclick = () => { if (st.acik[c.ad]) delete st.acik[c.ad]; else st.acik[c.ad] = 1; yenile(); };
                 tdA.appendChild(ab_);
             }
-            /* FARKLI DEĞER: ölçü hızlı taramadan geliyorsa (tablonun tamamından değil) sayı bir ALT SINIRDIR: «en az» yazılır
-               (alt küme, üst kümeden çok farklı değer taşıyamaz; aksi görünüyorsa neden budur). */
-            const tekilTd = (deger, ornek_, ad_) => {
-                const td_ = elYap("td", "", (ornek_ && deger !== null && deger !== undefined ? "en az " : "") + yaz("adet", deger));
-                if (ornek_ && deger !== null && deger !== undefined) { td_.classList.add("kts-karsi-enaz"); td_.title = ad_ + ": bu sayı hızlı taramanın okuduğu satırlardan; tablonun tamamındaki farklı değer sayısı bundan az olamaz, çok olabilir"; }
-                return td_;
-            };
             const orn_ = c.ornek || [false, false];
-            tr_.append(elYap("td", "kts-ozet-kolon", c.ad), elYap("td", "", c.tur + (c.tur_b ? " / " + c.tur_b : "")), elYap("td", "", yaz("oran", bos_.a)), elYap("td", "", yaz("oran", bos_.b)),
-                       tekilTd(tek_.a, orn_[0], v.a), tekilTd(tek_.b, orn_[1], v.b), elYap("td", "", kayma_), tdD, tdA);
+            tr_.append(elYap("td", "kts-ozet-kolon", c.ad), elYap("td", "", c.tur + (c.tur_b ? " / " + c.tur_b : "")), tdN, tdD, tdA);
             gv.appendChild(tr_);
             if (!st.acik[c.ad] || c.durum === "bekliyor") return;
             /* AYRINTI: kolonun bütün ölçüleri (ve kategorikse değer payları) iki veri setinde yan yana */
             const tr2 = elYap("tr", "kts-karsi-ayrinti"), td2 = elYap("td", ""), kutu = elYap("div", "kts-karsi-ayrinti-kutu");
-            td2.colSpan = 9;
+            td2.colSpan = 5;
             const altTablo = (basliklar, satirlar_) => {
                 const t2 = elYap("table", "dg-tablo kts-dag-tablo kts-karsi-alt"), h2 = elYap("tr"), th2 = elYap("thead"), g2 = elYap("tbody");
                 basliklar.forEach(b_ => h2.appendChild(elYap("th", "", b_)));
@@ -25812,7 +25824,10 @@ function kaynakSayfasiAc(alan, kart) {
                 th2.appendChild(h2); t2.append(th2, g2);
                 return t2;
             };
-            kutu.appendChild(altTablo(["Ölçü", v.a, v.b, "Fark", "Durum"], (c.olculer || []).filter(o => o.kod !== "psi").map(o => [o.ad, yaz(o.bicim, o.a), yaz(o.bicim, o.b), o.bicim === "metin" ? (o.a === o.b ? "Aynı" : "Farklı") : farkYaz(o.bicim, o.fark), durumCip(o.isaret)])));
+            /* (FARKLI DEĞER hızlı taramadan geliyorsa sayı bir ALT SINIRDIR: «en az» yazılır; o durumda fark hesaplanmaz) */
+            const enAz_ = (o, yan, deger) => (o.kod === "tekil" && orn_[yan] && deger !== null && deger !== undefined ? "en az " : "") + yaz(o.bicim, deger);
+            kutu.appendChild(altTablo(["Ölçü", v.a, v.b, "Fark", "Durum"], (c.olculer || []).filter(o => o.kod !== "psi").map(o => [o.ad, enAz_(o, 0, o.a), enAz_(o, 1, o.b),
+                o.kod === "tekil" && (orn_[0] || orn_[1]) ? "Karşılaştırılamaz" : o.bicim === "metin" ? (o.a === o.b ? "Aynı" : "Farklı") : farkYaz(o.bicim, o.fark), durumCip(o.isaret)])));
             if (c.degerler) {
                 const dg_ = c.degerler, ab2 = elYap("div", "kts-alt-bas kts-karsi-deger-bas");
                 ab2.append(elYap("b", "", "Değer Payları"), elYap("span", "kts-ozet-bilgi", dg_.toplam > dg_.satirlar.length ? "Farkı en büyük " + ftBinlik(dg_.satirlar.length) + " değer; toplam " + ftBinlik(dg_.toplam) + " değer." : ftBinlik(dg_.toplam) + " değer."));
@@ -32595,7 +32610,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s57f16b2ffe", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s3137dbb42f", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -40368,5 +40383,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, datasetleriYukle: typeof datasetleriYukle, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, gizliKlasorleriCiz: typeof gizliKlasorleriCiz, ntYolCiz: typeof ntYolCiz, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, gizliKlasorleriCiz: typeof gizliKlasorleriCiz, ntKopyaAl: typeof ntKopyaAl, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
