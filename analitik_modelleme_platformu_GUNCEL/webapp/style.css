@@ -8991,15 +8991,14 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-sekme.kts-sekme-suruklenen { opacity: .5; }
 .kts-sekme.kts-sekme-birak-once { box-shadow: inset 4px 0 0 var(--metin); }
 .kts-sekme.kts-sekme-birak-sonra { box-shadow: inset -4px 0 0 var(--metin); }
-/* NEREDEYİM (blok onayları): ONAYLANAN blok «bitti» diye grileşir: başlığı gri, içi soluk. Üzerine gelince ya da içine
-   odaklanınca yeniden net görünür (dönüp bakılabilir); yer ve boy DEĞİŞMEZ. SIRADAKİ bloğun «Onayla» düğmesi dolu renklidir
-   (basılacak düğme odur). «Aşamalar» satırı tablonun üstünde bütün blokları durumuyla gösterir. */
-.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas { background: var(--yuzey-alt); color: var(--metin-tamam); }
-.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas > .kts-blok-no { background: var(--metin-tamam); color: var(--yuzey); }
+/* NEREDEYİM (blok onayları): ONAYLANAN blok «bitti» diye grileşir: başlığı KOYU GRİ (dolu), içi soluk. Fare üzerine gelince
+   de AÇILMAZ (kullanıcı böyle istedi: onayladığı yer hep gri kalsın); içindekiler yine tıklanabilir, yer ve boy DEĞİŞMEZ.
+   SIRADAKİ bloğun «Onayla» düğmesi dolu renklidir (basılacak düğme odur). «Aşamalar» satırı tablonun üstünde bütün blokları
+   durumuyla gösterir. (Kapalı blok AÇIK gri ve kesik çerçevelidir; onaylanan koyu gri ve düz çerçevelidir.) */
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas { background: var(--metin-tamam); color: #fff; }
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-bas > .kts-blok-no { background: #fff; color: var(--metin-tamam); }
 .kts-tablo > .kts-blok.kts-blok-tamam .kts-bolum-no { background: var(--metin-tamam); color: var(--yuzey); }      /* (bölüm numaraları da gri: blok bitti) */
-.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde { opacity: .55; transition: opacity .15s; }
-.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde:hover, .kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde:focus-within { opacity: 1; }      /* (yalnız İÇİNE gelince: onay çubuğundayken gri kalır) */
-@media (prefers-reduced-motion: reduce) { .kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde { transition: none; } }
+.kts-tablo > .kts-blok.kts-blok-tamam > .kts-blok-govde { opacity: .55; filter: grayscale(1); }
 .kts-blok-bas > .kts-blok-durum { flex: none; }
 .kts-blok-bas > .kts-blok-durum-onay { color: var(--yesil); background: var(--yuzey); border-color: var(--yesil); }
 .kts-blok-bas > .kts-blok-durum-sirada { color: var(--metin); background: var(--amber-acik); border-color: var(--amber); }
@@ -9014,4 +9013,4 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-karsi-tablo .kts-karsi-ne { white-space: normal; }
 .kts-karsi-tablo .kts-karsi-ne-satir + .kts-karsi-ne-satir { margin-top: 2px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s3137dbb42f; }
+:root { --amp-stil-surum: s83b18ad795; }

@@ -723,8 +723,8 @@ SAYFA_BILGISI = (
      "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Tanımlar, 4 Düzenleme, 5 Örneklem. Tablonun "
      "en üstündeki «Aşamalar» satırı her bloğu durumuyla gösterir; çipe basınca o bloğa gidilir. Sarı «Sırada»: şimdi o bloktasınız; "
      "başlığında da sarı «Sırada» yazar ve sonundaki «Onayla» düğmesi dolu renklidir, basılacak düğme odur. «Onayla»ya basınca blok "
-     "bitti sayılır: başlığı grileşir, içi solar, başlığında yeşil «Onaylandı» yazar ve sıradaki blok açılır. Onaylanan bloğa yeniden "
-     "bakmak için üzerine gelmeniz ya da içine tıklamanız yeter (yeniden net görünür). Onayı geri almak için bloğun sonundaki «Onayı "
+     "bitti sayılır: başlığı koyu gri olur, içi solar, başlığında yeşil «Onaylandı» yazar ve sıradaki blok açılır. Onaylanan blok "
+     "fare üzerine gelince de gri kalır; içindekiler yine okunur ve tıklanır. Onayı geri almak için bloğun sonundaki «Onayı "
      "Geri Al»a basın: blok yeniden «Sırada» olur, sonraki bloklar kapanır. «Şimdilik Geç» onay değildir: sonraki bloğu açar ama blok "
      "grileşmez ve «Aşamalar»da sarı «Geçildi» görünür; dönüp onaylamanız gerekir. Gri «Kapalı»: önceki blok onaylanınca açılır.", "calisma"),
     ("Kolonlar Arası Bulgular: seçilen satırlar, tablonun tamamında sayım, «Doğrulanmadı»",

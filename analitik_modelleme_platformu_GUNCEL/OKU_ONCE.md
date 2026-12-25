@@ -7927,3 +7927,11 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Öteki sözler.** «Yalnız Değişenler» / «Bütün Kolonlar»; «<tablo>: bazı ölçüler hızlı taramadan»; «Yalnız <tablo> tablosunda».
 - **Sunucu değişmedi** (`ozet_fark.py` aynı ölçüleri verir); yalnız çizim değişti.
 - **Testler.** `karsi_ui.js` 19.
+
+## Onaylanan blok koyu gri ve sabit; hızlı taramanın dosya seçimi küçük parçalarla toplanır
+
+- **Onaylanan blok.** Kullanıcı istedi: onayladığı yer koyu gri olsun ve fare üzerine gelince açılmasın. `kts-blok-tamam` başlığı artık dolu koyu gri (`--metin-tamam`, beyaz yazı), gövde %55 opak ve renksiz (`grayscale`); üzerine gelince / odaklanınca açılan kural kaldırıldı. İçindekiler yine tıklanabilir; değiştirmek için «Onayı Geri Al». Kapalı blok açık gri ve kesik çerçeveli kalır (ikisi ayırt edilir).
+- **Canlıda görülen uyarı.** Süzülmüş tablonun kolon özetinde «Hızlı tarama dönem / segmente göre seçilemedi … Neden: An error occurred while calling o….collectToPython.» çıktı. İş durmadı (eşit aralıklı dosya seçimine düştü), ama neden yazmıyordu.
+- **Olası neden ve düzeltme.** `_katman_haritasi` dosya × dönem × segment sayımını (yüz binlerce satır olabilir) gruplamadan sonra az sayıda BÜYÜK parçadan topluyordu; bir görevin sonucu 1 MB'ı geçince sürücü onu yürütücüden çekmek ister ve bu ortamda bağlanamaz (ön süzmede görülen aynı sorun). Artık `ozet_spark.kucuk_parca_topla` ile toplanır: sınırdan sonra parça başına yaklaşık 1.000 satır. Kök neden canlı kayıtta doğrulanmadı; düzeltme aynı ortamda daha önce işe yarayan yöntemdir.
+- **Hata metni.** `ozet_spark.hata_ozu`: Spark hatasının ilk satırı («An error occurred while calling …») yerine asıl nedeni («: org.apache.spark…» satırı) ve son «Caused by» satırını da yazar; yığın satırları atılır. Dosya seçimi uyarısında ve ilişki adımlarının atlanma nedeninde kullanılır.
+- **Testler.** `kucuk_parca_test` 6 (gerçek yerel Spark), `katman_test` 66, `spark_ozet_test` 60; ekran `asama_ui.js` 12, `rol_ui.js` 130.

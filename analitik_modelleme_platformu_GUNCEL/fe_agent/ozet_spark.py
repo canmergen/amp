@@ -342,6 +342,32 @@ def _donem_ifadesi(df, kolon):
     return c.cast("string")
 
 
+KUCUK_PARCA_SATIR = 1000         # surucuye kucuk parcalarla toplanan sonucta parca basina satir (~0,3 MB)
+
+
+def kucuk_parca_topla(veri, en_cok):
+    """`veri`nin en cok `en_cok` + 1 satirini surucuye KUCUK PARCALAR halinde toplar. Neden: gruplama / yeniden dizme sonrasi
+    az sayida BUYUK parca kalir; bir gorevin sonucu 1 MB'i gecince surucu onu yurutucuden CEKMEK ister ve surucunun yurutuculere
+    baglanamadigi ortamda (canlida goruldu) toplama hata verir. Kucuk parcada her gorev sonucunu dogrudan yollar."""
+    en_cok = int(en_cok)
+    return veri.limit(en_cok + 1).repartition(max(1, en_cok // KUCUK_PARCA_SATIR)).collect()
+
+
+def hata_ozu(e, en_uzun=600):
+    """Spark hatasinin OKUNUR ozeti: ilk satir («An error occurred while calling ...») tek basina nedeni soylemez; asil neden
+    onu izleyen «: org.apache.spark...» satirinda ve son «Caused by:» satirindadir. Yigin satirlari («at ...») atilir."""
+    satirlar = [x.strip() for x in str(e).split("\n") if x.strip()]
+    if not satirlar:
+        return type(e).__name__
+    parca = [satirlar[0]]
+    asil = [x.lstrip(": ").strip() for x in satirlar[1:] if x.startswith(":")]
+    neden = [x[len("Caused by:"):].strip() for x in satirlar if x.startswith("Caused by:")]
+    for x in asil[:1] + neden[-1:]:
+        if x and x not in parca:
+            parca.append(x)
+    return " · ".join(parca)[:int(en_uzun)]
+
+
 def _katman_kolonlari(df, katman):
     """([donem kolonlari], [segment kolonlari]): yalniz tabloda olanlar (ad buyuk / kucuk harfe duyarsiz eslenir).
     Donem tek kolon adi ya da liste olabilir (birden cok kolon BIRLIKTE tek donem sayilir)."""
@@ -362,7 +388,8 @@ def _katman_haritasi(df, donem, segment):
     ifade = [d_ifade.alias("d__")] \
         + [_kolon(k).cast("string").alias("s%d__" % i) for i, k in enumerate(segment)]
     adlar = ["d__"] + ["s%d__" % i for i in range(len(segment))]
-    satirlar = df.select(F.input_file_name().alias("f__"), *ifade).groupBy("f__", *adlar).count().limit(KATMAN_SATIR_EN_COK + 1).collect()
+    # (kucuk parcalarla toplanir: dosya x donem x segment sayimi yuz binlerce satir olabilir; bkz. kucuk_parca_topla)
+    satirlar = kucuk_parca_topla(df.select(F.input_file_name().alias("f__"), *ifade).groupBy("f__", *adlar).count(), KATMAN_SATIR_EN_COK)
     if not satirlar or len(satirlar) > KATMAN_SATIR_EN_COK:
         return None
     harita = {}
@@ -461,7 +488,7 @@ def _ornekle(df, satir, hedef, en_az_dosya=ORNEK_EN_AZ_DOSYA, dosyalar=None, kat
                     bilgi.update(katman=rapor, dosyalar=list(secilen))
                     return parca, "katman", len(secilen), len(harita)
         except Exception as e:      # pylint: disable=broad-except
-            bilgi["katman_hata"] = str(e).split("\n")[0][:300]
+            bilgi["katman_hata"] = hata_ozu(e)
     if dosyalar:
         k = max(int(en_az_dosya), int(math.ceil(len(dosyalar) * oran * 1.2)))
         if k * 2 <= len(dosyalar):
@@ -994,7 +1021,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
             bitir(kod)
         except Exception as e:      # pylint: disable=broad-except
             try:
-                atla(kod, str(e).split("\n")[0])
+                atla(kod, hata_ozu(e, 300))
             except Exception:       # pylint: disable=broad-except   (adim listeye eklenemediyse: sessizce gecilir)
                 pass
 
@@ -1119,7 +1146,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
                 bitir(kod)
         except Exception as e:      # pylint: disable=broad-except
             try:
-                atla(kod, str(e).split("\n")[0])
+                atla(kod, hata_ozu(e, 300))
             except Exception:       # pylint: disable=broad-except
                 pass
     with kilit:

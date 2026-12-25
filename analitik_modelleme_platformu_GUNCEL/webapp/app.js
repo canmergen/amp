@@ -28306,8 +28306,8 @@ function kaynakSayfasiAc(alan, kart) {
        hazırlık adımları TEK YERDEDİR (bu blok): kullanıcı bakıp döner, ayarlar ve «Onayla»ya basar. Hiçbir onay kendiliğinden verilmez. Yapılandırma'nın onayı rol
        seçimine bağlıdır: bir rol değişince karar düşer. Tabloda geçerli olmayan (gizli) blok sırada sayılmaz.
        Onay bilgisi göndermeyen sunucuda (blok_onay yok) çubuklar görünmez ve bloklar kapatılmaz. */
-    /* NEREDEYİM: onaylanan blok «bitti» diye GRİLEŞİR (başlığı gri, içi soluk; üzerine gelince ya da içine tıklayınca yeniden
-       net görünür: dönüp bakılabilir) ve başlığında yeşil «Onaylandı» yazar. Sırası gelen ilk blok «Sırada»dır: başlığında sarı
+    /* NEREDEYİM: onaylanan blok «bitti» diye GRİLEŞİR (başlığı koyu gri, içi soluk ve renksiz; fare üzerine gelince de açılmaz)
+       ve başlığında yeşil «Onaylandı» yazar. Sırası gelen ilk blok «Sırada»dır: başlığında sarı
        çip, «Onayla» düğmesi dolu renkle. Tablonun üstündeki «Aşamalar» satırı bütün blokları durumuyla gösterir; çipe basınca
        o bloğa gidilir. Onaylanan bloğun düğmesi «Onayı Geri Al» yazar (onay geri alınınca blok yeniden açılır). */
     const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
@@ -28327,7 +28327,7 @@ function kaynakSayfasiAc(alan, kart) {
                 if (bs0 && (dr_ === "onay" || dr_ === "sirada")) {
                     if (!dc_) { dc_ = elYap("span", "kts-cip kts-blok-durum", ""); bs0.appendChild(dc_); }
                     dc_.textContent = BLOK_DURUM[dr_][0]; dc_.className = "kts-cip kts-blok-durum kts-blok-durum-" + dr_;
-                    dc_.title = dr_ === "onay" ? "Bu aşama onaylandı. Yeniden bakmak için içine tıklayın; değiştirmek için sonundaki «Onayı Geri Al»a basın"
+                    dc_.title = dr_ === "onay" ? "Bu aşama onaylandı. Değiştirmek için sonundaki «Onayı Geri Al»a basın"
                         : bar ? "Şimdi bu aşamadasınız: bitince sonundaki «Onayla»ya basın" : "Şimdi bu aşamadasınız";
                 } else if (dc_) dc_.remove();
             } else { blok.classList.remove("kts-blok-tamam", "kts-blok-sirada"); const dc0 = blok.querySelector(":scope > .kts-blok-bas > .kts-blok-durum"); if (dc0) dc0.remove(); }
@@ -32610,7 +32610,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s3137dbb42f", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s83b18ad795", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
