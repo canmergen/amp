@@ -9082,5 +9082,24 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 #tt-kok .tt-bas > .tt-kod-dugme { position: relative; margin-left: 10px; }
 #tt-kok .tt-bas > .tt-kod-dugme::before { content: ""; position: absolute; left: -7px; top: 22%; height: 56%; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
 #tt-kok .tt-bas > .tt-kod-dugme[aria-expanded="true"] { background: var(--yuzey-alt); }
+/* DİL MODELİNİN YORUMU: kolonun değerleri (kod yazar), bulgularda tekli sayım, kırılımlar */
+.dg-tablo.kts-yorum-tablo.kts-kolon-degerli th:nth-child(1) { width: 16%; }
+.dg-tablo.kts-yorum-tablo.kts-kolon-degerli th:nth-child(2) { width: 38%; }
+.kts-deger-liste { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; }
+.kts-deger-oge { padding: 1px 7px; border-radius: var(--r-kucuk); background: var(--yuzey-alt); font-size: var(--fs-kucuk); line-height: 1.5; overflow-wrap: anywhere; }
+.kts-kanit-dugmeler { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex: 0 0 auto; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(1) { width: 14%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(n+3) { width: 10%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(3) { width: 13%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(8) { width: 11%; }
+.kts-kanit-tek { white-space: nowrap; }
+.kts-yorum-kanit-bas > .kts-kirilim-hesapla { margin-left: auto; flex: 0 0 auto; }
+.kts-yorum-kirilim { gap: 6px; }
+.dg-tablo.kts-yorum-tablo.kts-kirilim-tablo { table-layout: auto; }
+.dg-tablo.kts-yorum-tablo.kts-kirilim-tablo th:nth-child(n) { width: auto; }
+.kts-kirilim-tablo td { white-space: nowrap; }
+.kts-kirilim-tablo td.gl-dg-kolon { white-space: normal; }
+.kts-kirilim-kalan { padding: 6px 10px; text-align: center; }
+.kts-kirilim-tablo tr.kts-kirilim-genel td { background: var(--yuzey-alt); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s1f5ff4dac1; }
+:root { --amp-stil-surum: s5a331f19fb; }

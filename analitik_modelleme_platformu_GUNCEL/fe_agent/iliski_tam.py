@@ -261,3 +261,132 @@ def dogrula(df, bulgular, once=None):
     sayilan = sum(1 for b in bulgular if isinstance(b, dict) and (b.get("tam") or {}).get("durum") == "sayildi")
     # satir: tablonun satir sayisi (basit bulgularin sorgusunda birlikte sayilir; o sorgu calismadiysa None)
     return {"sayilan": sayilan, "sayilamayan": sum(1 for b in bulgular if isinstance(b, dict)) - sayilan, "sorgu": sorgu, "satir": satir}
+
+
+# ---------------------------------------------------------------------------
+# KIRILIM: segment / hedef / donem kolonlarinin HER DEGERI icin tablonun TAMAMINDAN satir adedi, hedefin dagilimi ve sayi
+# kolonlarinin dolu sayisi, toplami, en kucugu, en buyugu. Dil modeli «bu tablodan ne uretilebilir» diye karar verirken bu
+# sayilara bakar (fe_agent/tablo_yorum.py: KIRILIMLAR); hicbirini kendisi hesaplamaz.
+#   Tablo BIR KEZ okunur: boyut kolonlarinin deger bilesimi basina toplanir (kucuk bir ara tablo); her boyutun kendi tablosu
+#   ve hedefle capraz sayimi o ara tablodan cikar (tabloya yeniden gidilmez).
+#   Toplamlar KESINDIR: tam sayi kolonu decimal(38,0) ile, ondalikli (decimal) kolon kendi tipiyle toplanir; float / double
+#   kolonda Spark'in double toplami kullanilir. Sonucta tam sayi sayi olarak, kesirli deger METIN olarak yazilir (JSON'da
+#   yuvarlanmasin); okuyan taraf decimal.Decimal ile acar.
+# ---------------------------------------------------------------------------
+KIRILIM_BOYUT_EN_COK = 8        # bir iste en cok boyut kolonu
+KIRILIM_OLCU_EN_COK = 24        # bir iste en cok sayi kolonu
+KIRILIM_DEGER_EN_COK = 200
+KIRILIM_CIFT_EN_COK = 3         # birlikte kirilimi yazilan segment kolonu cifti (ilk uc segment kolonunun ikilileri)      # bir boyutun sonuca yazilan en cok degeri (satiri en cok olanlar; kalani «kalan»da toplanir)
+
+
+def _kirilim_degeri(df, ad, tip, ay):
+    """Boyut kolonunun gruplanan METIN degeri (bos hucre: null). ay: donem kolonu AY duzeyine indirilir."""
+    from pyspark.sql import functions as F
+    if ay:
+        from fe_agent import ozet_spark
+        return F.when(_dolu(ad, tip), ozet_spark._donem_ifadesi(df, ad))
+    c = _q(ad)
+    if tip == "string":
+        m = c
+    elif tip == "date":
+        m = F.date_format(c, "yyyy-MM-dd")
+    elif tip in ("timestamp", "timestamp_ntz"):
+        m = F.date_format(c, "yyyy-MM-dd HH:mm:ss")
+    elif tip in ONDALIK or tip.startswith("decimal"):
+        m = F.regexp_replace(c.cast("string"), r"\.0+$", "")       # (1.0 -> «1»; 1.50 oldugu gibi)
+    else:
+        m = c.cast("string")
+    return F.when(_dolu(ad, tip), m)
+
+
+def _kirilim_sayi(v):
+    """Spark'tan gelen sayinin JSON'a yazilan hali: tam sayi -> int; kesirli Decimal -> metin (kesin); float -> float."""
+    import decimal
+    if v is None:
+        return None
+    if isinstance(v, decimal.Decimal):
+        return int(v) if v == v.to_integral_value() else format(v, "f")
+    if isinstance(v, float):
+        return None if v != v or v in (float("inf"), float("-inf")) else v
+    return int(v)
+
+
+def kirilim(df, tarif, once=None):
+    """tarif: {"boyut": [{"kolon", "rol", "ay"}], "olcu": [kolon], "hedef": kolon | None}. Tabloda olmayan kolon atlanir.
+    Doner: {"satir", "olcu": [kolon], "toplam": [[dolu, toplam, min, max]] (tablonun tamami; olcu sirasiyla),
+            "boyut": [{"kolon", "rol", "ay", "deger_sayisi", "degerler": [[deger | None, satir, [[dolu, toplam, min, max]]]],
+                       "hedef": [[deger | None, hedef degeri | None, satir]] (boyut hedefin kendisi degilse)}],
+            "cift": [{"kolonlar": [a, b], "bilesim", "a_cok", "b_cok", "degerler": [[a degeri, b degeri, satir, olculer]],
+                      "hedef": [[a degeri, b degeri, hedef degeri, satir]]}] (iki segment kolonu BIRLIKTE),
+            "hedef": kolon | None}."""
+    from pyspark.sql import functions as F
+    tipler = dict((str(a), str(t)) for a, t in df.dtypes)
+    boyut = [dict(b) for b in (tarif.get("boyut") or []) if isinstance(b, dict) and str(b.get("kolon")) in tipler][:KIRILIM_BOYUT_EN_COK]
+    if not boyut:
+        raise Sayilamaz("kırılım için seçilen hedef, dönem ya da segment kolonu tabloda yok")
+    olcu = [str(k) for k in (tarif.get("olcu") or []) if str(k) in tipler and _sayi_mi(tipler[str(k)])][:KIRILIM_OLCU_EN_COK]
+    sec = [_kirilim_degeri(df, b["kolon"], tipler[b["kolon"]], bool(b.get("ay"))).alias("d%d" % i) for i, b in enumerate(boyut)]
+    deger = []
+    for j, k in enumerate(olcu):
+        tip = tipler[k]
+        v = F.when(_dolu(k, tip), _q(k))
+        deger.append((v.cast("decimal(38,0)") if tip in TAM_SAYI else v).alias("v%d" % j))
+    ara = df.select(*(sec + deger))
+    toplamlar = [F.count(F.lit(1)).alias("n")]
+    for j in range(len(olcu)):
+        toplamlar += [F.count(F.col("v%d" % j)).alias("c%d" % j), F.sum(F.col("v%d" % j)).alias("t%d" % j),
+                      F.min(F.col("v%d" % j)).alias("a%d" % j), F.max(F.col("v%d" % j)).alias("b%d" % j)]
+    kup = ara.groupBy(*["d%d" % i for i in range(len(boyut))]).agg(*toplamlar).persist()
+    yeniden = [F.sum("n").alias("n")]
+    for j in range(len(olcu)):
+        yeniden += [F.sum("c%d" % j).alias("c%d" % j), F.sum("t%d" % j).alias("t%d" % j), F.min("a%d" % j).alias("a%d" % j), F.max("b%d" % j).alias("b%d" % j)]
+
+    def olculer(r):
+        return [[int(r["c%d" % j] or 0), _kirilim_sayi(r["t%d" % j]), _kirilim_sayi(r["a%d" % j]), _kirilim_sayi(r["b%d" % j])] for j in range(len(olcu))]
+    try:
+        if once:
+            once()
+        genel = kup.agg(*yeniden).collect()[0]
+        cikti = {"satir": int(genel["n"] or 0), "olcu": olcu, "toplam": olculer(genel), "boyut": [], "hedef": None}
+        hedef_no = next((i for i, b in enumerate(boyut) if tarif.get("hedef") and b["kolon"] == tarif["hedef"]), None)
+        if hedef_no is not None:
+            cikti["hedef"] = boyut[hedef_no]["kolon"]
+        for i, b in enumerate(boyut):
+            d = "d%d" % i
+            grup = kup.groupBy(d).agg(*yeniden)
+            sayi = grup.count()
+            satirlar = grup.orderBy(F.desc("n"), F.col(d)).limit(KIRILIM_DEGER_EN_COK).collect()
+            kayit = {"kolon": b["kolon"], "rol": b.get("rol") or "", "ay": bool(b.get("ay")), "deger_sayisi": int(sayi),
+                     "degerler": [[r[d], int(r["n"] or 0), olculer(r)] for r in satirlar]}
+            if hedef_no is not None and i != hedef_no:
+                gorulen = set(r[d] for r in satirlar)
+                h = "d%d" % hedef_no
+                capraz = kup.groupBy(d, h).agg(F.sum("n").alias("n")).collect()
+                kayit["hedef"] = [[r[d], r[h], int(r["n"] or 0)] for r in capraz if r[d] in gorulen]
+            cikti["boyut"].append(kayit)
+        # IKI SEGMENT KOLONU BIRLIKTE (en cok KIRILIM_CIFT_EN_COK cift; kup zaten ikisini birlikte grupluyor: tablo YENIDEN
+        # taranmaz). Her (a, b) bilesimi icin ayni sayilar + IC ICE MI: a_cok = birden cok b degeriyle gorulen a degeri sayisi
+        # (0 ise her a tek bir b'nin altinda: b ust grup), b_cok tersi. Ikisi de 0: birebir.
+        seg = [i for i, b in enumerate(boyut) if b.get("rol") == "segment"]
+        cikti["cift"] = []
+        for x, y in [(x, y) for n_, x in enumerate(seg) for y in seg[n_ + 1:]][:KIRILIM_CIFT_EN_COK]:
+            dx, dy = "d%d" % x, "d%d" % y
+            grup = kup.groupBy(dx, dy).agg(*yeniden).persist()
+            try:
+                sayi = grup.count()
+                a_cok = grup.groupBy(dx).count().where(F.col("count") > 1).count()
+                b_cok = grup.groupBy(dy).count().where(F.col("count") > 1).count()
+                satirlar = grup.orderBy(F.desc("n"), F.col(dx), F.col(dy)).limit(KIRILIM_DEGER_EN_COK).collect()
+                kayit = {"kolonlar": [boyut[x]["kolon"], boyut[y]["kolon"]], "bilesim": int(sayi), "a_cok": int(a_cok), "b_cok": int(b_cok),
+                         "degerler": [[r[dx], r[dy], int(r["n"] or 0), olculer(r)] for r in satirlar]}
+                if hedef_no is not None:
+                    gorulen = set((r[dx], r[dy]) for r in satirlar)
+                    h = "d%d" % hedef_no
+                    capraz = kup.groupBy(dx, dy, h).agg(F.sum("n").alias("n")).collect()
+                    kayit["hedef"] = [[r[dx], r[dy], r[h], int(r["n"] or 0)] for r in capraz if (r[dx], r[dy]) in gorulen]
+                cikti["cift"].append(kayit)
+            finally:
+                grup.unpersist()
+        return cikti
+    finally:
+        kup.unpersist()

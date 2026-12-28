@@ -51,6 +51,8 @@ NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
 ADIM_EN_COK = 8                              # bir oneride en cok adim
 KOLON_EN_COK = 300                           # dil modeline giden en cok kolon (tablo basina)
+DEGER_EN_COK = 60                            # kategorik kolonun dil modeline giden en cok degeri (satir sayisi ve payiyla)
+DEGER_KADEME = (DEGER_EN_COK, 30, 12, 6)     # metin butceyi asarsa kolon basina deger sayisi sirayla dusurulur
 YORUM_EN_UZUN = 1500
 GEREKCE_EN_UZUN = 600
 SORU_EN_COK = 6
@@ -91,12 +93,30 @@ def _gizli(o):
 
 
 def bilgi_metni(klasor, veri):
-    """Dil modeline giden TABLOLAR blogu. Butun sayilar kolon ozetinden (kod hesapladi)."""
-    from fe_agent import iskelet
+    """Dil modeline giden TABLOLAR blogu. Butun sayilar kolon ozetinden (kod hesapladi). Metin llm.BAZ_ONERI_BILGI_BUTCE'de
+    kesildigi icin, tasarsa kolon basina yazilan deger sayisi kademeli dusurulur (sondaki tablolar sessizce dusmesin)."""
+    from fe_agent import llm as llm_mod
+    butce = int(getattr(llm_mod, "BAZ_ONERI_BILGI_BUTCE", 60000))
+    metin = ""
+    for en_cok in DEGER_KADEME:
+        metin = _bilgi_metni(klasor, veri, en_cok)
+        if len(metin) <= butce:
+            break
+    return metin
+
+
+def _bilgi_metni(klasor, veri, deger_en_cok):
+    from fe_agent import iskelet, tablo_yorum
     satirlar = []
     for ad in ks.calisilan_tablolar(veri):
         t = (veri.get("tablo") or {}).get(ad) or {}
         ozet = t.get("ozet") or {}
+        try:                    # kategorik kolonlarin BUTUN degerleri (deger dagilimi dosyasi: satir sayisi ve payiyla)
+            dag = ks._dagilim_oku(klasor, ad)
+        except Exception:       # pylint: disable=broad-except
+            dag = {}
+        dag_kolon = dag.get("kolon") if isinstance(dag.get("kolon"), dict) else {}
+        dag_payda = dag.get("payda") if isinstance(dag.get("payda"), dict) else {}
         bas = ["TABLO: %s" % ks.gorunen_ad(ad)]
         if ozet.get("satir"):
             bas.append("satır sayısı: %d" % int(ozet["satir"]))
@@ -127,8 +147,15 @@ def bilgi_metni(klasor, veri):
             tk = ks.takvim_metni(o)
             if tk:
                 parca.append("TAKVİM: " + tk)
-            if o.get("tur") == "kategorik" and o.get("en_sik") and not _gizli(o):
-                parca.append("değerler (en sık): " + ", ".join("%s (%%%s)" % (d, _yuzde(oran)) for d, oran in o["en_sik"]))
+            if o.get("tur") == "kategorik" and not _gizli(o):
+                # DEGERLERIN TAMAMI (kesilmez: en cok DEGER_EN_COK; kalani sayisiyla soylenir); dagilim dosyasi yoksa en sik degerler
+                d_ = [x for x in (dag_kolon.get(k) or []) if isinstance(x, (list, tuple)) and len(x) == 2]
+                pay_ = int(dag_payda.get(k) or ozet.get("satir") or 0)
+                if d_ and pay_:
+                    parca.append("değerlerin tamamı (değer: satır, pay): " + ", ".join("%s: %d (%%%s)" % (str(v)[:40], int(a), _yuzde(float(a) / pay_)) for v, a in d_[:deger_en_cok])
+                                 + ((" ve %d değer daha" % (len(d_) - deger_en_cok)) if len(d_) > deger_en_cok else ""))
+                elif o.get("en_sik"):
+                    parca.append("değerler (en sık): " + ", ".join("%s (%%%s)" % (d, _yuzde(oran)) for d, oran in o["en_sik"]))
             acik = ((t.get("aciklama") or {}).get(k) or {}).get("metin") or ""
             if acik:
                 parca.append("açıklama: %s" % str(acik)[:ACIKLAMA_EN_UZUN])
@@ -139,6 +166,12 @@ def bilgi_metni(klasor, veri):
             satirlar.append("  - " + " | ".join(parca))
         if len(t.get("kolonlar") or []) > KOLON_EN_COK:
             satirlar.append("  (yalnız ilk %d kolon verildi)" % KOLON_EN_COK)
+        # KIRILIMLAR (tablonun tamami; hesaplandiysa): hedef / segment / donem degerlerine gore adet, pay, hedef orani, toplamlar
+        try:
+            kir = ks.kirilim_kaydi(klasor, t, ad)
+        except Exception:       # pylint: disable=broad-except
+            kir = None
+        satirlar += ["  " + x for x in tablo_yorum.kirilim_satirlari(kir, dict(ks.ROLLER))]
     return "\n".join(satirlar)
 
 

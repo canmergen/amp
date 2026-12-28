@@ -1253,7 +1253,8 @@ def _iliski_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=N
     sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
     try:
         bulgular = [dict(b) for b in (istek.get("bulgular") or []) if isinstance(b, dict)]
-        if not bulgular:
+        tarif = istek.get("kirilim") if isinstance(istek.get("kirilim"), dict) else None     # (segment / hedef / donem kirilimi; ayni iste)
+        if not bulgular and not tarif:
             raise RuntimeError("Sayılacak bulgu yok.")
         turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
         if turet:
@@ -1264,10 +1265,20 @@ def _iliski_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=N
         kosul = on_filtre.spark_kosul(df, filtre)
         if kosul is not None:
             df = df.where(kosul)
-        bilgi = iliski_tam.dogrula(df, bulgular)
+        bilgi = iliski_tam.dogrula(df, bulgular) if bulgular else {"sayilan": 0, "sayilamayan": 0, "sorgu": 0, "satir": None}
         sonuc.update({"bulgular": [{"tur": b.get("tur"), "kolonlar": list(b.get("kolonlar") or []), "gosterim": b.get("gosterim") or "",
                                     "tam": b.get("tam")} for b in bulgular],
                       "satir": bilgi.get("satir"), "sayim": bilgi, "filtreli": bool(filtre)})
+        if tarif:
+            # KIRILIM: bulgularin sayimi basarisiz olsa da kirilim denenir; kirilim hesaplanamazsa nedeni yazilir (sayim durur)
+            try:
+                sonuc["kirilim"] = iliski_tam.kirilim(df, tarif)
+                if sonuc.get("satir") is None:
+                    sonuc["satir"] = sonuc["kirilim"].get("satir")
+            except Exception as e:      # pylint: disable=broad-except
+                sonuc["kirilim_hata"] = str(e).split("\n")[0][:300]
+                if not bulgular:
+                    raise
     except Exception as e:      # pylint: disable=broad-except
         import traceback
         sonuc["hata"] = str(e)[:500]

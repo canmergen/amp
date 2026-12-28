@@ -1192,6 +1192,13 @@ GİRDİ (VERİ bloğunda)
     satırlar yazar (rastgele satırlar, ilk satırlar ya da tablonun tamamı). Her bulgunun sonunda o
     ilişkinin TABLONUN TAMAMINDA sayılıp sayılmadığı ve sayıldıysa kaç satırın uyduğu yazar. «AZ
     SATIR» yazan bulgu zayıftır.
+  - KIRILIMLAR: varsa; tablonun TAMAMINDAN kodun hesapladığı sayılar: kırılımsız (tablonun tamamı),
+    hedef, segment ve dönem kolonlarının HER DEĞERİ ve iki segment kolonunun BİRLİKTE her bileşimi için
+    satır adedi, satır payı, hedef oranı ve sayı kolonlarının toplamı / ortalaması. İki segment kolonu
+    için İLİŞKİ satırı yazar: BİREBİR, İÇ İÇE (hangisi üst grup, hangisi alt kırılım) ya da İÇ İÇE DEĞİL.
+    «HESAPLANMADI» yazıyorsa bu sayılar yoktur.
+  - YAPILABİLECEK İŞLEMLER: platformun bu tabloda yapabildikleri (özetleme anahtarı, zaman, sayı
+    kolonlarının ölçüleri, değer kırılımı yapılabilecek kolonlar, süzgeç boyutları) ve ÜRETMEDİKLERİ.
   - PENCERE SEÇENEKLERİ: değişken önerirken kullanabileceğin gün / ay pencereleri.
 
 KURALLAR
@@ -1238,6 +1245,17 @@ KURALLAR
      ona göre yaz; adından ya da örnek değerlerinden başka bir anlam çıkarma. Kullanıcının düzelttiği
      özetle ve maddelerle çelişen hiçbir şey yazma. Kullanıcının «yanlış bulup çıkardığı» maddeyi ve
      aynı iddiayı başka sözlerle yeniden YAZMA.
+ 11. DEĞERLERİ KISALTMA. Üç nokta («...», «…») ve «vb.», «gibi» ile yarım bırakılmış değer listesi
+     YAZMA: «(A, B, ...)» yasak. Bir kolonun değerlerinin tamamını, satır sayılarını ve paylarını kod
+     ekranda ayrıca yazar; sen değerleri sayıp dökme. Kod kolonunda ya HER değerin anlamını yaz
+     (açıklamadan, kullanıcının yazdığından ya da değerin kendisinden çıkarabildiğin kadarıyla;
+     çıkaramadığın değer için «anlamı bilinmiyor» de) ya da değerlere hiç girme.
+ 12. KIRILIMLAR'I KULLAN. Varsa: hedef oranının, satır payının ya da bir sayı kolonunun ortalamasının
+     segmentler / dönemler arasında nasıl değiştiğini KIRILIMLAR'daki sayılarla, AYNEN yazarak söyle.
+     Oradaki sayılardan yeni sayı (fark, kat, oran) HESAPLAMA; «daha yüksek», «daha düşük» de.
+     «HESAPLANMADI» yazıyorsa segment / dönem / hedef değerine göre adet, oran, toplam YAZMA.
+     İki segment kolonunun İLİŞKİ satırını "iliskiler"de düz Türkçeyle söyle (hangisi üst grup, hangisi
+     alt kırılım; ya da ikisinin aynı ayrımı taşıdığı). Hangisinin kullanılacağına kullanıcı karar verir.
 
 YAZACAKLARIN
   ozet        : 3 - 8 cümle. Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
@@ -1245,11 +1263,11 @@ YAZACAKLARIN
                 eden bir kimlik kolonu, tablonun o kimlik başına birden çok satır tuttuğunu gösterir),
                 hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
                 çelişkiyi söyle.
-  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 3 cümle: kolon ne tutuyor (olası anlamı),
-                KOLON ÖZETİ'ne göre tablonun tamamında ne görünüyor (değerleri ve payları, aralığı,
+  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 5 cümle: kolon ne tutuyor (olası anlamı),
+                KOLON ÖZETİ'ne göre tablonun tamamında ne görünüyor (hangi değer ağırlıkta, aralığı,
                 dağılımı, doluluğu, özel değeri) ve KOLONLAR ARASI BULGULAR'da bu kolonun bir bulgusu
-                varsa o. Kod kolonlarında değerlerin olası anlamını söyle. Kullanıcının yorum yazdığı
-                kolonda kullanıcının yazdığını esas al.
+                varsa o. Kod kolonlarında değerlerin olası anlamını söyle (11. kural: değerleri
+                kısaltma). Kullanıcının yorum yazdığı kolonda kullanıcının yazdığını esas al.
   iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir bulgu: hangi kolonlar, bulgu ne diyor
                 (dayanağıyla) ve bu ne anlama gelebilir (biri diğerinden türemiş, biri diğerinin başka bir
                 kodlaması, işlemin yönüne göre değişiyor, biri diğerlerinin toplamı ...). Bulgularda olmayan
@@ -1264,9 +1282,15 @@ YAZACAKLARIN
   uretilebilir: MODELE GİRECEK VERİ İÇİN SOMUT DEĞİŞKEN FİKİRLERİ; en az 8 madde (veri elveriyorsa daha
                 çok). Her madde TÜRKÇE bir cümle: hangi kolon(lar)dan, nasıl (toplam, ortalama, adet, farklı
                 değer sayısı, oran, en son değer, iki tarih arası gün, bayrak, pencere karşılaştırması ...),
-                hangi pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Değişkene ad
-                verme. Gözlemi tanımlayan anahtar ve referans tarihi olarak hangi kolonların uygun
-                göründüğünü de söyle.
+                hangi pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Fikirleri
+                YAPILABİLECEK İŞLEMLER'e göre kur: orada olmayan bir işlemi önerme; «ÜRETİLMEYEN» türevleri
+                (oran, pay, fark) hangi ham toplamalardan çıkacağını söyleyerek yaz. KIRILIMLAR varsa
+                gerekçeyi oradaki sayılarla ver (ör. hedef oranı hangi segmentte, hangi dönemde farklı).
+                Segment kolonu seçildiyse fikirlerin en az yarısını SEGMENT DEĞERİ BAŞINA kur (ör. her
+                segment değeri için ayrı adet ve ayrı tutar toplamı; son gün, son üç gün, hafta sonu gibi
+                pencere ve süzgeçlerle). İÇ İÇE iki segment kolonunda ayrımı alt kırılım kolonuyla kur.
+                Değişkene ad verme. Gözlemi tanımlayan anahtar ve referans tarihi olarak hangi kolonların
+                uygun göründüğünü de söyle.
 
 ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
 {"ozet": "...", "kolonlar": [{"ad": "KOLON_ADI", "yorum": "..."}], "iliskiler": ["..."], "hassas": ["..."],
@@ -1473,7 +1497,9 @@ GİRDİ
   TABLOLAR: her tablonun adı, satır sayısı, açıklaması, kullanıcının yazdığı kaynak bilgisi ve
     kolonları. Her kolon için: tür, farklı değer sayısı, boş oranı, tarih biçimi, TAKVİM (tarih
     kolonunun tablonun tamamındaki aralığı, günlük mü aylık mı olduğu, eksik gün / ay), kategorik
-    kolonun değerleri ve açıklaması. Bu sayıları sistem hesapladı.
+    kolonun değerleri ve açıklaması. Bu sayıları sistem hesapladı. Tablonun sonunda KIRILIMLAR
+    varsa: hedef, segment ve dönem değerlerine göre satır adedi, pay, hedef oranı, sayı kolonlarının
+    toplamı ve iki segment kolonunun İLİŞKİSİ (BİREBİR / İÇ İÇE / İÇ İÇE DEĞİL); tablonun tamamından.
   MEVCUT DURUM: sayfada şu an tanımlı iskelet ve adımlar. Bunları yeniden önerme; üzerine kur.
   KULLANICININ YAZDIKLARI: kesin bilgidir ve en önceliklidir. Sonuncusu en günceldir.
   ÖNCEKİ ÖNERİN: varsa, onu kullanıcının son yazdığına göre DÜZELT (istenmeyeni çıkar, isteneni ekle).
@@ -1519,7 +1545,11 @@ GİRDİ
                    müşteri = alıcı → gelen).
                  {"tur": "deger", "kolon": "...", "dilimler": [{"etiket": "...", "degerler":
                    ["..."]}]} : kolonun değeri şunlardan biri (kategorik kolon; bir dilimde birden
-                   çok değer toplanabilir).
+                   çok değer toplanabilir). Kullanıcının SEGMENT kolonu diye belirttiği kolonu bu
+                   süzgeçle öner: satırı yeterli olan her değer ayrı dilim, az satırlı değerler tek
+                   dilimde. Ölçüler böylece hem bütün satırlar hem her segment değeri için ayrı üretilir.
+                   TABLOLAR bloğundaki KIRILIMLAR'da iki segment kolonu için İÇ İÇE ya da BİREBİR
+                   yazıyorsa ikisini ayrı ayrı süzgeç yapma: alt kırılım olan kolonu kullan.
                  {"tur": "icerir", "kolon": "...", "dilimler": [{"etiket": "...", "sozcukler":
                    ["..."]}]} : serbest metin kolonunda şu sözcüklerden biri geçiyor (büyük / küçük
                    ve Türkçe harf ayrımı yapılmaz; sözcüğün BAŞINDAN eşleşir). Kolonun satırında KONULAR
