@@ -1561,6 +1561,15 @@ GİRDİ
                    "ogle", "aksam"]} : günün saat dilimi (gece 00 - 06, sabah 06 - 12, öğle 12 - 18,
                    akşam 18 - 24). Yalnız saat içeren tarih kolonunda.
                  {"tur": "haftasonu"} : cumartesi / pazar yapılanlar.
+                 {"tur": "takvim", "pencere_en_az": 30, "dilimler": [{"ad": "dini_bayram"}, {"ad":
+                   "resmi_tatil"}]} : işlemin yapıldığı GÜNE göre dilim. "ad" yalnız şunlardan biri olur:
+                   resmi_tatil, dini_bayram, bayram_oncesi, ay_basi, ay_ortasi, ay_sonu, pzt, sal, car, per,
+                   cum, cmt, paz. Tatil ve bayram tarihlerini sistem bilir; tarih YAZMA. "pencere_en_az": 30
+                   yazarsan bu dilimler yalnız 30 gün ve daha uzun pencerelerde üretilir (kısa pencerede
+                   hep 0 olurdu).
+                 {"tur": "aralik", "kolon": sayı kolonu, "dilimler": [{"kod": "YUVRLK", "kat": 1000}]} :
+                   değeri verilen sayının tam katı olan (yuvarlak tutarlı) satırlar. Sınır sayısı yazarak
+                   aralık ÖNERME (sayıları sistem hesaplar); yalnız "kat" kullan.
                  {"tur": "soyad", "ad": "...", "dilimler": [{"etiket": "...", "kolon": ad soyad kolonu,
                    "kolon2": öteki ad soyad kolonu, "ayni": true | false}]} : iki ad soyad kolonunun SOYADI
                    (son sözcüğü) aynı / farklı olan satırlar (ör. gönderen ve alıcı aynı soyadlı → aile içi
@@ -1585,6 +1594,8 @@ GİRDİ
                KARŞILIKLI karşı taraf sayısı; yalnız gönderen / alıcı biçiminde), "kt_top" (kolon:
                tutar; karşı taraf başına toplamın en büyüğü). Karşı tarafı boş olan ve kimliğin kendisi
                olan satırları sistem dışarıda tutar. Kimlik kolonlarının DEĞERLERİ sana verilmez.
+               GÜNLÜK YOĞUNLUK ölçüleri (olay tarihi gün içeriyorsa; karşı taraf gerekmez): "gn_enb" (kolon "":
+               bir günde yapılan en çok işlem sayısı), "gn_top" (kolon: tutar; bir günlük toplamın en büyüğü).
       Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
       adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.

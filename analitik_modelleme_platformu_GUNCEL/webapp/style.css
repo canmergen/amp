@@ -9117,5 +9117,11 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-aday-konu .kts-aday-hata { flex: 1 1 100%; text-align: center; }
 .kts-profil-bas { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
 .kts-yorum-bas .kts-bolum-no { flex: 0 0 auto; }
+/* SIRADAKİ ADIM: tablonun başında tek cümle + tek düğme (aşamalar satırının altında, tam genişlik) */
+.kts-tablo-bas > .kts-sonraki { flex: 0 0 100%; align-items: center; }
+.kts-tablo-bas > .kts-sonraki[hidden], .kts-sonraki[hidden] { display: none; }
+.kts-sonraki > .kts-sonraki-metin { flex: 1 1 auto; min-width: 0; }
+.kts-sonraki > .kts-sonraki-git { flex: 0 0 auto; }
+.kts-sonraki-vurgu { outline: 2px solid var(--kirmizi); outline-offset: 3px; transition: outline-color .3s; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s2a761b9892; }
+:root { --amp-stil-surum: sa18611267e; }

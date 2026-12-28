@@ -32,6 +32,8 @@ from fe_agent import baz_oneri, kimlik_profil
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
+BOLME_SATIR = 1000000            # ozetleme isinde karistirma bolmesi basina dusmesi istenen satir sayisi
+BOLME_EN_COK = 4000
 GORUNUM = "AMP_SADE_GIRDI"       # ozetleme sorgusunun okudugu gorunum: yeni kolonlari eklenmis, suzulmus, kolonlari secilmis tablo
 NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
@@ -88,7 +90,11 @@ def is_ayari(veri, tablo):
         return None
     a = adim(veri, tablo, k["adim"])
     tek = dict(tek_veri(veri, tablo), _sql_adlar={tablo: GORUNUM})
-    return {"sorgu": B.adim_sql(tek, a, 0, "Spark"), "gorunum": GORUNUM, "kimlik": list(a["anahtar"]), "adim": copy.deepcopy(k["adim"])}
+    # bolme: karistirmanin bolme sayisi icin oneri (kolon ozetindeki satir sayisindan; bolme basina yaklasik BOLME_SATIR satir).
+    # Is, kumenin ayari bundan KUCUKSE yukseltir (buyuk tabloda bolme basina dusen satir ve bellek azalir).
+    satir = int(((ks._tablo(veri, tablo).get("ozet") or {}).get("satir")) or 0)
+    return {"sorgu": B.adim_sql(tek, a, 0, "Spark"), "gorunum": GORUNUM, "kimlik": list(a["anahtar"]), "adim": copy.deepcopy(k["adim"]),
+            "bolme": min(BOLME_EN_COK, satir // BOLME_SATIR)}
 
 
 def degiskenler(veri, tablo, govde=None):

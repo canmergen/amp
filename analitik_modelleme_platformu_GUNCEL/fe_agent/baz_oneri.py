@@ -315,8 +315,10 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
         b = {"tur": tur, "ad": str(s.get("ad") or "")[:60], "dilimler": []}
         if tur == "icerir" and s.get("diger") is True:
             b["diger"] = True           # «hicbir konuya girmeyen (dolu) aciklama» dilimi
+        if str(s.get("pencere_en_az") or "").isdigit():
+            b["pencere_en_az"] = int(s["pencere_en_az"])        # dilimler yalniz en az bu kadar gunluk pencerelerde uretilir
         o = None
-        if tur not in ("esit", "soyad", "yon"):
+        if tur not in ("esit", "soyad", "yon", "takvim"):
             b["kolon"] = str(s.get("kolon") or "")
             _kk, o = _kolon_ozeti(veri, ref, b["kolon"])
             if _gizli(o):
@@ -333,7 +335,7 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                 continue
             if not isinstance(d, dict):
                 continue
-            dilim = {"kod": "", "etiket": str(d.get("etiket") or "")[:60]}
+            dilim = {"kod": str(d.get("kod") or "")[:12], "etiket": str(d.get("etiket") or "")[:60]}
             if tur == "esit":
                 dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or "")})
             elif tur == "soyad":
@@ -345,6 +347,12 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                 dilim["degerler"] = degerler
             elif tur == "yon":
                 dilim["yon"] = str(d.get("yon") or "").strip().lower()
+            elif tur == "takvim":       # takvim gunu dilimi ADIYLA secilir (degisken_uretim.TAKVIM_DILIMLERI); tarihleri kod bilir
+                dilim["ad"] = str(d.get("ad") or "").strip().lower()
+            elif tur == "aralik":       # sayi araligi (alt <= deger < ust) ya da yuvarlak deger (kat); sayilari motor dogrular
+                dilim.update(dict((k_, d.get(k_)) for k_ in ("alt", "ust", "kat") if d.get(k_) is not None))
+            elif tur == "kiyas":
+                dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or ""), "islem": str(d.get("islem") or "")})
             else:
                 dilim["sozcukler"] = [str(v) for v in _liste(d.get("sozcukler")) if str(v).strip() != ""]
             b["dilimler"].append(dilim)

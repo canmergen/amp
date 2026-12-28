@@ -62,7 +62,12 @@ HAZIR_KONULAR = (
     ("Araç", ("ARAC", "ARABA", "KASKO", "SIGORTA", "YAKIT", "BENZIN", "TAMIR")),
     ("Konut", ("KAPORA", "DEPOZITO", "EMLAK", "DAIRE", "TADILAT", "INSAAT")),
     ("Hediye ve bağış", ("HEDIYE", "DUGUN", "BAGIS", "YARDIM", "ZEKAT", "FITRE", "KURBAN")),
-    ("Seyahat", ("BILET", "OTEL", "TATIL", "UCAK")))
+    ("Seyahat", ("BILET", "OTEL", "TATIL", "UCAK")),
+    ("Market ve alışveriş", ("MARKET", "ALISVERIS", "GIDA", "MOBILYA", "GIYIM", "BEYAZ ESYA")),
+    ("Avans ve prim", ("AVANS", "IKRAMIYE", "KOMISYON", "TEMETTU")),
+    ("İade", ("IADE",)), ("Elden ve nakit", ("ELDEN", "NAKIT")),
+    ("Hukuk ve icra", ("AVUKAT", "DAVA", "ICRA", "MAHKEME", "TAZMINAT")),
+    ("Emeklilik ve sosyal ödeme", ("EMEKLI", "ENGELLI", "KIDEM", "ISSIZLIK")))
 YOLLAR = {"dil": "Dil modeli", "sozluk": "Hazır sözlük"}
 _RAKAM = re.compile(r"\d")
 _BOSLUK = re.compile(r"\s+")

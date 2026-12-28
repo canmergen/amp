@@ -401,6 +401,15 @@ def recete_calistir():
                 # KIMLIK BASINA OZETLEME (fe_agent/sade_ozet.py): sorgu, yeni kolonlari eklenmis / suzulmus / kolonlari secilmis
                 # veriyi gorunum adiyla okur; sonuc kimlik basina tek satirdir (anahtar + uretilen degiskenler)
                 sade.createOrReplaceTempView(str(ozet.get("gorunum") or "AMP_SADE_GIRDI"))
+                try:
+                    # BUYUK TABLO: karistirma bolmesi sayisi satir sayisina gore yukseltilir (yalniz kumenin ayari daha
+                    # kucukse; bolme basina dusen satir ve bellek azalir). Ayar okunamaz / yazilamazsa is oldugu gibi surer.
+                    bolme_ = int(ozet.get("bolme") or 0)
+                    if bolme_ > int(sql.getConf("spark.sql.shuffle.partitions", "200")):
+                        sql.setConf("spark.sql.shuffle.partitions", str(bolme_))
+                        sonuc["bolme"] = bolme_
+                except Exception:       # pylint: disable=broad-except
+                    pass
                 sade = sql.sql(ozet["sorgu"])
             if hedef_ek:
                 # HEDEF BASKA TABLODAN: en son adim (ozetleme varsa ondan sonra); satir sayisi degismez

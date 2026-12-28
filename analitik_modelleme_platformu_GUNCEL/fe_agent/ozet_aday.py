@@ -60,14 +60,16 @@ Kayit (taslakta, tablonun "ozet_aday" alani): {"secim": {kolon: True / False}, "
 alan yoksa kod secer), "sonuc": {"imza", "satirlar", "adim", "zaman"}}. imza: adayi belirleyen her seyin ozeti; degisince
 sayfa adayi yeniden kurdurur.
 """
+import collections
 import datetime
 import hashlib
 import json
+import math
 import re
 import time
 
 from fe_agent import adim_donusum as donusum
-from fe_agent import baz_oneri, kimlik_profil, sade_ozet
+from fe_agent import baz_oneri, kimlik_profil, sade_ozet, takvim_tr
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
@@ -75,11 +77,11 @@ KIRILIM_DEGER_EN_COK = 10               # bir kirilim kolonunun dilim olan en si
 GUN_PENCERE = (1, 3, 7, 14, 30, 60, 90, 180, 365)     # (baz_oneri.GUN_SECENEK icinden)
 AY_PENCERE = (3, 6, 12)                 # (baz_oneri.AY_SECENEK icinden; yalniz olay tarihi GUN icermiyorsa)
 OLCU_ISLEVLERI = ("toplam", "ortalama", "enk", "enb", "std")
-KARSI_ISLEVLERI = ("kt_say", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent")
-KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
+KARSI_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent")     # (kt_yeni: yalniz gun iceren olay tarihiyle)
+KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
 KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit")            # her tutar kolonu icin
 SAAT_DILIMLERI = ("gece", "sabah", "ogle", "aksam")      # (baz_oneri.SAAT_DILIMLERI: 00-06, 06-12, 12-18, 18-24)
-ADAY_SURUM = 2                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
+ADAY_SURUM = 4                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
 # NUMARA / KOD KOLONU: sayi tipinde olsa da olcu degildir (toplami, ortalamasi anlamsiz); farkli deger sayisi alinir
 KOD_AD = re.compile(r"(^|_)(ID|NO|NUM|NUMARA|NUMARASI|KOD|KODU|CODE|KEY|TCKN|VKN|IBAN|REF|REFERANS)(_|$)", re.I)
 COK_SOZCUK = 1.5                        # ortalama sozcuk sayisi en az bu kadarsa metin «cok sozcuklu» (ad, aciklama); altinda numara / kod
@@ -101,10 +103,35 @@ KAPSAM_ACIKLAMA = {"temel": "Pencereler son 3, 7, 30, 90 gün ve bütün geçmi�
 # KODUN EKLERI: tek kolona degil kolonlar arasi bulguya dayanan ogeler (aday tablosunun sonunda, ayni «Alınsın / Alınmasın»
 # secimiyle). Yalniz dayanagi varken listelenir.
 EK_SINIF_ADI = "Kodun eki"
-EKLER = {"@referans": "Referans tarihi", "@yon": "Yön", "@karsi": "Karşı taraf", "@saat": "Günün saati", "@haftasonu": "Hafta sonu", "@soyad": "Aynı soyad"}
+EKLER = collections.OrderedDict([
+    ("@referans", "Referans tarihi"), ("@yon", "Yön"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
+    ("@tatil", "Tatil ve bayram"), ("@aygunu", "Ayın günü"), ("@haftagunu", "Haftanın günü"), ("@gunluk", "Günlük yoğunluk"), ("@tutar", "Tutar dilimi"),
+    ("@ayni", "İki tarafta aynı değer"), ("@soyad", "Aynı soyad")])
+# TAKVIM EKLERI (olay tarihinin gununden; degisken_uretim «takvim» boyutu). Dilimler yalniz TAKVIM_PENCERE_EN_AZ gun ve daha
+# uzun pencerelerde uretilir: 3 ya da 7 gunluk pencerede «bayramda yapilan islem» hemen her kimlikte 0 olurdu.
+TAKVIM_EKLERI = (("@tatil", ("resmi_tatil", "dini_bayram", "bayram_oncesi")), ("@aygunu", ("ay_basi", "ay_ortasi", "ay_sonu")),
+                 ("@haftagunu", ("pzt", "sal", "car", "per", "cum", "cmt", "paz")))
+TAKVIM_PENCERE_EN_AZ = 30
+# TUTAR DILIMI: en cok bu kadar sayi kolonu icin (tablodaki sirayla ilkler). Sinirlar kolon ozetindeki ortanca ve %95'lik deger;
+# yuvarlak deger kati ortancanin basamagindan (ortanca 1.368 -> 1.000 ve katlari).
+COK_DEGISKEN = 4000                     # bundan cok degisken uretecek adayda uyari yazilir (sorgu agirlasir, tablo cok genisler)
+TUTAR_DILIM_EN_COK = 2
+AYNI_DEGER_EN_COK = 2
 GEREKCE = "Kimlik içi profildeki her kolon, özetleme ailesine göre kurallarla eklendi (dil modeli kullanılmadı)."
 PROFIL_GEREK = "Önce kimlik içi profili hesaplayın: aday, hangi kolonların kimlik içinde değiştiğine göre kurulur."
 DURUMLAR = {"anahtar": "Anahtar", "alindi": "Alınıyor", "alinmadi": "Alınmıyor", "uygulanmaz": "Uygulanmaz"}
+
+
+def _sayi_yaz(v):
+    """Kolon ozetindeki sayi -> tarife yazilacak metin (gereksiz sifirlar atilir)."""
+    return ("%.4f" % float(v)).rstrip("0").rstrip(".")
+
+
+def _tr_sayi(v):
+    """Sayinin ekranda okunan hali: binlik ayraci nokta, ondalik virgul (1348.35 -> 1.348,35)."""
+    tam, _n, kesir = str(v).partition(".")
+    eksi, tam = ("-", tam[1:]) if tam.startswith("-") else ("", tam)
+    return eksi + "{:,}".format(int(tam or 0)).replace(",", ".") + (("," + kesir) if kesir else "")
 
 
 def _profil(t):
@@ -462,9 +489,10 @@ def kur(klasor, veri, tablo):
             elif not temalar:
                 s.update(metin="Konu başına ayrı değişkenler (kira, maaş, borç gibi)", neden="Bu metin kolonunun konuları henüz çıkarılmadı")
             else:
-                s.update(degisir=True, metin="Konu başına ayrı değişkenler: %s" % ", ".join(str(m["ad"]) for m in temalar))
+                s.update(degisir=True, metin="Konu başına ayrı değişkenler: %s. Ayrıca açıklaması dolu işlem sayısı" % ", ".join(str(m["ad"]) for m in temalar))
                 if al(ad, True):
                     s["durum"] = "alindi"
+                    olculer.append({"kolon": ad, "islev": "dolu"})          # aciklama yazilmis islem sayisi
                     suzgecler.append({"tur": "icerir", "kolon": ad, "ad": ad, "diger": True,
                                       "dilimler": [{"etiket": str(m["ad"]), "sozcukler": list(m["sozcukler"])} for m in temalar]})
                 else:
@@ -475,8 +503,8 @@ def kur(klasor, veri, tablo):
         satirlar_.append(s)
 
     # ---- KODUN EKLERI (dayanagi olan listelenir; varsayilan «alinsin») ----
-    def ek(anahtar_, metin, olur=True, neden=""):
-        alindi = olur and al(anahtar_, True)
+    def ek(anahtar_, metin, olur=True, neden="", varsayilan=True):
+        alindi = olur and al(anahtar_, varsayilan)
         d = "alindi" if alindi else ("alinmadi" if olur else "uygulanmaz")
         satirlar_.append({"ad": anahtar_, "etiket": EKLER[anahtar_], "sinif": "ek", "sinif_adi": EK_SINIF_ADI, "aile_adi": "", "tur": "ek", "metin": metin,
                           "durum": d, "degisir": olur, "neden": neden, "durum_adi": DURUMLAR[d]})
@@ -495,7 +523,7 @@ def kur(klasor, veri, tablo):
         tutarlar = [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]
         yer_metni = "; ".join("%s kolonunda %s boş sayılır" % (k, ", ".join(yer[k]["degerler"])) for k in anahtar_cift if yer[k]["degerler"])
         kt_var = ek("@karsi", "Karşı taraf, öteki tarafın %s kolonundan sayılır (kimlik gönderense %s, alıcıysa %s)%s. Kendi hesapları arası işlem karşı taraf sayılmaz. "
-                    "Farklı karşı taraf sayısı, en çok işlem yapılan karşı tarafla işlem sayısı, tekrar eden ve karşılıklı işlem yapılan karşı taraf sayısı, dağılımın yoğunlaşması ve dağınıklığı%s"
+                    "Farklı karşı taraf sayısı, ilk kez o pencerede işlem yapılan (yeni) karşı taraf sayısı, en çok işlem yapılan karşı tarafla işlem sayısı, tekrar eden ve karşılıklı işlem yapılan karşı taraf sayısı, dağılımın yoğunlaşması ve dağınıklığı%s"
                     % ("numara" if anahtar_cift != (cift["gonderen"], cift["alici"]) else "taraf", anahtar_cift[1], anahtar_cift[0], (". " + yer_metni[0].upper() + yer_metni[1:]) if yer_metni else "",
                        (", karşı taraf başına en yüksek %s toplamı ve toplamın yoğunlaşması" % ", ".join(tutarlar)) if tutarlar else ""), olur=tasinir, neden=gerek)
         if kt_var:
@@ -519,6 +547,54 @@ def kur(klasor, veri, tablo):
     if z_kolon and z_aday[z_kolon]["bicim"] in donusum.GUN_BICIMLERI:
         if ek("@haftasonu", "Hafta sonu (cumartesi, pazar) yapılan işlemler için ayrı değişkenler (%s kolonundan)" % z_kolon):
             suzgecler.append({"tur": "haftasonu"})
+    gunlu_olay = bool(z_kolon) and z_aday[z_kolon]["bicim"] in donusum.GUN_BICIMLERI
+    if gunlu_olay:
+        # TAKVIM: tatil / bayram, ayin gunu, haftanin gunu (tarihleri kod bilir: fe_agent/takvim_tr.py)
+        pencere_notu = "%s kolonundan; son %d gün ve daha uzun pencerelerde" % (z_kolon, TAKVIM_PENCERE_EN_AZ)
+        metinler = {"@tatil": "Resmî tatilde, Ramazan ve Kurban Bayramı günlerinde ve bayramdan önceki %d günde yapılan işlemler için ayrı değişkenler (%s)" % (takvim_tr.BAYRAM_ONCESI_GUN, pencere_notu),
+                    "@aygunu": "Ay başında (1 - 5), ay ortasında (13 - 17) ve ay sonunda (26 ve sonrası) yapılan işlemler için ayrı değişkenler (%s)" % pencere_notu,
+                    "@haftagunu": "Haftanın her günü (pazartesi - pazar) yapılan işlemler için ayrı değişkenler (%s)" % pencere_notu}
+        takvim = []
+        for anahtar_, adlar in TAKVIM_EKLERI:
+            # (haftanin gunu 7 dilimdir: Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
+            if ek(anahtar_, metinler[anahtar_], varsayilan=anahtar_ != "@haftagunu" or kapsam(t) != "temel"):
+                takvim += list(adlar)
+        if takvim:
+            suzgecler.append({"tur": "takvim", "ad": "TAKVIM", "pencere_en_az": TAKVIM_PENCERE_EN_AZ, "dilimler": [{"ad": a} for a in takvim]})
+        # GUNLUK YOGUNLUK: bir gunde en cok islem sayisi ve en yuksek gunluk toplam (kimlik x gun duzeyinde ikinci bir siralama
+        # ister: Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
+        gunluk_tutar = [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]
+        if ek("@gunluk", "Bir günde yapılan en çok işlem sayısı%s (%s kolonundaki güne göre)" % (
+                (" ve en yüksek günlük %s toplamı" % ", ".join(gunluk_tutar)) if gunluk_tutar else "", z_kolon), varsayilan=kapsam(t) != "temel"):
+            olculer += [{"kolon": "", "islev": "gn_enb"}] + [{"kolon": k, "islev": "gn_top"} for k in gunluk_tutar]
+    else:               # «yeni karsi taraf» gun iceren olay tarihi ister
+        olculer[:] = [o_ for o_ in olculer if o_["islev"] != "kt_yeni"]
+    # TUTAR DILIMI: dusuk / orta / yuksek (kolon ozetindeki ortanca ve %95'lik deger) ve yuvarlak tutar
+    tutar_dilim = []
+    for k in [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]:
+        o = ozet.get(k) or {}
+        try:
+            orta, ust = float(o.get("medyan")), float(o.get("p95"))
+        except (TypeError, ValueError):
+            continue
+        if orta > 0 and ust > orta and len(tutar_dilim) < TUTAR_DILIM_EN_COK:
+            kat = 10 ** max(1, int(math.floor(math.log10(orta))))
+            tutar_dilim.append((k, _sayi_yaz(orta), _sayi_yaz(ust), str(kat)))
+    if tutar_dilim:
+        metin = "; ".join("%s kolonunda düşük (%s değerinden küçük), orta (%s - %s), yüksek (%s ve üzeri) ve yuvarlak (%s ve katları) değerli işlemler"
+                          % (k, _tr_sayi(a), _tr_sayi(a), _tr_sayi(b), _tr_sayi(b), _tr_sayi(kat)) for k, a, b, kat in tutar_dilim)
+        if ek("@tutar", "%s için ayrı değişkenler. Sınırlar kolon özetindeki ortanca ve %%95'lik değerdir" % metin):
+            tek = len(tutar_dilim) == 1
+            for n, (k, a, b, kat) in enumerate(tutar_dilim):
+                son = "" if tek else str(n + 1)
+                suzgecler.append({"tur": "aralik", "kolon": k, "ad": "%s dilimi" % k, "dilimler": [
+                    {"kod": "DUSUK" + son, "ust": a}, {"kod": "ORTA" + son, "alt": a, "ust": b}, {"kod": "YUKSEK" + son, "alt": b}, {"kod": "YUVRLK" + son, "kat": kat}]})
+    # IKI TARAFTA AYNI DEGER: gonderenle alicinin ayni ozelligi (or. banka kodu) esit olan islemler
+    if ozellik_es:
+        ciftler = ozellik_es[:AYNI_DEGER_EN_COK]
+        if ek("@ayni", "Gönderenle alıcıda değeri aynı olan işlemler için ayrı değişkenler (%s)" % "; ".join("%s = %s" % c for c in ciftler)):
+            suzgecler.append({"tur": "esit", "ad": "AYNI", "dilimler": [
+                {"kod": "AYNI" + ("" if len(ciftler) == 1 else str(n + 1)), "kolon": c[0], "kolon2": c[1], "etiket": "%s ile %s değeri aynı olan" % c} for n, c in enumerate(ciftler)]})
     if ad_es:
         if ek("@soyad", "Gönderenle alıcının soyadı aynı olan işlemler için ayrı değişkenler (%s ve %s kolonlarının son sözcüğü; adlar değişkene yazılmaz)" % ad_es[0]):
             suzgecler.append({"tur": "soyad", "ad": "SOYAD", "dilimler": [{"kolon": ad_es[0][0], "kolon2": ad_es[0][1], "ayni": True}]})
@@ -549,6 +625,9 @@ def hesapla(durum, tablo):
     tek = sade_ozet.tek_veri(veri, tablo)
     kayit = baz_oneri.isle(klasor, tek, {"adimlar": [ham]}, [], GEREKCE)["adimlar"][0]
     kayit["gerekce"] = GEREKCE
+    if kayit.get("gecerli") and int(kayit.get("degisken") or 0) > COK_DEGISKEN:        # (ayri alan: "uyari" hedef sizintisi icindir)
+        kayit["agir"] = ("%s değişken üretilecek: Sorgu ağırlaşır ve tablo çok geniş olur. Büyük tabloda önce Temel ya da Geniş kapsamla deneyin."
+                         % _tr_sayi(int(kayit["degisken"])))
     if kayit.get("gecerli"):
         try:
             kayit["denetim"] = sade_ozet.denetim(t, sade_ozet.adim(veri, tablo, kayit["govde"]))
@@ -659,5 +738,5 @@ def alan(t):
             "kapsam": kapsam(t), "kapsamlar": [{"kod": kd, "ad": ad_, "aciklama": KAPSAM_ACIKLAMA[kd]} for kd, ad_ in KAPSAMLAR],
             "satirlar": list((s or {}).get("satirlar") or []),
             "adim": {"gecerli": bool(a.get("gecerli")), "metin": a.get("metin") or "", "degisken": int(a.get("degisken") or 0), "hata": a.get("hata") or "",
-                     "uyari": a.get("uyari") or "", "denetim": a.get("denetim") or None,
+                     "uyari": a.get("uyari") or "", "agir": a.get("agir") or "", "denetim": a.get("denetim") or None,
                      "uygulandi": bool(y) and bool(a.get("gecerli")) and a.get("govde") == y["adim"]} if isinstance(a, dict) else None}

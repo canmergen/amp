@@ -582,6 +582,92 @@ def aciklama_ortak_getir(durum, tablo):
     return _guncelle(_klasor(durum), islev)
 
 
+# ===========================================================================
+# SIRADAKI ADIM: tablonun basinda TEK cumle ve TEK dugme («simdi ne yapmaliyim»). Sayfaya giden tablo kaydindan (durum
+# alanlarindan) kodla yazilir; sayfa yalniz gosterir ve dugmeyle ilgili yere goturur. Metindeki {no} yerine sayfa, hedef
+# bolumun numarasini yazar (numaralar tablodan tabloya degisir: bolumNo).
+#   hedef: {"tur": "bolum", "bolum": mantiksal sira} | {"tur": "onay", "blok": kod} | {"tur": "sekme", "ad": tablo} |
+#          {"tur": "birlestirme"} | {"tur": "eksik"} | None
+# ===========================================================================
+SONRAKI_BOLUM = {"rol": 4, "ozet": 6, "yorum": 16, "profil": 9, "ozetleme": 11, "sade": 12}
+
+
+def sonraki_adim(x, sayfadakiler=()):
+    """x: sayfaya giden tablo kaydi (kaynak_sayfa.sayfa). Doner: {"metin", "dugme", "hedef", "bekle": is suruyor mu}."""
+    def c(metin, dugme="", bekle=False, **hedef):
+        return {"metin": metin, "dugme": dugme, "hedef": hedef or None, "bekle": bool(bekle)}
+
+    def surer(is_):
+        return isinstance(is_, dict) and is_.get("durum") == "calisiyor"
+    bo, sade = x.get("blok_onay") or {}, x.get("sade") or {}
+    eksik = int((x.get("aciklama_eksik") or {}).get("sayi") or 0)
+    kimlik = list((((x.get("roller") or {}).get("kimlik") or {}).get("kolonlar")) or [])
+    profil = x.get("profil") or {}
+    son = sade.get("son") if isinstance(sade.get("son"), dict) else None
+    # ---- suren is: beklenir ----
+    for is_, metin, bolum in ((sade.get("is"), "Sade tablo oluşturuluyor. Bitince bu satır yenilenir.", "sade"),
+                              (profil.get("is"), "Kimlik içi profil hesaplanıyor. Bitince bu satır yenilenir.", "profil"),
+                              (x.get("ozet_is"), "Kolon özeti hesaplanıyor. Bitince bu satır yenilenir.", "ozet"),
+                              (x.get("tema_is"), "Metin kolonunun konuları çıkarılıyor. Bitince bu satır yenilenir.", "ozetleme"),
+                              (x.get("yorum_is"), "Dil modeli tabloyu yorumluyor. Bitince bu satır yenilenir.", "yorum")):
+        if surer(is_):
+            return c(metin, "İlerlemeyi Gör", bekle=True, tur="bolum", bolum=SONRAKI_BOLUM[bolum])
+
+    def baz():      # kimlik basina tek satirlik tablo: aciklamalar tamamsa baz tabloya
+        if eksik:
+            return c("%d kolonun açıklaması eksik: Baz tablo, açıklaması eksik kolonla oluşturulmaz. Eksikleri tamamlayın." % eksik, "Eksik Kolonları Göster", tur="eksik")
+        return c("Bu tablo baz tablo olmaya hazır: «Baz Tabloya Git»e, açılan sekmede «Baz Tabloyu Oluştur»a basın. Başka tabloyla birleştirecekseniz adımı aynı sekmede kurarsınız.",
+                 "Baz Tabloya Git", tur="birlestirme")
+    # ---- kimlik basina ozetlenmis sade tablo ----
+    if ((x.get("sade_kaynak") or {}).get("ozet_kimlik")):
+        return baz()
+    # ---- kenardaki kaynak tablo: is sade tabloda surer ----
+    if x.get("kenarda") and son and son.get("ad") in sayfadakiler and sade.get("guncel") is not False:
+        return c("Bu tablo kenarda: Sonraki adımlar «%s» tablosunda sürer." % gorunen_ad(son["ad"]), "«%s» Sekmesine Git" % gorunen_ad(son["ad"]), tur="sekme", ad=son["ad"])
+    # ---- bloklar sirayla ----
+    if bo.get("yapi") not in ("onay", "gec"):
+        if not kimlik:
+            return c("{no} bölümünde tekil kimlik kolonunu seçin: Baz tabloda her satır bir kimlik olur. Hedef, dönem ve segment kolonu varsa onları da seçin, sonra bloğun sonundaki «Onayla»ya basın.",
+                     "Kolon Seçimine Git", tur="bolum", bolum=SONRAKI_BOLUM["rol"])
+        return c("Seçtiğiniz kolonları gözden geçirin, sonra Yapılandırma bloğunun sonundaki «Onayla»ya basın.", "Onaya Git", tur="onay", blok="yapi")
+    if bo.get("genel") != "onay":
+        if not x.get("ozet"):
+            return c("Kolon özeti henüz yok: {no} bölümünde «Özeti Hesapla»ya basın.", "Kolon Özetine Git", tur="bolum", bolum=SONRAKI_BOLUM["ozet"])
+        return c("Kolon özetine göz atın, sonra Genel Bakış bloğunun sonundaki «Onayla»ya basın.", "Onaya Git", tur="onay", blok="genel")
+    if bo.get("yorum") != "onay":
+        return c("Bu aşama isteğe bağlıdır: Dil modeline yorumlatabilir ya da doğrudan bloğun sonundaki «Onayla»ya basabilirsiniz.", "Onaya Git", tur="onay", blok="yorum")
+    if bo.get("tanim") not in ("onay", "gec"):
+        if eksik:
+            return c("%d kolonun açıklaması eksik. Tamamlayıp «Onayla»ya, sonra tamamlamak için «Şimdilik Geç»e basın." % eksik, "Onaya Git", tur="onay", blok="tanim")
+        return c("Açıklamalar tamam: Tanımlar bloğunun sonundaki «Onayla»ya basın.", "Onaya Git", tur="onay", blok="tanim")
+    if not sade.get("olur"):
+        return c("", "")
+    oz = sade.get("ozetleme") if isinstance(sade.get("ozetleme"), dict) else {}
+    if not kimlik:
+        return c("Kimlik başına tek satırlık tablo için önce {no} bölümünde tekil kimlik kolonunu seçin.", "Kolon Seçimine Git", tur="bolum", bolum=SONRAKI_BOLUM["rol"])
+    if not oz.get("profil_var"):
+        return c("{no} bölümünde «Profili Hesapla»ya basın: Hangi kolonların kimlik içinde değiştiği ölçülür.", "Profile Git", tur="bolum", bolum=SONRAKI_BOLUM["profil"])
+    if (profil.get("son") or {}).get("tekil") and not oz.get("yururlukte"):
+        return baz()                    # tablo zaten kimlik basina tek satir: ozetleme gerekmez
+    aday = oz.get("aday") if isinstance(oz.get("aday"), dict) else {}
+    adim = aday.get("adim") if isinstance(aday.get("adim"), dict) else None
+    if not oz.get("yururlukte"):
+        if adim and not adim.get("gecerli"):
+            return c("Özetleme adayı bu haliyle uygulanamıyor: {no} bölümündeki uyarıya bakın.", "Özetlemeye Git", tur="bolum", bolum=SONRAKI_BOLUM["ozetleme"])
+        konu = any(s.get("konu") and s.get("durum") == "uygulanmaz" for s in aday.get("satirlar") or [])
+        return c("{no} bölümünde kapsamı seçip «Uygula»ya basın." + (" Metin kolonundan konu değişkenleri de isterseniz önce o satırdaki «Konuları Çıkar»a basın." if konu else ""),
+                 "Özetlemeye Git", tur="bolum", bolum=SONRAKI_BOLUM["ozetleme"])
+    if adim and adim.get("gecerli") and not adim.get("uygulandi") and (oz.get("yururlukte") or {}).get("kaynak") == "kod":
+        return c("Özetleme seçimi değişti: {no} bölümünde «Uygula»ya yeniden basın.", "Özetlemeye Git", tur="bolum", bolum=SONRAKI_BOLUM["ozetleme"])
+    if not son:
+        return c("{no} bölümünde «Sade Tabloyu Oluştur»a basın: Kimlik başına tek satırlık tablo yazılır.", "Sade Tabloya Git", tur="bolum", bolum=SONRAKI_BOLUM["sade"])
+    if sade.get("guncel") is False:
+        return c("Ayarlar değişti: {no} bölümünde «Sade Tabloyu Yeniden Oluştur»a basın.", "Sade Tabloya Git", tur="bolum", bolum=SONRAKI_BOLUM["sade"])
+    if son.get("ad") in sayfadakiler:
+        return c("Sade tablo hazır: Sonraki adımlar «%s» tablosunda sürer." % gorunen_ad(son["ad"]), "«%s» Sekmesine Git" % gorunen_ad(son["ad"]), tur="sekme", ad=son["ad"])
+    return c("Sade tablo yazıldı ama sayfada yok: Yukarıdaki «Tabloyu Ekle» ile «%s» tablosunu ekleyin." % gorunen_ad(son["ad"]))
+
+
 def blok_onaylari(t):
     """{blok: "onay" | ""; yapi ve tanim icin ayrica "gec"; yapi icin ayrica "degisti" (onaydan sonra rol secimi degisti: onay
     dustu, sonraki bloklar acik)} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner). TANIMLAR: onay ancak ACIKLANMAMIS kolon yokken gecerlidir; onaylandiktan sonra eksik cikarsa (yeni kolon, silinen
@@ -4786,6 +4872,12 @@ def alan(durum):
                 bir_["soy"] = soy_[bir_["ad"]]
     except Exception:                   # pylint: disable=broad-except
         pass
+    sayfadakiler = set(x["ad"] for x in tablolar_)
+    for x in tablolar_:                 # SIRADAKI ADIM: tablonun basinda tek cumle + tek dugme (sonraki_adim)
+        try:
+            x["sonraki"] = sonraki_adim(x, sayfadakiler)
+        except Exception:               # pylint: disable=broad-except
+            x["sonraki"] = None         # (yalniz yonlendirme satiri: hesaplanamazsa sayfa onsuz acilir)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
             "onizleme_secenek": list(ONIZLEME_SECENEK),
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
