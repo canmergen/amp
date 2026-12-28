@@ -2592,9 +2592,14 @@ def soy_ekleri(turet):
 def soy_adimlari(t):
     """Tablonun hazirlik adimlari, SIRASIYLA ve akis semasina yetecek kadar sade:
     [{"tur": "kolon", "ad", "metin"} | {"tur": "ekle", "tablo", "anahtar", "kolonlar": [ad], "yalniz_eslesen"} | {"tur": "filtre", "metin"}]"""
+    return soy_adim_listesi(hazirlik_adimlari(t))
+
+
+def soy_adim_listesi(adimlar):
+    """soy_adimlari'nin govdesi: hazirlik adimlari listesinden (tablo yazilirken ISE GIDEN liste de verilebilir)."""
     from fe_agent import on_filtre
     cikti = []
-    for a in hazirlik_adimlari(t):
+    for a in adimlar or []:
         if a.get("tur") == "kolon":
             try:
                 metin = duzenleme.aciklama(a["tanim"])
@@ -2659,6 +2664,11 @@ def tablo_soyu(veri):
             elenen = [k for k in _tum_kolonlar(kt) if k not in kalan] if kalan and _tum_kolonlar(kt) else None
             kaynak_kolon = len(_tum_kolonlar(kt)) or None
         kaynak_satir = sayi((kt.get("ozet") or {}).get("satir"))
+        # ADIM BASINA SAYIM yapildiysa kaynagin satiri O ISIN saydigidir (adimlarin sayilariyla ayni taramadan: toplam tutar)
+        sayim = sk.get("sayim") if isinstance(sk.get("sayim"), dict) else {}
+        if sayi(sayim.get("kaynak")) is not None and any(sayi(a.get("cikan")) is not None for a in adimlar):
+            kaynak_satir = sayi(sayim["kaynak"])
+        tekrar = bool(sk["tekrar"]) if "tekrar" in sk else bool(sv.get("tekrar")) if sv else False
         satir = sayi(sk.get("satir")) if sayi(sk.get("satir")) is not None else sayi(sv.get("satir")) if sv else sayi((t.get("ozet") or {}).get("satir"))
         # CIKAN SATIR: kaynagin satiri - yazilan satir. Baska tablodan kolon almak satir COGALTMAZ (oteki tabloda eslesme
         # kolonlari tekil degilse is hata verir), bu yuzden fark tam olarak cikarilan satirdir; ozetlenmis tabloda yazilmaz.
@@ -2670,6 +2680,9 @@ def tablo_soyu(veri):
                       "adimlar": adimlar,
                       "filtre": str(sk.get("filtre_metin") or ""), "yeni_kolonlar": [k for k in (sk.get("turet") or []) if k not in alinan],
                       "ozet_kimlik": list(sk.get("ozet_kimlik") or []),
+                      # tekrar: birebir ayni satirlarin teki kaldi mi; tekrar_cikan: o yuzden cikan satir (sayildiysa)
+                      "tekrar": tekrar, "tekrar_cikan": sayi(sayim.get("tekrar_cikan")) if tekrar else None,
+                      "sayim_neden": str(sayim.get("neden") or ""),
                       "satir": satir, "zaman": sk.get("zaman")})
     return cikti
 
@@ -2716,10 +2729,19 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
                 if isinstance(r0, dict):
                     r0["kolonlar"] = [k for k in (r0.get("kolonlar") or []) if k in kolonlar_]
         var = set(ts.get("kolonlar") or [])
+        # (ADIMLAR: ise giden liste varsa ondan (is surerken kaynagin adimlari degismis olabilir); adim basina cikan satir
+        #  sayildiysa adimlarin ustune yazilir)
+        from fe_agent import adim_sayim
+        soy_adim = soy_adim_listesi(kayit["sira"]) if isinstance(kayit.get("sira"), list) else soy_adimlari(kaynak)
+        sayim = dict(kayit["adim_sayim"]) if isinstance(kayit.get("adim_sayim"), dict) else None
+        if sayim and "kalan" in sayim and not adim_sayim.adimlara_yaz(soy_adim, sayim):
+            sayim = {"neden": "sayılan adımlar şemadaki adımlarla eşleşmedi", "sn": sayim.get("sn")}
         ts["sade_kaynak"] = {"tablo": tablo, "zaman": kayit.get("zaman"), "filtre_metin": kayit.get("filtre_metin") or "",
                              "turet": [x["ad"] for x in kayit.get("turet") or []],
                              # (SOY: baska tablolardan alinan kolonlar yazildigi andaki tanimiyla; yazilan satir sayisi)
-                             "ekle": soy_ekleri(kayit.get("turet") or []), "satir": kayit.get("satir"), "adimlar": soy_adimlari(kaynak),
+                             "ekle": soy_ekleri(kayit.get("turet") or []), "satir": kayit.get("satir"), "adimlar": soy_adim,
+                             # (tekrar: birebir ayni satirlarin teki kaldi mi; sayim: adim basina sayimin ozeti ya da yapilamama nedeni)
+                             "tekrar": bool(kayit.get("tekrar")), "sayim": sayim,
                              # (kaynagin veri setindeki kolonlarindan URETILEN tabloya GECMEYENLER ve kaynagin kolon sayisi)
                              "elenen": [k for k in _tum_kolonlar(kaynak) if k not in set(ts.get("kolonlar") or [])], "kaynak_kolon": len(_tum_kolonlar(kaynak)),
                              "ozet_kimlik": list(kayit.get("ozet_kimlik") or []) if kayit.get("ozet") else []}
@@ -2901,7 +2923,11 @@ def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
                  "ozet": bool(istek.get("ozet")), "ozet_kimlik": list((istek.get("ozet") or {}).get("kimlik") or []),
                  "tekil": sonuc.get("tekil"), "ozet_adim": (istek.get("ozet") or {}).get("adim"),
                  # hedef_ek: hedef baska tablodan alindiysa tanimi; hedef_sayim: yazilan tabloda hedefin degerleri ([[deger | None, satir]])
-                 "hedef_ek": he, "hedef_sayim": sonuc.get("hedef_sayim")}
+                 "hedef_ek": he, "hedef_sayim": sonuc.get("hedef_sayim"),
+                 # sira: ise giden sirali adim listesi (yalniz adim basina sayim istendiyse); adim_sayim: isin saydigi
+                 # ({"kaynak", "kalan", ("tekrar_cikan"), "sn"} ya da {"neden", "sn"}; fe_agent/adim_sayim.py)
+                 "sira": istek.get("sira") if isinstance(istek.get("sira"), list) else None,
+                 "adim_sayim": sonuc.get("adim_sayim") if isinstance(sonuc.get("adim_sayim"), dict) else None}
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(sade_veri=kayit))
         try:
             _sade_tabloyu_ekle(durum, klasor, tablo, kayit)
@@ -2937,6 +2963,12 @@ def sade_olustur(durum, tablo, esli=False):
         if engel:
             raise AdimHatasi(engel)
     istek = dict({"filtre": filtre, "turet": turet, "kolonlar": kolonlar}, **ek)
+    # ADIM BASINA CIKAN SATIR (fe_agent/adim_sayim.py): satir cikaran en az iki islem varsa adimlarin SIRALI listesi de gider
+    # (is, tabloyu yazdiktan sonra adim basina sayar). Yoksa anahtar hic yazilmaz (istek eskisiyle ayni kalir).
+    from fe_agent import adim_sayim
+    sira_ = hazirlik_adimlari(t)
+    if adim_sayim.gerekli(sira_, bool(ek.get("tekrar"))) and adim_sayim.uyumlu(sira_, turet, filtre):
+        istek["sira"] = sira_
     if ek.get("ozet"):
         # KIMLIK BASINA OZETLEME: ise adimin SORGUSU gider (yeni kolonlari eklenmis, suzulmus, kolonlari secilmis veri uzerinde
         # calisir). Tablo degismis ve adim artik dogrulanmiyorsa burada (is «calisiyor» diye isaretlenmeden ONCE) reddedilir.

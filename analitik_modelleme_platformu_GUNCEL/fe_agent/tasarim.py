@@ -918,15 +918,19 @@ def tablo_akisi_semasi(soy, ad=""):
         sekil("not", TA_PAY, y, 560.0, 110.0, "Henüz üretilen tablo yok.\nKaynak Tablolar'da hazırlık adımlarını «Adımları Uygula» ile uygulayınca tablonun nasıl oluştuğu burada çizilir.",
               renk="gri", kalin=1, hiza="sol")
         y += 150.0
+    sayi_ = lambda v: int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v >= 0 else None     # noqa: E731
     for s_ in soy:
         ust = y
         cy = ust + TA_PAY + 24.0
         adimlar = s_.get("adimlar") or []
         kaynak_satir, cikan = s_["kaynak"].get("satir"), s_.get("cikan")
-        # SATIR CIKARAN adimlar (filtre + «karşılığı olmayan satır çıkar»). Tek adim varsa cikan satirin TAMAMI onundur ve
-        # «Hayır»in ucunda yazar; birden cok adim varsa adim basina sayi yoktur: toplam, uretilen tablonun kutusunda yazar.
-        cikaran = sum(1 for a in adimlar if a.get("tur") == "filtre" or (a.get("tur") == "ekle" and a.get("yalniz_eslesen")))
-        cikan_metin = ("%s satır çıkarıldı" % _binlik(cikan) + ("\n(%s)" % _ta_yuzde(cikan, kaynak_satir) if kaynak_satir else "")) if cikan is not None else ""
+        # SATIR CIKARAN islemler (filtre + «karşılığı olmayan satır çıkar» + birebir ayni satirlarin teki). Tek islem varsa
+        # cikan satirin TAMAMI onundur. Birden cok islem varsa adim basina sayi, tablo yazilirken SAYILDIYSA (fe_agent/
+        # adim_sayim.py; adimda "cikan") her islemin ucunda yazar; sayilmadiysa yalniz toplam, uretilen tablonun kutusunda.
+        tekrar = bool(s_.get("tekrar"))
+        cikaran = sum(1 for a in adimlar if a.get("tur") == "filtre" or (a.get("tur") == "ekle" and a.get("yalniz_eslesen"))) + (1 if tekrar else 0)
+        cikan_yaz = lambda n: ("%s satır çıkarıldı" % _binlik(n) + ("\n(%s)" % _ta_yuzde(n, kaynak_satir) if kaynak_satir else "")) if n is not None else ""      # noqa: E731
+        cikan_metin = cikan_yaz(cikan)
         bilgi = [x for x in ("%s satır" % _binlik(kaynak_satir) if kaynak_satir is not None else "",
                              "%s kolon" % _binlik(s_["kaynak"]["kolon"]) if s_["kaynak"].get("kolon") else "") if x]
         metin = s_["kaynak"]["gorunen"] + ("\n" + " · ".join(bilgi) if bilgi else "")
@@ -938,13 +942,14 @@ def tablo_akisi_semasi(soy, ad=""):
         cy += h + TA_ARA_Y
         sekil_say += 1
 
-        def soru(metin):
-            """Eskenar dortgen + saginda cikarilan satirlar; akis «Evet» ile asagi surer."""
+        def soru(metin, adim_cikan=None):
+            """Eskenar dortgen + saginda cikarilan satirlar; akis «Evet» ile asagi surer. adim_cikan: bu adimda cikan satir
+            (sayildiysa)."""
             nonlocal onceki, etiket, cy, sekil_say
             h = _ta_yuk(metin, "karo", GA, 130.0, 86.0)
             d = sekil("karo", x0, cy, GA, h, metin)
             ok(onceki, d, etiket)
-            cikis = cikan_metin if cikaran == 1 and cikan_metin else "Satır çıkarılır"
+            cikis = cikan_yaz(adim_cikan) if adim_cikan is not None else cikan_metin if cikaran == 1 and cikan_metin else "Satır çıkarılır"
             hc = _ta_yuk(cikis, "elips", GY, 70.0, 40.0)
             c = sekil("elips", x1, cy + (h - hc) / 2.0, GY, hc, cikis, renk="siyah" if cikis != "Satır çıkarılır" else "gri", cizgi="kesik")      # (sayi yazan okunur olsun)
             ok(d, c, "Hayır")
@@ -983,9 +988,18 @@ def tablo_akisi_semasi(soy, ad=""):
                 ok(e, k)
                 sekil_say += 1
                 if a.get("yalniz_eslesen"):
-                    soru("%s tablosunda karşılığı var mı?" % ek_adi(a))
+                    soru("%s tablosunda karşılığı var mı?" % ek_adi(a), sayi_(a.get("cikan")))
             elif a.get("tur") == "filtre":
-                soru("Filtre: %s" % str(a.get("metin") or "")[:220])
+                soru("Filtre: %s" % str(a.get("metin") or "")[:220], sayi_(a.get("cikan")))
+        if tekrar:
+            # (birebir ayni satirlarin teki kalir: adimlardan SONRA, kolon seciminden ve ozetlemeden once)
+            ust_ = cy
+            k, h = islem("Birebir aynı satırların teki kalır")
+            cikis = cikan_yaz(sayi_(s_.get("tekrar_cikan"))) or (cikan_metin if cikaran == 1 and cikan_metin else "Satır çıkarılır")
+            hc = _ta_yuk(cikis, "elips", GY, 70.0, 40.0)
+            c = sekil("elips", x1, ust_ + (h - hc) / 2.0, GY, hc, cikis, renk="siyah" if cikis != "Satır çıkarılır" else "gri", cizgi="kesik")
+            ok(k, c)
+            sekil_say += 1
         if s_.get("ozet_kimlik"):
             islem("%s başına tek satıra özetlenir" % " + ".join(s_["ozet_kimlik"]))
         metin = s_["gorunen"] + (("\n%s satır" % _binlik(s_["satir"])) if s_.get("satir") is not None else "")

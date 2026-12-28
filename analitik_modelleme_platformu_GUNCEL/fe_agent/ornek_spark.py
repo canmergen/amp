@@ -423,6 +423,16 @@ def recete_calistir():
                 kim_ = [var_[str(k).lower()] for k in ozet["kimlik"] if str(k).lower() in var_]
                 if len(kim_) == len(ozet["kimlik"]):
                     sonuc["tekil"] = int(yazilan.select(*kim_).distinct().count())
+            sira = istek.get("sira") if isinstance(istek.get("sira"), list) else None
+            if sira:
+                # ADIM BASINA CIKAN SATIR (fe_agent/adim_sayim.py): tablo YAZILDIKTAN sonra, ayri bir geciste; hata vermez
+                from fe_agent import adim_sayim
+                try:
+                    kapali = str(dataiku.get_custom_variables().get(adim_sayim.KAPATAN_DEGISKEN, "")).strip() == "0"
+                except Exception:   # pylint: disable=broad-except
+                    kapali = False
+                sonuc["adim_sayim"] = adim_sayim.is_sayimi(kaynak_df, sira, digerler, turet, filtre, sonuc["satir"], bool(istek.get("tekrar")),
+                                                           bool(ozet and ozet.get("sorgu")), kapali)
         elif kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],
