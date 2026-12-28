@@ -7989,4 +7989,5 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 
 - **Kural.** GitHub'da Dataiku'ya eklenmeyen dosya bulunmaz. Kalan iki istisna: bu dosya (`OKU_ONCE.md`, işlerin kaydı) ve `araclar/surum_yaz.py` (parçaları üretir).
 - **Çıkarılanlar.** `testler/`, `sunum/`, `docs/`, `geleneksel_feature_uretim.md`, `webapp/js_parcalari/README.md`, `.gitignore`. Depo geçmişinde dururlar.
+- **Boş dosya yok.** `fe_agent/__init__.py` boştu (kopyalanacak içeriği yoktu); tek satırlık açıklama yazıldı. Dosya durur: klasörü paket yapar.
 - **Sonuç.** Testler depoda tutulmaz; her işin testi çalışma sırasında geçici klasörde yazılıp çalıştırılır. `.gitignore` olmadığı için `__pycache__` ve `*.pyc` kayda eklenmemelidir (kayıttan önce `git status` ile bakılır).
