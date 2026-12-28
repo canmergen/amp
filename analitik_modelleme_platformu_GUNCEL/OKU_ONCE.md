@@ -8018,6 +8018,14 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Kod nedir.** «Dosyaya Kaydet»in yazdığı `.tahta.json` dosyasının metnidir (`"tur": "amp-tasarim-tahtasi"`); ayrı bir biçim yoktur. Başında / sonunda ``` satırları olsa da okunur.
 - **Ne olur.** Çizim AÇIK tahtaya katılır, tahtadaki çizim silinmez. Tahta boşsa çizim görünen alana sığdırılır, değilse görünen alanın ortasına konur. Eklenenler sıradan öğelerdir: taşınır, yazısı ve rengi değişir, silinir, geri alınır; oklar şekillere bağlı kalır. Geçersiz metinde pencere açık kalır ve nedeni yazar.
 - **Kod (`webapp/app.js`).** `ttKodEkle(metin, ne)`: «Dosyadan Ekle» (`ttDosyaOku`), «Koddan Ekle» penceresi (`ttMenuCiz`, `m.tur === "kod"`) ve Ctrl+V (`paste` dinleyicisi) aynı işlevi kullanır; öğeler `ttOgeTemiz` denetiminden geçer.
-- **Hazır kod: `tahta_kodlari/gelistirme_plani.tahta.json`.** Güncel akışın ve zaman planının çizimi: temiz (el çizimi olmayan) kutular; kırmızı dolu kutu veri, beyaz kırmızı çerçeveli kutu işlem, açık kırmızı kutu insan onayı, siyah çerçeveli kutu süre. Beş adım, her adımın çıktısı, proje hafızası, en geç bitiş tarihleri, ara demo ve uçtan uca demo. Dosyanın tamamı kopyalanıp «Koddan Ekle»ye yapıştırılır.
-- **Kod uygulamaya gömülü değildir.** `tahta_kodlari/` klasörü yalnız kopyalanacak metni tutar; uygulama bu klasörü okumaz. Çizim her seferinde yapıştırılan metinden üretilir: metin değiştirilip yapıştırılırsa değişmiş hali çizilir, aynı metin ikinci kez yapıştırılırsa ikinci bir kopya eklenir (önceki, elle düzenlenmiş çizim değişmez).
-- **Eklenen çizim tahtanın kendi kaydına girer.** Ekleme ve sonraki her elle düzenleme tahtanın kendiliğinden kaydıyla saklanır; sayfa yenilense de durur, yalnız kullanıcı silince gider.
+- **Hazır kod: `tahta_kodlari/gelistirme_plani.tahta.json`.** Güncel akışın ve zaman planının çizimi. Kutular temizdir (el çizimi değil). Kırmızı dolu kutu veri, beyaz kırmızı çerçeveli kutu işlem, açık kırmızı kutu insan onayı, siyah çerçeveli kutu süredir. İçinde beş adım, her adımın çıktısı, proje hafızası, en geç bitiş tarihleri, ara demo ve uçtan uca demo var. Dosyanın tamamı kopyalanıp «Koddan Ekle»ye yapıştırılır.
+- **Kod uygulamaya gömülü değildir.** `tahta_kodlari/` klasörü yalnız kopyalanacak metni tutar. Uygulama bu klasörü okumaz. Çizim her seferinde yapıştırılan metinden üretilir. Metin değiştirilip yapıştırılırsa değişmiş hali çizilir. Aynı metin ikinci kez yapıştırılırsa ikinci bir kopya eklenir, önceki (elle düzenlenmiş) çizim değişmez.
+- **Eklenen çizim tahtanın kendi kaydına girer.** Ekleme ve sonraki her elle düzenleme tahtanın kendiliğinden kaydıyla saklanır. Sayfa yenilense de durur, yalnız kullanıcı silince gider.
+
+## Tasarım Tahtası: Tam sayfa
+
+- **Nerede.** Tahta başlığında, liste düğmesinin yanındaki çapraz oklu düğme. Menüde (≡) «Tam Sayfa» satırı da aynı işi yapar.
+- **Ne yapar.** Açık tahtanın kutusu (başlık, araçlar, çizim alanı, dil modeli satırı) uygulamanın bütün alanını kaplar. Sol menü, sayfa başlığı ve tahta listesi görünmez. Asistan düğmesi bu görünümde gizlenir.
+- **Çıkış.** Aynı düğmeye yeniden basılır. Başka sayfaya geçilince ya da açık tahta kalmayınca kendiliğinden kapanır.
+- **Kayıt.** Yalnız görünümdür. Çizime ve kayda dokunmaz, sayfa yenilenince normal görünüm gelir.
+- **Kod.** `webapp/app.js`: `ttTamSayfa`, `ttTamYaz`. `webapp/style.css`: `.tt-sag.tt-tam`.

@@ -533,7 +533,7 @@ function sayfaAc(ad) {
     if (onceki === "notlar" && ad !== "notlar") ntBirak();     /* Notlar'dan çıkarken bekleyen değişiklik hemen kaydedilir */
     if (ad === "notlar") notlarAc();
     if (ad === "calisma" && onceki !== "calisma" && OTURUM_ID) adimNotlariYukle();      /* (Notlar'da not eklenmiş / silinmiş olabilir) */
-    if (onceki === "tasarim" && ad !== "tasarim") ttBirak();   /* Tasarım Tahtası'ndan çıkarken bekleyen değişiklik hemen kaydedilir */
+    if (onceki === "tasarim" && ad !== "tasarim") { ttBirak(); ttTamSayfa(false); }   /* Tasarım Tahtası'ndan çıkarken bekleyen değişiklik hemen kaydedilir; tam sayfa kapanır */
     if (ad === "tasarim") tasarimAc();
     /* Çalışma sayfası açılışta gizli (Ana Sayfa önde): sohbet gizliyken
        kaydırılamadığı için ilk gösterilişinde kaldığı yere (en alta)

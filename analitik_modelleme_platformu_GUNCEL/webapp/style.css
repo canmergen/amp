@@ -9071,5 +9071,12 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 .tt-kod-giris:focus { outline: 2px solid var(--kirmizi); outline-offset: 1px; }
 .tt-kod-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
 .tt-kod-hata { flex: 1 1 auto; min-width: 0; color: var(--kirmizi); font-size: var(--fs-kucuk); }
+/* Tasarım Tahtası: TAM SAYFA. Açık tahtanın kutusu (başlık, araçlar, çizim alanı, dil modeli satırı) uygulamanın bütün alanını kaplar;
+   sol menü, sayfa başlığı ve tahta listesi altında kalır. Liste düğmesi bu görünümde işlevsizdir, gizlenir. */
+#tt-kok .tt-sag.tt-tam { position: fixed; inset: 0; z-index: 940; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+#tt-kok .tt-sag.tt-tam .tt-alan { border-radius: 0; }
+#tt-kok .tt-sag.tt-tam > .tt-bas > .tt-liste-btn { display: none; }
+.tt-bas .tt-tam-btn { flex: 0 0 auto; border: 2px solid var(--metin); }
+body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin görünürlüğü satır içi stille verilir) */
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sead4f2fe9c; }
+:root { --amp-stil-surum: s74beb50d80; }

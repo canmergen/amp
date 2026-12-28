@@ -2464,6 +2464,7 @@ const TT_IKON = {
     toparla: "M3 4h6v5H3zM11 4h6v5h-6zM3 11h6v5H3zM11 11h6v5h-6z", komsuhiza: "M10 2v16M5 4h10v4H5zM6.5 12h7v4h-7z", ayniboy: "M3 5h6v10H3zM11 5h6v10h-6zM6 2.5v1M14 2.5v1",
     duzsaga: "M3 8h3v4H3zM14 3h3v4h-3zM14 13h3v4h-3zM6 10h4M14 5h-4v10h4",
     cerceve: "M3 7h14v10H3zM3 4h7",
+    tam: "M11.5 3.5h5v5M16.5 3.5l-5 5M8.5 16.5h-5v-5M3.5 16.5l5-5", tamkapat: "M16.5 8.5h-5v-5M11.5 8.5l5-5M3.5 11.5h5v5M8.5 11.5l-5 5",
     menu: "M3 5.5h14M3 10h14M3 14.5h14", kilit: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 5 0V9", kilitacik: "M5.5 9h9v7.5h-9zM7.5 9V6.5a2.5 2.5 0 0 1 4.8-1",
     el: "M7 10.5V5.2a1.2 1.2 0 0 1 2.4 0V9.5M9.4 9.5V4.2a1.2 1.2 0 0 1 2.4 0v5.3M11.8 9.5V5.2a1.2 1.2 0 0 1 2.4 0v5M14.2 9a1.2 1.2 0 0 1 2.3.4v3.3c0 2.7-2 4.8-4.8 4.8h-1c-1.6 0-2.8-.7-3.8-2.1L4.2 12a1.2 1.2 0 0 1 2-1.4l.8 1.1",
     sec: "M5 3.2l10.2 6.9-4.4 1.1 2.3 4.9-1.9.9-2.3-4.9L5.6 15z", kutu: "M5 4.5h10a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 14V6A1.5 1.5 0 0 1 5 4.5z",
@@ -4559,6 +4560,27 @@ function ttZemin(alan_, deger) {
 }
 const ttDesenDegis = () => ttZemin("desen", TT.acik.gorunum.desen ? "" : TT.ayar.sonDesen || "nokta");
 function ttAyar(ad, deger) { TT.ayar[ad] = deger === undefined ? !TT.ayar[ad] : deger; ttTercihYaz(); ttMenuCiz(); ttCiz(); }
+/* TAM SAYFA: açık tahtanın kutusu (başlık, araçlar, çizim alanı, dil modeli satırı) uygulamanın BÜTÜN alanını kaplar; sol menü, sayfa
+   başlığı ve tahta listesi altında kalır. Çizime ve kayda dokunmaz: yalnız görünümdür, oturumluktur (kaydedilmez). Başlıktaki düğmeyle,
+   menüden ya da başka sayfaya / başka tahtaya geçilince kapanır. ac: true / false; verilmezse tersine çevrilir. */
+function ttTamSayfa(ac) {
+    const yeni = ac === undefined ? !TT.tam : !!ac;
+    if (yeni && (!TT.acik || TT.ortakAcik)) return;
+    if (yeni === !!TT.tam) return;
+    TT.tam = yeni;
+    ttTamYaz();
+    ttMenuCiz();
+    ttCiz();                                               /* (alanın boyutu değişti: küçük harita, yüzen adalar yeni boyuta göre) */
+    const alan = ttEl(".tt-alan");
+    if (alan) alan.focus({ preventScroll: true });
+}
+/* Tam sayfa durumunu ekrana yazar (kutunun sınıfı, gövde sınıfı, düğmenin simgesi ve basılı hali). */
+function ttTamYaz() {
+    const sag = ttEl(".tt-sag"), b = ttEl(".tt-tam-btn"), acik = !!(TT.tam && TT.acik && !TT.ortakAcik);
+    if (sag) sag.classList.toggle("tt-tam", acik);
+    document.body.classList.toggle("tt-tam-acik", acik);
+    if (b) { b.classList.toggle("secili", acik); b.setAttribute("aria-pressed", acik ? "true" : "false"); b.title = acik ? "Tam sayfadan çık" : "Tahtayı tam sayfa göster"; b.textContent = ""; b.appendChild(ttIkon(acik ? "tamkapat" : "tam")); }
+}
 /* ---- dışa aktarma: PNG, SVG, dosya ---- */
 /* İndirilen dosyanın adı: tahtanın adı, Türkçe harfler sadeleştirilmiş, boşluklar alt çizgi (kayıt klasöründeki dosya
    adıyla aynı biçim; her tarayıcıda ve dosya sisteminde sorunsuz). */
@@ -4790,6 +4812,7 @@ function ttMenuCiz() {
         satir("indir", "SVG İndir", "", ttSvgIndir, { sinif: "tt-svg-indir", kapali: !TT.acik.ogeler.length });
         satir("cogalt", "Resim Olarak Kopyala", "", ttResimKopyala, { sinif: "tt-resim-kopyala", kapali: !TT.acik.ogeler.length });
         satir("sigdir", "Küçük Harita", "", () => { TT.ayar.harita = !TT.ayar.harita; ttTercihYaz(); ttCiz(); }, { sinif: "tt-harita-ac", secili: !!TT.ayar.harita });
+        satir("tam", "Tam Sayfa", "", () => ttTamSayfa(), { sinif: "tt-tam-ac", secili: !!TT.tam });
         satir("sunum", "Sunum", "", ttSunumAc, { sinif: "tt-sunum-ac", kapali: !TT.acik.ogeler.length });
         ayrac();
         satir("tumu", "Tümünü Seç", "Ctrl+A", ttTumunuSec, { sinif: "tt-tumunu-sec", kapali: !TT.acik.ogeler.length });
@@ -5491,6 +5514,7 @@ function ttAcikKoy(a) {
     TT.secili = []; TT.gecmis = []; TT.ileri = []; TT.oneri = null; TT.aciklama = null; TT.dm = null; TT.dmHata = ""; TT.silOnay = false; TT.kayit = "tamam"; TT.kayitHata = ""; TT.is = null; TT.yazi = null; TT.arac = "sec";
     TT.menu = null; TT.kilavuz = []; TT.panelAni = ""; TT.bagAcik = false; TT.bagListe = ""; TT.bul.esler = []; TT.bul.no = 0; TT.bosluk = false; TT.ozelAcik = ""; TT.surumAcik = false; TT.surum = null;
     if (TT.sunum) { cancelAnimationFrame(TT.sunum.kare); TT.sunum = null; document.body.classList.remove("tt-sunum-acik"); }
+    if (!a && TT.tam) { TT.tam = false; document.body.classList.remove("tt-tam-acik"); }      /* (açık tahta kalmadıysa tam sayfa kapanır; başka tahtaya geçişte korunur) */
 }
 function ttAc(id) {
     return ttBirak().then(() => ttIstek("ac", { id: id })).then(j => {
@@ -5576,7 +5600,7 @@ function ttSayfaCiz() {
         ad.onblur = () => { if (!ad.value.trim()) ad.value = a.ad; };
         const yeniden = gpDugme("Yeniden Dene", "tt-yeniden", () => ttKaydet(true), "Kaydı yeniden dene");
         yeniden.hidden = true;
-        bas.append(dg("liste", "tt-liste-btn", "Tahta listesini göster / gizle", () => ttAyar("genis"), "Tahta listesi"), ad, elYap("span", "kts-cip tt-durum", ""),
+        bas.append(dg("liste", "tt-liste-btn", "Tahta listesini göster / gizle", () => ttAyar("genis"), "Tahta listesi"), dg("tam", "tt-tam-btn", "Tahtayı tam sayfa göster", () => ttTamSayfa(), "Tam sayfa"), ad, elYap("span", "kts-cip tt-durum", ""),
             gpDugme("Kaydet", "tt-kaydet", () => { ttYaziKapat(true); ttKaydet(true); }, "Tahtayı şimdi kaydet (Ctrl+S). Çizdikleriniz ayrıca kendiliğinden de kaydedilir"), yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""));
         /* SÜRÜMLER: tahtanın sunucuda saklanan önceki halleri */
         bas.appendChild(yrmDugme("tahta"));
@@ -5672,6 +5696,7 @@ function ttSayfaCiz() {
     sag.appendChild(hata);
     govde.append(sol, sag);
     kok.appendChild(govde);
+    ttTamYaz();                                            /* (sayfa yeniden kurulduysa tam sayfa görünümü korunur) */
     ttHataYaz();
     ttListeCiz();
     ttYolCiz();
@@ -5820,6 +5845,7 @@ const AS_KL = (() => {
                 [[C("Tahta adı")], "Son değişen tahtalar", "Tahta seçili değilken sağda son değişen beş tahta çip olarak çıkar; basınca o tahta açılır."] ] },
             { no: "2", ad: "Tahta Başlığı", satirlar: [
                 [[I("liste")], "Tahta listesi", "Sol paneli gizler / gösterir; gizliyken çizim alanı genişler."],
+                [[I("tam")], "Tam sayfa", "Tahtayı uygulamanın bütün alanına yayar. Sol menü ve tahta listesi görünmez. Aynı düğmeye yeniden basınca eski görünüme dönülür. Menüdeki «Tam Sayfa» da aynısıdır."],
                 [[Y("Tahtanın Adı")], "Tahtanın adı", "Tıklayıp değiştirirsiniz; Enter ile çıkılır."],
                 [[C("Kaydedildi · 14:33", 1), D("Kaydet")], "Kayıt durumu ve Kaydet", "Çizdikçe kendiliğinden kaydedilir; «Kaydet» (Ctrl+S) beklemeden kaydeder."],
                 [[C("5 öğe")], "Öğe sayısı", "Tahtadaki şekil, ok ve yazıların toplamı (bir tahta en çok 1.500 öğe alır)."],
@@ -5833,6 +5859,7 @@ const AS_KL = (() => {
             { no: "4", ad: "Menü", satirlar: [
                 [[I("menu")], "Menü düğmesi", "Çizim alanının sol üstündedir; aşağıdaki seçenekleri açar."],
                 [[Y("Dosyadan Ekle"), Y("Dosyaya Kaydet")], "Dosyadan Ekle / Dosyaya Kaydet", "Tahtayı bilgisayarınıza dosya olarak kaydeder ya da daha önce kaydedilmiş bir dosyanın çizimini tahtaya ekler."],
+                [[Y("Koddan Ekle")], "Koddan Ekle", "Tahta kodunu yapıştıracağınız kutuyu açar. «Ekle» çizimi açık tahtaya katar. Eklenen çizim elle düzenlenir ve tahtayla birlikte kaydedilir."],
                 [[Y("Resim Ekle"), Y("Arka Plan Resmi")], "Resim Ekle / Arka Plan Resmi", "Dosyadan resim seçtirir (panodaki resim Ctrl+V ile de girer). Arka plan resmi çizimin altında durur."],
                 [[Y("PNG İndir"), Y("SVG İndir"), Y("Resim Olarak Kopyala")], "Dışa aktarma", "Çizimin tamamını resim olarak indirir ya da panoya kopyalar (başka bir belgeye yapıştırılır)."],
                 [[Y("Sunum")], "Sunum", "Çerçeveleri sırayla tam ekranda gösterir: ok tuşları / Boşluk sonraki durağa, Esc çıkışa götürür; fareyi basılı tutunca işaretçi çıkar."],
@@ -5955,5 +5982,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, ekraniTemizle: typeof ekraniTemizle, ntAc: typeof ntAc, ntBtTusTasi: typeof ntBtTusTasi, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarKapat: typeof calismalarKapat, ntKapaliDegis: typeof ntKapaliDegis, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
