@@ -3206,7 +3206,7 @@ def tasarim_islem_endpoint():
         # gelen "_durum" / "_calisma" alanlari kullanilmaz.
         istek.pop("_durum", None)
         istek.pop("_calisma", None)
-        if str(istek.get("islem") or "") == "calisma_sema":
+        if str(istek.get("islem") or "") in ("calisma_sema", "tablo_akisi"):
             try:
                 cid = _temiz(istek.get("calisma"))
                 istek["_durum"] = _durum_al(_oturum_anahtari(cid))

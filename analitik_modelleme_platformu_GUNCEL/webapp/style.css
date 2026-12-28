@@ -9012,5 +9012,22 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 /* ÖZET KARŞILAŞTIRMASI: «Ne Değişti» hücresinde her değişen ölçü AYRI satırda, düz sözle */
 .kts-karsi-tablo .kts-karsi-ne { white-space: normal; }
 .kts-karsi-tablo .kts-karsi-ne-satir + .kts-karsi-ne-satir { margin-top: 2px; }
+/* TABLO SOYU BLOĞU: seçili sekmeden AŞAĞI UZANAN blok. Dış kap saydamdır (tam genişlik); içteki blok seçili sekmenin
+   HİZASINDA durur (soldan boşluğu app.js hesaplar), zemini sekmenin (kurumun kırmızısı) AÇIK tonu, çerçevesi sekmenin rengi,
+   üst çerçevesi yoktur (sekme çubuğunun alt çizgisine bitişir). İçinde kaynak / üretilen tablolar SEKME GİBİ kutulardır. */
+.kts-soy { display: flex; align-items: flex-start; min-width: 0; }
+.kts-soy[hidden] { display: none; }
+.kts-govde > .kts-soy { margin-top: calc(-1 * var(--b-4)); }      /* (sekme çubuğuna BİTİŞİK: gövdenin satır aralığı kadar yukarı) */
+.kts-soy-blok { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-4); box-sizing: border-box; max-width: 100%; padding: var(--b-2) var(--b-3);
+  background: color-mix(in srgb, var(--kirmizi-dolgu) 9%, var(--yuzey)); border: 2px solid var(--kirmizi-dolgu); border-top: 0; border-radius: 0 0 var(--r) var(--r); }
+.kts-soy-grup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+.kts-soy-bas { color: var(--metin-tamam); }
+.kts-soy-arti { color: var(--metin-tamam); }
+.kts-soy-sekme { display: inline-flex; align-items: center; height: var(--btn-h); padding: 0 var(--b-3); box-sizing: border-box; font: inherit; font-weight: var(--fw-kalin); color: var(--metin);
+  background: var(--yuzey); border: 1px solid var(--kenar-guclu); border-radius: var(--r); white-space: nowrap; }
+button.kts-soy-sekme { cursor: pointer; }
+button.kts-soy-sekme:hover, button.kts-soy-sekme:focus-visible { border-color: var(--kirmizi-dolgu); color: var(--kirmizi-dolgu); }
+.kts-soy-sekme.kts-soy-ana { border-color: var(--kirmizi-dolgu); }      /* (ana tablo: sekmenin renginde çerçeve) */
+.kts-soy-blok > .kts-soy-ciz { flex: none; height: var(--btn-h); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s83b18ad795; }
+:root { --amp-stil-surum: s6bce98c3d9; }

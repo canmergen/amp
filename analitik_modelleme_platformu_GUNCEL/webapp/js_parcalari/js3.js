@@ -3299,7 +3299,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s83b18ad795", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s6bce98c3d9", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -10631,7 +10631,9 @@ function tasarimAc() {
         /* (Gösterge Paneli'nden kart gönderildiyse, tahta açıldıktan sonra kartın resmi tahtaya eklenir) */
         const resimKoy = () => { const v = TT.bekleyenResim; TT.bekleyenResim = null; if (!v || !TT.acik || TT.acik.id !== hedef) return;
             fetch(v).then(r => r.blob()).then(b => ttResimEkle(new File([b], "kart.png", { type: "image/png" }))).catch(() => { TT.hata = "Kartın resmi tahtaya eklenemedi."; ttHataYaz(); }); };
-        if (hedef && j.tamam && TT.tahtalar.some(t => t.id === hedef)) { if (TT.acik && TT.acik.id === hedef) { ttListeCiz(); ttCiz(); resimKoy(); } else ttAc(hedef).then(resimKoy); }
+        /* (Kaynak Tablolar'dan «Tablo Akışını Çiz» ile gelindiyse çizimin TAMAMI görünecek biçimde sığdırılır) */
+        const sigdir = () => { if (!TT.bekleyenSigdir) return; TT.bekleyenSigdir = false; if (TT.acik && TT.acik.id === hedef && TT.acik.ogeler.length) ttSigdir(); };
+        if (hedef && j.tamam && TT.tahtalar.some(t => t.id === hedef)) { if (TT.acik && TT.acik.id === hedef) { ttListeCiz(); ttCiz(); resimKoy(); sigdir(); } else ttAc(hedef).then(() => { resimKoy(); sigdir(); }); }
         else if (ilk && j.tamam && TT.tahtalar.length) ttAc(TT.tahtalar[0].id);
         else if (ilk) ttSayfaCiz();
         else { ttListeCiz(); ttCiz(); }
@@ -11072,5 +11074,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, gizliKlasorleriCiz: typeof gizliKlasorleriCiz, ntOrtakAc: typeof ntOrtakAc, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarCiz: typeof calismalarCiz, ntOrtakYukle: typeof ntOrtakYukle, ortakGeldi: typeof ortakGeldi, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

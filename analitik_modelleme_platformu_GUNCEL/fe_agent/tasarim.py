@@ -830,6 +830,153 @@ def calisma_semasi(durum, calisma=""):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# «TABLO AKIŞI»: Kaynak Tablolar'da URETILEN tablolarin HANGI tablolardan, HANGI islemlerle olustugu (kaynak_sayfa.tablo_soyu).
+# Dil modeli YOK: tablolar, adimlar, eslesme kolonlari ve satir sayilari kayittan okunur. Cizim bir AKIS SEMASIDIR (not
+# degil); her uretilen tablo bir CERCEVEDIR ve yukaridan asagi okunur:
+#   TABLO  = egik kenarli kutu (girdi / cikti)      : ana tablo (ustte), kolonu alinan tablo (sagda), uretilen tablo (altta)
+#   ISLEM  = dikdortgen                              : yeni kolon, eslesme (hangi kolonlarla, hangi kolonlar alindi), ozetleme
+#   SORU   = eskenar dortgen                         : filtre kosulu / «karşılığı var mı?»; «Evet» asagi devam eder,
+#                                                      «Hayır» saga «Satır çıkarılır» (kesik cizgili elips) gider
+# Adimlar UYGULANDIGI SIRADADIR. RENK: sema siyah cizgilidir; yalniz URETILEN tablo kurumun kirmizisiyla doludur.
+# Calismanin TEK akis tahtasi vardir (kimligi sayfa kaydinda, kullanici bazinda): dugmeye her basista AYNI tahta yenilenir;
+# onceki cizim surum olarak saklanir.
+# ---------------------------------------------------------------------------------------------------------------------
+TA_G, TA_YAN_G, TA_ARA_X, TA_ARA_Y, TA_PAY, TA_BOY = 440.0, 320.0, 200.0, 56.0, 40.0, 14
+TA_HARF, TA_KARO_HARF, TA_YAN_HARF = 46, 26, 32
+TA_AD = "Tablo Akışı"
+TA_LEJANT = (("paralel", "Tablo"), ("kutu", "İşlem"), ("karo", "Soru"))
+
+
+def _binlik(n):
+    return "{:,}".format(int(n)).replace(",", ".")
+
+
+def _ta_yuk(metin, harf, en_az, ek=34.0):
+    return float(max(en_az, int(_satir_say(metin, harf) * TA_BOY * 1.35 + ek)))
+
+
+def tablo_akisi_semasi(soy, ad=""):
+    """Tablo soyundan (kaynak_sayfa.tablo_soyu) AKIS SEMASI (bkz. yukaridaki aciklama). Doner: calisma_semasi ile ayni bicim."""
+    kim = lambda: uuid.uuid4().hex[:10]     # noqa: E731
+    x0, x1 = TA_PAY, TA_PAY + TA_G + TA_ARA_X
+    G = x1 + TA_YAN_G + TA_PAY
+    ogeler, oklar, cerceveler = [], [], []
+    ogeler.append({"id": kim(), "tur": "yazi", "renk": "siyah", "x": TA_PAY, "y": 0.0, "metin": ("%s · %s" % (ad, TA_AD)) if ad else TA_AD, "boy": 32})
+    # (sekillerin ne anlama geldigi: basligin altinda, yan yana)
+    for n, (tur, etiket) in enumerate(TA_LEJANT):
+        ogeler.append({"id": kim(), "tur": tur, "renk": "gri", "kalin": 1, "dolgu": False, "x": TA_PAY + n * 190.0, "y": 62.0, "g": 170.0, "h": 60.0 if tur != "karo" else 76.0,
+                       "metin": etiket, "boy": TA_BOY})
+    y, sekil_say = 190.0, 0
+
+    def sekil(tur, x, y_, g, h, metin, **bicim):
+        o = dict({"id": kim(), "tur": tur, "renk": "siyah", "kalin": 2, "dolgu": False, "x": x, "y": y_, "g": g, "h": h, "metin": metin, "boy": TA_BOY}, **bicim)
+        ogeler.append(o)
+        return o["id"]
+
+    def ok(bas, son, metin=""):
+        oklar.append({"id": kim(), "tur": "ok", "renk": "siyah", "kalin": 2, "x1": 0, "y1": 0, "x2": 1, "y2": 1, "bas": bas, "son": son, "metin": metin})
+    if not soy:
+        sekil("not", TA_PAY, y, 560.0, 110.0, "Henüz üretilen tablo yok.\nKaynak Tablolar'da hazırlık adımlarını «Adımları Uygula» ile uygulayınca tablonun nasıl oluştuğu burada çizilir.",
+              renk="gri", kalin=1, hiza="sol")
+        y += 150.0
+    for s_ in soy:
+        ust = y
+        cy = ust + TA_PAY + 24.0
+        satir = lambda n: ("\n%s satır" % _binlik(n)) if n is not None else ""      # noqa: E731
+        onceki = sekil("paralel", x0, cy, TA_G, 80.0, s_["kaynak"]["gorunen"] + satir(s_["kaynak"].get("satir")))
+        etiket = ""                                     # (bir sonraki asagi okun yazisi: sorudan cikiyorsa «Evet»)
+        cy += 80.0 + TA_ARA_Y
+        sekil_say += 1
+
+        def soru(metin, cikis):
+            """Eskenar dortgen + saginda «Satır çıkarılır»; akis «Evet» ile asagi surer."""
+            nonlocal onceki, etiket, cy, sekil_say
+            h = _ta_yuk(metin, TA_KARO_HARF, 130.0, 86.0)
+            d = sekil("karo", x0, cy, TA_G, h, metin)
+            ok(onceki, d, etiket)
+            c = sekil("elips", x1, cy + (h - 70.0) / 2.0, TA_YAN_G, 70.0, cikis, renk="gri", cizgi="kesik")
+            ok(d, c, "Hayır")
+            onceki, etiket = d, "Evet"
+            cy += h + TA_ARA_Y
+            sekil_say += 2
+
+        def islem(metin):
+            nonlocal onceki, etiket, cy, sekil_say
+            h = _ta_yuk(metin, TA_HARF, 76.0)
+            k = sekil("kutu", x0, cy, TA_G, h, metin)
+            ok(onceki, k, etiket)
+            onceki, etiket = k, ""
+            sekil_say += 1
+            return k, h
+        for a in s_.get("adimlar") or []:
+            if a.get("tur") == "kolon":
+                islem("Yeni kolon: %s%s" % (a["ad"], ("\n" + a["metin"][:160]) if a.get("metin") else ""))
+                cy += ogeler[-1]["h"] + TA_ARA_Y
+            elif a.get("tur") == "ekle":
+                esleme = ", ".join("%s = %s" % (x, z) for x, z in a.get("anahtar") or [])
+                metin = "Eşleme: %s\nAlınan kolonlar: %s" % (esleme or "Yok", ", ".join(a.get("kolonlar") or []) or "Yok")
+                if not a.get("yalniz_eslesen"):
+                    metin += "\nKarşılığı olmayan satırda alınan kolonlar boş kalır"
+                k, h = islem(metin)
+                ek_ad = a.get("gorunen") or str(a.get("tablo") or "").split(".")[-1]
+                e = sekil("paralel", x1, cy + (h - 70.0) / 2.0, TA_YAN_G, 70.0, ek_ad)
+                ok(e, k)
+                sekil_say += 1
+                cy += h + TA_ARA_Y
+                if a.get("yalniz_eslesen"):
+                    soru("%s tablosunda karşılığı var mı?" % ek_ad, "Satır çıkarılır")
+            elif a.get("tur") == "filtre":
+                soru("Filtre: %s" % str(a.get("metin") or "")[:220], "Satır çıkarılır")
+        if s_.get("ozet_kimlik"):
+            islem("%s başına tek satıra özetlenir" % " + ".join(s_["ozet_kimlik"]))
+            cy += ogeler[-1]["h"] + TA_ARA_Y
+        son = sekil("paralel", x0, cy, TA_G, 84.0, s_["gorunen"] + satir(s_.get("satir")), renk="kirmizi", kalin=3, dolgu=True, zemin="kirmizi")
+        ok(onceki, son, etiket)
+        sekil_say += 1
+        alt = cy + 84.0 + TA_PAY
+        cad = "%s nasıl oluştu" % s_["gorunen"]
+        cerceveler.append({"id": kim(), "tur": "cerceve", "renk": "gri", "kalin": 2, "x": 0.0, "y": ust, "g": G, "h": alt - ust,
+                           "metin": cad if len(cad) <= CERCEVE_AD_UZUN else cad[:CERCEVE_AD_UZUN - 1].rstrip() + "…"})
+        y = alt + 70.0
+    return {"ogeler": dogrula(cerceveler + ogeler + oklar), "kutu": sekil_say, "ok": len(oklar), "cerceve": len(cerceveler), "genislik": G, "yukseklik": y,
+            "yeni_sayilar": [], "zaman": time.time(), "kaynak": "tablo_akisi", "ad": ad}
+
+
+def tablo_akisi_ciz(kullanici, durum, calisma=""):
+    """Calismanin «Tablo Akışı» tahtasini YENILER (yoksa olusturur) ve kimligini doner. Tahtanin kimligi Kaynak Tablolar
+    kaydinda kullanici bazinda durur (veri["akis_tahtasi"][kullanici]); tahta silindiyse yenisi acilir. Onceki cizim
+    (kullanici elle degistirmis olabilir) SURUM olarak saklanir."""
+    from fe_agent import calisma_ozeti as CO
+    klasor = ks._klasor(durum)                      # pylint: disable=protected-access
+    veri = ks._oku(klasor)                          # pylint: disable=protected-access
+    ad = CO.calisma_adi(calisma)
+    sema = tablo_akisi_semasi(ks.tablo_soyu(veri), ad)
+    kayitli = veri.get("akis_tahtasi") if isinstance(veri.get("akis_tahtasi"), dict) else {}
+    kimlik = str(kayitli.get(kullanici) or "")
+    with _KILIT:
+        k = None
+        if kimlik:
+            try:
+                k = DEFTER.oku(kullanici, kimlik)
+            except AdimHatasi:
+                k = None                            # (tahta silinmis: yenisi acilir)
+        if k is None:
+            kimlik = olustur(kullanici, ad=("%s · %s" % (TA_AD, ad))[:AD_EN_UZUN] if ad else TA_AD)
+
+            def islev(v):
+                d = v.get("akis_tahtasi") if isinstance(v.get("akis_tahtasi"), dict) else {}
+                d[kullanici] = kimlik
+                v["akis_tahtasi"] = d
+            ks._guncelle(klasor, islev)             # pylint: disable=protected-access
+            k = DEFTER.oku(kullanici, kimlik)
+        eski = list(k.get("ogeler") or [])
+        if eski and _surum_ekle(k, eski, k.get("zaman")):
+            DEFTER.yaz(kullanici, k)
+        _kaydet(kullanici, kimlik, ogeler=sema["ogeler"])
+    return kimlik, sema
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # SEKIL KITAPLIGI: kullanicinin KENDI sekil gruplari (ornegin sik cizdigi bir blok). Butun tahtalarinda kullanilir.
 # Tek dosyada durur: <kullanicinin tahta klasoru>/sekil_kitapligi.json  ->  [{"id", "ad", "ogeler", "zaman"}] (yeni ustte).
 # Ogeler tahtadaki ogelerle AYNI bicimdedir (dogrula). Resim alinmaz: resmin dosyasi tahtaya baglidir.
@@ -1203,6 +1350,11 @@ def islem(kullanici, ad, govde):
         if not isinstance(govde.get("_durum"), dict):   # (calismayi backend dogrular ve durumunu ekler)
             raise AdimHatasi("Açık çalışma okunamadı; önce Model Platformu'nda bir çalışma açın.")
         cikti["oneri"] = calisma_semasi(govde["_durum"], govde.get("_calisma"))
+    elif ad == "tablo_akisi":
+        if not isinstance(govde.get("_durum"), dict):   # (calismayi backend dogrular ve durumunu ekler)
+            raise AdimHatasi("Açık çalışma okunamadı; önce Model Platformu'nda bir çalışma açın.")
+        kimlik, sema = tablo_akisi_ciz(kullanici, govde["_durum"], govde.get("_calisma"))
+        cikti["akis"] = {"id": kimlik, "kutu": sema["kutu"], "ok": sema["ok"], "cerceve": sema["cerceve"]}
     elif ad == "gorsel_ekle":
         cikti["gorsel"] = gorsel_ekle(kullanici, kimlik, govde.get("veri"))
     elif ad == "kitaplik_ekle":

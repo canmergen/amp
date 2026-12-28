@@ -2159,8 +2159,10 @@ def hazirlik_adimlari(t):
             if kalan:
                 ekle({"tur": "filtre", "kosullar": kalan}, a)
         elif a.get("tur") == "ekle" and a.get("tablo") and isinstance(a.get("kolonlar"), list) and a["kolonlar"]:
-            ekle({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
-                  "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, a)
+            # («yalniz_eslesen»: karsiligi olmayan satirlar CIKAR; sayfaya da gitmeli, yoksa ekran «boş kalsın» gosterir ve
+            #  adim yeniden kaydedilince secim sessizce kaybolur)
+            ekle(dict({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
+                       "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, **({"yalniz_eslesen": True} if a.get("yalniz_eslesen") is True else {})), a)
     return hazirlik.bolumle(cikti)
 
 
@@ -2566,6 +2568,109 @@ def kenara_al(durum, tablo, kenarda):
     _guncelle(klasor, islev)
 
 
+# ===========================================================================
+# TABLO SOYU: uretilen (sade) tablo HANGI tablolardan, NASIL olustu. Ekranda sekmenin altindaki «neyden üretildi» seridi ve
+# Tasarim Tahtasi'ndaki «Tablo Akışı» cizimi buradan beslenir. Butun sayilar kayittan (kod); dil modeli yok.
+# ===========================================================================
+def soy_ekleri(turet):
+    """«Başka tablodan kolon» tanimlari, tablo + eslesme bazinda gruplanmis:
+    [{"tablo", "anahtar": [[bu tablonun kolonu, oteki tablonun kolonu]], "kolonlar": [alinan kolonun buradaki adi], "yalniz_eslesen"}]"""
+    gruplar = []
+    for x in turet or []:
+        if not isinstance(x, dict) or duzenleme.tur(x) != "ekle" or not x.get("tablo"):
+            continue
+        anahtar = [[str(a[0]), str(a[1])] for a in (x.get("anahtar") or []) if isinstance(a, (list, tuple)) and len(a) == 2]
+        g = next((g_ for g_ in gruplar if g_["tablo"] == x["tablo"] and g_["anahtar"] == anahtar and g_["yalniz_eslesen"] == bool(x.get("yalniz_eslesen"))), None)
+        if g is None:
+            g = {"tablo": str(x["tablo"]), "anahtar": anahtar, "kolonlar": [], "yalniz_eslesen": bool(x.get("yalniz_eslesen"))}
+            gruplar.append(g)
+        if x.get("ad") and x["ad"] not in g["kolonlar"]:
+            g["kolonlar"].append(str(x["ad"]))
+    return gruplar
+
+
+def soy_adimlari(t):
+    """Tablonun hazirlik adimlari, SIRASIYLA ve akis semasina yetecek kadar sade:
+    [{"tur": "kolon", "ad", "metin"} | {"tur": "ekle", "tablo", "anahtar", "kolonlar": [ad], "yalniz_eslesen"} | {"tur": "filtre", "metin"}]"""
+    from fe_agent import on_filtre
+    cikti = []
+    for a in hazirlik_adimlari(t):
+        if a.get("tur") == "kolon":
+            try:
+                metin = duzenleme.aciklama(a["tanim"])
+            except Exception:           # pylint: disable=broad-except
+                metin = ""
+            cikti.append({"tur": "kolon", "ad": str(a["tanim"]["ad"]), "metin": str(metin or "")})
+        elif a.get("tur") == "ekle":
+            cikti.append({"tur": "ekle", "tablo": str(a["tablo"]), "anahtar": [list(c) for c in a.get("anahtar") or []],
+                          "kolonlar": [str(k.get("ad") or k.get("kolon")) for k in a.get("kolonlar") or []], "yalniz_eslesen": bool(a.get("yalniz_eslesen"))})
+        elif a.get("tur") == "filtre":
+            metin = on_filtre.metin(a.get("kosullar") or [])
+            if metin:
+                cikti.append({"tur": "filtre", "metin": metin})
+    return cikti
+
+
+def tablo_soyu(veri):
+    """Sayfadaki URETILEN tablolar, sayfadaki sirayla:
+    [{"ad", "gorunen", "kaynak": {"ad", "gorunen", "satir", "sayfada"}, "ekler": [soy_ekleri ogesi + "gorunen", "sayfada"],
+      "adimlar" (soy_adimlari; «ekle» adiminda ayrica "gorunen"), "filtre", "yeni_kolonlar", "ozet_kimlik", "satir", "zaman"}]
+    Ekler tablo yazilirken kaydedilen tanimdan okunur (sade_kaynak["ekle"]); eski kayitta yoksa kaynagin SIMDIKI hazirlik
+    adimlarindan (o zamandan beri degismis olabilir)."""
+    tablolar, kayit = list(veri.get("tablolar") or []), veri.get("tablo") or {}
+    cikti = []
+    for ad in tablolar:
+        t = kayit.get(ad) or {}
+        sk = t.get("sade_kaynak")
+        if not isinstance(sk, dict) or not sk.get("tablo"):
+            continue
+        kaynak = str(sk["tablo"])
+        kt = kayit.get(kaynak) or {}
+        sv = kt.get("sade_veri") if isinstance(kt.get("sade_veri"), dict) and kt["sade_veri"].get("ad") == ad else {}
+        # ADIMLAR (sirasiyla): tablo yazilirken kaydedilen; eski kayitta yoksa kaynagin SIMDIKI adimlari
+        try:
+            adimlar = [dict(a) for a in sk["adimlar"]] if isinstance(sk.get("adimlar"), list) else soy_adimlari(kt)
+        except Exception:               # pylint: disable=broad-except
+            adimlar = []
+        for a in adimlar:
+            if a.get("tur") == "ekle":
+                a["gorunen"] = gorunen_ad(a.get("tablo") or "")
+        if sk.get("filtre_metin") and not any(a.get("tur") == "filtre" for a in adimlar):       # (eski kayit: filtre yalniz metin olarak durur)
+            adimlar.append({"tur": "filtre", "metin": str(sk["filtre_metin"])})
+
+        if isinstance(sk.get("ekle"), list):
+            ekler = sk["ekle"]
+        else:                           # (eski kayit: ekler adimlardan; adimlarda yoksa kaynagin kolon tanimlarindan)
+            ekler = [{"tablo": a["tablo"], "anahtar": a.get("anahtar") or [], "kolonlar": list(a.get("kolonlar") or []), "yalniz_eslesen": bool(a.get("yalniz_eslesen"))}
+                     for a in adimlar if a.get("tur") == "ekle" and a.get("tablo")] or soy_ekleri(sade_turetleri(kt))
+        alinan = set(k for e in ekler for k in e.get("kolonlar") or [])
+        def sayi(v):
+            return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+        cikti.append({"ad": ad, "gorunen": gorunen_ad(ad),
+                      "kaynak": {"ad": kaynak, "gorunen": gorunen_ad(kaynak), "satir": sayi((kt.get("ozet") or {}).get("satir")), "sayfada": kaynak in tablolar},
+                      "ekler": [dict(e, gorunen=gorunen_ad(e["tablo"]), sayfada=e["tablo"] in tablolar) for e in ekler if isinstance(e, dict) and e.get("tablo")],
+                      "adimlar": adimlar,
+                      "filtre": str(sk.get("filtre_metin") or ""), "yeni_kolonlar": [k for k in (sk.get("turet") or []) if k not in alinan],
+                      "ozet_kimlik": list(sk.get("ozet_kimlik") or []),
+                      "satir": sayi(sk.get("satir")) if sayi(sk.get("satir")) is not None else sayi(sv.get("satir")) if sv else sayi((t.get("ozet") or {}).get("satir")),
+                      "zaman": sk.get("zaman")})
+    return cikti
+
+
+def soy_alani(veri):
+    """Her tablo icin sekmenin altindaki serit: {tablo: {"kaynaklar": [{"ad", "gorunen", "rol": "ana" | "ek", "sayfada"}],
+    "uretilenler": [{"ad", "gorunen"}]}} (ikisi de bos olan tablo yazilmaz)."""
+    alan_ = {}
+    for s_ in tablo_soyu(veri):
+        kaynaklar = [dict(s_["kaynak"], rol="ana")] + [{"ad": e["tablo"], "gorunen": e["gorunen"], "rol": "ek", "sayfada": e["sayfada"]} for e in s_["ekler"]]
+        alan_.setdefault(s_["ad"], {"kaynaklar": [], "uretilenler": []})["kaynaklar"] = [{"ad": k["ad"], "gorunen": k["gorunen"], "rol": k["rol"], "sayfada": bool(k["sayfada"])} for k in kaynaklar]
+        for k in kaynaklar:
+            u = alan_.setdefault(k["ad"], {"kaynaklar": [], "uretilenler": []})["uretilenler"]
+            if not any(x["ad"] == s_["ad"] for x in u):
+                u.append({"ad": s_["ad"], "gorunen": s_["gorunen"]})
+    return alan_
+
+
 def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
     """Sade veri setini sayfaya tablo olarak ekler (zaten ekliyse kolonlarini yeniler); kaynak tablodan aciklama, sozluk
     metni ve rolleri kopyalar; turetilen kolonlarin aciklamasini kuralindan yazar; kaynak tabloyu kenara alir."""
@@ -2596,6 +2701,8 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
         var = set(ts.get("kolonlar") or [])
         ts["sade_kaynak"] = {"tablo": tablo, "zaman": kayit.get("zaman"), "filtre_metin": kayit.get("filtre_metin") or "",
                              "turet": [x["ad"] for x in kayit.get("turet") or []],
+                             # (SOY: baska tablolardan alinan kolonlar yazildigi andaki tanimiyla; yazilan satir sayisi)
+                             "ekle": soy_ekleri(kayit.get("turet") or []), "satir": kayit.get("satir"), "adimlar": soy_adimlari(kaynak),
                              "ozet_kimlik": list(kayit.get("ozet_kimlik") or []) if kayit.get("ozet") else []}
         acik = ts.setdefault("aciklama", {})
         for k, v in (kaynak.get("aciklama") or {}).items():          # ortak kolonlar: kaynagin aciklamasi (ustune yazilmaz)
@@ -3981,6 +4088,13 @@ def alan(durum):
         # BAZ TABLOYA GIREN kolonlardan aciklamasi eksik olanlar (kesin engel; «Baz Tabloyu Oluştur» bununla kapanir)
         from fe_agent import baz_tarif
         bir["baz"]["aciklama_eksik"] = baz_tarif.aciklama_eksik_alani(veri)
+    try:                                # (SOY seridi: neyden uretildi / bundan ne uretildi; hesaplanamazsa serit cikmaz)
+        soy_ = soy_alani(veri)
+        for bir_ in tablolar_:
+            if bir_["ad"] in soy_:
+                bir_["soy"] = soy_[bir_["ad"]]
+    except Exception:                   # pylint: disable=broad-except
+        pass
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
             "onizleme_secenek": list(ONIZLEME_SECENEK),
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})

@@ -718,6 +718,19 @@ SAYFA_BILGISI = (
      "başka tablodaki açıklamasını getirmek; «Onaylanmamışları Dil Modeli Yazsın» ile yazdırıp «Hepsini Onayla» (süzgeç açıkken "
      "«Listedekileri Onayla») ile toplu onaylamak; ya da kullanılmayacak kolonu «Çalışılacak Kolonlar»dan çıkarmak. Sözlüğe "
      "dokunulmaz: «Sözlükte Olmayanları İndir» sözlükte tanımı olmayan kolonları buradaki açıklamalarıyla dosyaya yazar.", "calisma"),
+    ("Bir tablo hangi tablolardan, nasıl üretildi: sekmenin altındaki blok ve Tablo Akışını Çiz",
+     "tablo nereden geldi nasil olustu hangi tablolardan uretildi kaynak tablo sunlardan uretildi bundan uretilen tablo akisini ciz akis semasi tasarim tahtasi esleme eleme filtre neler birlesti hangi tablo olustu soy",
+     "Üretilen bir tablonun (hazırlık adımları «Adımları Uygula» ile uygulanınca yazılan tablo) sekmesini seçince, sekmeden aşağı "
+     "uzanan açık renkli bir blok çıkar: «Şunlardan üretildi» ve yan yana, ayrı ayrı kutular halinde kaynak tablolar. İlk kutu ana "
+     "tablodur (satırlar ondan gelir; sekmenin renginde çerçevelidir), «+» ile ayrılan öbürleri kolonu alınan tablolardır. Kutuya "
+     "basınca o tablonun sekmesine gidilir. Kaynak tablonun sekmesinde aynı blok «Bundan üretilen» diye o tablodan üretilen tabloları "
+     "gösterir. Bloğun sonundaki «Tablo Akışını Çiz», bütün üretilen tabloların nasıl oluştuğunu Tasarım Tahtası'nda akış şeması "
+     "olarak çizer: eğik kenarlı kutu tablo, dikdörtgen işlem (eşleme: hangi kolonlarla eşleşti, hangi kolonlar alındı; yeni kolon; "
+     "özetleme), eşkenar dörtgen sorudur (filtre koşulu ya da «karşılığı var mı?»); «Evet» aşağı devam eder, «Hayır» sağdaki «Satır "
+     "çıkarılır»a gider; en altta kurumun kırmızısıyla dolu kutu üretilen tablodur. Adımlar uygulandığı sıradadır; satır sayıları "
+     "kayıttan gelir, dil modeli kullanılmaz. Her çalışmanın tek bir akış tahtası vardır: düğmeye her basışta aynı tahta yenilenir, "
+     "önceki çizim tahtanın sürümlerinde kalır. Bu özellikten önce yazılmış tablolarda adımlar saklanmadığı için çizim kaynağın "
+     "şimdiki hazırlık adımlarından kurulur.", "calisma"),
     ("Kaynak Tablolar'da neredeyim, neye basacağım: Aşamalar, Sırada, Onayla, Onayı Geri Al",
      "neye basacagim nasil onaylayacagim nerede kaldim hangi asamadayim asamalar sirada onaylandi grilesti gri blok onayi geri al yeniden bakmak tekrar bak simdilik gec kapali blok ui karisik ne yapmam lazim",
      "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Tanımlar, 4 Düzenleme, 5 Örneklem. Tablonun "
