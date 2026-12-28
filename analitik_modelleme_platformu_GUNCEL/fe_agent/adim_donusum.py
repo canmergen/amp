@@ -88,6 +88,9 @@ KURAL_EN_COK = 20
 OZELLIK_EN_COK = 20000
 ESKI_ISLEVLER = ("gunluk_adet", "gunluk_toplam", "pay_adet", "pay_toplam")     # artik uretilmeyen (turev) olculer: kayitta varsa atlanir
 ANAHTAR_EN_COK = 6
+# OZETLEME adiminin anahtari daha genis olabilir: kimlik icinde SABIT kolonlar (hedef, donem, segment, musteri no, referans
+# tarihi) anahtara eklenerek cikisa oldugu gibi tasinir; hepsi kimlige bagli oldugu icin satir sayisi degismez.
+OZET_ANAHTAR_EN_COK = 12
 AD_EN_UZUN = 30
 SIRA_KOLONU = "SN__"
 _UST = ("SQLServer", "Synapse")
@@ -639,8 +642,8 @@ def ozetle_dogrula(govde, kolonlar):
             anahtar.append(k)
     if not anahtar:
         raise AdimHatasi("En az bir anahtar kolon seçin (ör. müşteri numarası): çıkışta anahtar başına tek satır olur.")
-    if len(anahtar) > ANAHTAR_EN_COK:
-        raise AdimHatasi("En çok %d anahtar kolon seçilebilir." % ANAHTAR_EN_COK)
+    if len(anahtar) > OZET_ANAHTAR_EN_COK:
+        raise AdimHatasi("En çok %d anahtar kolon seçilebilir." % OZET_ANAHTAR_EN_COK)
     olculer = []
     # GENIS TARIF (govde["tarif"]): coklu suzgec boyutu, gun araliklari, tarihe dayali olculer (degisken_uretim.py)
     tarif_ham = govde.get("tarif") if isinstance(govde.get("tarif"), dict) and govde["tarif"] else None

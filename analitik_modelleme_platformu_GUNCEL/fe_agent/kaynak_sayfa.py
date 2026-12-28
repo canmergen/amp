@@ -4921,7 +4921,7 @@ def islem(durum, ad, govde):
     elif ad == "hedef_esleme":
         # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
         hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=("tam" not in govde) or bool(govde.get("tam")), ek=govde.get("ek"))     # (varsayilan: tablonun TAMAMI)
-    elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
+    elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_kapsam", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
         # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
         # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular
         from fe_agent import ozet_aday
@@ -4929,6 +4929,8 @@ def islem(durum, ad, govde):
             ozet_aday.hesapla(durum, tablo)
         elif ad == "ozetleme_aday_sec":
             ozet_aday.sec(durum, tablo, govde.get("kolon"), bool(govde.get("al")))
+        elif ad == "ozetleme_aday_kapsam":
+            ozet_aday.kapsam_sec(durum, tablo, govde.get("kapsam"))
         elif ad == "ozetleme_aday_sifirla":
             ozet_aday.sifirla(durum, tablo)
         else:

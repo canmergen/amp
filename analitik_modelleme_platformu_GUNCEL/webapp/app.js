@@ -24933,6 +24933,19 @@ function kaynakSayfasiAc(alan, kart) {
             const ab_ = elYap("div", "kts-alt-bas kts-aday-bas");
             ab_.append(elYap("b", "", "Kodun Adayı"), elYap("span", "kts-ozet-bilgi", "Profildeki her kolon, özetleme ailesine göre; dil modeli kullanılmaz."));
             A.appendChild(ab_);
+            if ((ad_.kapsamlar || []).length) {             /* KAPSAM: adayın büyüklüğü (hemen uygulanır; değişken sayısı yanında yazar) */
+                const kp_ = elYap("div", "kts-ozet-kaynak kts-aday-kapsam"), gr_ = elYap("div", "gl-cipler kts-aday-cipler");
+                gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", "Adayın kapsamı");
+                ad_.kapsamlar.forEach(kx => {
+                    const sec_ = kx.kod === ad_.kapsam, b_ = elYap("button", "gl-cip gl-cip-tik" + (sec_ ? " secili" : ""), kx.ad);
+                    b_.type = "button"; b_.disabled = !!mesgul; b_.setAttribute("aria-pressed", sec_ ? "true" : "false"); b_.title = kx.aciklama;
+                    b_.onclick = () => { if (!sec_) iste("ozetleme_aday_kapsam", { kapsam: kx.kod }); };
+                    gr_.appendChild(b_);
+                });
+                const secili_ = ad_.kapsamlar.find(kx => kx.kod === ad_.kapsam);
+                kp_.append(elYap("b", "", "Kapsam"), gr_, elYap("span", "kts-ozet-bilgi", secili_ ? secili_.aciklama : ""));
+                A.appendChild(kp_);
+            }
             const oz_ = elYap("div", "kts-ozet-kaynak kts-aday-ozet");
             oz_.appendChild(elYap("b", "", "Aday"));
             if (!bo.kimlik_var || !ad_.profil) { const c_ = elYap("span", "kts-cip gri kts-aday-yok", "Yok"); c_.title = !bo.kimlik_var ? "Önce tekil kimlik kolonunu seçin (" + bolumNo(t, 4) + ")" : "Önce kimlik içi profili hesaplayın (" + bolumNo(t, 9) + "): aday, hangi kolonların kimlik içinde değiştiğine göre kurulur"; oz_.appendChild(c_); }
@@ -24951,14 +24964,14 @@ function kaynakSayfasiAc(alan, kart) {
                 const sar = elYap("div", "kts-isk-sar kts-oneri-sar");
                 const tb = elYap("table", "dg-tablo kts-oneri-tablo kts-aday-tablo"), hr = elYap("tr"), thd = elYap("thead"), gv = elYap("tbody");
                 ["Kolon", "Kimlik İçinde", "Adayda Ne Olur", "Seçim"].forEach(b_ => hr.appendChild(elYap("th", "", b_)));
-                const RENK_ = { anahtar: "mavi", sabit: "yesil", degisen: "sari", olculmedi: "gri" };
+                const RENK_ = { anahtar: "mavi", sabit: "yesil", degisen: "sari", olculmedi: "gri", ek: "mavi" };
                 ad_.satirlar.forEach(x => {
                     const tr_ = elYap("tr", x.durum === "alinmadi" || x.durum === "uygulanmaz" ? "kts-aday-disi" : "");
                     const tdS = elYap("td", ""), tdM = elYap("td", "kts-oneri-metin kts-aday-ne", x.metin), tdC = elYap("td", "kts-aday-secim");
                     tdS.appendChild(elYap("span", "kts-cip " + (RENK_[x.sinif] || "gri"), x.sinif_adi));
                     if (x.neden) tdM.title = x.neden;
                     if (x.degisir) {
-                        const gr_ = elYap("div", "gl-cipler kts-aday-cipler"); gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", x.ad + " adaya alınsın mı");
+                        const gr_ = elYap("div", "gl-cipler kts-aday-cipler"); gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", (x.etiket || x.ad) + " adaya alınsın mı");
                         [[true, "Alınsın"], [false, "Alınmasın"]].forEach(sc_ => {
                             const sec_ = (x.durum === "alindi") === sc_[0];
                             const b_ = elYap("button", "gl-cip gl-cip-tik" + (sec_ ? " secili" : ""), sc_[1]);
@@ -24968,7 +24981,7 @@ function kaynakSayfasiAc(alan, kart) {
                         });
                         tdC.appendChild(gr_);
                     } else { const c_ = elYap("span", "kts-cip " + (x.durum === "anahtar" ? "mavi" : "gri"), x.durum_adi); c_.title = x.neden || ""; tdC.appendChild(c_); }
-                    tr_.append(elYap("td", "gl-dg-kolon", x.ad), tdS, tdM, tdC);
+                    tr_.append(elYap("td", "gl-dg-kolon", x.etiket || x.ad), tdS, tdM, tdC);
                     gv.appendChild(tr_);
                 });
                 thd.appendChild(hr); tb.append(thd, gv); sar.appendChild(tb); A.appendChild(sar);
@@ -40950,5 +40963,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, notlarAc: typeof notlarAc, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfKontrolHucresi: typeof pfKontrolHucresi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, yzBildirim: typeof yzBildirim, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

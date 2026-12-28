@@ -354,7 +354,9 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
     karsi = dict((k, str(kh[k])) for k in ("kolon", "gonderen", "alici", "kimlik") if kh.get(k)) or None
     return {"on_ek": str(x.get("on_ek") or ""), "boyutlar": boyutlar,
             "capraz": int(birlikte) if birlikte in ("1", "2", "3") else BIRLIKTE_VARSAYILAN,
-            "araliklar": bant_araliklari(gunler, yontem), "karsi": karsi}
+            "araliklar": bant_araliklari(gunler, yontem), "karsi": karsi,
+            # (yalniz genel hesaplanan olcu islevleri: dilimlerle carpilmaz; degisken_uretim.dogrula suzer)
+            "genel": [str(i) for i in _liste(x.get("genel"))][:40]}
 
 
 def referans_tarihi(o):

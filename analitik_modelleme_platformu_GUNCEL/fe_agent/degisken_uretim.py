@@ -311,6 +311,11 @@ def dogrula(ham, kolonlar, adim, ad=""):
     kapsam = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", str(ham.get("kapsam") or ""))).strip()[:300]
     if kapsam:
         tarif["kapsam"] = kapsam
+    # YALNIZ GENEL: bu islevlerin olculeri suzgec dilimleriyle CARPILMAZ (yalniz butun satirlarda, pencere basina hesaplanir).
+    # Degisken sayisini tutmak icin: her dilimde yalniz temel olculer (or. adet, toplam), otekiler bir kez.
+    genel = [i for i in dict.fromkeys(str(x) for x in (ham.get("genel") or [])) if any(o["islev"] == i for o in adim["olculer"])]
+    if genel and boyutlar:
+        tarif["genel"] = genel
     return tarif
 
 
@@ -443,7 +448,13 @@ def _birlesim_sayisi(adim):
 
 def sayi(adim):
     """Uretilecek degisken sayisi (listeyi kurmadan)."""
-    return len(_olculer(adim)) * _birlesim_sayisi(adim) * len(_pencereler(adim))
+    genel = set(adim["tarif"].get("genel") or [])
+    if not genel:
+        return len(_olculer(adim)) * _birlesim_sayisi(adim) * len(_pencereler(adim))
+    # yalniz genel hesaplanan olculer dilimlerle carpilmaz (ozellikler ile AYNI kural)
+    hepsi = _birlesimler(adim)
+    dar = len([secim for secim in hepsi if all(b.get("zorunlu") for b, _d in secim)])
+    return sum(dar if o["islev"] in genel else len(hepsi) for o in _olculer(adim)) * len(_pencereler(adim))
 
 
 def _birlesimler(adim):
@@ -518,10 +529,13 @@ def ozellikler(adim):
     birlesimler, pencereler, cikti = _birlesimler(adim), _pencereler(adim), []
     karsi_k = _karsi_kolonlari(adim)
     ara = {}                    # (tur, suzgec kodlari, pencere kodu, kolon) -> kimlik x karsi taraf duzeyindeki ara degerin kolonu
+    genel = set(tarif.get("genel") or [])
     for o in _olculer(adim):
         islev, okod, okod_tam = o["islev"], _olcu_kodu(o, adim), _olcu_kodu(o, adim, asil["kolon"])
         ara_tur = {"kt_enb": "A", "kt_tekrar": "A", "kt_top": "P", "kt_karsi": "K", "sonuncu": "S"}.get(islev)
         for secim in birlesimler:
+            if islev in genel and any(not b.get("zorunlu") for b, _d in secim):
+                continue                # yalniz genel olcu: zorunlu olmayan dilimle carpilmaz
             kodlar = [d["kod"] for _b, d in secim]
             kodlar_tam = [asil["dilim"].get(x, x) for x in kodlar]
             kimde = " ve ".join(_dilim_metni(b, d) for b, d in secim)
