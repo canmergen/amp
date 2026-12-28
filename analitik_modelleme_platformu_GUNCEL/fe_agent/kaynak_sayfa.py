@@ -2613,7 +2613,8 @@ def soy_adimlari(t):
 
 def tablo_soyu(veri):
     """Sayfadaki URETILEN tablolar, sayfadaki sirayla:
-    [{"ad", "gorunen", "kaynak": {"ad", "gorunen", "satir", "sayfada"}, "ekler": [soy_ekleri ogesi + "gorunen", "sayfada"],
+    [{"ad", "gorunen", "kaynak": {"ad", "gorunen", "satir", "kolon", "sayfada"}, "elenen" (uretilen tabloya gecmeyen kaynak
+      kolonlar; bilinmiyorsa None), "cikan" (cikarilan satir; bilinmiyorsa None), "ekler": [soy_ekleri ogesi + "gorunen", "sayfada"],
       "adimlar" (soy_adimlari; «ekle» adiminda ayrica "gorunen"), "filtre", "yeni_kolonlar", "ozet_kimlik", "satir", "zaman"}]
     Ekler tablo yazilirken kaydedilen tanimdan okunur (sade_kaynak["ekle"]); eski kayitta yoksa kaynagin SIMDIKI hazirlik
     adimlarindan (o zamandan beri degismis olabilir)."""
@@ -2646,14 +2647,30 @@ def tablo_soyu(veri):
         alinan = set(k for e in ekler for k in e.get("kolonlar") or [])
         def sayi(v):
             return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+        ozetli = bool(sk.get("ozet_kimlik"))
+        # ELENEN KOLONLAR: kaynagin veri setindeki kolonlarindan uretilen tabloya GECMEYENLER (yazilirken kaydedilen; eski
+        # kayitta iki tablonun SIMDIKI kolonlarindan). Ozetlenmis tabloda kolonlar ozet degiskenine donustugu icin yazilmaz.
+        if ozetli:
+            elenen, kaynak_kolon = None, None
+        elif isinstance(sk.get("elenen"), list):
+            elenen, kaynak_kolon = [str(k) for k in sk["elenen"]], sayi(sk.get("kaynak_kolon"))
+        else:
+            kalan = set(_tum_kolonlar(t))
+            elenen = [k for k in _tum_kolonlar(kt) if k not in kalan] if kalan and _tum_kolonlar(kt) else None
+            kaynak_kolon = len(_tum_kolonlar(kt)) or None
+        kaynak_satir = sayi((kt.get("ozet") or {}).get("satir"))
+        satir = sayi(sk.get("satir")) if sayi(sk.get("satir")) is not None else sayi(sv.get("satir")) if sv else sayi((t.get("ozet") or {}).get("satir"))
+        # CIKAN SATIR: kaynagin satiri - yazilan satir. Baska tablodan kolon almak satir COGALTMAZ (oteki tabloda eslesme
+        # kolonlari tekil degilse is hata verir), bu yuzden fark tam olarak cikarilan satirdir; ozetlenmis tabloda yazilmaz.
+        cikan = kaynak_satir - satir if not ozetli and kaynak_satir is not None and satir is not None and kaynak_satir >= satir else None
         cikti.append({"ad": ad, "gorunen": gorunen_ad(ad),
-                      "kaynak": {"ad": kaynak, "gorunen": gorunen_ad(kaynak), "satir": sayi((kt.get("ozet") or {}).get("satir")), "sayfada": kaynak in tablolar},
+                      "kaynak": {"ad": kaynak, "gorunen": gorunen_ad(kaynak), "satir": kaynak_satir, "kolon": kaynak_kolon, "sayfada": kaynak in tablolar},
+                      "elenen": elenen, "cikan": cikan,
                       "ekler": [dict(e, gorunen=gorunen_ad(e["tablo"]), sayfada=e["tablo"] in tablolar) for e in ekler if isinstance(e, dict) and e.get("tablo")],
                       "adimlar": adimlar,
                       "filtre": str(sk.get("filtre_metin") or ""), "yeni_kolonlar": [k for k in (sk.get("turet") or []) if k not in alinan],
                       "ozet_kimlik": list(sk.get("ozet_kimlik") or []),
-                      "satir": sayi(sk.get("satir")) if sayi(sk.get("satir")) is not None else sayi(sv.get("satir")) if sv else sayi((t.get("ozet") or {}).get("satir")),
-                      "zaman": sk.get("zaman")})
+                      "satir": satir, "zaman": sk.get("zaman")})
     return cikti
 
 
@@ -2703,6 +2720,8 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
                              "turet": [x["ad"] for x in kayit.get("turet") or []],
                              # (SOY: baska tablolardan alinan kolonlar yazildigi andaki tanimiyla; yazilan satir sayisi)
                              "ekle": soy_ekleri(kayit.get("turet") or []), "satir": kayit.get("satir"), "adimlar": soy_adimlari(kaynak),
+                             # (kaynagin veri setindeki kolonlarindan URETILEN tabloya GECMEYENLER ve kaynagin kolon sayisi)
+                             "elenen": [k for k in _tum_kolonlar(kaynak) if k not in set(ts.get("kolonlar") or [])], "kaynak_kolon": len(_tum_kolonlar(kaynak)),
                              "ozet_kimlik": list(kayit.get("ozet_kimlik") or []) if kayit.get("ozet") else []}
         acik = ts.setdefault("aciklama", {})
         for k, v in (kaynak.get("aciklama") or {}).items():          # ortak kolonlar: kaynagin aciklamasi (ustune yazilmaz)

@@ -834,32 +834,71 @@ def calisma_semasi(durum, calisma=""):
 # Dil modeli YOK: tablolar, adimlar, eslesme kolonlari ve satir sayilari kayittan okunur. Cizim bir AKIS SEMASIDIR (not
 # degil); her uretilen tablo bir CERCEVEDIR ve yukaridan asagi okunur:
 #   TABLO  = egik kenarli kutu (girdi / cikti)      : ana tablo (ustte), kolonu alinan tablo (sagda), uretilen tablo (altta)
-#   ISLEM  = dikdortgen                              : yeni kolon, eslesme (hangi kolonlarla, hangi kolonlar alindi), ozetleme
+#   ISLEM  = dikdortgen                              : kolon eleme (kac kolon, adlari), yeni kolon, eslesme (hangi kolonlarla,
+#                                                      hangi kolonlar alindi), ozetleme
 #   SORU   = eskenar dortgen                         : filtre kosulu / «karşılığı var mı?»; «Evet» asagi devam eder,
-#                                                      «Hayır» saga «Satır çıkarılır» (kesik cizgili elips) gider
+#                                                      «Hayır» saga cikarilan satirlara (kesik cizgili elips) gider. CIKAN
+#                                                      SATIR = kaynagin satiri - yazilan satir (kod hesaplar): satir cikaran
+#                                                      TEK adim varsa elipste, birden coksa uretilen tabloda «Toplam» diye
 # Adimlar UYGULANDIGI SIRADADIR. RENK: sema siyah cizgilidir; yalniz URETILEN tablo kurumun kirmizisiyla doludur.
 # Calismanin TEK akis tahtasi vardir (kimligi sayfa kaydinda, kullanici bazinda): dugmeye her basista AYNI tahta yenilenir;
 # onceki cizim surum olarak saklanir.
 # ---------------------------------------------------------------------------------------------------------------------
 TA_G, TA_YAN_G, TA_ARA_X, TA_ARA_Y, TA_PAY, TA_BOY = 440.0, 320.0, 200.0, 56.0, 40.0, 14
-TA_HARF, TA_KARO_HARF, TA_YAN_HARF = 46, 26, 32
+TA_HARF_PX = 9.5                # (sekil icindeki 14 piksellik yazida BUYUK harf / rakam / alt cizgi basina en cok genislik)
+TA_IC = {"paralel": 0.66, "karo": 0.68, "elips": 0.68}      # (sekil icinde yaziya kalan genislik orani; ekrandaki ttIcKutu ile ayni)
 TA_AD = "Tablo Akışı"
 TA_LEJANT = (("paralel", "Tablo"), ("kutu", "İşlem"), ("karo", "Soru"))
+TA_AD_PAY = 40                  # (kolon adlari listesi sekil metninin sinirina bu kadar harf kala kesilir: «(+N kolon daha)» sigsin)
 
 
 def _binlik(n):
     return "{:,}".format(int(n)).replace(",", ".")
 
 
-def _ta_yuk(metin, harf, en_az, ek=34.0):
-    return float(max(en_az, int(_satir_say(metin, harf) * TA_BOY * 1.35 + ek)))
+def _ta_yuzde(pay, payda):
+    """«yüzde 94,2» (kod hesaplar). 0 ile 100 arasindaki bir oran yuvarlamayla 0 ya da 100 GORUNMEZ."""
+    if not payda:
+        return ""
+    oran = 100.0 * pay / payda
+    if 0 < pay < payda:
+        oran = min(99.9, max(0.1, oran))
+    return "yüzde %s" % ("%.1f" % oran).replace(".", ",")
+
+
+def _ta_ic(tur, g):
+    """Seklin icinde yaziya kalan genislik (piksel)."""
+    return g * TA_IC[tur] if tur in TA_IC else g - 16.0
+
+
+def _ta_yuk(metin, tur, g, en_az, ek=34.0):
+    """Metnin sigacagi sekil yuksekligi (satir sayisi koddan; temkinli: harf basina TA_HARF_PX)."""
+    return float(max(en_az, int(_satir_say(metin, max(8, int(_ta_ic(tur, g) / TA_HARF_PX))) * TA_BOY * 1.35 + ek)))
+
+
+def _ta_adlar(adlar, sinir):
+    """Kolon adlari virgulle; sigmayanlar «(+N kolon daha)» diye sayilir (ad YARIM kesilmez)."""
+    cikti, uz = [], 0
+    for n, ad in enumerate(adlar):
+        if uz + len(ad) + 2 > sinir and cikti:
+            return ", ".join(cikti) + " (+%s kolon daha)" % _binlik(len(adlar) - n)
+        cikti.append(ad)
+        uz += len(ad) + 2
+    return ", ".join(cikti)
 
 
 def tablo_akisi_semasi(soy, ad=""):
-    """Tablo soyundan (kaynak_sayfa.tablo_soyu) AKIS SEMASI (bkz. yukaridaki aciklama). Doner: calisma_semasi ile ayni bicim."""
+    """Tablo soyundan (kaynak_sayfa.tablo_soyu) AKIS SEMASI (bkz. yukaridaki aciklama). Doner: calisma_semasi ile ayni bicim.
+    TABLO ADI SATIRA BOLUNMEZ: kolonlarin genisligi en uzun tablo adina gore buyur (butun cerceveler ayni genislikte)."""
     kim = lambda: uuid.uuid4().hex[:10]     # noqa: E731
-    x0, x1 = TA_PAY, TA_PAY + TA_G + TA_ARA_X
-    G = x1 + TA_YAN_G + TA_PAY
+    ek_adi = lambda a: a.get("gorunen") or str(a.get("tablo") or "").split(".")[-1]      # noqa: E731
+    ana_adlar = [x for s_ in soy for x in (s_["kaynak"]["gorunen"], s_["gorunen"])]
+    yan_adlar = [ek_adi(a) for s_ in soy for a in s_.get("adimlar") or [] if a.get("tur") == "ekle"]
+    en_uzun = lambda adlar: max([len(str(x)) for x in adlar] or [0])        # noqa: E731
+    GA = float(max(TA_G, int(en_uzun(ana_adlar + yan_adlar) * TA_HARF_PX / TA_IC["paralel"]) + 24))     # (ana kolon: soruda ek tablonun adi da yazar)
+    GY = float(max(TA_YAN_G, int(en_uzun(yan_adlar) * TA_HARF_PX / TA_IC["paralel"]) + 24))
+    x0, x1 = TA_PAY, TA_PAY + GA + TA_ARA_X
+    G = x1 + GY + TA_PAY
     ogeler, oklar, cerceveler = [], [], []
     ogeler.append({"id": kim(), "tur": "yazi", "renk": "siyah", "x": TA_PAY, "y": 0.0, "metin": ("%s · %s" % (ad, TA_AD)) if ad else TA_AD, "boy": 32})
     # (sekillerin ne anlama geldigi: basligin altinda, yan yana)
@@ -869,7 +908,7 @@ def tablo_akisi_semasi(soy, ad=""):
     y, sekil_say = 190.0, 0
 
     def sekil(tur, x, y_, g, h, metin, **bicim):
-        o = dict({"id": kim(), "tur": tur, "renk": "siyah", "kalin": 2, "dolgu": False, "x": x, "y": y_, "g": g, "h": h, "metin": metin, "boy": TA_BOY}, **bicim)
+        o = dict({"id": kim(), "tur": tur, "renk": "siyah", "kalin": 2, "dolgu": False, "x": x, "y": y_, "g": g, "h": h, "metin": metin[:METIN_EN_UZUN[tur]], "boy": TA_BOY}, **bicim)
         ogeler.append(o)
         return o["id"]
 
@@ -882,19 +921,32 @@ def tablo_akisi_semasi(soy, ad=""):
     for s_ in soy:
         ust = y
         cy = ust + TA_PAY + 24.0
-        satir = lambda n: ("\n%s satır" % _binlik(n)) if n is not None else ""      # noqa: E731
-        onceki = sekil("paralel", x0, cy, TA_G, 80.0, s_["kaynak"]["gorunen"] + satir(s_["kaynak"].get("satir")))
+        adimlar = s_.get("adimlar") or []
+        kaynak_satir, cikan = s_["kaynak"].get("satir"), s_.get("cikan")
+        # SATIR CIKARAN adimlar (filtre + «karşılığı olmayan satır çıkar»). Tek adim varsa cikan satirin TAMAMI onundur ve
+        # «Hayır»in ucunda yazar; birden cok adim varsa adim basina sayi yoktur: toplam, uretilen tablonun kutusunda yazar.
+        cikaran = sum(1 for a in adimlar if a.get("tur") == "filtre" or (a.get("tur") == "ekle" and a.get("yalniz_eslesen")))
+        cikan_metin = ("%s satır çıkarıldı" % _binlik(cikan) + ("\n(%s)" % _ta_yuzde(cikan, kaynak_satir) if kaynak_satir else "")) if cikan is not None else ""
+        bilgi = [x for x in ("%s satır" % _binlik(kaynak_satir) if kaynak_satir is not None else "",
+                             "%s kolon" % _binlik(s_["kaynak"]["kolon"]) if s_["kaynak"].get("kolon") else "") if x]
+        metin = s_["kaynak"]["gorunen"] + ("\n" + " · ".join(bilgi) if bilgi else "")
+        if not any(a.get("tur") == "filtre" for a in adimlar):
+            metin += "\nKendi filtresi: Yok"
+        h = _ta_yuk(metin, "paralel", GA, 80.0)
+        onceki = sekil("paralel", x0, cy, GA, h, metin)
         etiket = ""                                     # (bir sonraki asagi okun yazisi: sorudan cikiyorsa «Evet»)
-        cy += 80.0 + TA_ARA_Y
+        cy += h + TA_ARA_Y
         sekil_say += 1
 
-        def soru(metin, cikis):
-            """Eskenar dortgen + saginda «Satır çıkarılır»; akis «Evet» ile asagi surer."""
+        def soru(metin):
+            """Eskenar dortgen + saginda cikarilan satirlar; akis «Evet» ile asagi surer."""
             nonlocal onceki, etiket, cy, sekil_say
-            h = _ta_yuk(metin, TA_KARO_HARF, 130.0, 86.0)
-            d = sekil("karo", x0, cy, TA_G, h, metin)
+            h = _ta_yuk(metin, "karo", GA, 130.0, 86.0)
+            d = sekil("karo", x0, cy, GA, h, metin)
             ok(onceki, d, etiket)
-            c = sekil("elips", x1, cy + (h - 70.0) / 2.0, TA_YAN_G, 70.0, cikis, renk="gri", cizgi="kesik")
+            cikis = cikan_metin if cikaran == 1 and cikan_metin else "Satır çıkarılır"
+            hc = _ta_yuk(cikis, "elips", GY, 70.0, 40.0)
+            c = sekil("elips", x1, cy + (h - hc) / 2.0, GY, hc, cikis, renk="siyah" if cikis != "Satır çıkarılır" else "gri", cizgi="kesik")      # (sayi yazan okunur olsun)
             ok(d, c, "Hayır")
             onceki, etiket = d, "Evet"
             cy += h + TA_ARA_Y
@@ -902,38 +954,48 @@ def tablo_akisi_semasi(soy, ad=""):
 
         def islem(metin):
             nonlocal onceki, etiket, cy, sekil_say
-            h = _ta_yuk(metin, TA_HARF, 76.0)
-            k = sekil("kutu", x0, cy, TA_G, h, metin)
+            h = _ta_yuk(metin, "kutu", GA, 76.0)
+            k = sekil("kutu", x0, cy, GA, h, metin)
             ok(onceki, k, etiket)
             onceki, etiket = k, ""
             sekil_say += 1
+            cy += h + TA_ARA_Y
             return k, h
-        for a in s_.get("adimlar") or []:
+        # KOLON ELEME (adimlardan once): kaynagin kolonlarindan uretilen tabloya gecmeyenler; kac tane ve adlari
+        elenen = s_.get("elenen")
+        if elenen is not None:
+            if elenen:
+                bas = "Elenen kolon: %s%s" % (_binlik(len(elenen)), " (%s kolondan)" % _binlik(s_["kaynak"]["kolon"]) if s_["kaynak"].get("kolon") else "")
+                islem(bas + "\n" + _ta_adlar(elenen, METIN_EN_UZUN["kutu"] - len(bas) - 1 - TA_AD_PAY))
+            else:
+                islem("Elenen kolon: Yok")
+        for a in adimlar:
             if a.get("tur") == "kolon":
                 islem("Yeni kolon: %s%s" % (a["ad"], ("\n" + a["metin"][:160]) if a.get("metin") else ""))
-                cy += ogeler[-1]["h"] + TA_ARA_Y
             elif a.get("tur") == "ekle":
                 esleme = ", ".join("%s = %s" % (x, z) for x, z in a.get("anahtar") or [])
                 metin = "Eşleme: %s\nAlınan kolonlar: %s" % (esleme or "Yok", ", ".join(a.get("kolonlar") or []) or "Yok")
                 if not a.get("yalniz_eslesen"):
                     metin += "\nKarşılığı olmayan satırda alınan kolonlar boş kalır"
+                ust_ = cy
                 k, h = islem(metin)
-                ek_ad = a.get("gorunen") or str(a.get("tablo") or "").split(".")[-1]
-                e = sekil("paralel", x1, cy + (h - 70.0) / 2.0, TA_YAN_G, 70.0, ek_ad)
+                e = sekil("paralel", x1, ust_ + (h - 70.0) / 2.0, GY, 70.0, ek_adi(a))
                 ok(e, k)
                 sekil_say += 1
-                cy += h + TA_ARA_Y
                 if a.get("yalniz_eslesen"):
-                    soru("%s tablosunda karşılığı var mı?" % ek_ad, "Satır çıkarılır")
+                    soru("%s tablosunda karşılığı var mı?" % ek_adi(a))
             elif a.get("tur") == "filtre":
-                soru("Filtre: %s" % str(a.get("metin") or "")[:220], "Satır çıkarılır")
+                soru("Filtre: %s" % str(a.get("metin") or "")[:220])
         if s_.get("ozet_kimlik"):
             islem("%s başına tek satıra özetlenir" % " + ".join(s_["ozet_kimlik"]))
-            cy += ogeler[-1]["h"] + TA_ARA_Y
-        son = sekil("paralel", x0, cy, TA_G, 84.0, s_["gorunen"] + satir(s_.get("satir")), renk="kirmizi", kalin=3, dolgu=True, zemin="kirmizi")
+        metin = s_["gorunen"] + (("\n%s satır" % _binlik(s_["satir"])) if s_.get("satir") is not None else "")
+        if cikaran > 1 and cikan is not None:
+            metin += "\nToplam %s" % cikan_metin.replace("\n", " ")
+        h = _ta_yuk(metin, "paralel", GA, 84.0)
+        son = sekil("paralel", x0, cy, GA, h, metin, renk="kirmizi", kalin=3, dolgu=True, zemin="kirmizi")
         ok(onceki, son, etiket)
         sekil_say += 1
-        alt = cy + 84.0 + TA_PAY
+        alt = cy + h + TA_PAY
         cad = "%s nasıl oluştu" % s_["gorunen"]
         cerceveler.append({"id": kim(), "tur": "cerceve", "renk": "gri", "kalin": 2, "x": 0.0, "y": ust, "g": G, "h": alt - ust,
                            "metin": cad if len(cad) <= CERCEVE_AD_UZUN else cad[:CERCEVE_AD_UZUN - 1].rstrip() + "…"})

@@ -23474,68 +23474,6 @@ function kaynakSayfasiAc(alan, kart) {
     sekmeBar.hidden = true;
     const sekmeDugme = {};          /* tablo adı ya da BIR -> düğme */
     const sekmeSec = ad => { secili = ad; ciz(); };
-    /* TABLO SOYU BLOĞU: seçili sekmeden AŞAĞI UZANAN, ona BAĞLI blok (sekmenin altında, sekmeyle AYNI soldan başlar; zemini
-       sekmenin açık tonu, çerçevesi sekmenin rengi). Seçili tablo ÜRETİLDİYSE içinde kaynak tabloları AYRI AYRI, sekme gibi
-       tıklanabilir kutular olarak yan yana durur (ana tablo sekmenin renginde çerçeveli; aralarında «+»); KAYNAKSA ondan
-       üretilen tablolar. Kutuya basınca o tablonun sekmesine gidilir. Sonda «Tablo Akışını Çiz»: bütün üretilen tabloların
-       nasıl oluştuğu Tasarım Tahtası'nda AKIŞ ŞEMASI olarak çizilir (çalışmanın TEK akış tahtası; her basışta yenilenir,
-       önceki çizim sürüm olarak kalır). Soy yoksa blok çıkmaz. */
-    const soyEl = elYap("div", "kts-soy"); soyEl.hidden = true;
-    const soyDurum = { mesgul: false, hata: "" };
-    /* (blok seçili sekmenin HİZASINDA durur; sağdan taşacaksa sola kayar. Sekmeler taşınınca / pencere değişince yeniden) */
-    const soyYerlestir = () => {
-        const sd = sekmeDugme[secili], blok = soyEl.firstElementChild;
-        if (soyEl.hidden || !sd || !blok) return;
-        const a = sd.getBoundingClientRect(), c = soyEl.getBoundingClientRect(), oran = soyEl.offsetWidth ? c.width / soyEl.offsetWidth : 1;
-        blok.style.minWidth = Math.round(a.width / (oran || 1)) + "px";
-        blok.style.marginLeft = "0px";
-        const sol = Math.max(0, Math.min((a.left - c.left) / (oran || 1), soyEl.clientWidth - blok.offsetWidth));
-        blok.style.marginLeft = Math.round(sol) + "px";
-    };
-    window.addEventListener("resize", () => { if (!kapandi) soyYerlestir(); });
-    const soyCiz = () => {
-        const t_ = secili && secili !== BIR ? (veri.tablolar || []).find(x => x.ad === secili) : null, soy_ = t_ && t_.soy;
-        const var_ = !!soy_ && !!((soy_.kaynaklar || []).length || (soy_.uretilenler || []).length);
-        const imza = JSON.stringify([secili, var_ ? soy_ : null, soyDurum, Object.keys(sekmeDugme)]);
-        soyEl.hidden = !var_;
-        if (soyEl.dataset.imza === imza) { soyYerlestir(); return; }
-        soyEl.dataset.imza = imza; soyEl.textContent = "";
-        if (!var_) return;
-        const blok = elYap("div", "kts-soy-blok");
-        const git = (x, sinif, ipucu) => {
-            const acik_ = !!sekmeDugme[x.ad], c_ = elYap(acik_ ? "button" : "span", "kts-soy-sekme " + sinif, x.gorunen || x.ad);
-            if (acik_) { c_.type = "button"; c_.onclick = () => sekmeSec(x.ad); }
-            c_.title = ipucu + (acik_ ? ". Tıklayın: bu tablonun sekmesine gidilir" : ". Bu tablo sayfada değil");
-            return c_;
-        };
-        const grup = (baslik, sinif) => { const g_ = elYap("div", "kts-soy-grup " + sinif); g_.appendChild(elYap("span", "kts-soy-bas", baslik)); blok.appendChild(g_); return g_; };
-        if ((soy_.kaynaklar || []).length) {
-            const g_ = grup("Şunlardan üretildi", "kts-soy-kaynak");
-            soy_.kaynaklar.forEach((x, i) => {
-                if (i) g_.appendChild(elYap("span", "kts-soy-arti", "+"));
-                g_.appendChild(git(x, x.rol === "ana" ? "kts-soy-ana" : "kts-soy-ek", x.rol === "ana" ? "Ana tablo: satırlar bu tablodan geldi" : "Bu tablodan kolon alındı"));
-            });
-        }
-        if ((soy_.uretilenler || []).length) {
-            const g_ = grup("Bundan üretilen", "kts-soy-uretilen");
-            soy_.uretilenler.forEach(x => g_.appendChild(git(x, "kts-soy-urun", "Bu tablo kullanılarak üretildi")));
-        }
-        const ab_ = elYap("button", "dg-toplu-btn kts-soy-ciz", soyDurum.mesgul ? "Çiziliyor" : "Tablo Akışını Çiz");
-        ab_.type = "button"; ab_.disabled = soyDurum.mesgul;
-        ab_.title = "Hangi tabloya hangi eşleme, eleme ve filtre uygulanıp hangi tablonun oluştuğu Tasarım Tahtası'nda akış şeması olarak çizilir. Bu çalışmanın tek akış tahtası vardır: her basışta yenilenir, önceki çizim sürüm olarak kalır";
-        ab_.onclick = () => {
-            soyDurum.mesgul = true; soyDurum.hata = ""; soyCiz();
-            ttIstek("tablo_akisi", { calisma: OTURUM_ID }).then(j => {
-                soyDurum.mesgul = false;
-                if (j && j.tamam && j.akis && j.akis.id) { soyCiz(); if (j.acik) ttAcikKoy(j.acik); TT.bekleyenAc = j.akis.id; TT.bekleyenSigdir = true; sayfaAc("tasarim"); }
-                else { soyDurum.hata = (j && j.hata) || "Sunucu cevap vermedi."; soyCiz(); }
-            }).catch(() => { soyDurum.mesgul = false; soyDurum.hata = "Sunucuya ulaşılamadı; yeniden deneyin."; soyCiz(); });
-        };
-        blok.appendChild(ab_);
-        if (soyDurum.hata) blok.appendChild(elYap("span", "kts-cip kirmizi kts-soy-hata", soyDurum.hata));
-        soyEl.appendChild(blok);
-        soyYerlestir();
-    };
     const sekmeYap = (ad, etiket, ipucu) => {
         const b_ = elYap("button", "dg-sekme kts-sekme", "");
         b_.type = "button";
@@ -23572,7 +23510,7 @@ function kaynakSayfasiAc(alan, kart) {
             b_.addEventListener("keydown", e => {
                 if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
                 e.preventDefault();
-                const s_ = sekmeSirasi(), i_ = s_.indexOf(ad), j_ = i_ + (e.key === "ArrowLeft" ? -1 : 1);
+                const s_ = sekmeSirasi().filter(a => a === ad || !sekmeDugme[a].hidden), i_ = s_.indexOf(ad), j_ = i_ + (e.key === "ArrowLeft" ? -1 : 1);       /* (grubun içinde duran kaynak tablonun gizli sekmesi atlanır) */
                 if (i_ < 0 || j_ < 0 || j_ >= s_.length) return;
                 sekmeTasi(ad, s_[j_], e.key === "ArrowRight");
                 b_.focus();
@@ -23606,12 +23544,83 @@ function kaynakSayfasiAc(alan, kart) {
         if (i_ < 0) return;
         s_.splice(i_ + (sonra ? 1 : 0), 0, ad);
         if (JSON.stringify(s_) === JSON.stringify(once_)) return;
-        s_.forEach(a => sekmeBar.insertBefore(sekmeDugme[a], birDugme));
+        s_.forEach(a => sekmeBar.insertBefore(sekmeYuva(a), akisKap));
         istek("tablo_sirala", { sira: s_, sessiz: 1 });
     };
     const birDugme = sekmeYap(BIR, "Birleştirme", "Tablolar burada adım adım birleştirilir");
     birDugme.classList.add("kts-sekme-bir");
     sekmeBar.appendChild(birDugme);         /* tablo sekmeleri bunun ÖNÜNE eklenir: Birleştirme hep en sonda */
+
+    /* ÜRETİLEN TABLONUN SEKMESİ BİR GRUPTUR: üstte tablonun adı (sekmenin kendisi), HEMEN ALTINDA üretildiği kaynak tablolar
+       ayrı ayrı, tıklanabilir küçük sekmeler halinde yan yana (ilki ana tablo, sonrakiler kolonu alınan tablolar). Grubun
+       içinde duran kaynak tablonun çubukta AYRICA sekmesi olmaz (gizlenir); aynı kaynak birden çok üretilen tabloda
+       kullanıldıysa HER grubun içinde yer alır. Grup seçili değilken öbür sekmeler gibi soluktur; seçiliyken (üretilen
+       tablo ya da içindeki bir kaynak açıkken) üstü koyu kırmızı, içindeki kaynaklar açık kırmızıdır; açık olan kaynak
+       beyazdır. Çubuğun yüksekliği seçime göre DEĞİŞMEZ (sayfa kaymaz). Sürükleyerek sıralamada grup tek parça taşınır.
+       «Tablo Akışını Çiz» (çubuğun sağında, «Birleştirme»nin yanında; üretilen tablo varsa görünür): bütün üretilen tabloların
+       nasıl oluştuğu Tasarım Tahtası'nda AKIŞ ŞEMASI olarak çizilir (çalışmanın TEK akış tahtası; her basışta yenilenir,
+       önceki çizim sürüm olarak kalır). */
+    const grupEl = {};                      /* üretilen tablo → { kap, alt, imza } */
+    let seciliGrup = "";                    /* açık kaynak tablo HANGİ grubun içinden seçildi (aynı kaynak iki grupta olabilir) */
+    const sekmeYuva = ad => (grupEl[ad] ? grupEl[ad].kap : sekmeDugme[ad]);
+    const akisKap = elYap("div", "kts-akis"); akisKap.hidden = true;
+    const akisHata = elYap("span", "kts-cip kirmizi kts-akis-hata", ""); akisHata.hidden = true;
+    const akisDugme = elYap("button", "dg-toplu-btn kts-akis-ciz", "Tablo Akışını Çiz");
+    akisDugme.type = "button";
+    akisDugme.title = "Hangi tabloya hangi eleme, eşleme ve filtre uygulanıp hangi tablonun oluştuğu Tasarım Tahtası'nda akış şeması olarak çizilir. Bu çalışmanın tek akış tahtası vardır: her basışta yenilenir, önceki çizim sürüm olarak kalır";
+    akisDugme.onclick = () => {
+        const bitir = hata => { akisDugme.disabled = false; akisDugme.textContent = "Tablo Akışını Çiz"; akisHata.textContent = hata || ""; akisHata.hidden = !hata; };
+        akisDugme.disabled = true; akisDugme.textContent = "Çiziliyor"; akisHata.hidden = true;
+        ttIstek("tablo_akisi", { calisma: OTURUM_ID }).then(j => {
+            if (j && j.tamam && j.akis && j.akis.id) { bitir(""); if (j.acik) ttAcikKoy(j.acik); TT.bekleyenAc = j.akis.id; TT.bekleyenSigdir = true; sayfaAc("tasarim"); }
+            else bitir((j && j.hata) || "Sunucu cevap vermedi.");
+        }).catch(() => bitir("Sunucuya ulaşılamadı; yeniden deneyin."));
+    };
+    akisKap.append(akisHata, akisDugme);
+    sekmeBar.insertBefore(akisKap, birDugme);
+    const grupCiz = () => {
+        const tablolar = veri.tablolar || [], bul = ad => tablolar.find(x => x.ad === ad);
+        const uretilen = tablolar.filter(t => sekmeDugme[t.ad] && t.soy && (t.soy.kaynaklar || []).length), uAd = uretilen.map(t => t.ad), icte = {};
+        Object.keys(grupEl).forEach(ad => { if (uAd.indexOf(ad) < 0) {             /* artık üretilen tablo değil: sekme grubundan çıkar */
+            if (sekmeDugme[ad]) sekmeBar.insertBefore(sekmeDugme[ad], grupEl[ad].kap);
+            grupEl[ad].kap.remove(); delete grupEl[ad];
+        } });
+        uretilen.forEach(t => {
+            let g_ = grupEl[t.ad];
+            if (!g_) {
+                g_ = grupEl[t.ad] = { kap: elYap("div", "kts-sekme-grup"), alt: elYap("div", "kts-sekme-alt"), imza: "" };
+                g_.kap.dataset.tablo = t.ad;
+                sekmeBar.insertBefore(g_.kap, sekmeDugme[t.ad]);
+                g_.kap.append(sekmeDugme[t.ad], g_.alt);
+            }
+            const kaynaklar = t.soy.kaynaklar.map(x => { const kt = bul(x.ad); return { ad: x.ad, rol: x.rol, acik: !!kt, etiket: kt ? kisaAd(kt) : (x.gorunen || x.ad), tam: kt ? gorunenAd(kt) : (x.gorunen || x.ad) }; });
+            kaynaklar.forEach(x => { if (x.acik && uAd.indexOf(x.ad) < 0) icte[x.ad] = 1; });
+            const imza = JSON.stringify(kaynaklar);
+            if (g_.imza !== imza) {
+                g_.imza = imza; g_.alt.textContent = "";
+                kaynaklar.forEach(x => {
+                    const c_ = elYap(x.acik ? "button" : "span", "kts-sekme-kaynak " + (x.rol === "ana" ? "kts-kaynak-ana" : "kts-kaynak-ek"), x.etiket);
+                    c_.dataset.tablo = x.ad;
+                    c_.title = x.tam + " · " + (x.rol === "ana" ? "ana tablo: satırlar bu tablodan geldi" : "bu tablodan kolon alındı") + (x.acik ? "" : " · bu tablo sayfada değil");
+                    if (x.acik) { c_.type = "button"; c_.setAttribute("role", "tab"); c_.onclick = () => { seciliGrup = t.ad; sekmeSec(x.ad); }; }
+                    g_.alt.appendChild(c_);
+                });
+            }
+        });
+        /* grubun içinde duran kaynak tablonun çubukta ayrıca sekmesi olmaz */
+        Object.keys(sekmeDugme).forEach(ad => { if (ad !== BIR) sekmeDugme[ad].hidden = !!icte[ad]; });
+        /* HANGİ GRUP SEÇİLİ: üretilen tablo açıksa kendi grubu; kaynak açıksa içinden seçildiği grup (yoksa onu içeren ilk grup) */
+        const icerir = ad => !!grupEl[ad] && Array.from(grupEl[ad].alt.children).some(c => c.dataset.tablo === secili && c.tagName === "BUTTON");
+        if (grupEl[secili]) seciliGrup = secili;
+        else if (!icerir(seciliGrup)) seciliGrup = uAd.find(icerir) || "";
+        uAd.forEach(ad => {
+            const etkin = ad === seciliGrup;
+            grupEl[ad].kap.classList.toggle("kts-grup-etkin", etkin);
+            Array.from(grupEl[ad].alt.children).forEach(c => { const sc = etkin && c.dataset.tablo === secili; c.classList.toggle("secili", sc); if (c.tagName === "BUTTON") c.setAttribute("aria-selected", sc ? "true" : "false"); });
+        });
+        akisKap.hidden = !uAd.length;
+        sekmeBar.classList.toggle("kts-sekmeler-akisli", !!uAd.length);
+    };
 
     /* ---- BİRLEŞTİRME sekmesi. VERİ TOPLAMA, SÖZLÜK VE BİRLEŞTİRME YALNIZ BU SAYFADA: ayrı «Kaynak Sözlükleri» ve
        «Birleştirme Planı» adımları yok. Dört numaralı bölüm: 01 Eklenen Tablolar, 02 İskelet, 03 Adımlar (düzeltme,
@@ -23777,7 +23786,7 @@ function kaynakSayfasiAc(alan, kart) {
     };
 
     const govde = elYap("div", "kts-govde");
-    govde.append(hataEl, ekle, sunucuKutu, tarifKutu, sekmeBar, soyEl, bos, liste, birPanel);
+    govde.append(hataEl, ekle, sunucuKutu, tarifKutu, sekmeBar, bos, liste, birPanel);
     sayfa.append(ust, govde);
 
     /* ---- sunucu ---- */
@@ -28995,6 +29004,7 @@ function kaynakSayfasiAc(alan, kart) {
         Object.keys(kartlar).forEach(ad => { if (adlar.indexOf(ad) < 0) {
             kartlar[ad].kok.remove(); delete kartlar[ad]; delete kol[ad]; delete gorunum[ad]; delete onz[ad]; delete kolIstenen[ad];
             if (sekmeDugme[ad]) { sekmeDugme[ad].remove(); delete sekmeDugme[ad]; }
+            if (grupEl[ad]) { grupEl[ad].kap.remove(); delete grupEl[ad]; }
         } });
         if (bekleyenSecim && adlar.indexOf(bekleyenSecim) >= 0) { secili = bekleyenSecim; bekleyenSecim = ""; }
         if (secili !== BIR && adlar.indexOf(secili) < 0) secili = adlar.length ? adlar[0] : "";
@@ -29130,7 +29140,7 @@ function kaynakSayfasiAc(alan, kart) {
                 k.bas.appendChild(k.asama);
                 k.kok.append.apply(k.kok, [k.bas].concat(bloklar_));
                 liste.appendChild(k.kok);
-                sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), birDugme);
+                sekmeBar.insertBefore(sekmeYap(t.ad, "", t.ad), akisKap);
             }
             /* BOYUT: «N satır × K kolon». Satır sayısı tablonun TAMAMINDAN hesaplanan kolon özetinden gelir; özet henüz
                yoksa (ya da yalnız ilk satırlardan hesaplanmış eski özetse) satır sayısı yazılmaz, durumu yazar. */
@@ -29226,11 +29236,11 @@ function kaynakSayfasiAc(alan, kart) {
         });
         /* SEKME SIRASI sunucudaki tablo sırasını izler (başka bir pencereden değiştiyse de); sürükleme sürerken dokunulmaz */
         if (!sekmeSuruklenen && JSON.stringify(sekmeSirasi()) !== JSON.stringify(veri.tablolar.map(x => x.ad).filter(a => sekmeDugme[a])))
-            veri.tablolar.forEach(x => { if (sekmeDugme[x.ad]) sekmeBar.insertBefore(sekmeDugme[x.ad], birDugme); });
+            veri.tablolar.forEach(x => { if (sekmeDugme[x.ad]) sekmeBar.insertBefore(sekmeYuva(x.ad), akisKap); });
         Object.keys(sekmeDugme).forEach(ad => { const sc = ad === secili; sekmeDugme[ad].classList.toggle("secili", sc); sekmeDugme[ad].setAttribute("aria-selected", sc ? "true" : "false"); });
         birDugme.querySelector(".dg-sekme-sayi").textContent = ftBinlik(adlar.length);
         sekmeBar.hidden = !adlar.length;
-        soyCiz();
+        grupCiz();
         sekmeBar.classList.toggle("kts-sekmeler-bir", secili === BIR);      /* (çubuğun alt çizgisi seçili sayfanın renginde) */
         birPanel.hidden = secili !== BIR;
         if (secili === BIR) {
@@ -32685,7 +32695,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s6bce98c3d9", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s2a31552485", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -40460,5 +40470,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarCiz: typeof calismalarCiz, ntOrtakYukle: typeof ntOrtakYukle, ortakGeldi: typeof ortakGeldi, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, arsivSatiri: typeof arsivSatiri, ntYeniNot: typeof ntYeniNot, ortakBakisYaz: typeof ortakBakisYaz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

@@ -312,7 +312,10 @@ def fazlar(durum):
 
 
 def calisma_adi(calisma):
-    return re.sub(r"^v(\d{1,6})$", r"Çalışma \1", str(calisma or "")) or "Çalışma"
+    """Calismanin EKRANDA yazan adi: «Çalışma 7». Numarasiz (eski bicim) kayitlarin kimligi rastgele harflerdir; kullaniciya
+    bir sey soylemez, bu yuzden yazilmaz: «Eski Kayıt» (Arşiv listesindeki adiyla ayni)."""
+    m = re.match(r"^v(\d{1,6})$", str(calisma or ""))
+    return "Çalışma %s" % m.group(1) if m else ("Eski Kayıt" if calisma else "Çalışma")
 
 
 def kunye(durum, calisma="", agac=None):

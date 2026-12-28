@@ -718,19 +718,24 @@ SAYFA_BILGISI = (
      "başka tablodaki açıklamasını getirmek; «Onaylanmamışları Dil Modeli Yazsın» ile yazdırıp «Hepsini Onayla» (süzgeç açıkken "
      "«Listedekileri Onayla») ile toplu onaylamak; ya da kullanılmayacak kolonu «Çalışılacak Kolonlar»dan çıkarmak. Sözlüğe "
      "dokunulmaz: «Sözlükte Olmayanları İndir» sözlükte tanımı olmayan kolonları buradaki açıklamalarıyla dosyaya yazar.", "calisma"),
-    ("Bir tablo hangi tablolardan, nasıl üretildi: sekmenin altındaki blok ve Tablo Akışını Çiz",
-     "tablo nereden geldi nasil olustu hangi tablolardan uretildi kaynak tablo sunlardan uretildi bundan uretilen tablo akisini ciz akis semasi tasarim tahtasi esleme eleme filtre neler birlesti hangi tablo olustu soy",
-     "Üretilen bir tablonun (hazırlık adımları «Adımları Uygula» ile uygulanınca yazılan tablo) sekmesini seçince, sekmeden aşağı "
-     "uzanan açık renkli bir blok çıkar: «Şunlardan üretildi» ve yan yana, ayrı ayrı kutular halinde kaynak tablolar. İlk kutu ana "
-     "tablodur (satırlar ondan gelir; sekmenin renginde çerçevelidir), «+» ile ayrılan öbürleri kolonu alınan tablolardır. Kutuya "
-     "basınca o tablonun sekmesine gidilir. Kaynak tablonun sekmesinde aynı blok «Bundan üretilen» diye o tablodan üretilen tabloları "
-     "gösterir. Bloğun sonundaki «Tablo Akışını Çiz», bütün üretilen tabloların nasıl oluştuğunu Tasarım Tahtası'nda akış şeması "
-     "olarak çizer: eğik kenarlı kutu tablo, dikdörtgen işlem (eşleme: hangi kolonlarla eşleşti, hangi kolonlar alındı; yeni kolon; "
-     "özetleme), eşkenar dörtgen sorudur (filtre koşulu ya da «karşılığı var mı?»); «Evet» aşağı devam eder, «Hayır» sağdaki «Satır "
-     "çıkarılır»a gider; en altta kurumun kırmızısıyla dolu kutu üretilen tablodur. Adımlar uygulandığı sıradadır; satır sayıları "
-     "kayıttan gelir, dil modeli kullanılmaz. Her çalışmanın tek bir akış tahtası vardır: düğmeye her basışta aynı tahta yenilenir, "
-     "önceki çizim tahtanın sürümlerinde kalır. Bu özellikten önce yazılmış tablolarda adımlar saklanmadığı için çizim kaynağın "
-     "şimdiki hazırlık adımlarından kurulur.", "calisma"),
+    ("Bir tablo hangi tablolardan, nasıl üretildi: sekme grubu ve Tablo Akışını Çiz",
+     "tablo nereden geldi nasil olustu hangi tablolardan uretildi kaynak tablo sekme grubu ustte uretilen altta kaynaklar kaynak tablonun sekmesi nerede kayboldu tablo akisini ciz akis semasi tasarim tahtasi esleme eleme filtre elenen kolonlar cikarilan satir neler birlesti hangi tablo olustu soy",
+     "Üretilen bir tablonun (hazırlık adımları «Adımları Uygula» ile uygulanınca yazılan tablo) sekmesi bir gruptur: üstte tablonun "
+     "adı, hemen altında üretildiği kaynak tablolar yan yana küçük sekmeler halinde durur (ilki ana tablo, sonrakiler kolonu alınan "
+     "tablolar). Üstteki ada basınca üretilen tablo, alttaki kaynağa basınca o kaynak tablo açılır. Grubun içinde duran kaynak "
+     "tablonun çubukta ayrıca sekmesi olmaz; aynı kaynak birden çok üretilen tabloda kullanıldıysa her grubun içinde yer alır. "
+     "Seçili grubun üstü koyu kırmızı, içindeki kaynaklar açık kırmızı, açık olan kaynak beyazdır; seçili olmayan grup öbür "
+     "sekmeler gibi soluktur. Çubuğun sağındaki «Tablo Akışını Çiz», bütün üretilen tabloların nasıl oluştuğunu Tasarım "
+     "Tahtası'nda akış şeması olarak çizer: eğik kenarlı kutu tablo (satır ve kolon sayısıyla; kendi filtresi yoksa «Kendi "
+     "filtresi: Yok» yazar), dikdörtgen işlem (elenen kolonlar: kaç tane ve adları; eşleme: hangi kolonlarla eşleşti, hangi "
+     "kolonlar alındı; yeni kolon; özetleme), eşkenar dörtgen sorudur (filtre koşulu ya da «karşılığı var mı?»); «Evet» aşağı "
+     "devam eder, «Hayır» sağdaki çıkarılan satırlara gider. Çıkarılan satır sayısı kaynak tablonun satırından yazılan satır "
+     "çıkarılarak kodla hesaplanır: satır çıkaran tek adım varsa «Hayır»ın ucunda, birden çok adım varsa (adım başına sayılmadığı "
+     "için) yalnız toplam olarak üretilen tablonun kutusunda yazar; kimlik başına özetlenmiş tabloda yazılmaz. En altta kurumun "
+     "kırmızısıyla dolu kutu üretilen tablodur. Tablo adları satıra bölünmez. Adımlar uygulandığı sıradadır; dil modeli "
+     "kullanılmaz. Her çalışmanın tek bir akış tahtası vardır: düğmeye her basışta aynı tahta yenilenir, önceki çizim tahtanın "
+     "sürümlerinde kalır. Bu özellikten önce yazılmış tablolarda adımlar ve elenen kolonlar saklanmadığı için çizim kaynağın "
+     "şimdiki durumundan kurulur.", "calisma"),
     ("Kaynak Tablolar'da neredeyim, neye basacağım: Aşamalar, Sırada, Onayla, Onayı Geri Al",
      "neye basacagim nasil onaylayacagim nerede kaldim hangi asamadayim asamalar sirada onaylandi grilesti gri blok onayi geri al yeniden bakmak tekrar bak simdilik gec kapali blok ui karisik ne yapmam lazim",
      "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Tanımlar, 4 Düzenleme, 5 Örneklem. Tablonun "
