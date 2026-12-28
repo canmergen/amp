@@ -953,7 +953,8 @@ def _ifade(adim, o, vt, fark):
     if o["islev"] == "ortalama":
         return "AVG(%s)" % ici("%s * 1.0" % c)
     if o["islev"] == "tekil":
-        return "COUNT(DISTINCT %s)" % ici(c)
+        # (Spark'ta COUNT(DISTINCT) satirlari cogaltan plana yol acar: degisken_uretim._farkli_sql)
+        return ("SIZE(COLLECT_SET(%s))" if vt == "Spark" else "COUNT(DISTINCT %s)") % ici(c)
     return "%s(%s)" % ("MIN" if o["islev"] == "enk" else "MAX", ici(c))
 
 

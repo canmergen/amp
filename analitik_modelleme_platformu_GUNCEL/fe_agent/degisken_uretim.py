@@ -833,10 +833,28 @@ def _ara_sql(adim, o, vt):
     return "SUM(CASE WHEN %s THEN 1 ELSE 0 END) %s" % (kosul, bolme)
 
 
-def _kt_ifade(adim, o, vt):
-    """Karsi taraf olcusunun ikinci asama (kimlik basina) ifadesi."""
+def _kt_adet_arasi(adim, o, vt):
+    """Kosulu saglayan satirlarin, AYNI kimlik ve AYNI karsi tarafla kac tane oldugu (pencere isleviyle; _ara_sql'in adet hali)."""
+    return _ara_sql(adim, dict(o, islev="kt_enb"), vt)
+
+
+def _kt_sayim_sql(kosul, adet):
+    """KARSI TARAF SAYISI, farkli sayimi olmadan (yalniz Spark; neden: _farkli_sql). Her satir, karsi tarafinin o kosuldaki
+    satir sayisinin tersi kadar sayilir: bir karsi tarafin satirlari toplaminda 1 eder. Kayan nokta artigi yuvarlanir."""
+    return "CAST(COALESCE(ROUND(SUM(CASE WHEN %s THEN 1.0D / %s END)), 0) AS BIGINT)" % (kosul, adet)
+
+
+def _kt_ifade(adim, o, vt, adet=""):
+    """Karsi taraf olcusunun ikinci asama (kimlik basina) ifadesi. adet: Spark'ta sayim olculeri icin «ayni kimlik ve ayni
+    karsi tarafla, bu kosulda kac islem var» ara kolonunun adi (sql() verir)."""
     kosul = " AND ".join(x for x in (_kosul_sql(adim, o["dilimler"], o["p"], vt), "K.%s IS NOT NULL" % KARSI_KOLONU) if x)
     islev = o["islev"]
+    if adet and islev == "kt_say":
+        return _kt_sayim_sql(kosul, "K.%s" % adet)
+    if adet and islev == "kt_tekrar":
+        return _kt_sayim_sql("%s AND K.%s >= 2" % (kosul, adet), "K.%s" % adet)
+    if adet and islev == "kt_karsi":
+        return _kt_sayim_sql("%s AND K.%s = 2" % (kosul, o["ara"]), "K.%s" % adet)
     if islev == "kt_say":
         return "COUNT(DISTINCT CASE WHEN %s THEN K.%s END)" % (kosul, KARSI_KOLONU)
     if islev in ("kt_enb", "kt_top"):
@@ -973,6 +991,13 @@ def _ondalik(ifade_, vt):
     return ("CAST(%s AS DOUBLE)" % ifade_) if vt == "Spark" else "%s * 1.0" % ifade_
 
 
+def _farkli_sql(deger, vt):
+    """FARKLI DEGER SAYISI. Spark'ta COUNT(DISTINCT ...) KULLANILMAZ: sorguda birden cok farkli sayimi olunca Spark her biri
+    icin satirlari bir kez daha cogaltir (Expand; yuz farkli sayim = yuz kat satir) ve buyuk tabloda is bitmez. Onun yerine
+    degerler kumede toplanir ve kumenin buyuklugu alinir (ayni sonuc, tek gecis; bos degerler kumeye girmez)."""
+    return ("SIZE(COLLECT_SET(%s))" if vt == "Spark" else "COUNT(DISTINCT %s)") % deger
+
+
 def _toplama_sql(islev, kolon, kosul, vt=None):
     """Temel toplamanin SQL ifadesi (kosul: satir kosulu ya da "")."""
     c = ("K.%s" % D._guvenli(kolon)) if kolon else ""
@@ -986,11 +1011,11 @@ def _toplama_sql(islev, kolon, kosul, vt=None):
     if islev == "ortalama":
         return "AVG(%s)" % ici(_ondalik(c, vt))
     if islev == "tekil":
-        return "COUNT(DISTINCT %s)" % ici(c)
+        return _farkli_sql(ici(c), vt)
     if islev == "gun":
-        return "COUNT(DISTINCT %s)" % ici("K.%s" % GUN_NO_KOLONU)
+        return _farkli_sql(ici("K.%s" % GUN_NO_KOLONU), vt)
     if islev == "ay":
-        return "COUNT(DISTINCT %s)" % ici("K.%s" % AY_NO_KOLONU)
+        return _farkli_sql(ici("K.%s" % AY_NO_KOLONU), vt)
     if islev in ("son", "ilk"):
         return "%s(%s)" % ("MIN" if islev == "son" else "MAX", ici("K.%s" % D.GUN_FARK_KOLONU))
     if islev == "std":
@@ -1003,10 +1028,14 @@ def _kosul_sql(adim, secim, p, vt):
     return " AND ".join(parca)
 
 
-def ifade(adim, o, vt):
+KT_SAYIM = ("kt_say", "kt_tekrar", "kt_karsi")        # farkli karsi taraf SAYAN olculer
+KT_ADET_ON_EKI = "AMP_KN_"                            # Spark'ta bu sayimlarin kullandigi adet ara kolonu
+
+
+def ifade(adim, o, vt, adet=""):
     """Degiskenin SQL ifadesi (AS'siz)."""
     if o["islev"] in KT_ISLEVLER:
-        return _kt_ifade(adim, o, vt)
+        return _kt_ifade(adim, o, vt, adet)
     if o["islev"] == "sonuncu":         # en yeni islemin degeri: farki, kimligin en kucuk farkina (ara kolon) esit olan satir
         kosul = " AND ".join(x for x in (_kosul_sql(adim, o["dilimler"], o["p"], vt), "K.%s = K.%s" % (_yenilik_kolonu(adim), o["ara"])) if x)
         return "MAX(CASE WHEN %s THEN K.%s END)" % (kosul, D._guvenli(o["kolon"]))
@@ -1016,13 +1045,26 @@ def ifade(adim, o, vt):
 def sql(adim, kaynak_sql, vt, girinti=0):
     bos = "  " * girinti
     secim = ["%s  K.%s" % (bos, D._guvenli(k)) for k in adim["anahtar"]]
-    liste, ara = ozellikler(adim), {}
+    liste, ara, adetler = ozellikler(adim), {}, {}
     for o in liste:
-        secim.append("%s  %s AS %s" % (bos, ifade(adim, o, vt), D._guvenli(o["ad"])))
         if o.get("ara") and o["ara"] not in ara:
             ara[o["ara"]] = _ara_sql(adim, o, vt)
+        adet = ""
+        if vt == "Spark" and o["islev"] in KT_SAYIM:     # (ayni kosulun adet arasi bir kez hesaplanir; varsa mevcut ara kolon kullanilir)
+            ifade_ = _kt_adet_arasi(adim, o, vt)
+            if ifade_ not in adetler:
+                mevcut = [k for k, v in ara.items() if v == ifade_]
+                adetler[ifade_] = mevcut[0] if mevcut else "%s%d" % (KT_ADET_ON_EKI, len(adetler) + 1)
+                ara.setdefault(adetler[ifade_], ifade_)
+            adet = adetler[ifade_]
+        secim.append("%s  %s AS %s" % (bos, ifade(adim, o, vt, adet), D._guvenli(o["ad"])))
     ic = _kaynak_sql(adim, kaynak_sql, vt)
     if ara:     # IKI ASAMA: once kimlik x karsi taraf duzeyindeki ara degerler (ayni okumada, pencere isleviyle), sonra kimlik basina toplama
+        if vt == "Spark":
+            # TEK KARISTIRMA: satirlar bir kez, ANAHTARA gore dagitilir. Hem pencere islevi (anahtar + karsi taraf) hem kimlik
+            # basina toplama ayni dagitimla calisir. Dagitilmazsa Spark once (anahtar, karsi taraf)a gore, sonra yuzlerce
+            # kolonlu ara toplamlari anahtara gore bir kez daha karistirir.
+            ic = "(SELECT * FROM %s K DISTRIBUTE BY %s)" % (ic, ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]))
         ic = "(SELECT K.*, %s FROM %s K)" % (", ".join("%s AS %s" % (v, k) for k, v in ara.items()), ic)
     return "%sSELECT\n%s\n%sFROM %s K\n%sGROUP BY %s" % (bos, ",\n".join(secim), bos, ic, bos,
                                                         ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]))
