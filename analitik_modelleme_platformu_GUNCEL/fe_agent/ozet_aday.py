@@ -270,8 +270,8 @@ def hesapla(durum, tablo):
     klasor = ks._klasor(durum)
     veri = ks._oku(klasor)
     t = ks._tablo(veri, tablo)
-    if t.get("sade_kaynak"):
-        raise AdimHatasi("Bu tablo zaten bir sade tablo; özetlemeyi kaynak tablosunda yapın.")
+    if ks.ozetli_sade(t):
+        raise AdimHatasi("Bu tablo zaten kimlik başına özetlenmiş; özetlemeyi üretildiği tabloda yapın.")
     satirlar_, ham = kur(klasor, veri, tablo)
     tek = sade_ozet.tek_veri(veri, tablo)
     kayit = baz_oneri.isle(klasor, tek, {"adimlar": [ham]}, [], GEREKCE)["adimlar"][0]

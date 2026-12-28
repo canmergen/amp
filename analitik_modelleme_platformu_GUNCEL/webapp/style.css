@@ -9035,6 +9035,12 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 .kts-grup-etkin > .kts-sekme > .kts-sekme-cikar:hover, .kts-grup-etkin > .kts-sekme > .kts-sekme-cikar:focus-visible { color: var(--kirmizi-dolgu); background: #fff; }
 .kts-grup-etkin .kts-sekme-kaynak { color: var(--metin); background: color-mix(in srgb, var(--kirmizi-dolgu) 24%, var(--yuzey)); border-color: transparent; }
 .kts-grup-etkin .kts-sekme-kaynak.secili { color: var(--kirmizi); background: var(--yuzey); }
+/* ZİNCİR (üretilen tablodan yeniden üretilen tablo): katlar alt alta; en üst tablo koyu kırmızı, arada kalan tablo orta,
+   en alttaki kaynaklar açık kırmızı. Kat sayısı seçimle değişmez (şerit zıplamaz). */
+.kts-sekme-alt.kts-sekme-katli { flex-direction: column; align-items: stretch; gap: var(--b-1); }
+.kts-sekme-sira { display: flex; align-items: flex-end; gap: var(--b-2); min-width: 0; }
+.kts-grup-etkin .kts-sira-ara > .kts-sekme-kaynak { background: color-mix(in srgb, var(--kirmizi-dolgu) 52%, var(--yuzey)); }
+.kts-grup-etkin .kts-sira-ara > .kts-sekme-kaynak.secili { color: var(--kirmizi); background: var(--yuzey); }
 /* «Tablo Akışını Çiz»: çubuğun sağında, «Birleştirme»nin hemen solunda (hata varsa solunda kırmızı çip). */
 .kts-akis { display: flex; align-items: center; gap: var(--b-2); align-self: center; margin: 0 0 var(--b-2) auto; min-width: 0; }
 .kts-akis[hidden] { display: none; }
@@ -9102,4 +9108,4 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-kirilim-kalan { padding: 6px 10px; text-align: center; }
 .kts-kirilim-tablo tr.kts-kirilim-genel td { background: var(--yuzey-alt); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s5a331f19fb; }
+:root { --amp-stil-surum: s0a53037f78; }

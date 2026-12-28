@@ -23579,8 +23579,15 @@ function kaynakSayfasiAc(alan, kart) {
     sekmeBar.insertBefore(akisKap, birDugme);
     const grupCiz = () => {
         const tablolar = veri.tablolar || [], bul = ad => tablolar.find(x => x.ad === ad);
-        const uretilen = tablolar.filter(t => sekmeDugme[t.ad] && t.soy && (t.soy.kaynaklar || []).length), uAd = uretilen.map(t => t.ad), icte = {};
-        Object.keys(grupEl).forEach(ad => { if (uAd.indexOf(ad) < 0) {             /* artık üretilen tablo değil: sekme grubundan çıkar */
+        /* ZİNCİR: üretilen bir tablodan yeniden tablo üretildiyse (ör. filtreli tablo → kimlik başına özet) yenisi ESKİSİNİN ÜSTÜNE
+           oturur. Grup en üstteki tablonundur; altında kat kat inilir: her katta bir üstteki tablonun üretildiği tablolar durur.
+           Ana kaynağı da üretilmiş bir tabloysa onun kaynakları bir alt kata yazılır; arada kalan tablonun ayrı grubu olmaz. */
+        const hepsi = tablolar.filter(t => sekmeDugme[t.ad] && t.soy && (t.soy.kaynaklar || []).length), hAd = hepsi.map(t => t.ad);
+        const anaAd = t => { const a_ = (t.soy.kaynaklar || []).find(x => x.rol === "ana"); return a_ && hAd.indexOf(a_.ad) >= 0 ? a_.ad : ""; };
+        const arada = {};
+        hepsi.forEach(t => { const a_ = anaAd(t); if (a_ && a_ !== t.ad) arada[a_] = 1; });
+        const uretilen = hepsi.filter(t => !arada[t.ad]), uAd = uretilen.map(t => t.ad), icte = {};
+        Object.keys(grupEl).forEach(ad => { if (uAd.indexOf(ad) < 0) {             /* artık grubun tepesi değil: sekme grubundan çıkar */
             if (sekmeDugme[ad]) sekmeBar.insertBefore(sekmeDugme[ad], grupEl[ad].kap);
             grupEl[ad].kap.remove(); delete grupEl[ad];
         } });
@@ -23589,33 +23596,52 @@ function kaynakSayfasiAc(alan, kart) {
             if (!g_) {
                 g_ = grupEl[t.ad] = { kap: elYap("div", "kts-sekme-grup"), alt: elYap("div", "kts-sekme-alt"), imza: "" };
                 g_.kap.dataset.tablo = t.ad;
-                sekmeBar.insertBefore(g_.kap, sekmeDugme[t.ad]);
+                /* grubun yeri: zincirdeki tabloların çubukta EN SOLDA duranının yeri (yeni tablo eskisinin üstüne oturur, grup sona kaçmaz) */
+                let yer = sekmeDugme[t.ad];
+                for (let su = t, gor_ = {}; su && !gor_[su.ad]; su = bul(anaAd(su))) {
+                    gor_[su.ad] = 1;
+                    const d_ = sekmeDugme[su.ad];
+                    if (d_ && d_.parentNode === sekmeBar && yer.parentNode === sekmeBar && (d_.compareDocumentPosition(yer) & Node.DOCUMENT_POSITION_FOLLOWING)) yer = d_;
+                }
+                sekmeBar.insertBefore(g_.kap, yer);
                 g_.kap.append(sekmeDugme[t.ad], g_.alt);
             }
-            const kaynaklar = t.soy.kaynaklar.map(x => { const kt = bul(x.ad); return { ad: x.ad, rol: x.rol, acik: !!kt, etiket: kt ? kisaAd(kt) : (x.gorunen || x.ad), tam: kt ? gorunenAd(kt) : (x.gorunen || x.ad) }; });
-            kaynaklar.forEach(x => { if (x.acik && uAd.indexOf(x.ad) < 0) icte[x.ad] = 1; });
-            const imza = JSON.stringify(kaynaklar);
+            const katlar = [], gorulen = {};
+            for (let su = t; su && !gorulen[su.ad]; su = bul(anaAd(su))) {
+                gorulen[su.ad] = 1;
+                katlar.push(su.soy.kaynaklar.map(x => { const kt = bul(x.ad); return { ad: x.ad, rol: x.rol, acik: !!kt, etiket: kt ? kisaAd(kt) : (x.gorunen || x.ad), tam: kt ? gorunenAd(kt) : (x.gorunen || x.ad) }; }));
+                if (!anaAd(su)) break;
+            }
+            katlar.forEach(kat => kat.forEach(x => { if (x.acik && uAd.indexOf(x.ad) < 0) icte[x.ad] = 1; }));
+            const imza = JSON.stringify(katlar);
             if (g_.imza !== imza) {
                 g_.imza = imza; g_.alt.textContent = "";
-                kaynaklar.forEach(x => {
-                    const c_ = elYap(x.acik ? "button" : "span", "kts-sekme-kaynak " + (x.rol === "ana" ? "kts-kaynak-ana" : "kts-kaynak-ek"), x.etiket);
-                    c_.dataset.tablo = x.ad;
-                    c_.title = x.tam + " · " + (x.rol === "ana" ? "ana tablo: satırlar bu tablodan geldi" : "bu tablodan kolon alındı") + (x.acik ? "" : " · bu tablo sayfada değil");
-                    if (x.acik) { c_.type = "button"; c_.setAttribute("role", "tab"); c_.onclick = () => { seciliGrup = t.ad; sekmeSec(x.ad); }; }
-                    g_.alt.appendChild(c_);
+                g_.alt.classList.toggle("kts-sekme-katli", katlar.length > 1);
+                katlar.forEach((kat, i) => {
+                    /* tek kat: çipler doğrudan şeritte (eski görünüm); çok kat: her kat kendi sırasında, alta indikçe açılan kırmızı */
+                    const sira = katlar.length > 1 ? elYap("div", "kts-sekme-sira" + (i < katlar.length - 1 ? " kts-sira-ara" : "")) : g_.alt;
+                    kat.forEach(x => {
+                        const c_ = elYap(x.acik ? "button" : "span", "kts-sekme-kaynak " + (x.rol === "ana" ? "kts-kaynak-ana" : "kts-kaynak-ek"), x.etiket);
+                        c_.dataset.tablo = x.ad;
+                        c_.title = x.tam + " · " + (x.rol === "ana" ? "ana tablo: satırlar bu tablodan geldi" : "bu tablodan kolon alındı") + (x.acik ? "" : " · bu tablo sayfada değil");
+                        if (x.acik) { c_.type = "button"; c_.setAttribute("role", "tab"); c_.onclick = () => { seciliGrup = t.ad; sekmeSec(x.ad); }; }
+                        sira.appendChild(c_);
+                    });
+                    if (sira !== g_.alt) g_.alt.appendChild(sira);
                 });
             }
         });
         /* grubun içinde duran kaynak tablonun çubukta ayrıca sekmesi olmaz */
         Object.keys(sekmeDugme).forEach(ad => { if (ad !== BIR) sekmeDugme[ad].hidden = !!icte[ad]; });
         /* HANGİ GRUP SEÇİLİ: üretilen tablo açıksa kendi grubu; kaynak açıksa içinden seçildiği grup (yoksa onu içeren ilk grup) */
-        const icerir = ad => !!grupEl[ad] && Array.from(grupEl[ad].alt.children).some(c => c.dataset.tablo === secili && c.tagName === "BUTTON");
+        const cipler = ad => Array.from(grupEl[ad].alt.querySelectorAll(".kts-sekme-kaynak"));
+        const icerir = ad => !!grupEl[ad] && cipler(ad).some(c => c.dataset.tablo === secili && c.tagName === "BUTTON");
         if (grupEl[secili]) seciliGrup = secili;
         else if (!icerir(seciliGrup)) seciliGrup = uAd.find(icerir) || "";
         uAd.forEach(ad => {
             const etkin = ad === seciliGrup;
             grupEl[ad].kap.classList.toggle("kts-grup-etkin", etkin);
-            Array.from(grupEl[ad].alt.children).forEach(c => { const sc = etkin && c.dataset.tablo === secili; c.classList.toggle("secili", sc); if (c.tagName === "BUTTON") c.setAttribute("aria-selected", sc ? "true" : "false"); });
+            cipler(ad).forEach(c => { const sc = etkin && c.dataset.tablo === secili; c.classList.toggle("secili", sc); if (c.tagName === "BUTTON") c.setAttribute("aria-selected", sc ? "true" : "false"); });
         });
         akisKap.hidden = !uAd.length;
         sekmeBar.classList.toggle("kts-sekmeler-akisli", !!uAd.length);
@@ -33080,7 +33106,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s5a331f19fb", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s0a53037f78", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -40924,5 +40950,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, notlarAc: typeof notlarAc, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

@@ -146,8 +146,8 @@ def oner(durum, tablo, not_metni=""):
 
     def not_ekle(veri):
         t = ks._tablo(veri, tablo)
-        if t.get("sade_kaynak"):
-            raise AdimHatasi("Bu tablo zaten bir sade tablo; özetlemeyi kaynak tablosunda yapın.")
+        if ks.ozetli_sade(t):
+            raise AdimHatasi("Bu tablo zaten kimlik başına özetlenmiş; özetlemeyi üretildiği tabloda yapın.")
         if not (t.get("ozet") or {}).get("satir"):
             raise AdimHatasi(OZET_GEREK)
         if not ks.roller(t)["kimlik"]["kolonlar"]:

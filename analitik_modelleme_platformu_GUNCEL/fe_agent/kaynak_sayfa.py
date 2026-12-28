@@ -1716,7 +1716,7 @@ def _hedef_ek_adaylari(veri, tablo):
     cikti = []
     for ad in veri.get("tablolar") or []:
         t2 = (veri.get("tablo") or {}).get(ad) or {}
-        if ad == tablo or sunucu_tablo.sunucu_mu(ad) or (t2.get("sade_kaynak") or {}).get("tablo") == tablo or t2.get("ornek_kaynak"):
+        if ad == tablo or sunucu_tablo.sunucu_mu(ad) or soyundan(veri, ad, tablo) or t2.get("ornek_kaynak"):
             continue
         cikti.append(ad)
     return cikti
@@ -1811,7 +1811,7 @@ def hedef_ek_kaydet(durum, tablo, govde, rol="hedef"):
 
     def islev(veri):
         t = _tablo(veri, tablo)
-        if sunucu_tablo.sunucu_mu(tablo) or t.get("sade_kaynak"):
+        if not duzenlenir(tablo, t):
             raise AdimHatasi("%s başka tablodan yalnız kaynak Dataiku veri setlerinde alınır." % Ad)
         if roller(t)[rol]["kolonlar"]:
             raise AdimHatasi("Bu tabloda %s kolonu zaten seçili; başka tablodan almak için önce onu kaldırın." % ad_ic)
@@ -1854,7 +1854,7 @@ def hedef_ek_alani(veri, tablo):
     """Sayfaya giden: {"olur", "tanim": {"tablo", "gorunen", "kolon", "ad", "anahtar"} | None, "neden": tanim gecersizse nedeni,
     "secenekler": hedef_ek_secenekleri}."""
     t = (veri.get("tablo") or {}).get(tablo) or {}
-    olur = not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak")
+    olur = duzenlenir(tablo, t)
     h = hedef_ek(t) if olur else None
     return {"olur": olur, "tanim": dict(h, gorunen=gorunen_ad(h["tablo"])) if h else None, "neden": hedef_ek_denetle(veri, tablo, h) if h else "",
             "secenekler": hedef_ek_secenekleri(veri, tablo) if olur else []}
@@ -1951,7 +1951,7 @@ def hedef_esleme_baslat(durum, tablo, oteki, tam=False, esli=False, ek=None):
     klasor = _klasor(durum)
     veri = _oku(klasor)
     t = _tablo(veri, tablo)
-    secenek = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == str(oteki or "")] if not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak") else []
+    secenek = [x for x in hedef_ek_secenekleri(veri, tablo) if x["ad"] == str(oteki or "")] if duzenlenir(tablo, t) else []
     if not secenek:
         raise AdimHatasi("Eşleşme denetimi için hedefin alınacağı tabloyu seçin.")
     ciftler = [list(c) for c in secenek[0]["ortak"]]
@@ -2042,6 +2042,30 @@ def ornek_taraflari(t):
 SADE_AD_KALIP = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
 
+# URETILEN TABLODAN YENIDEN TABLO URETME (ZINCIR): filtre / kolon alma ile yazilmis tablo SATIR DUZEYINDEDIR ve kaynak tablo
+# gibi duzenlenir (yeni kolon, filtre, kimlik ici profil, kimlik basina ozetleme, yeni tablo). Boylece kaynak -> filtreli
+# tablo -> kimlik basina ozet zinciri kurulur; her yeni tablo sekme seridinde uretildigi tablonun USTUNE oturur. KIMLIK
+# BASINA OZETLENMIS tablo yeniden duzenlenmez (satiri artik kimliktir).
+def ozetli_sade(t):
+    sk = t.get("sade_kaynak") if isinstance(t, dict) else None
+    return isinstance(sk, dict) and bool(sk.get("ozet_kimlik"))
+
+
+def duzenlenir(tablo, t):
+    return not sunucu_tablo.sunucu_mu(tablo) and not ozetli_sade(t)
+
+
+def soyundan(veri, ad, tablo):
+    """ad tablosu, tablo'dan (dogrudan ya da zincirle) uretilmis mi."""
+    kayit, gorulen = veri.get("tablo") or {}, set()
+    while ad and ad not in gorulen:
+        gorulen.add(ad)
+        ad = ((kayit.get(ad) or {}).get("sade_kaynak") or {}).get("tablo")
+        if ad == tablo:
+            return True
+    return False
+
+
 def sade_varsayilan_adi(tablo):
     return re.sub(r"[^A-Za-z0-9_]", "_", gorunen_ad(tablo).split(".")[-1])[:50] + "_SADE"
 
@@ -2087,7 +2111,7 @@ def sade_ad_kaydet(durum, tablo, ad):
 
     def islev(veri):
         t = _tablo(veri, tablo)
-        if sunucu_tablo.sunucu_mu(tablo) or t.get("sade_kaynak"):
+        if not duzenlenir(tablo, t):
             raise AdimHatasi("Bu tablo için sade veri seti yazılmaz; ad verilemez.")
         if not ad or ad == sade_varsayilan_adi(tablo):
             t.pop("sade_ad", None)
@@ -2192,7 +2216,7 @@ def _hazirlik_yaz(tablo, t, adimlar, veri=None):
     turler, acik = t.setdefault("tur", {}), t.setdefault("aciklama", {})
     try:
         temiz = hazirlik.dogrula(adimlar, dict((k, v) for k, v in turler.items() if k in kaynak), kaynak,
-                                 kolon_olur=not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"),
+                                 kolon_olur=duzenlenir(tablo, t),
                                  tablolar=ekle_tablolari(veri, tablo) if isinstance(veri, dict) else None)
     except ValueError as e:
         raise AdimHatasi(str(e))
@@ -2330,7 +2354,7 @@ def hazirlik_alani(tablo, t, veri=None):
     adimlar = hazirlik_adimlari(t)
     kaynak = _tum_kolonlar(t)
     bak = hazirlik.kolonlar_adimda(adimlar, kaynak)
-    olur = not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak")
+    olur = duzenlenir(tablo, t)
     hata = ""
     if isinstance(veri, dict) and any(a.get("tur") == "ekle" for a in adimlar):
         try:
@@ -2524,7 +2548,7 @@ def profil_alani(klasor, tablo, t):
     from fe_agent import kimlik_profil
     kimlik = list(roller(t)["kimlik"]["kolonlar"])
     kaynak = profil_kaynagi(t)[0]
-    return {"olur": not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"), "kimlik": kimlik, "kaynak": kaynak,
+    return {"olur": duzenlenir(tablo, t), "kimlik": kimlik, "kaynak": kaynak,
             "kaynak_adi": kimlik_profil.KAYNAK_ADI[kaynak], "is": _is_durumu(klasor, tablo, "profil"),
             "son": kimlik_profil.alan(t, t.get("kimlik_profil"), kimlik, ornek_filtresi(t))}
 
@@ -3544,8 +3568,8 @@ def sade_olustur(durum, tablo, esli=False):
     t = _tablo(veri, tablo)
     if sunucu_tablo.sunucu_mu(tablo):
         raise AdimHatasi("Sade tablo yalnız Dataiku veri setleri için oluşturulur.")
-    if t.get("sade_kaynak"):
-        raise AdimHatasi("Bu tablo zaten bir sade tablo; düzenlemeyi kaynak tablosunda (%s) yapın." % gorunen_ad(t["sade_kaynak"].get("tablo") or ""))
+    if ozetli_sade(t):
+        raise AdimHatasi("Bu tablo kimlik başına özetlenmiş; yeniden düzenlenmez. Değişikliği üretildiği tabloda (%s) yapın." % gorunen_ad(t["sade_kaynak"].get("tablo") or ""))
     filtre, turet = ornek_filtresi(t), sade_turetleri(t)
     kolonlar = list(t.get("kolonlar") or []) if t.get("kolon_secim") else None
     ek = sade_ek_ayarlar(t)
@@ -4716,14 +4740,14 @@ def alan(durum):
                           # SADE TABLO: turetilen kolon tanimlari, sinirlar, son olusturulan veri seti (etiket sayimlariyla), isi;
                           # guncel: sade tablo SIMDIKI ayarlarla mi kuruldu; tanim_var: filtre / turetme / kolon secimi var mi;
                           # sade_kaynak: bu tablo bir sade tabloysa kaynagi; kenarda: sonraki adimlara onerilmiyor
-                          "sade": {"olur": not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak"), "ad": sade_adi(ad, t),
+                          "sade": {"olur": duzenlenir(ad, t), "ad": sade_adi(ad, t),
                                    # ad_ozel: adi kullanici verdi; ad_varsayilan: vermeseydi yazilacak ad
                                    "ad_ozel": bool(t.get("sade_ad")), "ad_varsayilan": sade_varsayilan_adi(ad),
                                    "turet": sade_turetleri(t), "turet_sinir": {"kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL},
                                    "diger": duzenleme.DIGER, "son": t.get("sade_veri") or None, "is": _is_durumu(klasor, ad, "sade"),
                                    "tanim_var": bool(ornek_filtresi(t) or sade_turetleri(t) or t.get("kolon_secim") or sade_ek_ayarlar(t)),
                                    # tekrar: birebir ayni satirlarin teki mi kalacak; turet_metin: her turetilen kolonun kodla yazilan tanimi
-                                   "ozetleme": sade_ozet.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
+                                   "ozetleme": sade_ozet.alan(t) if duzenlenir(ad, t) else None,
                                    "tekrar": sade_tekrar(t), "turet_metin": dict((x["ad"], duzenleme.aciklama(x)) for x in sade_turetleri(t)),
                                    "turet_tur": dict((x["ad"], duzenleme.TUR_ADI[duzenleme.tur(x)]) for x in sade_turetleri(t)),
                                    "guncel": (not t.get("sade_veri")) or ((t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)
@@ -4738,7 +4762,7 @@ def alan(durum):
                           "hedef_ek": dict(hedef_ek_alani(veri, ad), esleme=hedef_esleme_alani(klasor, veri, ad)),
                           # DIL MODELININ DUZENLEME ONERISI (yalniz sade tablo olusturulabilen tabloda): notlar ve oneriler;
                           # her onerinin «uygulandi» durumu tablonun SIMDIKI ayarlarindan okunur
-                          "duzen_oneri": duzen_oneri.alan(t) if not sunucu_tablo.sunucu_mu(ad) and not t.get("sade_kaynak") else None,
+                          "duzen_oneri": duzen_oneri.alan(t) if duzenlenir(ad, t) else None,
                           # karsilastirma: bu tablo bir sade tabloysa kaynagiyla ozet karsilastirmasinin durumu (yoksa None)
                           "karsilastirma": _karsilastirma_alani(veri, ad, "kaynak"),
                           # ORNEKLEMIN KENDI KOLON OZETI (D grubu): orneklem veri setinin gizli kaydi | None
