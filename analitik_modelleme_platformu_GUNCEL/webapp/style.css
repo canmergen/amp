@@ -9078,5 +9078,9 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 #tt-kok .tt-sag.tt-tam > .tt-bas > .tt-liste-btn { display: none; }
 .tt-bas .tt-tam-btn { flex: 0 0 auto; border: 2px solid var(--metin); }
 body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin görünürlüğü satır içi stille verilir) */
+/* (başlıkta görünür «Koddan Ekle»: öteki işlem gruplarıyla aynı aralık ve ince ayraç; pencere açıkken basılı görünür) */
+#tt-kok .tt-bas > .tt-kod-dugme { position: relative; margin-left: 10px; }
+#tt-kok .tt-bas > .tt-kod-dugme::before { content: ""; position: absolute; left: -7px; top: 22%; height: 56%; border-left: 1px solid var(--cizgi, rgba(0, 0, 0, 0.25)); }
+#tt-kok .tt-bas > .tt-kod-dugme[aria-expanded="true"] { background: var(--yuzey-alt); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s74beb50d80; }
+:root { --amp-stil-surum: s1f5ff4dac1; }

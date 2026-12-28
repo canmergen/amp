@@ -543,6 +543,7 @@ SAYFA_BILGISI = (
      "boş yere iki kez tıklayınca oraya yazı yazılır. Alt ile sürükleyince kopyası taşınır; taşırken hizalama kılavuzları "
      "öteki şekillerin hizasına oturtur. Sağ tık menüsü vardır (kopyala, yapıştır, katman, grupla, kilitle). Sol üstteki "
      "başlıkta liste düğmesinin yanındaki «Tam sayfa» düğmesi (menüde «Tam Sayfa») tahtayı uygulamanın bütün alanına yayar, yeniden basınca eski görünüme dönülür; "
+     "başlıktaki «Koddan Ekle» düğmesi tahta kodunun yapıştırılacağı kutuyu açar (menüdeki «Koddan Ekle» ile aynı); "
      "menüde: Dosyadan Ekle, Koddan Ekle (tahta kodu açılan kutuya yapıştırılır, «Ekle» çizimi açık tahtaya katar; eklenen çizim elle düzenlenir; panodaki tahta kodu tahtada Ctrl+V ile de eklenir), Dosyaya Kaydet, Resim Ekle, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgaraya Yapış, "
      "Hizalama Kılavuzları, Zemin, Desen, Arka Plan Resmi, Kısayollar; ayrıca Sunum. Sol altta yakınlık, sığdır, geri al / yinele; sağ altta kısayol listesi (?). "
      "Fare tekeri tahtayı kaydırır, Ctrl ile yakınlaştırır; Boşluk basılıyken sürükleyince tahta kayar. Başlıktaki "

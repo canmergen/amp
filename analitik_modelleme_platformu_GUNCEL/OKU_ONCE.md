@@ -8014,7 +8014,7 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 ## Tasarım Tahtası: «Koddan Ekle» (çizimi kod olarak yapıştırma)
 
 - **İstek.** Çizim kod olarak depoya konsun; kopyalanıp tahtaya yapıştırılınca oluşsun ve sonradan elle düzenlenebilsin (dosya taşınamayan, yalnız metin kopyalanabilen ortam için).
-- **Nasıl kullanılır.** Tahtanın menüsü (sol üstteki üç çizgi) → «Koddan Ekle» → kodu kutuya yapıştır → «Ekle». Panodaki tahta kodu tahtanın üstünde Ctrl+V ile de eklenir (tahtada kopyalanmış öğe varsa Ctrl+V onu yapıştırır; o durumda menüyü kullanın).
+- **Nasıl kullanılır.** Tahta başlığındaki «Koddan Ekle» düğmesi ya da tahtanın menüsü (sol üstteki üç çizgi) → «Koddan Ekle» → kodu kutuya yapıştır → «Ekle». Panodaki tahta kodu tahtanın üstünde Ctrl+V ile de eklenir (tahtada kopyalanmış öğe varsa Ctrl+V onu yapıştırır; o durumda menüyü kullanın).
 - **Kod nedir.** «Dosyaya Kaydet»in yazdığı `.tahta.json` dosyasının metnidir (`"tur": "amp-tasarim-tahtasi"`); ayrı bir biçim yoktur. Başında / sonunda ``` satırları olsa da okunur.
 - **Ne olur.** Çizim AÇIK tahtaya katılır, tahtadaki çizim silinmez. Tahta boşsa çizim görünen alana sığdırılır, değilse görünen alanın ortasına konur. Eklenenler sıradan öğelerdir: taşınır, yazısı ve rengi değişir, silinir, geri alınır; oklar şekillere bağlı kalır. Geçersiz metinde pencere açık kalır ve nedeni yazar.
 - **Kod (`webapp/app.js`).** `ttKodEkle(metin, ne)`: «Dosyadan Ekle» (`ttDosyaOku`), «Koddan Ekle» penceresi (`ttMenuCiz`, `m.tur === "kod"`) ve Ctrl+V (`paste` dinleyicisi) aynı işlevi kullanır; öğeler `ttOgeTemiz` denetiminden geçer.

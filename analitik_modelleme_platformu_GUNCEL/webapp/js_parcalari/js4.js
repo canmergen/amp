@@ -4785,7 +4785,7 @@ function ttMenuCiz() {
     const eski = kat.querySelector(".tt-acilir");
     if (eski) eski.remove();
     const m = TT.acik ? TT.menu : null;
-    [[".tt-menu-btn", "ana"], [".tt-arac-diger", "sekil"], [".tt-yardim", "kisayol"]].forEach(c => { const b = ttEl(c[0]); if (b) b.setAttribute("aria-expanded", m && m.tur === c[1] ? "true" : "false"); });
+    [[".tt-menu-btn", "ana"], [".tt-arac-diger", "sekil"], [".tt-yardim", "kisayol"], [".tt-kod-dugme", "kod"]].forEach(c => { const b = ttEl(c[0]); if (b) b.setAttribute("aria-expanded", m && m.tur === c[1] ? "true" : "false"); });
     if (!m) return;
     const kap = elYap("div", "tt-ada tt-acilir tt-acilir-" + m.tur), sec = ttSecililer(), kapat = () => { TT.menu = null; };
     kap.setAttribute("role", m.tur === "kisayol" || m.tur === "kod" ? "dialog" : "menu");
@@ -5602,6 +5602,10 @@ function ttSayfaCiz() {
         yeniden.hidden = true;
         bas.append(dg("liste", "tt-liste-btn", "Tahta listesini göster / gizle", () => ttAyar("genis"), "Tahta listesi"), dg("tam", "tt-tam-btn", "Tahtayı tam sayfa göster", () => ttTamSayfa(), "Tam sayfa"), ad, elYap("span", "kts-cip tt-durum", ""),
             gpDugme("Kaydet", "tt-kaydet", () => { ttYaziKapat(true); ttKaydet(true); }, "Tahtayı şimdi kaydet (Ctrl+S). Çizdikleriniz ayrıca kendiliğinden de kaydedilir"), yeniden, elYap("span", "kts-cip gri tt-oge-sayi", ""));
+        /* KODDAN EKLE (görünür düğme): menüdeki (≡) «Koddan Ekle» ile AYNI pencereyi açar; yeniden basınca kapatır. Menü kapalıyken
+           kullanıcı nereye yapıştıracağını bulamıyordu (canlıda görüldü). */
+        bas.appendChild(gpDugme("Koddan Ekle", "tt-kod-dugme", () => { ttYaziKapat(true); TT.menu = TT.menu && TT.menu.tur === "kod" ? null : { tur: "kod", metin: "", hata: "" }; ttMenuCiz(); },
+            "Tahta kodunu yapıştıracağınız kutuyu açar. «Ekle» çizimi bu tahtaya katar"));
         /* SÜRÜMLER: tahtanın sunucuda saklanan önceki halleri */
         bas.appendChild(yrmDugme("tahta"));
         bas.appendChild(gpDugme("Sürümler", "tt-surum-dugme", () => { TT.surumAcik = !TT.surumAcik; if (!TT.surumAcik && TT.surum) { ttSurumKapat(); ttSurumDugmeYaz(); return; } ttSurumCiz(); ttSurumDugmeYaz(); }));
@@ -5848,6 +5852,7 @@ const AS_KL = (() => {
                 [[I("tam")], "Tam sayfa", "Tahtayı uygulamanın bütün alanına yayar. Sol menü ve tahta listesi görünmez. Aynı düğmeye yeniden basınca eski görünüme dönülür. Menüdeki «Tam Sayfa» da aynısıdır."],
                 [[Y("Tahtanın Adı")], "Tahtanın adı", "Tıklayıp değiştirirsiniz; Enter ile çıkılır."],
                 [[C("Kaydedildi · 14:33", 1), D("Kaydet")], "Kayıt durumu ve Kaydet", "Çizdikçe kendiliğinden kaydedilir; «Kaydet» (Ctrl+S) beklemeden kaydeder."],
+                [[D("Koddan Ekle")], "Koddan Ekle", "Tahta kodunu yapıştıracağınız kutuyu açar. «Ekle» çizimi açık tahtaya katar. Menüdeki «Koddan Ekle» de aynısıdır."],
                 [[C("5 öğe")], "Öğe sayısı", "Tahtadaki şekil, ok ve yazıların toplamı (bir tahta en çok 1.500 öğe alır)."],
                 [[D("Yorumlar · 2")], "Yorumlar", "Tahtaya yazılan yorumları çizimin SAĞINDA açar (çizimin üstüne biner; çizim yerinden oynamaz). «Seçili Şekle Bağla» basılıyken yazdığınız yorum seçili ŞEKLE bağlanır: şeklin sol üst köşesinde yorum rozeti çıkar. Yorumlar zincirdir: «Yanıtla» ile sürer, «Çözüldü» ile kapanır. Ortak tahtalarınıza başkaları da yorum yazabilir; çizim değişmez. Yorumu yazan ya da tahtanın sahibi siler. Yorum yazarken tahtanın klavye kısayolları çalışmaz."],
                 [[D("Sürümler")], "Sürümler", "Tahtanın saklanan önceki çizimlerini listeler; bir sürüme basınca o çizim gösterilir, «Bu Sürüme Dön» tahtayı o hale getirir."],
@@ -5982,5 +5987,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarKapat: typeof calismalarKapat, ntKapaliOku: typeof ntKapaliOku, ortakSekmeYaz: typeof ortakSekmeYaz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismalarKapat: typeof calismalarKapat, ntKlasorIstek: typeof ntKlasorIstek, ntStilAyar: typeof ntStilAyar, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
