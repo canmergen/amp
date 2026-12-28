@@ -7732,11 +7732,13 @@ button.gp-yeni:hover:not(:disabled), .gp-ekle-btn:hover:not(:disabled) { transfo
 .kts-blok, .kts-blok-gecis-btn { --blok: #46586E; --blok-yazi: #FFFFFF; }
 .kts-blok-yapi { --blok: #3F5773; }
 .kts-blok-genel { --blok: #1F6F9F; }
+.kts-blok-yorum { --blok: #2B7A78; }
 .kts-blok-tanim { --blok: #6A4C93; }
 .kts-blok-duzen { --blok: #7B5536; }
 .kts-blok-ornek { --blok: #0F766E; }
 #kabuk.koyu .kts-blok-yapi { --blok: #8FA9C9; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-genel { --blok: #7FC3EC; --blok-yazi: #10141A; }
+#kabuk.koyu .kts-blok-yorum { --blok: #7FD1CC; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-tanim { --blok: #B79CE0; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-duzen { --blok: #D2A679; --blok-yazi: #10141A; }
 #kabuk.koyu .kts-blok-ornek { --blok: #4DB6AC; --blok-yazi: #10141A; }
@@ -9107,5 +9109,13 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-kirilim-tablo td.gl-dg-kolon { white-space: normal; }
 .kts-kirilim-kalan { padding: 6px 10px; text-align: center; }
 .kts-kirilim-tablo tr.kts-kirilim-genel td { background: var(--yuzey-alt); }
+/* ÖZETLEME BÖLÜMÜ (sade): isteğe bağlı «Dil Modelinin Önerisi» tek satırdır; konu düğmeleri satırın metninin altında, ortada */
+.kts-ozetleme-oneri-bas { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
+.kts-ozetleme-oneri-kutu { display: flex; flex-direction: column; gap: var(--b-2); }
+.kts-ozetleme-oneri-kutu[hidden] { display: none; }
+.kts-aday-konu { display: flex; align-items: center; justify-content: center; gap: var(--b-2); flex-wrap: wrap; margin-top: var(--b-1); }
+.kts-aday-konu .kts-aday-hata { flex: 1 1 100%; text-align: center; }
+.kts-profil-bas { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
+.kts-yorum-bas .kts-bolum-no { flex: 0 0 auto; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s0a53037f78; }
+:root { --amp-stil-surum: s2a761b9892; }

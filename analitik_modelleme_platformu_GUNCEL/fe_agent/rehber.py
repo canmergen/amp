@@ -646,14 +646,21 @@ SAYFA_BILGISI = (
      "Kimlik, Hedef, Dönem ve Segment (tabloda varsa kolonu seçilir; yoksa «Kuralla Oluştur» ya da «Başka Tablodan "
      "Al»); 1.5 Sonraki Hazırlık Adımları (isteğe bağlı: rollerden sonra eklenen adımlar). Bloğun sonunda "
      "«Yapılandırma Onayı»: «Onayla» bloğu onaylar; «Şimdilik Geç» onaylamadan sonraki bloğu açar. "
-     "Blok 2 Genel Bakış: 2.1 Kolon Özeti (her kolonun türü, boş oranı, değer dağılımı kodla hesaplanır; dil modeli "
-     "özeti yorumlar). Blok 3 Tanımlar: 3.1 Tablo Açıklaması, 3.2 Kolon Açıklamaları (dil modeli önerir, kullanıcı "
-     "düzeltir ve onaylar). Blok 4 Düzenleme: 4.1 Kimlik İçi Profil (tekil kimlik başına kaç satır olduğu ve hangi "
-     "kolonların kimlik içinde değiştiği ölçülür); 4.2 Dil Modelinin Düzenleme Önerisi; 4.3 Kimlik Başına Özetleme "
-     "(tablo tekil kimlik başına tek satıra indirilir); 4.4 Sade Veri Seti (kolon seçimi, hazırlık adımları ve "
-     "özetleme uygulanmış tablo yeni bir veri seti olarak yazılır). Blok 5 Örneklem: 5.1 Strateji, 5.2 Veri Seti, "
-     "5.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
-     "saklanır. Tablolar «Birleştirme» sekmesinde adım adım birleştirilir.", "calisma"),
+     "Blok 2 Genel Bakış: 2.1 Kolon Özeti (her kolonun türü, boş oranı, değer dağılımı kodla hesaplanır). "
+     "Blok 3 Dil Modelinin Yorumu: 3.1 Tablo ve Kolon Yorumu (dil modeli kolon özetinden yorumlar; kullanıcı düzeltir, "
+     "kendi yorumunu ekler; blok yorum yazılmadan da onaylanır). Blok 4 Tanımlar: 4.1 Tablo Açıklaması, 4.2 Kolon "
+     "Açıklamaları (dil modeli önerir, kullanıcı düzeltir ve onaylar). Blok 5 Düzenleme: 5.1 Kimlik İçi Profil (tekil "
+     "kimlik başına kaç satır olduğu ve hangi kolonların kimlik içinde değiştiği ölçülür); 5.2 Kimlik Başına Özetleme "
+     "(tablo tekil kimlik başına tek satıra indirilir: kod her kolondan ne üretileceğini önerir, «Kapsam» çipi değişken "
+     "sayısını belirler, kolon «Alınsın / Alınmasın» ile alınır ya da çıkarılır, «Uygula» yürürlüğe alır; açıklama "
+     "metni kolonunun satırındaki «Konuları Çıkar» hazır sözlükle, «Dil Modeline Çıkart» dil modeliyle konuları "
+     "çıkarır ve her konu ayrı değişken olur); 5.3 Sade Veri Seti («Sade Tabloyu Oluştur»: kolon seçimi, hazırlık "
+     "adımları ve özetleme uygulanmış tablo yeni bir veri seti olarak yazılır; oluşunca «Sekmesine Git» düğmesi sade "
+     "tabloya götürür); 5.4 Dil Modelinin Düzenleme Önerisi (isteğe bağlı). Blok 6 Örneklem: 6.1 Strateji, 6.2 Veri "
+     "Seti, 6.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
+     "saklanır. Tek tabloyla çalışılıyorsa sade tablonun sekmesindeki «Baz Tabloya Git» ile «Birleştirme» sekmesine "
+     "geçilir ve «Baz Tabloyu Oluştur» sade tabloyu baz tablo olarak yazar. Birden çok tablo «Birleştirme» sekmesinde "
+     "adım adım birleştirilir.", "calisma"),
     ("Başka tablodan kolon: eşleşmeyen satır, ne zaman uygulanır, yön önerisi; Birleştirme tabloyu hazırlanmış haliyle okur",
      "baska tablodan kolon al eslesmeyen satir karsiligi olmayan bos kalsin tablodan cikarilsin ortak kimlik inner join ne zaman uygulanir yon onerisi satirlari belirlesin hedef baska tabloda hazirlik adimlari birlestirme yeni kolon filtre",
      "Hazırlık adımlarındaki «Başka tablodan kolon» adımı bir TARİFTİR: kaynak veri seti değişmez; adım kolon özeti hesaplanırken, "
@@ -745,7 +752,7 @@ SAYFA_BILGISI = (
      "şimdiki durumundan kurulur.", "calisma"),
     ("Kaynak Tablolar'da neredeyim, neye basacağım: Aşamalar, Sırada, Onayla, Onayı Geri Al",
      "neye basacagim nasil onaylayacagim nerede kaldim hangi asamadayim asamalar sirada onaylandi grilesti gri blok onayi geri al yeniden bakmak tekrar bak simdilik gec kapali blok ui karisik ne yapmam lazim",
-     "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Tanımlar, 4 Düzenleme, 5 Örneklem. Tablonun "
+     "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Dil Modelinin Yorumu, 4 Tanımlar, 5 Düzenleme, 6 Örneklem. Tablonun "
      "en üstündeki «Aşamalar» satırı her bloğu durumuyla gösterir; çipe basınca o bloğa gidilir. Sarı «Sırada»: şimdi o bloktasınız; "
      "başlığında da sarı «Sırada» yazar ve sonundaki «Onayla» düğmesi dolu renklidir, basılacak düğme odur. «Onayla»ya basınca blok "
      "bitti sayılır: başlığı koyu gri olur, içi solar, başlığında yeşil «Onaylandı» yazar ve sıradaki blok açılır. Onaylanan blok "
@@ -780,7 +787,7 @@ SAYFA_BILGISI = (
      "Kolonlar» hangi kolonların listeleneceğini seçer. Neyin «belirgin» sayıldığı (eşikler) başlık cümlesinin ipucunda yazar.", "calisma"),
     ("Dil modelinin tablo yorumu: tablonun tamamı, Kolonlar Arası Bulgular, düzenleme ve kendi yorumunuz",
      "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor iceriyor dayanak kapsam tablonun tamami tablonun tamaminda say secilen satirlar az satir kanit tahmin gereksiz kolon duzenle elle duzenlendi dil modelininkine don cikar geri al sizin yorumunuz yorum ekle duzeltme kesin bilgi henuz okumadi",
-     "Genel Bakış bloğundaki «Dil Modelinin Yorumu» tablonun TAMAMINA dayanır: dil modeline giden bütün kolon sayıları (boş "
+     "«Dil Modelinin Yorumu» bloğu (3. blok, kolon özetinden sonra) tablonun TAMAMINA dayanır: dil modeline giden bütün kolon sayıları (boş "
      "oranı, farklı değer sayısı, değerlerin satır sayısı ve payı, sayı kolonlarının dağılımı, tarih aralığı) tablonun "
      "tamamından hesaplanan kolon özetinden gelir. Ekranda görülen ilk satırlar dil modeline yalnız örnek değer olarak verilir; "
      "onlardan sayı çıkarılmaz. Yalnız SON yorum saklanır ve gösterilir (yorumun tarihçesi yoktur; yenisi gelince eskisi düşer). Yorumun başındaki mavi çipte yazıldığı an, kolon özetinin dayanağı ve bakılan satırlar yazar. SATIR SEÇİMİ: yorum bloğundaki «Satır Seçimi» çipleriyle dil modelinin hangi satırlara bakacağı seçilir: «İlk Satırlar» (tablo taranmaz), «Rastgele: Hedef Oranında» (tablodan rastgele satırlar; hedefin değer payları tablodakiyle aynı tutulur), «Rastgele: Hedef, Dönem ve Segment Oranında» (her hedef, dönem ve segment bileşimi tablodaki payı kadar satır alır) ve «Tablonun Tamamı» (kolonlar arası bulguların hepsi tablonun tamamında sayılır; örnek değerler rastgele 1.000 satırdan gelir). «Satır Sayısı» 20 / 100 / 500 / 1.000 seçilir. Seçim hemen kaydedilir; yorum yalnız «Dil Modeline Yorumlat»a basınca yenilenir. Rastgele seçim ve tablonun tamamı tabloyu tarar (süresi tablonun büyüklüğüne bağlıdır; iş satırındaki «İptal» ile durdurulur); seçilen satırlar saklanmaz. Hedef kolonu seçilmemişse rastgele seçenekler kapalıdır (nedeni çipin üstüne gelince yazar). Kolon analizinin sayıları her seçenekte kolon özetindendir (tablonun tamamı). Rastgele seçimden sonra ikinci mavi çip oranın korunduğunu gösterir (hedefin tablodaki ve seçilen satırlardaki payı); bir kolonun ölçüsü örneklemden "
@@ -1093,7 +1100,7 @@ def _kaynak_tablo_parcasi(durum, tablo, soru):
     par.append("Roller: " + "; ".join("%s: %s" % (ad, ", ".join(r[kod]["kolonlar"]) if r[kod]["kolonlar"] else ("yok (kullanıcı «Yok» dedi)" if r[kod]["yok"] else "seçilmedi"))
                                       for kod, ad in ks.ROLLER) + ".")
     onay = ks.blok_onaylari(t)
-    ad = {"yapi": "Yapılandırma", "genel": "Genel Bakış", "tanim": "Tanımlar", "duzen": "Düzenleme"}
+    ad = {"yapi": "Yapılandırma", "genel": "Genel Bakış", "yorum": "Dil Modelinin Yorumu", "tanim": "Tanımlar", "duzen": "Düzenleme"}
     par.append("Blok onayları: " + "; ".join("%s: %s" % (ad[k], {"onay": "onaylandı", "gec": "onaylanmadı, şimdilik geçildi", "degisti": "onaylandıktan sonra roller değişti, yeniden onay bekliyor"}.get(onay.get(k), "onaylanmadı")) for k in ks.BLOK_ONAY) + ".")
     try:
         adim = ks.hazirlik_adimlari(t)

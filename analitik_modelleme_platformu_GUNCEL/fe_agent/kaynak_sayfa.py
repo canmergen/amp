@@ -489,7 +489,10 @@ def roller_kaydet(durum, tablo, govde):
 #          rol «Yok»tur: onayda "yok" isaretlenir (hafizaya ve dil modeline «bu tabloda yok» diye gider). Kayit: t["rol_onay"]
 #          = onaylanan secimin IMZASI (rollerin kolonlari + hedefin baska tablodan alinma tanimi). Secim
 #          degisince imza tutmaz: karar kendiliginden duser (yeniden sorulur), eski secime donulurse geri gelir.
-#   genel, tanim, duzen (2 Genel Bakis, 3 Tanimlar, 4 Duzenleme): «bu adim tamam, sonrakine gec» karari; t["blok_onay"][blok].
+#   genel, yorum, tanim, duzen (2 Genel Bakis, 3 Dil Modelinin Yorumu, 4 Tanimlar, 5 Duzenleme): «bu adim tamam, sonrakine
+#          gec» karari; t["blok_onay"][blok]. YORUM blogu onceden Genel Bakis'in icindeydi: «yorum» karari OLMAYAN eski kayitta,
+#          sonraki bir blok (tanim, duzen) zaten onaylanmis / gecilmisse yorum da onayli sayilir (kullanici o asamayi gecmisti;
+#          acik bloklari kapanmaz). Yorum blogunun onayi yorum yazilmis olmasini ISTEMEZ (dil modeline ulasilamayabilir).
 # Karar: "onay" | "" (henuz onaylanmadi); YALNIZ yapilandirmada ayrica "gec" («Şimdilik Geç»: kullanici once veriye bakmak
 # istiyor). "gec" sonraki blogu ACAR ama ONAY DEGILDIR: kolonu secilmemis roller «yok» diye ISARETLENMEZ (hafizaya «bu tabloda
 # yok» yazilmaz). Kayit: t["rol_gec"] = True; rol secimine bagli degildir (kullanici bakip donunce rolleri degistirir: bloklar
@@ -498,7 +501,7 @@ def roller_kaydet(durum, tablo, govde):
 # ACIK KALIR. Neden: onaydan sonra hesaplanan kolon ozeti ve oteki sonuclar kayitta durur; blok kapanirsa kullanici bunlari
 # «kaydolmamis» sanir (canlida goruldu). Kayit: t["rol_onay"] duruyor ama simdiki secimin imzasini tutmuyor.
 # ---------------------------------------------------------------------------
-BLOK_ONAY = ("yapi", "genel", "tanim", "duzen")
+BLOK_ONAY = ("yapi", "genel", "yorum", "tanim", "duzen")
 
 
 def _rol_imza(t):
@@ -589,6 +592,8 @@ def blok_onaylari(t):
     cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("gec" if t.get("rol_gec") else ("degisti" if t.get("rol_onay") else ""))}
     for kod in BLOK_ONAY[1:]:
         cikti[kod] = "onay" if b.get(kod) == "onay" else ""
+    if "yorum" not in b and (b.get("tanim") in ("onay", "gec") or b.get("duzen") == "onay"):
+        cikti["yorum"] = "onay"         # (eski kayit: yorum blogu ayrilmadan once sonraki asamaya gecilmis)
     if b.get("tanim") == "gec" or (b.get("tanim") == "onay" and aciklama_eksikleri(t)):
         cikti["tanim"] = "gec"
     return cikti
