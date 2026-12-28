@@ -1278,6 +1278,212 @@ def _iliski_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=N
         raise RuntimeError(sonuc["hata"])
 
 
+# ---------------------------------------------------------------------------
+# YORUMUN SATIRLARI (istek["mod"] == "satir"): dil modelinin yorumu icin tablodan RASTGELE ve ORANLARI KORUYAN satir secimi.
+# tabaka: oranlari korunacak kolonlar (hedef; hedef + donem + segment); [] ise duz rastgele. Her tabaka (kolonlarin deger
+# bilesimi) tablodaki PAYI kadar satir alir (orantili kota, en buyuk kalan yontemi: toplam TAM istenen sayidir). Tarih /
+# zaman damgasi turundeki tabaka kolonu YIL-AY'a indirilir (gun gun tabaka olmasin). Tablo iki kez taranir: once
+# tabakalarin satir sayilari, sonra aday satirlar. Secilen satirlar sonuc dosyasina yazilir; arka uc okur okumaz SILER
+# (ham satir kayit klasorunde tutulmaz, bkz. kaynak_sayfa.yorum_satir_getir).
+# ---------------------------------------------------------------------------
+SATIR_DOSYA = "yorum_satir.json"
+SATIR_EN_COK = 1000          # secilen satir (en cok)
+TABAKA_EN_COK = 2000         # tabaka (grup) sayisi bundan coksa oranli secim yapilmaz
+TABAKA_PAY = 3               # tabakadan okunan ADAY satir: kota * TABAKA_PAY + TABAKA_EK (kota kadar aday kesin ciksin)
+TABAKA_EK = 20
+SATIR_HUCRE_EN_UZUN = 2000
+SATIR_GRUP_EN_COK = 200      # sonuca yazilan tabaka satiri (en kalabaliklar)
+_TABAKA_BOS, _TABAKA_AYRAC = "\u0000", "\u0001"
+_TARIH_TURLERI = ("date", "timestamp", "timestamp_ntz")
+
+
+class TabakaCok(RuntimeError):
+    """Tabaka kolonlarinin deger bilesimi TABAKA_EN_COK'tan cok."""
+
+
+def satir_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, SATIR_DOSYA)
+
+
+def kota_dagit(sayilar, adet):
+    """ORANTILI KOTA (en buyuk kalan yontemi; tam sayi hesabi). sayilar: {tabaka: tablodaki satir}. Doner: {tabaka: secilecek
+    satir}; toplami min(adet, toplam satir)dir, hicbir kota tabakanin satirini asmaz."""
+    sayilar = dict((k, int(c)) for k, c in sayilar.items() if int(c) > 0)
+    toplam, adet = sum(sayilar.values()), max(0, int(adet))
+    if not toplam or adet >= toplam:
+        return sayilar
+    kota = dict((k, (adet * c) // toplam) for k, c in sayilar.items())
+    kalan = adet - sum(kota.values())
+    sira = sorted(sayilar, key=lambda k: (-((adet * sayilar[k]) % toplam), -sayilar[k], str(k)))
+    for k in sira[:kalan]:
+        kota[k] += 1
+    return kota
+
+
+def kota_dagit_kademeli(sayilar, adet, oncelik=0):
+    """IKI KADEMELI orantili kota. Tabaka anahtarinin ilk `oncelik` parcasi (HEDEF kolonlari) birinci kademedir: istenen
+    satir once ONLARIN degerlerine tablodaki paylariyla dagitilir (hedef orani en cok 1 satir sapar), sonra her degerin
+    kotasi kendi icindeki tabakalara (donem x segment) yine orantili dagitilir. Tek kademede kucuk tabakalar yuvarlanirken
+    hedefin payi kayabilirdi (az gorulen sinifin tabakalari hep 1 satirdan kucuk kota alir). oncelik 0 ya da anahtar o
+    kadar parcali degilse tek kademe (kota_dagit). Toplam yine min(adet, toplam satir)dir."""
+    sayilar = dict((k, int(c)) for k, c in sayilar.items() if int(c) > 0)
+    oncelik = int(oncelik or 0)
+    if oncelik <= 0 or not sayilar or any(len(str(k).split(_TABAKA_AYRAC)) <= oncelik for k in sayilar):
+        return kota_dagit(sayilar, adet)
+    ust = {}
+    for k, c in sayilar.items():
+        ust.setdefault(_TABAKA_AYRAC.join(str(k).split(_TABAKA_AYRAC)[:oncelik]), {})[k] = c
+    ust_kota = kota_dagit(dict((u, sum(alt.values())) for u, alt in ust.items()), adet)
+    kota = {}
+    for u, alt in ust.items():
+        kota.update(kota_dagit(alt, ust_kota.get(u, 0)))
+    return kota
+
+
+def _tabaka_degeri(anahtar, n):
+    parca = str(anahtar).split(_TABAKA_AYRAC) if n else []
+    return [None if x == _TABAKA_BOS else x for x in parca]
+
+
+def tabaka_bilgisi(tabaka, sayilar, secilen, adet):
+    """Secimin KANITI (hepsi sayilarak): {"toplam", "istenen", "secilen", "tabaka", "tabaka_sayisi", "fark" (bir tabakanin
+    tablodaki payi ile secilen satirlardaki payi arasindaki EN BUYUK fark, yuzde puan), "gruplar" (en kalabalik tabakalar:
+    deger, tablo, secilen), "paylar" ({kolon: [{deger, tablo, secilen}]}: her tabaka kolonunun tek basina dagilimi)}."""
+    toplam, alinan = sum(sayilar.values()), sum(secilen.values())
+    fark = 0.0
+    if toplam and alinan:
+        fark = max(abs(100.0 * c / toplam - 100.0 * secilen.get(k, 0) / alinan) for k, c in sayilar.items())
+    sirali = sorted(sayilar, key=lambda k: (-sayilar[k], str(k)))
+    paylar = {}
+    for i, kol in enumerate(tabaka):
+        top = {}
+        for k, c in sayilar.items():
+            d = _tabaka_degeri(k, len(tabaka))[i]
+            o = top.setdefault(d, [0, 0])
+            o[0] += c
+            o[1] += secilen.get(k, 0)
+        paylar[kol] = [{"deger": d, "tablo": v[0], "secilen": v[1]} for d, v in sorted(top.items(), key=lambda x: (-x[1][0], str(x[0])))[:SATIR_GRUP_EN_COK]]
+    return {"toplam": int(toplam), "istenen": int(adet), "secilen": int(alinan), "tabaka": list(tabaka), "tabaka_sayisi": len(sayilar) if tabaka else 0,
+            "fark": round(fark, 4),
+            "gruplar": [{"deger": _tabaka_degeri(k, len(tabaka)), "tablo": sayilar[k], "secilen": int(secilen.get(k, 0))} for k in sirali[:SATIR_GRUP_EN_COK]] if tabaka else [],
+            "paylar": paylar}
+
+
+def tabakali_satirlar(df, tabaka, adet, tohum=ORNEK_TOHUM, oncelik=0):
+    """df'ten RASTGELE `adet` satir; tabaka kolonlarinin deger bilesimleri tablodaki PAYLARIYLA temsil edilir (tabaka [] ise
+    duz rastgele). oncelik: tabakanin ilk kac kolonu HEDEF (kota once onlara dagitilir, bkz. kota_dagit_kademeli). Doner: (pandas.DataFrame: df'in kolonlari, bilgi: tabaka_bilgisi). Tabaka sayisi TABAKA_EN_COK'u asarsa
+    TabakaCok. Secim yeniden uretilebilir (ayni veri, ayni tohum -> ayni satirlar)."""
+    from pyspark.sql import Window
+    from pyspark.sql import functions as F
+    adet = max(1, min(int(adet), SATIR_EN_COK))
+    tabaka = [c for c in (tabaka or []) if c in df.columns]
+    A, R, S, Q, O = "_amp_tabaka", "_amp_rast", "_amp_sira", "_amp_kota", "_amp_oran"
+    tipler = dict(df.dtypes)
+    if tabaka:
+        parca = [F.coalesce(F.date_format(_kolon(c), "yyyy-MM") if tipler.get(c) in _TARIH_TURLERI else _kolon(c).cast("string"), F.lit(_TABAKA_BOS)) for c in tabaka]
+        anahtar = F.concat_ws(_TABAKA_AYRAC, *parca)
+    else:
+        anahtar = F.lit("")
+    d = df.withColumn(A, anahtar)
+    say = d.groupBy(A).count().limit(TABAKA_EN_COK + 1).collect()
+    if len(say) > TABAKA_EN_COK:
+        raise TabakaCok("Seçilen kolonların değer bileşimi %d gruptan çok." % TABAKA_EN_COK)
+    sayilar = dict((r[0], int(r[1])) for r in say)
+    toplam = sum(sayilar.values())
+    kota = dict((k, q) for k, q in kota_dagit_kademeli(sayilar, adet, min(int(oncelik or 0), len(tabaka))).items() if q > 0)
+    if not kota:
+        return df.limit(0).toPandas(), tabaka_bilgisi(tabaka, sayilar, {}, adet)
+    if adet >= toplam:
+        pdf = d.toPandas()
+    else:
+        oran = [(str(k), int(q), min(1.0, float(q * TABAKA_PAY + TABAKA_EK) / float(sayilar[k]))) for k, q in kota.items()]
+        kt = _oturum(df).createDataFrame(oran, "%s string, %s int, %s double" % (A, Q, O))
+        aday = d.withColumn(R, F.rand(int(tohum))).join(F.broadcast(kt), A, "inner").where(F.col(R) < F.col(O))
+        pdf = aday.withColumn(S, F.row_number().over(Window.partitionBy(A).orderBy(R))).where(F.col(S) <= F.col(Q)).drop(R, S, Q, O).toPandas()
+    secilen = dict((str(k), int(v)) for k, v in pdf[A].value_counts().items()) if len(pdf) else {}
+    return pdf.drop(columns=[A]), tabaka_bilgisi(tabaka, sayilar, secilen, adet)
+
+
+def _satir_hucre(v):
+    if v is None:
+        return None
+    try:
+        if v != v:                  # (NaN / NaT)
+            return None
+    except Exception:               # pylint: disable=broad-except
+        pass
+    if isinstance(v, (bool, int, float)):
+        return v
+    if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+        try:
+            return _satir_hucre(v.item())
+        except Exception:           # pylint: disable=broad-except
+            pass
+    return str(v)[:SATIR_HUCRE_EN_UZUN]
+
+
+def satir_cercevesi(kolonlar, turler, satirlar):
+    """Sonuc dosyasindaki satirlardan pandas.DataFrame; kolon turleri Spark turlerinden geri kurulur (tarih, sayi)."""
+    import pandas as pd
+    df = pd.DataFrame([list(r) for r in satirlar or []], columns=[str(k) for k in kolonlar])
+    for k, tip in zip(df.columns, list(turler or [])):
+        tip = str(tip or "").lower()
+        try:
+            if tip in _TARIH_TURLERI:
+                df[k] = pd.to_datetime(df[k], errors="coerce")
+            elif tip.startswith(("decimal", "tinyint", "smallint", "int", "bigint", "float", "double")):
+                df[k] = pd.to_numeric(df[k], errors="coerce")
+        except Exception:           # pylint: disable=broad-except
+            pass
+    return df
+
+
+def _satir_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
+    from fe_agent import on_filtre
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
+    try:
+        turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
+        if turet:
+            from fe_agent import duzenleme
+            var_ = set(c.lower() for c in df.columns)
+            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_], digerler)
+        filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
+        kosul = on_filtre.spark_kosul(df, filtre)
+        if kosul is not None:
+            df = df.where(kosul)
+        kalan = [c for c in (istek.get("kolonlar") or []) if c in df.columns]
+        if kalan:
+            df = df.select(*[_kolon(c) for c in kalan])
+        # tabaka_dene: sirayla denenecek tabaka kolonlari (ilki istenen; sonrakiler tabaka cok cikarsa dusulecek daha kabalar)
+        denemeler = [list(x) for x in (istek.get("tabaka_dene") or [[]]) if isinstance(x, list)] or [[]]
+        pdf = bilgi = None
+        for i, tb in enumerate(denemeler):
+            try:
+                # (oncelik: hedef kolonlari; denenen tabaka onlarla basliyorsa kota once hedefe dagitilir)
+                hedef_ = [str(c) for c in (istek.get("hedef") or [])]
+                pdf, bilgi = tabakali_satirlar(df, tb, istek.get("satir") or SATIR_EN_COK, istek.get("tohum") or ORNEK_TOHUM,
+                                               oncelik=len(hedef_) if hedef_ and tb[:len(hedef_)] == hedef_ and len(tb) > len(hedef_) else 0)
+                bilgi["istenen_tabaka"] = list(denemeler[0])
+                break
+            except TabakaCok:
+                if i == len(denemeler) - 1:
+                    raise RuntimeError("%s kolonlarının değer bileşimi %d gruptan çok; bu kolonlarla oranlı seçim yapılamaz. Daha az farklı değerli dönem / segment kolonu seçin ya da "
+                                       "«Rastgele: Hedef Oranında»yı kullanın." % (", ".join(tb), TABAKA_EN_COK))
+        tipler = dict(df.dtypes)
+        kolonlar = [str(c) for c in pdf.columns]
+        sonuc.update({"kolonlar": kolonlar, "turler": [tipler.get(c, "string") for c in kolonlar],
+                      "satirlar": [[_satir_hucre(v) for v in r] for r in pdf.itertuples(index=False, name=None)],
+                      "bilgi": bilgi, "filtreli": bool(filtre)})
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = str(e)[:500]
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(satir_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
     """Recipe'in «profil» modu: ozet hesaplanmaz; kimlik ici profil hesaplanip profil_yolu'na yazilir. Kaynak:
     istek["dosyalar"] verildiyse yalniz o dosyalar (hizli taramanin dosyalari); degilse veri setinin tamami. Kimlik bazli
@@ -1476,6 +1682,10 @@ def recete_calistir():
     if eslesir and istek.get("mod") == "iliski":        # (kolonlar arasi bulgularin tablonun tamaminda sayimi; ozete DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
         _iliski_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
+        return
+    if eslesir and istek.get("mod") == "satir":         # (yorumun satirlari: oranlari koruyan rastgele secim; ozete DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        _satir_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
         return
 
     def bildir(durum, zorla=False):

@@ -9058,5 +9058,11 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 .kts-yorum-not-satir + .kts-yorum-not-satir { margin-top: 2px; }
 .kts-yorum-not-satir > .dg-toplu-btn { width: 100%; padding: 0; }
 .kts-yorum-notlar { padding-top: var(--b-3); border-top: 1px solid var(--kenar); }
+/* DİL MODELİNİN YORUMU: SATIR SEÇİMİ (ilk N / rastgele / tablonun tamamı). Ad sütunu sabit genişlikte: iki satırın çipleri
+   aynı hizadan başlar; seçim değişince hiçbir şey yer değiştirmez (çipler hep durur, kullanılamayan soluk kalır). */
+.kts-yorum-secim { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 6px var(--b-3); }
+.kts-yorum-secim-ad { font-size: var(--fs-kucuk); }
+.kts-yorum-secim .gp-suz-cip:disabled:not(.secili) { opacity: .45; border-style: dashed; }
+.kts-yorum-secim .gp-suz-cip.secili:disabled { opacity: 1; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sea6dec2531; }
+:root { --amp-stil-surum: sc8dac68dca; }

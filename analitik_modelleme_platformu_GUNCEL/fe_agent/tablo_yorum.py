@@ -10,6 +10,18 @@ ANALIZIN DAYANAGI: TABLONUN TAMAMI (kolon ozeti olmadan yorum BASLAMAZ)
     (cok buyuk tabloda hizli tarama) «örneklemde» diye yazilir; tablonun tamami diye sunulmaz.
   - ORNEK DEGERLER (ekranda gorulen ilk N satir): YALNIZ kolonun ne tuttugunu anlamak icin birkac ornek deger
     (bulgular). Bu satirlardan dil modeline HICBIR SAYI gitmez: 20 satirin doluluk / dagilim sayisi tabloyu anlatmaz.
+    SATIR SECIMI (kullanici secer; t["yorum_satir"] = {"yontem", "satir"}; kaynak_sayfa.yorum_satir_*):
+      "ilk"    ilk N satir (tablo taranmaz);
+      "hedef"  tablodan RASTGELE N satir, hedefin deger paylari tablodakiyle ayni (ozet tarifinin "satir" modu);
+      "tabaka" tablodan RASTGELE N satir, hedef x donem x segment bilesimleri tablodaki paylariyla (kota once hedefe,
+               sonra hedefin icinde donem x segmente dagitilir: ozet_spark.kota_dagit_kademeli);
+      "tamami" kolonlar arasi bulgularin HEPSI yorumdan ONCE tablonun tamaminda sayilir; ornek degerler rastgele
+               YORUM_TAMAMI_SATIR satirdan.
+    Rastgele secim yorum isinin icinde bir Spark isidir (iptal edilebilir). SECILEN HAM SATIRLAR SAKLANMAZ: sonuc dosyasi
+    okunur okunmaz silinir; t["yorum_satir_kayit"]'ta yalniz turetilmis veri (ornek deger metni, bulgu adaylari, secim
+    bilgisi) durur. Secim / yapilandirma / ozet degismedikce tablo yeniden taranmaz. KENDILIGINDEN yenilemeler (aciklama,
+    ozet, sayim degisince) tabloyu HIC taramaz: kayit varsa onu kullanir, yoksa ilk satirlara duser ve yorumun
+    "secim"ine dustu = True yazar (ekranda sari cip).
   - KOLONLAR ARASI BULGULAR (fe_agent/kolon_iliski.py + iliski_tam.py; yalniz Python / Spark): ADAY iliskiler secilen
     satirlarda bulunur (kolon ozeti hesaplanirken tablodan rastgele secilen satirlar; ozet eskiyse ilk
     kolon_iliski.ILK_SATIR satir), sonra her aday TABLONUN BUTUN SATIRLARINDA sayilir:
@@ -22,7 +34,7 @@ ANALIZIN DAYANAGI: TABLONUN TAMAMI (kolon ozeti olmadan yorum BASLAMAZ)
     otekilerde dil modeline «hukum verme» denir.
 
 NE YAPAR
-  «Dil Modeline Yorumlat»: ornek degerler icin ilk N satir (20 / 100 / 500 / 1.000) okunur; kolon ozeti, dagilim dosyasi,
+  «Dil Modeline Yorumlat»: ornek degerler icin SECILEN satirlar (ilk N / rastgele N / tablonun tamami) okunur; kolon ozeti, dagilim dosyasi,
   kolonlar arasi bulgular, varsa Tablo Aciklamasi, kolon aciklamalari ve KULLANICININ yorumlari / duzeltmeleri
   (kullanici_bilgisi: KESIN BILGI) tek metinde (govde) dil modeline verilir. Dil modeli yazar: tablo ne tutuyor, her
   kolon ne, bulgular ne anlama geliyor, hassas bilgiler, veri kalitesi, modele girecek veri icin neler uretilebilir.
@@ -554,8 +566,8 @@ def govde(ad, bulgu, aciklama="", aciklama_onay=False, kolon_aciklama=None, ilis
     if kullanici:
         s.append("KULLANICININ YORUMLARI VE DÜZELTMELERİ (KESİN BİLGİ: yorumunu bunlara göre kur, bunlarla çelişen hiçbir şey yazma):")
         s += ["  - " + x for x in kullanici]
-    s.append("ÖRNEK DEĞERLER (tablonun ilk %s satırından; YALNIZ kolonun ne tuttuğunu anlamak için. Buradan sayı, oran, doluluk, farklı değer "
-             "sayısı ve kolonlar arası İLİŞKİ ÇIKARMA):" % _binlik(bulgu["satir"]))
+    s.append("ÖRNEK DEĞERLER (%s; YALNIZ kolonun ne tuttuğunu anlamak için. Buradan sayı, oran, doluluk, farklı değer "
+             "sayısı ve kolonlar arası İLİŞKİ ÇIKARMA):" % (bulgu.get("soz") or "tablonun ilk %s satırından" % _binlik(bulgu["satir"])))
     s += ["  " + x for x in bulgu["kolonlar"]]
     ka = [(k, v) for k, v in (kolon_aciklama or {}).items() if v]
     if ka:
@@ -743,8 +755,47 @@ def tam_sayimi_isle(t, iliski):
     return iliski
 
 
-def _calistir(klasor, durum, tablo, satir):
+def secim_sozu(bilgi):
+    """Rastgele secilen satirlarin dil modeline giden tarifi (ornek degerlerin kaynagi)."""
+    tb = [str(k) for k in (bilgi or {}).get("tabaka") or []]
+    return "tablodan RASTGELE seçilen %s satırdan%s" % (_binlik((bilgi or {}).get("secilen") or 0),
+                                                        " (%s değer payları tablodakiyle aynı tutularak)" % ", ".join(tb) if tb else "")
+
+
+def secim_ozeti(secim, bilgi=None, dustu=False):
+    """Yorumla saklanan SATIR SECIMI (ekranda kunye cipinde ve kanit cipinde yazar): {"yontem", "satir" (istenen), "tabaka"
+    (oranlari korunan kolonlar), "istenen_tabaka", "toplam" (taranan satir), "secilen", "fark" (en buyuk pay farki; yuzde
+    puan, yazi), "hedef" ({"kolon", "deger", "tablo", "secilen"}: iki degerli tek tabaka kolonunda AZ olan degerin tablodaki
+    ve secilen satirlardaki payi, yazi) | None, "dustu" (kendiliginden yenilemede secim uygulanamadi: ilk satirlar)}."""
+    cikti = {"yontem": secim["yontem"], "satir": int(secim["satir"])}
+    if dustu:
+        cikti["dustu"] = True
+    if not isinstance(bilgi, dict):
+        return cikti
+    cikti.update({"tabaka": [str(k) for k in bilgi.get("tabaka") or []], "istenen_tabaka": [str(k) for k in bilgi.get("istenen_tabaka") or []],
+                  "toplam": int(bilgi.get("toplam") or 0), "secilen": int(bilgi.get("secilen") or 0), "filtreli": bool(bilgi.get("filtreli")),
+                  "tabaka_sayisi": int(bilgi.get("tabaka_sayisi") or 0), "fark": _tr_sayi(round(float(bilgi.get("fark") or 0), 2)), "hedef": None})
+    paylar = bilgi.get("paylar") if isinstance(bilgi.get("paylar"), dict) else {}
+    ilk = cikti["tabaka"][0] if cikti["tabaka"] else None       # (tabakanin ilk kolonu: hedef)
+    p = paylar.get(ilk) if ilk else None
+    if isinstance(p, list) and len(p) == 2 and cikti["toplam"] and cikti["secilen"]:
+        az = min(p, key=lambda x: int(x.get("tablo") or 0))
+        cikti["hedef"] = {"kolon": ilk, "deger": "boş" if az.get("deger") is None else str(az.get("deger"))[:40],
+                          "tablo": _yuzde(float(az.get("tablo") or 0) / cikti["toplam"]), "secilen": _yuzde(float(az.get("secilen") or 0) / cikti["secilen"])}
+    return cikti
+
+
+def _bos_iliski(satir, kolonlar):
+    from fe_agent import kolon_iliski
+    return {"surum": kolon_iliski.SURUM, "yontem": "rastgele", "satir": int(satir), "kolon": min(len(kolonlar), kolon_iliski.KOLON_EN_COK),
+            "kolon_toplam": len(kolonlar), "kaynak": "secim", "filtreli": False, "bulgular": []}
+
+
+def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
+    """kendiliginden: yorum KULLANICI istemeden yenileniyor (aciklama / kolon ozeti / sayim degisti). O zaman tablo
+    TARANMAZ: rastgele secimin kayitli sonucu varsa o kullanilir; yoksa bu yenileme ilk satirlarla yapilir (kayda yazilir)."""
     from fe_agent import kaynak_sayfa as ks
+    from fe_agent import kolon_iliski as ki
     from fe_agent import llm as llm_mod
     ks._is_yaz(klasor, tablo, "yorum", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="Satırlar okunuyor")
     try:
@@ -753,16 +804,48 @@ def _calistir(klasor, durum, tablo, satir):
             raise AdimHatasi(OZET_GEREK)
         ks.ozet_gecerli_iste(t, tablo)
         ozet = t["ozet"]
-        df = ks._yeni_kolonlu(ks._satir_oku(tablo, satir, onbellek=satir == ks.ONIZLEME_SATIR).head(satir), ks.sade_turetleri(t))   # (yeni kolonlar da yorumlanir)
-        if t.get("kolon_secim"):
-            kalan = set(t.get("kolonlar") or [])
-            df = df[[c for c in df.columns if str(c) in kalan]]
-        if not len(df):
-            raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
-        ks._is_yaz(klasor, tablo, "yorum", asama="Bulgular hesaplanıyor")
-        bulgu = bulgular(df)
-        kolonlar = [str(c) for c in df.columns][:KOLON_EN_COK]
-        iliski = tam_sayimi_isle(t, _iliski_dayanagi(klasor, tablo, t, ozet, df, kolonlar))
+        # SATIR SECIMI (kullanicinin): ilk N / rastgele (hedef oraninda; hedef + donem + segment oraninda) / tablonun tamami
+        secim, dustu, satir_kayit = ks.yorum_satir_secimi(t, satir), False, None
+        if secim["yontem"] != "ilk":
+            satir_kayit = ks.yorum_satir_kaydi(t, secim, gevsek=kendiliginden)
+            if satir_kayit is None and kendiliginden:
+                secim, dustu = {"yontem": "ilk", "satir": ks.onizleme_satiri(secim["satir"])}, True
+        if secim["yontem"] == "ilk":
+            n_ = secim["satir"]
+            df = ks._yeni_kolonlu(ks._satir_oku(tablo, n_, onbellek=n_ == ks.ONIZLEME_SATIR).head(n_), ks.sade_turetleri(t))   # (yeni kolonlar da yorumlanir)
+            if t.get("kolon_secim"):
+                kalan = set(t.get("kolonlar") or [])
+                df = df[[c for c in df.columns if str(c) in kalan]]
+            if not len(df):
+                raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
+            ks._is_yaz(klasor, tablo, "yorum", asama="Bulgular hesaplanıyor")
+            bulgu = bulgular(df)
+            kolonlar = [str(c) for c in df.columns][:KOLON_EN_COK]
+            iliski = _iliski_dayanagi(klasor, tablo, t, ozet, df, kolonlar)
+            secim_kayit = secim_ozeti(secim, None, dustu)
+        else:
+            if satir_kayit is None:         # (bu secimle satir secilmemis ya da eskimis: tablo TARANIR)
+                df, bilgi = ks.yorum_satir_getir(klasor, tablo, t, secim)
+                if not len(df):
+                    raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
+                ks._is_yaz(klasor, tablo, "yorum", asama="Bulgular hesaplanıyor")
+                bulgu = dict(bulgular(df), soz=secim_sozu(bilgi))
+                try:
+                    il_ = ki.kur(df, "rastgele", kaynak="secim", filtreli=bool(bilgi.get("filtreli")))
+                except Exception:           # pylint: disable=broad-except
+                    il_ = None
+                satir_kayit = ks.yorum_satir_kayit_yaz(klasor, tablo, secim, {"bulgu": bulgu, "kolonlar": [str(c) for c in df.columns][:KOLON_EN_COK],
+                                                                              "iliski": il_, "bilgi": bilgi})
+                del df                      # (ham satirlar bellekte de tutulmaz)
+            bulgu, kolonlar = dict(satir_kayit["bulgu"]), [str(c) for c in satir_kayit.get("kolonlar") or []]
+            # ILISKI ADAYLARI: kolon ozetinin rastgele satirlarda olctukleri (daha cok satir); yoksa secilen satirlarda bulunanlar
+            iliski = ki.sec(ozet.get("iliski"), kolonlar) or ki.sec(satir_kayit.get("iliski"), kolonlar) or _bos_iliski(bulgu["satir"], kolonlar)
+            secim_kayit = secim_ozeti(secim, satir_kayit.get("bilgi"))
+            if secim["yontem"] == "tamami" and not kendiliginden:
+                # TABLONUN TAMAMI: bulgularin HEPSI yorumdan ONCE tablonun tamaminda sayilir (sayilmis olanlar yeniden sayilmaz)
+                if ks.yorum_tam_say(klasor, tablo, iliski):
+                    t = ks._tablo(ks._oku(klasor), tablo)
+        iliski = tam_sayimi_isle(t, iliski)
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
         kolon_aciklama = dict((k, ((t.get("aciklama") or {}).get(k) or {}).get("metin") or "") for k in kolonlar)
@@ -804,8 +887,10 @@ def _calistir(klasor, durum, tablo, satir):
         ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
         if yorum is None or bos_mu(yorum):
             raise AdimHatasi("Dil modeli yorumu yazamadı%s. Yeniden deneyebilirsiniz." % ((": " + str(hata)[:200]) if hata else ""))
-        from fe_agent import kolon_iliski
+        kolon_iliski = ki
         kayit = {"zaman": time.time(), "satir": int(bulgu["satir"]), "aciklama": aciklama, "aciklama_onay": onay, "yorum": yorum,
+                 # SATIR SECIMI: yorum hangi satirlarla yazildi (bkz. secim_ozeti)
+                 "secim": secim_kayit,
                  # yorumun dayandigi kolon ozeti (ekranda yazar) ve o siradaki hukumler (ozet yenilenince karsilastirilir)
                  # dayanak "ozet": kolon ANALIZI tablonun tamamindan hesaplanan ozete dayanir (onceki surumlerde yorum,
                  # gorulen ilk satirlarin sayilarini da kullanirdi: o kayitlarda bu alan yoktur)
@@ -853,20 +938,25 @@ def baslat(durum, tablo, satir=None, esli=False):
     return _baslat(ks._klasor(durum), durum, tablo, satir, esli)
 
 
-def _baslat(klasor, durum, tablo, satir, esli):
+def _baslat(klasor, durum, tablo, satir, esli, kendiliginden=False):
     from fe_agent import kaynak_sayfa as ks
     if not ozet_var(ks._tablo(ks._oku(klasor), tablo)):
         raise AdimHatasi(OZET_GEREK)
     ks.ozet_gecerli_iste(ks._tablo(ks._oku(klasor), tablo), tablo)       # tablo degistiyse once kolon ozeti yenilenir
     satir = ks.onizleme_satiri(satir)
+    if not kendiliginden:       # (kullanicinin sectigi satir secimi bu tabloda yapilamiyorsa is hic baslamaz; nedeni yazar)
+        t_ = ks._tablo(ks._oku(klasor), tablo)
+        engel = ks.yorum_satir_engeli(t_, tablo, ks.yorum_satir_secimi(t_, satir)["yontem"])
+        if engel:
+            raise AdimHatasi(engel + ". Satır seçimini değiştirin ya da eksik kolonu seçin.")
     with ks._KILIT:
         if (ks._ISLER.get((klasor, tablo, "yorum")) or {}).get("durum") == "calisiyor":
             return False
         ks._ISLER[(klasor, tablo, "yorum")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None, "asama": ""}
     if esli:
-        _calistir(klasor, durum, tablo, satir)
+        _calistir(klasor, durum, tablo, satir, kendiliginden)
     else:
-        threading.Thread(target=_calistir, args=(klasor, durum, tablo, satir), daemon=True).start()
+        threading.Thread(target=_calistir, args=(klasor, durum, tablo, satir, kendiliginden), daemon=True).start()
     return True
 
 
@@ -882,7 +972,7 @@ def aciklama_degisti(durum, tablo, esli=False):
     simdiki = _aciklama(t)
     if not son or not simdiki or simdiki == (son.get("aciklama") or "") or not ozet_var(t):
         return False
-    return baslat(durum, tablo, son.get("satir"), esli=esli)
+    return _baslat(ks._klasor(durum), durum, tablo, son.get("satir"), esli, kendiliginden=True)
 
 
 def ozet_degisti(klasor, tablo, esli=False):
@@ -929,7 +1019,7 @@ def ozet_degisti(klasor, tablo, esli=False):
     if not nedenler:
         return sonuc
     try:
-        _baslat(klasor, None, tablo, son.get("satir"), esli)
+        _baslat(klasor, None, tablo, son.get("satir"), esli, kendiliginden=True)
     except AdimHatasi:
         return None
     return sonuc
@@ -1122,7 +1212,7 @@ def sayim_degisti(klasor, tablo, esli=False):
     if not son or not ozet_var(t):
         return False
     try:
-        return bool(_baslat(klasor, None, tablo, son.get("satir"), esli))
+        return bool(_baslat(klasor, None, tablo, son.get("satir"), esli, kendiliginden=True))
     except AdimHatasi:
         return False
 
@@ -1136,5 +1226,7 @@ def alan_kaydi(t):
              # dayanak "ozet": kolon analizi tablonun tamamindan (kolon ozeti); elle: kullanicinin duzeltmeleri (bkz. duzenle)
              "dayanak": y.get("dayanak") or "", "elle": y.get("elle") if isinstance(y.get("elle"), dict) else {},
              "kullanici": int(y.get("kullanici") or 0),
+             # satir secimi (bu ozellikten once yazilmis yorumda yok: ilk satirlar)
+             "secim": y.get("secim") if isinstance(y.get("secim"), dict) else None,
              "iliski": y.get("iliski") if isinstance(y.get("iliski"), dict) and isinstance(y["iliski"].get("bulgular"), list) else None}
             for y in (t.get("yorumlar") or [])[-YORUM_EN_COK:] if isinstance(y, dict)]
