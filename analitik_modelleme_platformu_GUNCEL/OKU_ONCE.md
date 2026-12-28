@@ -8010,3 +8010,12 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Künye ve kanıt.** Mavi künye çipi: yazıldığı an · kolon özetinin dayanağı · «satırlar: ilk N / rastgele N, … oranında / tablonun tamamı» · tablo açıklaması. Rastgele seçimden sonra ikinci mavi çip (`.kts-yorum-secim-kanit`): iki değerli hedefte «HEDEF = 1: tabloda %x · seçilen satırlarda %y» (ikisi de sayılarak); değilse grup sayısı ve en büyük pay farkı.
 - **İş.** Satır seçimi ve «Tablonun Tamamı»ndaki sayım yorum işinin içindedir: iş satırında aşama yazar («Satırlar tablodan rastgele seçiliyor», «Bulgular tablonun tamamında sayılıyor», «Cevabı bekleniyor») ve «İptal» hepsini durdurur.
 - **Canlıda denenmedi.** Yerel Spark ve tarayıcıda sınandı; Dataiku'da `"satir"` modunun süresi çok büyük tabloda ölçülmedi (tablo iki kez taranır).
+
+## Tasarım Tahtası: «Koddan Ekle» (çizimi kod olarak yapıştırma)
+
+- **İstek.** Çizim kod olarak depoya konsun; kopyalanıp tahtaya yapıştırılınca oluşsun ve sonradan elle düzenlenebilsin (dosya taşınamayan, yalnız metin kopyalanabilen ortam için).
+- **Nasıl kullanılır.** Tahtanın menüsü (sol üstteki üç çizgi) → «Koddan Ekle» → kodu kutuya yapıştır → «Ekle». Panodaki tahta kodu tahtanın üstünde Ctrl+V ile de eklenir (tahtada kopyalanmış öğe varsa Ctrl+V onu yapıştırır; o durumda menüyü kullanın).
+- **Kod nedir.** «Dosyaya Kaydet»in yazdığı `.tahta.json` dosyasının metnidir (`"tur": "amp-tasarim-tahtasi"`); ayrı bir biçim yoktur. Başında / sonunda ``` satırları olsa da okunur.
+- **Ne olur.** Çizim AÇIK tahtaya katılır, tahtadaki çizim silinmez. Tahta boşsa çizim görünen alana sığdırılır, değilse görünen alanın ortasına konur. Eklenenler sıradan öğelerdir: taşınır, yazısı ve rengi değişir, silinir, geri alınır; oklar şekillere bağlı kalır. Geçersiz metinde pencere açık kalır ve nedeni yazar.
+- **Kod (`webapp/app.js`).** `ttKodEkle(metin, ne)`: «Dosyadan Ekle» (`ttDosyaOku`), «Koddan Ekle» penceresi (`ttMenuCiz`, `m.tur === "kod"`) ve Ctrl+V (`paste` dinleyicisi) aynı işlevi kullanır; öğeler `ttOgeTemiz` denetiminden geçer.
+- **Hazır kod: `tahta_kodlari/gelistirme_plani.tahta.json`.** Geliştirme planının çizimi (beş adım, en geç bitiş tarihleri, ara demo ve uçtan uca demo). Dosyanın tamamı kopyalanıp «Koddan Ekle»ye yapıştırılır.

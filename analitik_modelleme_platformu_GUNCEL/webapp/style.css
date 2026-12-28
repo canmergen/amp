@@ -9064,5 +9064,12 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 .kts-yorum-secim-ad { font-size: var(--fs-kucuk); }
 .kts-yorum-secim .gp-suz-cip:disabled:not(.secili) { opacity: .45; border-style: dashed; }
 .kts-yorum-secim .gp-suz-cip.secili:disabled { opacity: 1; }
+/* TASARIM TAHTASI: «Koddan Ekle» penceresi (tahta kodu yapıştırılır). Kısayol penceresiyle aynı yerde ve genişlikte. */
+.tt-acilir-kod { left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; width: min(680px, calc(100% - 24px)); box-sizing: border-box; padding: 12px 14px; gap: 10px; }
+.tt-kod-giris { width: 100%; height: 260px; box-sizing: border-box; resize: none; padding: 8px 10px; border: 1px solid var(--kenar-guclu); border-radius: 8px; background: var(--yuzey); color: var(--metin);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; white-space: pre; overflow: auto; }
+.tt-kod-giris:focus { outline: 2px solid var(--kirmizi); outline-offset: 1px; }
+.tt-kod-alt { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+.tt-kod-hata { flex: 1 1 auto; min-width: 0; color: var(--kirmizi); font-size: var(--fs-kucuk); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sc8dac68dca; }
+:root { --amp-stil-surum: sead4f2fe9c; }

@@ -2964,11 +2964,17 @@ function ttResimEkle(dosya, nokta, arkaPlan) {
             return true;
         }).catch(e => hata(e && e.message ? e.message : "Resim eklenemedi."));
 }
-/* Panodaki resim (ekran görüntüsü gibi) Ctrl+V ile tahtaya eklenir. (Tahtada kopyalanmış öğe varsa Ctrl+V onu yapıştırır.) */
+/* Panodaki resim (ekran görüntüsü gibi) ya da TAHTA KODU Ctrl+V ile tahtaya eklenir. (Tahtada kopyalanmış öğe varsa Ctrl+V onu yapıştırır.) */
 document.addEventListener("paste", e => {
     if (!TT.acik || TT.yazi || acikSayfa() !== "tasarim" || ttTusDisi(e.target)) return;
     const f = Array.from((e.clipboardData && e.clipboardData.files) || []).find(x => TT_RESIM_TUR.test(x.type || ""));
-    if (!f) return;
+    if (!f) {       /* (panoda TAHTA KODU varsa çizim olarak eklenir; başka metin yok sayılır) */
+        const m_ = String((e.clipboardData && e.clipboardData.getData("text/plain")) || "");
+        if (m_.indexOf('"amp-tasarim-tahtasi"') === -1) return;
+        e.preventDefault();
+        ttKodEkle(m_, "metin").then(h => { TT.hata = h; ttHataYaz(); });
+        return;
+    }
     e.preventDefault();
     ttResimEkle(f);
 });
@@ -4705,30 +4711,39 @@ function ttDosyaOgeleri(veri) {
         if (t.grup) { grup[t.grup] = grup[t.grup] || ttKimlik(); t.grup = grup[t.grup]; }
         return t; });
 }
-/* Dosyadaki çizim AÇIK TAHTAYA EKLENİR (görünen alanın ortasına); tahtadaki çizim silinmez. */
+/* TAHTA KODU (tahta dosyasının metni) AÇIK TAHTAYA EKLENİR; tahtadaki çizim silinmez. Eklenenler sıradan öğelerdir: sonradan
+   elle taşınır, yazısı / rengi değiştirilir, silinir. Tahta BOŞSA çizim görünen alana sığdırılır; değilse görünen alanın
+   ortasına konur. Döner: Promise<hata metni; eklendiyse ""> (ne: mesajdaki ad, "dosya" / "metin"). */
+function ttKodEkle(metin, ne) {
+    if (!TT.acik) return Promise.resolve("Açık tahta yok.");
+    let ogeler = null, veri = null;
+    /* (GitHub'dan kopyalanan metnin başındaki görünmez işaret ve çevresindeki ``` satırları atılır) */
+    const ham = String(metin || "").replace(/^\uFEFF/, "").trim().replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").trim();
+    try { veri = JSON.parse(ham); ogeler = ttDosyaOgeleri(veri); } catch (e) { ogeler = null; }
+    if (!ogeler || !ogeler.length) return Promise.resolve(ne === "metin" ? "Bu metin bir tahta kodu değil ya da içinde çizim yok." : "Bu dosya bir tahta dosyası değil ya da içinde çizim yok.");
+    const gv = veri.gorseller && typeof veri.gorseller === "object" ? veri.gorseller : {}, tahta = TT.acik.id;
+    return ttResimleriAktar(ogeler, id => gv[id]).then(l => {
+        if (!TT.acik || TT.acik.id !== tahta) return "";
+        if (!l.length) return "Dosyadaki resimler eklenemedi.";
+        const bos = !TT.acik.ogeler.length, yedek = TT.acik.ogeler;
+        TT.acik.ogeler = yedek.concat(l);
+        const b = ttSinir(l);
+        TT.acik.ogeler = yedek;
+        const alan = ttEl(".tt-alan"), g = TT.acik.gorunum, dx = ttYuvarla(((alan ? alan.clientWidth : 800) / 2 - g.x) / g.z - b[0] - b[2] / 2), dy = ttYuvarla(((alan ? alan.clientHeight : 500) / 2 - g.y) / g.z - b[1] - b[3] / 2);
+        l.forEach(o => ttOtele(o, dx, dy));
+        TT.hata = "";
+        if (!ttEkle(l)) return TT.hata || "Çizim eklenemedi.";
+        if (bos) { ttSigdir(); ttCiz(); }
+        return "";
+    });
+}
 function ttDosyaOku(dosya) {
     if (!dosya || !TT.acik) return;
     const hata = m => { TT.hata = m; ttHataYaz(); };
     if (dosya.size > 40000000) return hata("Dosya çok büyük (en çok 40 MB).");
     const okur = new FileReader();
     okur.onerror = () => hata("Dosya okunamadı.");
-    okur.onload = () => {
-        let ogeler = null, veri = null;
-        try { veri = JSON.parse(String(okur.result)); ogeler = ttDosyaOgeleri(veri); } catch (e) { ogeler = null; }
-        if (!ogeler || !ogeler.length) return hata("Bu dosya bir tahta dosyası değil ya da içinde çizim yok.");
-        const gv = veri.gorseller && typeof veri.gorseller === "object" ? veri.gorseller : {}, tahta = TT.acik.id;
-        ttResimleriAktar(ogeler, id => gv[id]).then(l => { if (!TT.acik || TT.acik.id !== tahta) return; if (!l.length) return hata("Dosyadaki resimler eklenemedi."); yerlestir(l); });
-    };
-    const yerlestir = ogeler => {
-        const yedek = TT.acik.ogeler;
-        TT.acik.ogeler = yedek.concat(ogeler);
-        const s = ttSinir(ogeler);
-        TT.acik.ogeler = yedek;
-        const alan = ttEl(".tt-alan"), g = TT.acik.gorunum, dx = ttYuvarla(((alan ? alan.clientWidth : 800) / 2 - g.x) / g.z - s[0] - s[2] / 2), dy = ttYuvarla(((alan ? alan.clientHeight : 500) / 2 - g.y) / g.z - s[1] - s[3] / 2);
-        ogeler.forEach(o => ttOtele(o, dx, dy));
-        TT.hata = ""; ttHataYaz();
-        ttEkle(ogeler);
-    };
+    okur.onload = () => { ttKodEkle(String(okur.result), "dosya").then(h => hata(h)); };
     okur.readAsText(dosya);
 }
 /* ---- menüler: ana menü, öteki şekiller, sağ tık menüsü, kısayol listesi ---- */
@@ -4751,7 +4766,7 @@ function ttMenuCiz() {
     [[".tt-menu-btn", "ana"], [".tt-arac-diger", "sekil"], [".tt-yardim", "kisayol"]].forEach(c => { const b = ttEl(c[0]); if (b) b.setAttribute("aria-expanded", m && m.tur === c[1] ? "true" : "false"); });
     if (!m) return;
     const kap = elYap("div", "tt-ada tt-acilir tt-acilir-" + m.tur), sec = ttSecililer(), kapat = () => { TT.menu = null; };
-    kap.setAttribute("role", m.tur === "kisayol" ? "dialog" : "menu");
+    kap.setAttribute("role", m.tur === "kisayol" || m.tur === "kod" ? "dialog" : "menu");
     kap.addEventListener("pointerdown", e => e.stopPropagation());
     const satir = (ikon, ad, kisayol, tikla, oz) => { oz = oz || {};
         const b = elYap("button", "tt-menu-oge " + (oz.sinif || "")); b.type = "button"; b.setAttribute("role", oz.secili === undefined ? "menuitem" : "menuitemcheckbox");
@@ -4768,6 +4783,7 @@ function ttMenuCiz() {
         dosya.onchange = () => { const f = dosya.files && dosya.files[0]; kapat(); ttMenuCiz(); ttDosyaOku(f); };
         kap.appendChild(dosya);
         satir("yukle", "Dosyadan Ekle", "", () => dosya.click(), { sinif: "tt-dosya-ac", acikKal: true });
+        satir("yukle", "Koddan Ekle", "", () => { TT.menu = { tur: "kod", metin: "", hata: "" }; }, { sinif: "tt-kod-ac", acikKal: true });
         satir("kaydetd", "Dosyaya Kaydet", "", ttDosyaKaydet, { sinif: "tt-dosya-kaydet", kapali: !TT.acik.ogeler.length });
         satir("resim", "Resim Ekle", "I", () => { const g_ = ttEl(".tt-resim-giris"); if (g_) g_.click(); }, { sinif: "tt-menu-resim" });
         satir("indir", "PNG İndir", "", ttPng, { sinif: "tt-png", kapali: !TT.acik.ogeler.length });
@@ -4882,6 +4898,27 @@ function ttMenuCiz() {
             const azSekil = TT.acik.ogeler.filter(o => (ttSekilMi(o) || o.tur === "resim") && !o.kilit).length < 2;
             satir("duzasagi", "Otomatik Düzen (aşağı)", "", () => ttOtomatikDuzen(false), { sinif: "tt-b-duzen-asagi", kapali: azSekil }); satir("duzsaga", "Otomatik Düzen (sağa)", "", () => ttOtomatikDuzen(true), { sinif: "tt-b-duzen-saga", kapali: azSekil });
             satir("izgara", "Izgara", "G", ttDesenDegis, { sinif: "tt-b-izgara", secili: !!TT.acik.gorunum.desen }); }
+    } else if (m.tur === "kod") {
+        /* KODDAN EKLE: tahta kodu (tahta dosyasının metni) kutuya yapıştırılır, «Ekle» çizimi açık tahtaya katar. Dosya
+           taşınamayan yerde (yalnız metin kopyalanabiliyorsa) çizimi tahtaya almanın yoludur. Eklenen çizim elle düzenlenir. */
+        const bas = elYap("div", "tt-kisayol-bas");
+        bas.appendChild(elYap("b", "", "Koddan Ekle"));
+        const kb = elYap("button", "tt-dg tt-kod-kapat"); kb.type = "button"; kb.title = "Kapat"; kb.setAttribute("aria-label", "Koddan Ekle penceresini kapat"); kb.appendChild(ttIkon("kapat")); kb.onclick = () => { kapat(); ttMenuCiz(); };
+        bas.appendChild(kb);
+        kap.appendChild(bas);
+        const ta = document.createElement("textarea"), alt = elYap("div", "tt-kod-alt"), hata = elYap("span", "tt-kod-hata", m.hata || "");
+        ta.className = "tt-kod-giris"; ta.spellcheck = false; ta.placeholder = "Tahta kodunu buraya yapıştırın"; ta.setAttribute("aria-label", "Tahta kodu"); ta.value = m.metin || "";
+        hata.setAttribute("role", "alert");
+        const ekle = gpDugme("Ekle", "tt-kod-ekle gp-ana-btn", () => {
+            ekle.disabled = true;
+            ttKodEkle(ta.value, "metin").then(h => { if (TT.menu !== m) return; if (h) { m.hata = h; m.odak = undefined; ttMenuCiz(); } else { TT.menu = null; ttMenuCiz(); } });
+        }, "Koddaki çizimi açık tahtaya ekle");
+        ekle.disabled = !ta.value.trim();
+        ta.oninput = () => { m.metin = ta.value; m.hata = ""; hata.textContent = ""; ekle.disabled = !ta.value.trim(); };
+        alt.append(hata, ekle);
+        kap.append(ta, alt);
+        m.odak = false;
+        setTimeout(() => { if (TT.menu === m) ta.focus({ preventScroll: true }); }, 0);
     } else {
         const bas = elYap("div", "tt-kisayol-bas");
         bas.appendChild(elYap("b", "", "Kısayollar"));
@@ -5918,5 +5955,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismaAc: typeof calismaAc, notlarAc: typeof notlarAc, ntBtSurukle: typeof ntBtSurukle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, ekraniTemizle: typeof ekraniTemizle, ntAc: typeof ntAc, ntBtTusTasi: typeof ntBtTusTasi, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

@@ -542,7 +542,7 @@ SAYFA_BILGISI = (
      "üstünde bırakılırsa o şekle bağlanır; şekil taşınınca ok da gelir. Bir öğeye iki kez tıklayınca yazısı düzenlenir; "
      "boş yere iki kez tıklayınca oraya yazı yazılır. Alt ile sürükleyince kopyası taşınır; taşırken hizalama kılavuzları "
      "öteki şekillerin hizasına oturtur. Sağ tık menüsü vardır (kopyala, yapıştır, katman, grupla, kilitle). Sol üstteki "
-     "menüde: Dosyadan Ekle, Dosyaya Kaydet, Resim Ekle, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgaraya Yapış, "
+     "menüde: Dosyadan Ekle, Koddan Ekle (tahta kodu açılan kutuya yapıştırılır, «Ekle» çizimi açık tahtaya katar; eklenen çizim elle düzenlenir; panodaki tahta kodu tahtada Ctrl+V ile de eklenir), Dosyaya Kaydet, Resim Ekle, PNG İndir, SVG İndir, Tümünü Seç, Tahtayı Temizle, Izgaraya Yapış, "
      "Hizalama Kılavuzları, Zemin, Desen, Arka Plan Resmi, Kısayollar; ayrıca Sunum. Sol altta yakınlık, sığdır, geri al / yinele; sağ altta kısayol listesi (?). "
      "Fare tekeri tahtayı kaydırır, Ctrl ile yakınlaştırır; Boşluk basılıyken sürükleyince tahta kayar. Başlıktaki "
      "liste düğmesi tahta listesini gizler. Altta «Dil Modeli» satırı vardır: akış yazıyla anlatılır, «Şema Önerdir» "
