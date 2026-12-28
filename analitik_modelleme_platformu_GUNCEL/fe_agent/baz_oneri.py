@@ -36,7 +36,7 @@ from fe_agent import adim_donusum as donusum
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
-GUN_SECENEK = (1, 2, 3, 7, 14, 28, 30, 60, 90)   # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
+GUN_SECENEK = (1, 2, 3, 7, 14, 28, 30, 60, 90, 180, 365)   # dil modelinin secebilecegi gun pencereleri (kullanici baskasini yazabilir)
 SAAT_SECENEK = (1, 3, 6, 12, 24, 48, 72)         # saat pencereleri (olay tarihi saat tasiyorsa)
 # GENIS TARIF (fe_agent/degisken_uretim.py): dil modeli SAYI yazmaz; saat dilimini ADIYLA, gun araliklarini YONTEMIYLE secer
 SAAT_DILIMLERI = {"gece": (0, 6, "GECE", "gece (00:00 - 05:59) yapılan"), "sabah": (6, 12, "SABAH", "sabah (06:00 - 11:59) yapılan"),
@@ -316,7 +316,7 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
         if tur == "icerir" and s.get("diger") is True:
             b["diger"] = True           # «hicbir konuya girmeyen (dolu) aciklama» dilimi
         o = None
-        if tur not in ("esit", "soyad"):
+        if tur not in ("esit", "soyad", "yon"):
             b["kolon"] = str(s.get("kolon") or "")
             _kk, o = _kolon_ozeti(veri, ref, b["kolon"])
             if _gizli(o):
@@ -343,6 +343,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                 degerler = [str(v) for v in _liste(d.get("degerler")) if str(v).strip() != ""]
                 _deger_denetle(veri, ref, b["kolon"], degerler, gorulen, notlar_metni)
                 dilim["degerler"] = degerler
+            elif tur == "yon":
+                dilim["yon"] = str(d.get("yon") or "").strip().lower()
             else:
                 dilim["sozcukler"] = [str(v) for v in _liste(d.get("sozcukler")) if str(v).strip() != ""]
             b["dilimler"].append(dilim)
@@ -351,7 +353,13 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
     gunler = (govde.get("zaman") or {}).get("gun_pencereler") or []
     # KARSI TARAF tanimi (karsi taraf olculeri icin): yalniz kolon ADLARI; kolonlari ve kurallari sunucu dogrular
     kh = x.get("karsi") if isinstance(x.get("karsi"), dict) else {}
-    karsi = dict((k, str(kh[k])) for k in ("kolon", "gonderen", "alici", "kimlik") if kh.get(k)) or None
+    karsi = dict((k, str(kh[k])) for k in ("kolon", "gonderen", "alici", "kimlik", "gonderen_anahtar", "alici_anahtar") if kh.get(k)) or None
+    if karsi:           # (ayni kisi sayilan kolon ciftleri ve yer tutucu degerler: kolonlari ve degerleri motor dogrular)
+        if isinstance(kh.get("kendi"), (list, tuple)):
+            karsi["kendi"] = [[str(c[0]), str(c[1])] for c in kh["kendi"] if isinstance(c, (list, tuple)) and len(c) == 2]
+        if isinstance(kh.get("bos"), (list, tuple)):
+            karsi["bos"] = [{"kolon": str(b.get("kolon") or ""), "tip": str(b.get("tip") or ""), "degerler": [str(v) for v in _liste(b.get("degerler"))]}
+                            for b in kh["bos"] if isinstance(b, dict)]
     return {"on_ek": str(x.get("on_ek") or ""), "boyutlar": boyutlar,
             "capraz": int(birlikte) if birlikte in ("1", "2", "3") else BIRLIKTE_VARSAYILAN,
             "araliklar": bant_araliklari(gunler, yontem), "karsi": karsi,
@@ -449,6 +457,8 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
         saat = _pencereler(z.get("saat"), SAAT_SECENEK, notlar_metni, "saat")
         if saat:
             govde["zaman"]["saat_pencereler"] = saat
+        if z.get("gecmis") is True:         # BUTUN GECMIS penceresi (referanstan onceki butun satirlar)
+            govde["zaman"]["gecmis"] = True
     tarif = _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni)
     if tarif:
         govde["tarif"] = tarif

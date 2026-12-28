@@ -4882,7 +4882,7 @@ def islem(durum, ad, govde):
             cikti["adim_sql"] = adim_birlestirme.sql_metni(durum, id_)
     elif ad == "metin_tema_yaz":
         # SERBEST METIN KOLONUNUN KONULARI: kod sozcukleri sayar, dil modeli konulara ayirir, kod kapsami olcer (arka planda)
-        metin_tema.baslat(durum, tablo, str(govde.get("kolon") or ""), str(govde.get("not") or ""))
+        metin_tema.baslat(durum, tablo, str(govde.get("kolon") or ""), str(govde.get("not") or ""), yol=str(govde.get("yol") or "dil"))
     elif ad in ("baz_oneri_yaz", "baz_oneri_ekle", "baz_oneri_sil", "baz_oneri_not_sil"):
         # DIL MODELININ BAZ TABLO ONERISI (fe_agent/baz_oneri.py): dil modeli adimlari onerir, kullanici yazar ve
         # yeniden yazdirir; begenilen adim sayfanin adimlarina eklenir

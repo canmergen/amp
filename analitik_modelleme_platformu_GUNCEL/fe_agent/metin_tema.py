@@ -21,6 +21,12 @@ NEDEN
   degiskenleri tablonun TAMAMINDAN, tek gecisle uretilir. «Hicbir konuya girmeyen» ayrica bir dilimdir.
 
 DIL MODELI SAYI YAZMAZ: butun sayilar bu dosyada hesaplanir; yorumunda verilmeyen sayi gecen cumle atilir.
+
+IKI YOL (baslat(..., yol=)):
+  "dil"    : yukaridaki gibi (kod sayar, dil modeli konulara ayirir, kod dogrular ve olcer). Tabloya ozgu konulari bulur.
+  "sozluk" : dil modeli KULLANILMAZ. HAZIR_KONULAR'daki (odeme aciklamalarinda sik gecen amaclar) sozcuklerden sayim listesinde
+             GERCEKTEN gecenler konu olur (ayni dogrulama: temizle). Dil modeline ulasilamadiginda ya da hizli bir ilk tur icin.
+  Kayitta "yol" alani hangisiyle cikarildigini soyler.
 """
 import re
 import threading
@@ -38,6 +44,26 @@ TEMA_EN_COK = 30
 TEMA_SOZCUK_EN_COK = 40
 NOT_EN_COK = 8
 NOT_EN_UZUN = 2000
+# HAZIR SOZLUK: konu -> sozcuk BASLARI (sade yazim; eslesme sozcugun basindandir: «KIRA», «KIRASI»ni da bulur). Kisa ve baska
+# anlama gelen kokler (MAL, OTO, TUR, DIS ...) bilerek yok. Listede olmasi yetmez: sozcuk sayim listesinde gecmiyorsa atilir.
+HAZIR_KONULAR = (
+    ("Kira", ("KIRA",)), ("Aidat", ("AIDAT", "APARTMAN")),
+    ("Fatura", ("FATURA", "ELEKTRIK", "DOGALGAZ", "INTERNET", "TELEFON", "ABONELIK")),
+    ("Maaş ve ücret", ("MAAS", "UCRET", "HAKEDIS", "BORDRO", "MESAI", "YEVMIYE")),
+    ("Borç ve taksit", ("BORC", "ODUNC", "SENET", "TAKSIT")),
+    ("Aile", ("HARCLIK", "ANNE", "BABA", "KARDES", "ESIME", "OGLUM", "KIZIM", "AILE", "NAFAKA", "COCUK")),
+    ("Eğitim", ("OKUL", "KURS", "EGITIM", "DERSHANE", "UNIVERSITE", "KRES", "OGRENIM", "BURS")),
+    ("Sağlık", ("HASTANE", "DOKTOR", "TEDAVI", "ILAC", "ECZANE", "MUAYENE", "AMELIYAT")),
+    ("Ticaret", ("SIPARIS", "CARI", "TICARI", "IRSALIYE", "PROFORMA", "NAKLIYE", "KARGO", "MAL BEDELI", "HIZMET BEDELI", "URUN", "SATIS")),
+    ("Şans oyunu", ("BAHIS", "KUMAR", "KUPON", "CASINO", "IDDAA", "RULET", "POKER", "SLOT")),
+    ("Kripto ve yatırım", ("KRIPTO", "BITCOIN", "USDT", "COIN", "BORSA", "HISSE", "ALTIN", "DOVIZ", "YATIRIM")),
+    ("Kredi ve kart", ("KREDI", "EKSTRE", "KART BORCU", "FAIZ")),
+    ("Vergi ve resmi ödeme", ("VERGI", "SGK", "BAGKUR", "CEZA", "TAPU", "NOTER")),
+    ("Araç", ("ARAC", "ARABA", "KASKO", "SIGORTA", "YAKIT", "BENZIN", "TAMIR")),
+    ("Konut", ("KAPORA", "DEPOZITO", "EMLAK", "DAIRE", "TADILAT", "INSAAT")),
+    ("Hediye ve bağış", ("HEDIYE", "DUGUN", "BAGIS", "YARDIM", "ZEKAT", "FITRE", "KURBAN")),
+    ("Seyahat", ("BILET", "OTEL", "TATIL", "UCAK")))
+YOLLAR = {"dil": "Dil modeli", "sozluk": "Hazır sözlük"}
 _RAKAM = re.compile(r"\d")
 _BOSLUK = re.compile(r"\s+")
 
@@ -122,6 +148,12 @@ def temizle(ham, sayim):
     anlamsiz = gecerli((ham.get("anlamsiz") if isinstance(ham, dict) else None) or [])
     return {"temalar": temalar, "anlamsiz": anlamsiz, "atilan": atilan[:40],
             "yorum": _BOSLUK.sub(" ", str((ham or {}).get("yorum") or "")).strip()[:800] if isinstance(ham, dict) else ""}
+
+
+def hazir(sayim):
+    """HAZIR SOZLUKTEN konular (dil modeli yok): temizle ile AYNI dogrulamadan gecer (sayim listesinde gecmeyen sozcuk ve
+    sozcugu kalmayan konu atilir). Doner: temizle'nin dondurdugu yapi."""
+    return temizle({"temalar": [{"ad": ad, "aciklama": "", "sozcukler": list(sozcukler)} for ad, sozcukler in HAZIR_KONULAR], "anlamsiz": [], "yorum": ""}, sayim)
 
 
 def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
@@ -210,7 +242,7 @@ def _oku(veri, tablo, kolonlar):
     return B._df(veri, {"tur": "tablo", "ad": tablo}, list(kolonlar), OKUNAN_SATIR, []), "ilk"
 
 
-def _calistir(klasor, tablo, kolon):
+def _calistir(klasor, tablo, kolon, yol="dil"):
     from fe_agent import kaynak_sayfa as ks
     from fe_agent import llm as llm_mod
     ks._is_yaz(klasor, tablo, "tema", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="Sözcükler sayılıyor", kolon=kolon)
@@ -227,17 +259,24 @@ def _calistir(klasor, tablo, kolon):
                              "metin olmayabilir ya da okunan bölüm çok küçük." % (kolon, EN_AZ_KIMLIK, "kimlik" if kimlik else "satır", sayim["satir"], sayim["dolu"]))
         onceki = ((t.get("metin_tema") or {}).get(kolon) or {}) if isinstance(t.get("metin_tema"), dict) else {}
         notlar = list(onceki.get("notlar") or [])
-        ks._is_yaz(klasor, tablo, "tema", asama="Dil modeli konuları ayırıyor")
+        if yol != "sozluk":
+            ks._is_yaz(klasor, tablo, "tema", asama="Dil modeli konuları ayırıyor")
         metin = govde(ks.gorunen_ad(tablo), kolon, sayim, ((t.get("aciklama") or {}).get(kolon) or {}).get("metin") or "", t.get("tablo_aciklama") or "",
                       onceki if onceki.get("temalar") else None, notlar)
         ks.iptal_denetle(klasor, tablo, "tema")
-        ham, hata = llm_mod.metin_tema_oner(metin)
-        ks.iptal_denetle(klasor, tablo, "tema")        # (iptal edildi: konular kaydedilmez)
-        if not isinstance(ham, dict):
-            raise AdimHatasi("Dil modeli konuları yazamadı: %s." % str(hata or "cevap okunamadı")[:200])
-        sonuc = temizle(ham, sayim)
-        if not sonuc["temalar"]:
-            raise AdimHatasi("Dil modelinin yazdığı konuların hiçbiri doğrulanamadı (sözcükleri sayım listesinde yok). Yeniden deneyin ya da ne beklediğinizi yazın.")
+        if yol == "sozluk":
+            sonuc = hazir(sayim)
+            if not sonuc["temalar"]:
+                raise AdimHatasi("Hazır sözlükteki konuların hiçbir sözcüğü «%s» kolonunda yeterince geçmiyor (en az %d farklı %s). Konuları dil modeline çıkartın."
+                                 % (kolon, EN_AZ_KIMLIK, "kimlik" if kimlik else "satır"))
+        else:
+            ham, hata = llm_mod.metin_tema_oner(metin)
+            ks.iptal_denetle(klasor, tablo, "tema")        # (iptal edildi: konular kaydedilmez)
+            if not isinstance(ham, dict):
+                raise AdimHatasi("Dil modeli konuları yazamadı: %s. Hazır sözlükle çıkarabilirsiniz." % str(hata or "cevap okunamadı")[:200])
+            sonuc = temizle(ham, sayim)
+            if not sonuc["temalar"]:
+                raise AdimHatasi("Dil modelinin yazdığı konuların hiçbiri doğrulanamadı (sözcükleri sayım listesinde yok). Yeniden deneyin ya da ne beklediğinizi yazın.")
         ks._is_yaz(klasor, tablo, "tema", asama="Konuların kapsamı ölçülüyor")
         kp = kapsam(df, kolon, sonuc["temalar"], sonuc["anlamsiz"], kimlik)
         for tm, k_ in zip(sonuc["temalar"], kp["temalar"]):
@@ -245,7 +284,7 @@ def _calistir(klasor, tablo, kolon):
         # yorum: dil modeline verilmeyen sayi iceren cumle atilir (sayi denetimi; tablo_yorum ile ayni kural)
         kaynak_metni = metin + " " + " ".join(str(x) for tm in sonuc["temalar"] for x in (tm["satir"], tm["kimlik"]))
         yorum = _sayisiz(sonuc["yorum"], kaynak_metni)
-        kayit = {"zaman": time.time(), "kaynak": kaynak, "okunan": sayim["satir"], "dolu": sayim["dolu"], "kimlikli": sayim["kimlikli"],
+        kayit = {"zaman": time.time(), "yol": "sozluk" if yol == "sozluk" else "dil", "kaynak": kaynak, "okunan": sayim["satir"], "dolu": sayim["dolu"], "kimlikli": sayim["kimlikli"],
                  "kimlik": sayim["kimlik"], "esik": sayim["esik"], "bicim": sayim["bicim"], "sozcuk_sayisi": len(sayim["sozcuk"]),
                  "temalar": sonuc["temalar"], "anlamsiz": {"sozcukler": sonuc["anlamsiz"], "satir": (kp["anlamsiz"] or {}).get("satir", 0),
                                                            "kimlik": (kp["anlamsiz"] or {}).get("kimlik", 0)},
@@ -272,8 +311,10 @@ def _sayisiz(metin, kaynak):
     return " ".join(c for c in cumleler if c and all(x in bilinen for x in re.findall(r"\d+(?:[.,]\d+)?", c)))
 
 
-def baslat(durum, tablo, kolon, not_metni="", esli=False):
-    """Kolonun konularini cikarir (arka planda). not_metni: kullanicinin dil modeline yazdigi (birikir)."""
+def baslat(durum, tablo, kolon, not_metni="", esli=False, yol="dil"):
+    """Kolonun konularini cikarir (arka planda). not_metni: kullanicinin dil modeline yazdigi (birikir). yol: "dil" (dil
+    modeli ayirir) | "sozluk" (hazir sozluk; dil modeli kullanilmaz)."""
+    yol = "sozluk" if str(yol) == "sozluk" else "dil"
     from fe_agent import kaynak_sayfa as ks
     klasor = ks._klasor(durum)
     kolon = str(kolon or "")
@@ -294,9 +335,9 @@ def baslat(durum, tablo, kolon, not_metni="", esli=False):
             del notlar[:-NOT_EN_COK]
         ks._guncelle(klasor, islev)
     if esli:
-        _calistir(klasor, tablo, kolon)
+        _calistir(klasor, tablo, kolon, yol)
     else:
-        threading.Thread(target=_calistir, args=(klasor, tablo, kolon), daemon=True).start()
+        threading.Thread(target=_calistir, args=(klasor, tablo, kolon, yol), daemon=True).start()
 
 
 def alan_kaydi(t):
