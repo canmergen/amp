@@ -49,7 +49,8 @@ SAKLAMA (tablonun kaydinda)
   t["yorumlar"]    : [{"zaman", "satir", "aciklama", "aciklama_onay", "yorum" (dil modelinin yazdigi), "elle" (kullanicinin
                        duzeltmeleri), "iliski" (bulgular ve dayanagi), "ozet" (ozet_dayanagi: tam mi, satir, orneklemden
                        kolon sayisi), "dayanak": "ozet" (kolon sayilari kolon ozetinden; eski kayitlarda yok), "kullanici",
-                       "gordu"}]; son YORUM_EN_COK yorum durur.
+                       "gordu"}]; YALNIZ SON yorum durur (YORUM_EN_COK = 1: tarihce
+                     tutulmaz; eski kayitlardaki onceki yorumlar sayfaya gitmez ve ilk yeni yorumda silinir).
   t["kolon_yorum"] : {kolon: {"metin", "elle"}}; 03'te gorunur. "elle" ise dil modeli o kolonun yorumunu DEGISTIRMEZ.
   t["yorum_not"]   : [{"no", "metin", "zaman"}]
   t["iliski_tam"]  : {"zaman", "sure", "satir", "filtre", "turet", "bulgular": {anahtar: tam}} (kaynak_sayfa.iliski_tam_kaydi:
@@ -65,7 +66,7 @@ import time
 
 from fe_agent.akis_durum import AdimHatasi
 
-YORUM_EN_COK = 6            # tabloda saklanan yorum sayisi (eskisi duser)
+YORUM_EN_COK = 1            # tabloda saklanan yorum sayisi: YALNIZ SONUNCUSU (tarihce tutulmaz; yenisi gelince eskisi duser)
 KOLON_EN_COK = 120          # dil modeline giden en cok kolon
 ORNEK_DEGER = 5             # guvenli kolonda gosterilen ornek deger sayisi (gorulen satirlardan; sayisiz)
 DEGER_EN_COK = 12           # kategorik kolonda TABLONUN TAMAMINDAN yazilan deger sayisi (satir sayisi ve payiyla)
@@ -775,7 +776,7 @@ def _calistir(klasor, durum, tablo, satir):
         veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, iliski, ozet_bulgulari(ozet, kolonlar, ayrinti),
                            genel_bilgi(t, ozet), kullanici)
         kaynak = veri_metni + " " + " ".join(kolonlar)
-        ks._is_yaz(klasor, tablo, "yorum", asama="Dil modeli yorumluyor")
+        ks._is_yaz(klasor, tablo, "yorum", asama="Cevabı bekleniyor")
         hukumler = ozet_hukumleri(ozet, kolonlar)
         hukum, cok = dict((k, v["kod"]) for k, v in hukumler.items()), cok_degerliler(hukumler)
         yorum, hata, uyari = None, None, ""
@@ -1127,7 +1128,7 @@ def sayim_degisti(klasor, tablo, esli=False):
 
 
 def alan_kaydi(t):
-    """Sayfaya giden yorumlar (eskiden yeniye): [{"zaman", "satir", "aciklamali", "ozet": dayanagi | None, "yorum", "dayanak",
+    """Sayfaya giden yorum (YALNIZ SONUNCUSU; liste bicimi korunur: bos ya da tek ogeli): [{"zaman", "satir", "aciklamali", "ozet": dayanagi | None, "yorum", "dayanak",
     "elle": kullanicinin duzeltmeleri, "kullanici": yorum yazilirken dil modeline verilen kullanici bilgisi sayisi,
     "iliski": kolonlar arasi bulgular ve dayanagi | None (bu ozellikten once yazilmis yorumda yok)}]."""
     return [{"zaman": y.get("zaman") or 0, "satir": int(y.get("satir") or 0), "aciklamali": bool(y.get("aciklama")),
@@ -1136,4 +1137,4 @@ def alan_kaydi(t):
              "dayanak": y.get("dayanak") or "", "elle": y.get("elle") if isinstance(y.get("elle"), dict) else {},
              "kullanici": int(y.get("kullanici") or 0),
              "iliski": y.get("iliski") if isinstance(y.get("iliski"), dict) and isinstance(y["iliski"].get("bulgular"), list) else None}
-            for y in (t.get("yorumlar") or [])]
+            for y in (t.get("yorumlar") or [])[-YORUM_EN_COK:] if isinstance(y, dict)]

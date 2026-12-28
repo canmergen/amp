@@ -778,7 +778,7 @@ SAYFA_BILGISI = (
      "Genel Bakış bloğundaki «Dil Modelinin Yorumu» tablonun TAMAMINA dayanır: dil modeline giden bütün kolon sayıları (boş "
      "oranı, farklı değer sayısı, değerlerin satır sayısı ve payı, sayı kolonlarının dağılımı, tarih aralığı) tablonun "
      "tamamından hesaplanan kolon özetinden gelir. Ekranda görülen ilk satırlar dil modeline yalnız örnek değer olarak verilir; "
-     "onlardan sayı çıkarılmaz. Yorumun çipinde dayanak yazar («tablonun tamamı: N satır»); bir kolonun ölçüsü örneklemden "
+     "onlardan sayı çıkarılmaz. Yalnız SON yorum saklanır ve gösterilir (yorumun tarihçesi yoktur; yenisi gelince eskisi düşer). Yorumun başındaki mavi çipte yazıldığı an ve dayanak yazar («tablonun tamamı: N satır»); bir kolonun ölçüsü örneklemden "
      "geliyorsa sarı çip bunu söyler. Kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod ölçer, dil modeli "
      "yalnız ölçüleni yorumlar. «Kolonlar Arası Bulgular» tablosu: İlişki (aynı değer, birebir eşleşme, belirleme, içerme, "
      "tarihten türeme, toplam / fark, iki tarihin sırası gibi), Kolonlar, Kapsam, Bakılan Satır, Uyan Satır, Uymayan Satır ve "

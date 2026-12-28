@@ -5044,8 +5044,7 @@ bölümlerde yazan sıra ve numaralar geçersizdir.
   Yorum alındıktan sonra tablo açıklaması yazılır / değişirse yorum aynı satır sayısıyla KENDİLİĞİNDEN yenilenir
   (`tablo_yorum.aciklama_degisti`). Önceki yorum dil modeline VERİLMEZ; «Öncekine Göre Değişen» bölümü kaldırıldı (aşağıdaki
   «Kolonlar Arası Bulgular» başlığına bakın).
-- **Öncesi / sonrası:** son 6 yorum saklanır (`t["yorumlar"]`); yorum bloğundaki çiplerden («Son: …», «Önceki: …»; tarih,
-  satır sayısı, tablo açıklamasıyla / yokken) seçilip okunur.
+- **Tarihçe yok:** yalnız SON yorum saklanır ve gösterilir (aşağıdaki «Dil modelinin yorumu: tarihçe kaldırıldı» başlığına bakın).
 - **03'te kolon yorumu:** yorum alınınca tabloya «Dil Modelinin Yorumu» sütunu gelir (`t["kolon_yorum"]`). Kutu
   düzenlenebilir: düzenlenen yorum «Elle düzenlendi» olur ve dil modeli artık ona dokunmaz; metni boşaltılırsa sonraki
   yorumlatmada dil modelininki gelir. Yorum her yenilendiğinde elle düzenlenmemiş kolon yorumları da yenilenir.
@@ -7991,3 +7990,10 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Çıkarılanlar.** `testler/`, `sunum/`, `docs/`, `geleneksel_feature_uretim.md`, `webapp/js_parcalari/README.md`, `.gitignore`. Depo geçmişinde dururlar.
 - **Boş dosya yok.** `fe_agent/__init__.py` boştu (kopyalanacak içeriği yoktu); tek satırlık açıklama yazıldı. Dosya durur: klasörü paket yapar.
 - **Sonuç.** Testler depoda tutulmaz; her işin testi çalışma sırasında geçici klasörde yazılıp çalıştırılır. `.gitignore` olmadığı için `__pycache__` ve `*.pyc` kayda eklenmemelidir (kayıttan önce `git status` ile bakılır).
+
+## Dil modelinin yorumu: tarihçe kaldırıldı
+
+- **İstek.** Yorum bloğundaki «Son: …» / «Önceki: …» çipleri (yorumun tarihçesi) gereksizdi; kaldırıldı.
+- **Ekran.** `yorumCiz` yalnız son yorumu çizer. Seçilebilir sürüm çipleri (`.kts-yorum-surum`) yoktur; yerinde tek, tıklanmayan mavi künye çipi (`.kts-yorum-kunye`) durur: yazıldığı an · dayanak («tablonun tamamı: N satır») · tablo açıklamasıyla / yokken. `k.yorumSecili` kaldırıldı.
+- **Kayıt.** `tablo_yorum.YORUM_EN_COK = 1`: yeni yorum yazılınca eskisi kayıttan düşer. Eski kayıtlarda duran önceki yorumlar sayfaya gönderilmez (`alan_kaydi` yalnız sonuncuyu verir) ve ilk yeni yorumda silinir. Kullanıcının kendi yorumları (`t["yorum_not"]`) ve 03'teki elle kolon yorumları bundan etkilenmez.
+- **İş satırı.** «Dil modeli tabloyu yorumluyor: Dil modeli yorumluyor.» tekrarı düzeltildi; aşama adı «Cevabı bekleniyor» oldu.
