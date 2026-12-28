@@ -21,9 +21,8 @@ window.addEventListener("error", function (olay) {
     } catch (e) { /* uyarı da çizilemezse yapacak bir şey yok */ }
 });
 
-/* EKSİK YAPIŞTIRILAN JS GÖRÜNÜR OLSUN. Bu dosya depoda sıralı parçalar halinde de durur (webapp/js_parcalari/js1.js,
-   js2.js, ...; araclar/surum_yaz.py yazar) ve Dataiku'nun JS sekmesine parçalar ALT ALTA yapıştırılarak konabilir. Bir
-   parça unutulursa kalan kod yine geçerlidir ama yarımdır: sayfa sessizce bozulur. Dosyanın SON satırı (AMP_JS_TAMAM;
+/* EKSİK YAPIŞTIRILAN JS GÖRÜNÜR OLSUN. Dosya Dataiku'nun JS sekmesine yarım yapıştırılırsa kalan kod geçerli olabilir
+   ama eksiktir: sayfa sessizce bozulur. Dosyanın SON satırı (AMP_JS_TAMAM;
    dosyanın her yerinden seçilmiş örnek fonksiyonların tanımlı olduğunu da denetler) çalışmadıysa sayfanın üstünde
    KIRMIZI uyarı çıkar. Uyarı biçimini kendi taşır. */
 window.AMP_JS_TAMAM = false;
@@ -35,8 +34,8 @@ setTimeout(function () {
         u.setAttribute("role", "alert");
         u.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:10px 16px;background:#B00020;color:#FFFFFF;"
             + "font:600 14px/1.45 system-ui,-apple-system,Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35)";
-        u.textContent = "JS sekmesi (app.js) sonuna kadar çalışmadı: bir parçası eksik yapıştırılmış olabilir. js_parcalari klasöründeki "
-            + "parçaların hepsini sırayla (js1, js2, ...) alt alta yapıştırıp kaydedin, sonra sayfayı yenileyin.";
+        u.textContent = "JS sekmesi (app.js) sonuna kadar çalışmadı: Dosya eksik yapıştırılmış olabilir. app.js dosyasının tamamını "
+            + "yeniden yapıştırıp kaydedin, sonra sayfayı yenileyin.";
         (document.body || document.documentElement).appendChild(u);
     } catch (e) { /* uyarı da çizilemezse yapacak bir şey yok */ }
 }, 0);
@@ -40923,5 +40922,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismaAdiYaz: typeof calismaAdiYaz, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
