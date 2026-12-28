@@ -21,7 +21,9 @@ ANALIZIN DAYANAGI: TABLONUN TAMAMI (kolon ozeti olmadan yorum BASLAMAZ)
     okunur okunmaz silinir; t["yorum_satir_kayit"]'ta yalniz turetilmis veri (ornek deger metni, bulgu adaylari, secim
     bilgisi) durur. Secim / yapilandirma / ozet degismedikce tablo yeniden taranmaz. KENDILIGINDEN yenilemeler (aciklama,
     ozet, sayim degisince) tabloyu HIC taramaz: kayit varsa onu kullanir, yoksa ilk satirlara duser ve yorumun
-    "secim"ine dustu = True yazar (ekranda sari cip).
+    "secim"ine dustu = True yazar (ekranda sari cip). «Tablonun Tamamı»nda satirlari getiren Spark isi DUSERSE de yorum dusmez:
+    ornek degerler ilk satirlardan alinir, sayim ve kirilimlar yine tablonun tamaminda yapilir; "secim"e dustu ile birlikte
+    "neden" (isin hatasi) yazilir.
   - KOLONLAR ARASI BULGULAR (fe_agent/kolon_iliski.py + iliski_tam.py; yalniz Python / Spark): ADAY iliskiler secilen
     satirlarda bulunur (kolon ozeti hesaplanirken tablodan rastgele secilen satirlar; ozet eskiyse ilk
     kolon_iliski.ILK_SATIR satir), sonra her aday TABLONUN BUTUN SATIRLARINDA sayilir:
@@ -988,6 +990,8 @@ def secim_ozeti(secim, bilgi=None, dustu=False):
     cikti = {"yontem": secim["yontem"], "satir": int(secim["satir"])}
     if dustu:
         cikti["dustu"] = True
+        if isinstance(dustu, str) and dustu != "kendiliginden":
+            cikti["neden"] = dustu          # (satirlari getiren is dustu: nedeni; sayim yine tablonun tamaminda yapildi)
     if not isinstance(bilgi, dict):
         return cikti
     cikti.update({"tabaka": [str(k) for k in bilgi.get("tabaka") or []], "istenen_tabaka": [str(k) for k in bilgi.get("istenen_tabaka") or []],
@@ -1009,6 +1013,18 @@ def _bos_iliski(satir, kolonlar):
             "kolon_toplam": len(kolonlar), "kaynak": "secim", "filtreli": False, "bulgular": []}
 
 
+def _satir_kaydi_kur(ks, ki, klasor, tablo, secim, df, bilgi):
+    """Tablodan getirilen satirlardan CIKARILANLARI (bulgular, iliski adaylari, secimin kaniti) tabloya yazar; ham satir
+    saklanmaz. Doner: yazilan kayit."""
+    ks._is_yaz(klasor, tablo, "yorum", asama="Bulgular hesaplanıyor")
+    bulgu = dict(bulgular(df), soz=secim_sozu(bilgi))
+    try:
+        il_ = ki.kur(df, "rastgele", kaynak="secim", filtreli=bool(bilgi.get("filtreli")))
+    except Exception:           # pylint: disable=broad-except
+        il_ = None
+    return ks.yorum_satir_kayit_yaz(klasor, tablo, secim, {"bulgu": bulgu, "kolonlar": [str(c) for c in df.columns][:KOLON_EN_COK], "iliski": il_, "bilgi": bilgi})
+
+
 def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
     """kendiliginden: yorum KULLANICI istemeden yenileniyor (aciklama / kolon ozeti / sayim degisti). O zaman tablo
     TARANMAZ: rastgele secimin kayitli sonucu varsa o kullanilir; yoksa bu yenileme ilk satirlarla yapilir (kayda yazilir)."""
@@ -1023,11 +1039,26 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
         ks.ozet_gecerli_iste(t, tablo)
         ozet = t["ozet"]
         # SATIR SECIMI (kullanicinin): ilk N / rastgele (hedef oraninda; hedef + donem + segment oraninda) / tablonun tamami
-        secim, dustu, satir_kayit = ks.yorum_satir_secimi(t, satir), False, None
+        secim, dustu, satir_kayit, tam_iste = ks.yorum_satir_secimi(t, satir), False, None, False
         if secim["yontem"] != "ilk":
             satir_kayit = ks.yorum_satir_kaydi(t, secim, gevsek=kendiliginden)
             if satir_kayit is None and kendiliginden:
-                secim, dustu = {"yontem": "ilk", "satir": ks.onizleme_satiri(secim["satir"])}, True
+                secim, dustu = {"yontem": "ilk", "satir": ks.onizleme_satiri(secim["satir"])}, "kendiliginden"
+            elif satir_kayit is None and secim["yontem"] == "tamami":
+                # TABLONUN TAMAMI: analizin sayilari kolon ozetinden ve tablonun tamamindaki sayimdan gelir; rastgele satirlar
+                # yalniz ORNEK DEGER icindir. Satirlari getiren is DUSERSE yorum dusmez: ornekler ilk satirlardan alinir,
+                # sayim ve kirilimlar yine tablonun tamaminda yapilir; neden ekranda sari cipte yazar.
+                try:
+                    df_, bilgi_ = ks.yorum_satir_getir(klasor, tablo, t, secim)
+                    if not len(df_):
+                        raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
+                    satir_kayit = _satir_kaydi_kur(ks, ki, klasor, tablo, secim, df_, bilgi_)
+                    del df_
+                except AdimHatasi as e:
+                    if ks.iptal_mi(klasor, tablo, "yorum") or "İptal edildi" in str(e) or "satır yok" in str(e) or ks.yorum_satir_engeli(t, tablo, "tamami"):
+                        raise
+                    secim, dustu, tam_iste = {"yontem": "ilk", "satir": ks.onizleme_satiri(satir)}, str(e)[:600] or "bilinmeyen hata", True
+                    ks._is_yaz(klasor, tablo, "yorum", asama="Satırlar okunuyor")
         if secim["yontem"] == "ilk":
             n_ = secim["satir"]
             df = ks._yeni_kolonlu(ks._satir_oku(tablo, n_, onbellek=n_ == ks.ONIZLEME_SATIR).head(n_), ks.sade_turetleri(t))   # (yeni kolonlar da yorumlanir)
@@ -1046,14 +1077,7 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                 df, bilgi = ks.yorum_satir_getir(klasor, tablo, t, secim)
                 if not len(df):
                     raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
-                ks._is_yaz(klasor, tablo, "yorum", asama="Bulgular hesaplanıyor")
-                bulgu = dict(bulgular(df), soz=secim_sozu(bilgi))
-                try:
-                    il_ = ki.kur(df, "rastgele", kaynak="secim", filtreli=bool(bilgi.get("filtreli")))
-                except Exception:           # pylint: disable=broad-except
-                    il_ = None
-                satir_kayit = ks.yorum_satir_kayit_yaz(klasor, tablo, secim, {"bulgu": bulgu, "kolonlar": [str(c) for c in df.columns][:KOLON_EN_COK],
-                                                                              "iliski": il_, "bilgi": bilgi})
+                satir_kayit = _satir_kaydi_kur(ks, ki, klasor, tablo, secim, df, bilgi)
                 del df                      # (ham satirlar bellekte de tutulmaz)
             bulgu, kolonlar = dict(satir_kayit["bulgu"]), [str(c) for c in satir_kayit.get("kolonlar") or []]
             # ILISKI ADAYLARI: kolon ozetinin rastgele satirlarda olctukleri (daha cok satir); yoksa secilen satirlarda bulunanlar
@@ -1063,6 +1087,8 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                 # TABLONUN TAMAMI: bulgularin HEPSI yorumdan ONCE tablonun tamaminda sayilir (sayilmis olanlar yeniden sayilmaz)
                 if ks.yorum_tam_say(klasor, tablo, iliski):
                     t = ks._tablo(ks._oku(klasor), tablo)
+        if tam_iste and ks.yorum_tam_say(klasor, tablo, iliski):       # (satirlar getirilemedi ama sayim tablonun tamaminda)
+            t = ks._tablo(ks._oku(klasor), tablo)
         iliski = tam_sayimi_isle(t, iliski)
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)

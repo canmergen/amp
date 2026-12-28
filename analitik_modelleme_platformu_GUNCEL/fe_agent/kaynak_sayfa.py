@@ -2423,7 +2423,18 @@ def _mod_isi_kos(klasor, tablo, tur, girdiler, istek, sonuc_yolu, arg, devam, et
             kosu = uuid.uuid4().hex
             _mod_kosu_yaz(klasor, tablo, tur, {"kosu": kosu, "bas": time.time(), "arg": arg})
             _is_yaz(klasor, tablo, tur, kosuyor=True)
-            kosu = spark_is.calistir("ozet", girdiler, istek, klasor, kosu_id=kosu)
+            try:
+                kosu = spark_is.calistir("ozet", girdiler, istek, klasor, kosu_id=kosu)
+            except AdimHatasi:
+                # Is BASARISIZ bitti: tarif nedenini (kok nedeni onde) sonuc dosyasina yazmistir. Dataiku'nun is ozeti yigin
+                # izinin basini verir ve isi «kolon ozeti» diye adlandirir; bu kosunun kendi hata kaydi varsa O gosterilir.
+                try:
+                    yazilan = spark_is.json_oku(spark_is.klasor("AMP_OZET"), sonuc_yolu)
+                except Exception:           # pylint: disable=broad-except
+                    yazilan = None
+                if isinstance(yazilan, dict) and yazilan.get("kosu_id") == kosu and yazilan.get("hata"):
+                    raise AdimHatasi("%s yapılamadı: %s" % (etiket, yazilan["hata"]))
+                raise
         sonuc = spark_is.json_oku(spark_is.klasor("AMP_OZET"), sonuc_yolu)
         if not isinstance(sonuc, dict) or sonuc.get("kosu_id") != kosu:
             raise AdimHatasi("İş sürerken sayfanın arka ucu yeniden başladı; iş Dataiku'da sürmüyor ve sonucu da yazılmamış (durdurulmuş ya da başarısız bitmiş olabilir). Yeniden başlatın."

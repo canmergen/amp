@@ -24364,8 +24364,10 @@ function kaynakSayfasiAc(alan, kart) {
               bas.appendChild(kn_);
           }
           if (sc_.dustu) {
-              const ds_ = elYap("span", "kts-cip sari kts-yorum-secim-dustu", "Seçiminiz uygulanamadı: ilk satırlar kullanıldı");
-              ds_.title = "Yorum kendiliğinden yenilendi; tablo yeniden taranmadı. «Dil Modeline Yorumlat» seçiminizi uygular";
+              /* neden: «Tablonun Tamamı»nda rastgele satırları getiren iş düştü (yorum düşmedi; sayım yine tablonun tamamında) */
+              const ds_ = elYap("span", "kts-cip sari kts-yorum-secim-dustu", sc_.neden ? "Rastgele satırlar getirilemedi: İlk satırlar kullanıldı" : "Seçiminiz uygulanamadı: İlk satırlar kullanıldı");
+              ds_.title = sc_.neden ? "Örnek değerler ilk satırlardan alındı. Sayım ve kırılımlar yine tablonun tamamında yapıldı. Neden: " + sc_.neden
+                  : "Yorum kendiliğinden yenilendi. Tablo yeniden taranmadı. «Dil Modeline Yorumlat» seçiminizi uygular";
               bas.appendChild(ds_);
           }
         }
@@ -40922,5 +40924,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, calismaAdiYaz: typeof calismaAdiYaz, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftKaynakMetni: typeof ftKaynakMetni, comboYap: typeof comboYap, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfSonucSinifi: typeof pfSonucSinifi, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, tarihBicim: typeof tarihBicim, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

@@ -144,6 +144,28 @@ def _kolon(ad):
     return F.col("`%s`" % str(ad).replace("`", "``"))
 
 
+HATA_EN_UZUN = 900
+
+
+def hata_metni(e, en_cok=HATA_EN_UZUN):
+    """Hatanin okunur metni; KOK NEDEN ONDE. Spark / Java hatasinin metni yuzlerce satirlik yigin izidir ve asil neden
+    zincirin SONUNDAKI «Caused by:» satirindadir: metnin basi kesilince neden hic gorunmuyordu (ekranda yalniz
+    «Exception thrown in awaitResult» kaliyordu). Yigin satirlari ("at ...") atilir; once son «Caused by:» satirlari, sonra
+    hatanin ilk satiri yazilir."""
+    metin = str(e) or e.__class__.__name__
+    satirlar = [s.strip() for s in metin.splitlines() if s.strip() and not s.strip().startswith(("at ", "... "))]
+    neden = []
+    for s in satirlar:
+        if s.startswith("Caused by:"):
+            s = s[len("Caused by:"):].strip()
+            if s and s not in neden:
+                neden.append(s)
+    bas = " ".join(s for s in satirlar if not s.startswith("Caused by:"))[:400]
+    if not neden:
+        return bas[:en_cok] or e.__class__.__name__
+    return ("Kök neden: %s | İlk hata: %s" % (" <- ".join(x[:350] for x in reversed(neden[-2:])), bas))[:en_cok]
+
+
 def _dolu(ad):
     """Sayi kolonunun gecerli degeri (NaN bos sayilir)."""
     from pyspark.sql import functions as F
@@ -1281,7 +1303,7 @@ def _iliski_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=N
                     raise
     except Exception as e:      # pylint: disable=broad-except
         import traceback
-        sonuc["hata"] = str(e)[:500]
+        sonuc["hata"] = hata_metni(e)
         sonuc["iz"] = traceback.format_exc()[-3000:]
     sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
     klasor.upload_stream(iliski_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
@@ -1384,11 +1406,10 @@ def tabakali_satirlar(df, tabaka, adet, tohum=ORNEK_TOHUM, oncelik=0):
     """df'ten RASTGELE `adet` satir; tabaka kolonlarinin deger bilesimleri tablodaki PAYLARIYLA temsil edilir (tabaka [] ise
     duz rastgele). oncelik: tabakanin ilk kac kolonu HEDEF (kota once onlara dagitilir, bkz. kota_dagit_kademeli). Doner: (pandas.DataFrame: df'in kolonlari, bilgi: tabaka_bilgisi). Tabaka sayisi TABAKA_EN_COK'u asarsa
     TabakaCok. Secim yeniden uretilebilir (ayni veri, ayni tohum -> ayni satirlar)."""
-    from pyspark.sql import Window
     from pyspark.sql import functions as F
     adet = max(1, min(int(adet), SATIR_EN_COK))
     tabaka = [c for c in (tabaka or []) if c in df.columns]
-    A, R, S, Q, O = "_amp_tabaka", "_amp_rast", "_amp_sira", "_amp_kota", "_amp_oran"
+    A, R = "_amp_tabaka", "_amp_rast"
     tipler = dict(df.dtypes)
     if tabaka:
         parca = [F.coalesce(F.date_format(_kolon(c), "yyyy-MM") if tipler.get(c) in _TARIH_TURLERI else _kolon(c).cast("string"), F.lit(_TABAKA_BOS)) for c in tabaka]
@@ -1402,17 +1423,51 @@ def tabakali_satirlar(df, tabaka, adet, tohum=ORNEK_TOHUM, oncelik=0):
     sayilar = dict((r[0], int(r[1])) for r in say)
     toplam = sum(sayilar.values())
     kota = dict((k, q) for k, q in kota_dagit_kademeli(sayilar, adet, min(int(oncelik or 0), len(tabaka))).items() if q > 0)
+    kolonlar = [str(c) for c in df.columns]
     if not kota:
-        return df.limit(0).toPandas(), tabaka_bilgisi(tabaka, sayilar, {}, adet)
+        return _satir_cercevesi_ham([], kolonlar), tabaka_bilgisi(tabaka, sayilar, {}, adet)
     if adet >= toplam:
-        pdf = d.toPandas()
+        satirlar = [r[:-1] + [0.0, r[-1]] for r in _satirlari_topla(d)]        # (her satir: kolonlar..., rastgele, tabaka)
     else:
-        oran = [(str(k), int(q), min(1.0, float(q * TABAKA_PAY + TABAKA_EK) / float(sayilar[k]))) for k, q in kota.items()]
-        kt = _oturum(df).createDataFrame(oran, "%s string, %s int, %s double" % (A, Q, O))
-        aday = d.withColumn(R, F.rand(int(tohum))).join(F.broadcast(kt), A, "inner").where(F.col(R) < F.col(O))
-        pdf = aday.withColumn(S, F.row_number().over(Window.partitionBy(A).orderBy(R))).where(F.col(S) <= F.col(Q)).drop(R, S, Q, O).toPandas()
-    secilen = dict((str(k), int(v)) for k, v in pdf[A].value_counts().items()) if len(pdf) else {}
-    return pdf.drop(columns=[A]), tabaka_bilgisi(tabaka, sayilar, secilen, adet)
+        # ADAYLAR TEK GECISTE: her tabakadan kotasinin TABAKA_PAY kati + TABAKA_EK kadar satir rastgele sayisiyla suzulur
+        # (karistirma / pencere / birlestirme YOK), surucuye alinir; kota kadari (rastgele sayisi en kucuk olanlar) burada
+        # secilir. YURUTUCUDE PYTHON YOK (bkz. amp_spark.harita_ifadesi): tabaka -> oran eslemesi surucu listesinden
+        # createDataFrame ile DEGIL, saf Spark haritasiyla yapilir (createDataFrame yurutucude Python ister ve is duser).
+        parca = []
+        for k, q in kota.items():
+            parca += [F.lit(str(k)), F.lit(min(1.0, float(q * TABAKA_PAY + TABAKA_EK) / float(sayilar[k])))]
+        aday = d.withColumn(R, F.rand(int(tohum))).where(F.col(R) < F.create_map(*parca).getItem(F.col(A)))
+        satirlar = _satirlari_topla(aday.select(*([_kolon(c) for c in kolonlar] + [F.col(R), F.col(A)])))
+    grup = {}
+    for r in satirlar:
+        grup.setdefault(str(r[-1]), []).append(r)
+    alinan, secilen = [], {}
+    for k in sorted(grup):
+        q = int(kota.get(k, 0))
+        if q <= 0:
+            continue
+        pay = sorted(grup[k], key=lambda r: r[-2])[:q]
+        secilen[k] = len(pay)
+        alinan.extend(r[:-2] for r in pay)
+    return _satir_cercevesi_ham(alinan, kolonlar), tabaka_bilgisi(tabaka, sayilar, secilen, adet)
+
+
+def _satirlari_topla(sdf):
+    """Spark satirlarini surucuye alir: [[deger, ...], ...] (sdf'in kolon sirasiyla). toPandas() KULLANILMAZ: Arrow acik
+    kumede isi ayri bir is parcaciginda kosturur ve hata «SocketAuthServer.getResult ... Exception thrown in awaitResult»
+    diye gelir (asil neden yigin izinin dibinde kalir). collect() kolon ozetinin de kullandigi yoldur. TARIH
+    kolonlari Spark'ta yaziya cevrilir (Python tarihine sigmayan degerler, or. 9999 yili, toplarken hata vermesin); tur
+    sonuc dosyasindan geri kurulur (satir_cercevesi)."""
+    tipler = dict(sdf.dtypes)
+    sec = [_kolon(c).cast("string").alias(c) if tipler.get(c) in _TARIH_TURLERI else _kolon(c) for c in sdf.columns]
+    return [list(r) for r in sdf.select(*sec).collect()]
+
+
+def _satir_cercevesi_ham(satirlar, kolonlar):
+    """Toplanan satirlardan pandas.DataFrame; degerler OLDUGU GIBI (nesne turunde: bos deger None kalir, tam sayi kesirliye
+    donmez)."""
+    import pandas as pd
+    return pd.DataFrame([list(r) for r in satirlar], columns=list(kolonlar), dtype=object)
 
 
 def _satir_hucre(v):
@@ -1487,7 +1542,7 @@ def _satir_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=No
                       "bilgi": bilgi, "filtreli": bool(filtre)})
     except Exception as e:      # pylint: disable=broad-except
         import traceback
-        sonuc["hata"] = str(e)[:500]
+        sonuc["hata"] = hata_metni(e)
         sonuc["iz"] = traceback.format_exc()[-3000:]
     sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
     klasor.upload_stream(satir_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
@@ -1526,7 +1581,7 @@ def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0, diger
         sonuc["dosya"] = len(dosyalar)
     except Exception as e:      # pylint: disable=broad-except
         import traceback
-        sonuc["hata"] = str(e)[:500]
+        sonuc["hata"] = hata_metni(e)
         sonuc["iz"] = traceback.format_exc()[-3000:]
     sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
     klasor.upload_stream(profil_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
@@ -1633,7 +1688,7 @@ def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0
         sonuc["dosya"] = len(dosyalar)
     except Exception as e:      # pylint: disable=broad-except
         import traceback
-        sonuc["hata"] = str(e)[:500]
+        sonuc["hata"] = hata_metni(e)
         sonuc["iz"] = traceback.format_exc()[-3000:]
     sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
     klasor.upload_stream(esleme_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
