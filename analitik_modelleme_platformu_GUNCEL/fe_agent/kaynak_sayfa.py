@@ -493,7 +493,10 @@ def roller_kaydet(durum, tablo, govde):
 # Karar: "onay" | "" (henuz onaylanmadi); YALNIZ yapilandirmada ayrica "gec" («Şimdilik Geç»: kullanici once veriye bakmak
 # istiyor). "gec" sonraki blogu ACAR ama ONAY DEGILDIR: kolonu secilmemis roller «yok» diye ISARETLENMEZ (hafizaya «bu tabloda
 # yok» yazilmaz). Kayit: t["rol_gec"] = True; rol secimine bagli degildir (kullanici bakip donunce rolleri degistirir: bloklar
-# acik kalir). «Onayla» gecisi kaldirir; onaydan sonra rol degisirse eski davranis surer (onay duser, sonraki bloklar kapanir).
+# acik kalir). «Onayla» gecisi kaldirir.
+# ONAYDAN SONRA ROL DEGISIRSE karar "degisti" olur: onay DUSER (blok onayli gorunmez, yeniden onay istenir) ama sonraki bloklar
+# ACIK KALIR. Neden: onaydan sonra hesaplanan kolon ozeti ve oteki sonuclar kayitta durur; blok kapanirsa kullanici bunlari
+# «kaydolmamis» sanir (canlida goruldu). Kayit: t["rol_onay"] duruyor ama simdiki secimin imzasini tutmuyor.
 # ---------------------------------------------------------------------------
 BLOK_ONAY = ("yapi", "genel", "tanim", "duzen")
 
@@ -577,13 +580,13 @@ def aciklama_ortak_getir(durum, tablo):
 
 
 def blok_onaylari(t):
-    """{blok: "onay" | ""; yapi ve tanim icin ayrica "gec"} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari ""
-    doner). TANIMLAR: onay ancak ACIKLANMAMIS kolon yokken gecerlidir; onaylandiktan sonra eksik cikarsa (yeni kolon, silinen
+    """{blok: "onay" | ""; yapi ve tanim icin ayrica "gec"; yapi icin ayrica "degisti" (onaydan sonra rol secimi degisti: onay
+    dustu, sonraki bloklar acik)} (bkz. yukaridaki aciklama; eski kayitlardaki "red" karari "" doner). TANIMLAR: onay ancak ACIKLANMAMIS kolon yokken gecerlidir; onaylandiktan sonra eksik cikarsa (yeni kolon, silinen
     aciklama; ya da onay bu kuraldan ONCE verildiyse) karar «şimdilik geçildi»ye doner: sonraki bloklar acik kalir ama blok
     onayli GORUNMEZ (hicbir onay kendiliginden verilmez)."""
     imza = _rol_imza(t)
     b = t.get("blok_onay") if isinstance(t.get("blok_onay"), dict) else {}
-    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("gec" if t.get("rol_gec") else "")}
+    cikti = {"yapi": "onay" if t.get("rol_onay") == imza else ("gec" if t.get("rol_gec") else ("degisti" if t.get("rol_onay") else ""))}
     for kod in BLOK_ONAY[1:]:
         cikti[kod] = "onay" if b.get(kod) == "onay" else ""
     if b.get("tanim") == "gec" or (b.get("tanim") == "onay" and aciklama_eksikleri(t)):

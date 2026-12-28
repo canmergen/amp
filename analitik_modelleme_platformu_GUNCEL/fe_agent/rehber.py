@@ -750,7 +750,10 @@ SAYFA_BILGISI = (
      "bitti sayılır: başlığı koyu gri olur, içi solar, başlığında yeşil «Onaylandı» yazar ve sıradaki blok açılır. Onaylanan blok "
      "fare üzerine gelince de gri kalır; içindekiler yine okunur ve tıklanır. Onayı geri almak için bloğun sonundaki «Onayı "
      "Geri Al»a basın: blok yeniden «Sırada» olur, sonraki bloklar kapanır. «Şimdilik Geç» onay değildir: sonraki bloğu açar ama blok "
-     "grileşmez ve «Aşamalar»da sarı «Geçildi» görünür; dönüp onaylamanız gerekir. Gri «Kapalı»: önceki blok onaylanınca açılır.", "calisma"),
+     "grileşmez ve «Aşamalar»da sarı «Geçildi» görünür; dönüp onaylamanız gerekir. Gri «Kapalı»: önceki blok onaylanınca açılır. "
+     "Yapılandırma onaylandıktan sonra tekil kimlik, hedef, dönem ya da segment seçimi değişirse onay düşer. Sonraki bloklar kapanmaz, "
+     "hesaplanan kolon özeti görünür kalır. Başlıkta ve onay çubuğunda sarı «Roller değişti: Yeniden onaylayın» yazar. Seçimi gözden "
+     "geçirip «Onayla»ya basın.", "calisma"),
     ("Kolonlar Arası Bulgular: seçilen satırlar, tablonun tamamında sayım, «Doğrulanmadı»",
      "rastgele satir ayni zannediliyor ayni degil tablonun tamami dogrulanmadi hepsi uyuyor satir uymuyor sayilamadi hizli taramanin dosyalari iliski kesin mi kolonlar arasi bulgular bakilan satir uyan satir tam tarama en az farkli deger fark var ne demek",
      "Kolonlar arası ilişkiler önce SEÇİLEN satırlarda aranır (en çok 200.000 satır; çok büyük tabloda yalnız hızlı taramanın okuduğu "
@@ -1075,7 +1078,7 @@ def _kaynak_tablo_parcasi(durum, tablo, soru):
                                       for kod, ad in ks.ROLLER) + ".")
     onay = ks.blok_onaylari(t)
     ad = {"yapi": "Yapılandırma", "genel": "Genel Bakış", "tanim": "Tanımlar", "duzen": "Düzenleme"}
-    par.append("Blok onayları: " + "; ".join("%s: %s" % (ad[k], {"onay": "onaylandı", "gec": "onaylanmadı, şimdilik geçildi"}.get(onay.get(k), "onaylanmadı")) for k in ks.BLOK_ONAY) + ".")
+    par.append("Blok onayları: " + "; ".join("%s: %s" % (ad[k], {"onay": "onaylandı", "gec": "onaylanmadı, şimdilik geçildi", "degisti": "onaylandıktan sonra roller değişti, yeniden onay bekliyor"}.get(onay.get(k), "onaylanmadı")) for k in ks.BLOK_ONAY) + ".")
     try:
         adim = ks.hazirlik_adimlari(t)
         par.append("Hazırlık adımı sayısı: %d." % len(adim))

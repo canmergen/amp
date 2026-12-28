@@ -5248,13 +5248,15 @@ function kaynakSayfasiAc(alan, kart) {
        YALNIZ YAPILANDIRMADA ikinci çip: «Şimdilik Geç» (önce veriye bakmak isteyen için). Sonraki bloğu AÇAR ama onay DEĞİLDİR:
        kolonu seçilmemiş roller «yok» diye kaydedilmez; blok başlığında sarı «Onaylanmadı: şimdilik geçildi» durur. Roller ve
        hazırlık adımları TEK YERDEDİR (bu blok): kullanıcı bakıp döner, ayarlar ve «Onayla»ya basar. Hiçbir onay kendiliğinden verilmez. Yapılandırma'nın onayı rol
-       seçimine bağlıdır: bir rol değişince karar düşer. Tabloda geçerli olmayan (gizli) blok sırada sayılmaz.
+       seçimine bağlıdır: bir rol değişince karar düşer (sunucudan «degisti» gelir). Onay düşer ama sonraki bloklar KAPANMAZ:
+       hesaplanmış kolon özeti ve öteki sonuçlar görünür kalır; başlıkta ve onay çubuğunda sarı «Roller değişti: Yeniden onaylayın»
+       durur. Tabloda geçerli olmayan (gizli) blok sırada sayılmaz.
        Onay bilgisi göndermeyen sunucuda (blok_onay yok) çubuklar görünmez ve bloklar kapatılmaz. */
     /* NEREDEYİM: onaylanan blok «bitti» diye GRİLEŞİR (başlığı koyu gri, içi soluk ve renksiz; fare üzerine gelince de açılmaz)
        ve başlığında yeşil «Onaylandı» yazar. Sırası gelen ilk blok «Sırada»dır: başlığında sarı
        çip, «Onayla» düğmesi dolu renkle. Tablonun üstündeki «Aşamalar» satırı bütün blokları durumuyla gösterir; çipe basınca
        o bloğa gidilir. Onaylanan bloğun düğmesi «Onayı Geri Al» yazar (onay geri alınınca blok yeniden açılır). */
-    const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
+    const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], degisti: ["Roller Değişti", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
     const blokOnayCiz = (t, k) => {
         const bo = t.blok_onay;
         let acik = true, onceki = "", siradaVar = false;
@@ -5262,9 +5264,10 @@ function kaynakSayfasiAc(alan, kart) {
         k.blokSira.forEach((x, i) => {
             const kod = x[0], blok = x[1], bar = k.onayBar[kod];
             if (bo && !blok.hidden) {
-                const kr_ = bo[kod] || "", dr_ = !acik ? "kapali" : kr_ === "onay" ? "onay" : kr_ === "gec" ? "gec" : !siradaVar ? "sirada" : "acik";
-                if (dr_ === "sirada") siradaVar = true;
-                blok.classList.toggle("kts-blok-tamam", dr_ === "onay"); blok.classList.toggle("kts-blok-sirada", dr_ === "sirada");
+                const kr_ = bo[kod] || "", dr_ = !acik ? "kapali" : kr_ === "onay" ? "onay" : kr_ === "gec" ? "gec" : kr_ === "degisti" ? "degisti" : !siradaVar ? "sirada" : "acik";
+                /* (roller değişti: kullanıcıdan beklenen iş BU bloktur; «Onayla» dolu renkle durur, sonraki blok «Sırada» sayılmaz) */
+                if (dr_ === "sirada" || dr_ === "degisti") siradaVar = true;
+                blok.classList.toggle("kts-blok-tamam", dr_ === "onay"); blok.classList.toggle("kts-blok-sirada", dr_ === "sirada" || dr_ === "degisti");
                 asamalar.push([kod, blok, dr_]);
                 const bs0 = blok.querySelector(":scope > .kts-blok-bas");
                 let dc_ = bs0 ? bs0.querySelector(".kts-blok-durum") : null;
@@ -5281,9 +5284,11 @@ function kaynakSayfasiAc(alan, kart) {
             blok.classList.toggle("kts-blok-kapali", kapali);
             /* (şimdilik geçilen yapılandırma: başlıkta sarı hatırlatma; onaylanınca kalkar) */
             let gc_ = bas_ ? bas_.querySelector(".kts-blok-gecildi") : null;
-            if (bas_ && bo && bo[kod] === "gec") {
-                if (!gc_) { gc_ = elYap("span", "kts-cip sari kts-blok-gecildi", "Onaylanmadı: şimdilik geçildi"); bas_.appendChild(gc_); }
-                gc_.title = kod === "tanim" ? "Kolon açıklamaları tamamlanmadı ya da onaylanmadı. Açıklamaları tamamlayıp bloğun sonundaki «Onayla»ya basın. Baz tablo, açıklaması eksik kolonla oluşturulmaz"
+            if (bas_ && bo && (bo[kod] === "gec" || bo[kod] === "degisti")) {
+                if (!gc_) { gc_ = elYap("span", "kts-cip sari kts-blok-gecildi", ""); bas_.appendChild(gc_); }
+                gc_.textContent = bo[kod] === "degisti" ? "Roller değişti: Yeniden onaylayın" : "Onaylanmadı: şimdilik geçildi";
+                gc_.title = bo[kod] === "degisti" ? "Bu blok onaylandıktan sonra tekil kimlik, hedef, dönem ya da segment seçimi değişti. Onay düştü. Sonraki bloklar ve hesaplanan sonuçlar açık kalır. Seçimi gözden geçirip bloğun sonundaki «Onayla»ya basın"
+                    : kod === "tanim" ? "Kolon açıklamaları tamamlanmadı ya da onaylanmadı. Açıklamaları tamamlayıp bloğun sonundaki «Onayla»ya basın. Baz tablo, açıklaması eksik kolonla oluşturulmaz"
                     : "Roller ve hazırlık adımları henüz onaylanmadı. Veriye baktıktan sonra buraya dönüp ayarlayın ve bloğun sonundaki «Onayla»ya basın";
             } else if (gc_) gc_.remove();
             let kl_ = bas_ ? bas_.querySelector(".kts-blok-kilit") : null;
@@ -5317,6 +5322,11 @@ function kaynakSayfasiAc(alan, kart) {
                         const ad_ = blok.getAttribute("aria-label"), sn_ = sonraki ? sonraki.getAttribute("aria-label") : "";
                         bar.appendChild(elYap("b", "kts-blok-onay-ad", ad_ + " Onayı"));
                         if (karar === "onay") bar.appendChild(elYap("span", "kts-cip yesil kts-blok-onay-tamam", "Onaylandı"));
+                        if (karar === "degisti") {
+                            const dg_ = elYap("span", "kts-cip sari kts-blok-onay-tamam kts-blok-onay-degisti", "Roller değişti: Yeniden onaylayın");
+                            dg_.title = "Onaydan sonra rol seçimi değişti. Onay düştü. Sonraki bloklar açık kalır";
+                            bar.appendChild(dg_);
+                        }
                         const gr_ = elYap("div", "gl-cipler kts-blok-onay-cipler"); gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", ad_ + " onayı");
                         [["onay", karar === "onay" ? "Onayı Geri Al" : "Onayla", "kts-onay-evet", karar === "onay" ? "Onaylandı" + (sn_ ? ": «" + sn_ + "» açık" : "") + ". Tıklayın: onayı geri al" : (kod === "yapi" ? "Tekil kimlik, hedef, dönem ve segment seçimini onaylar (kolonu seçilmeyen rol «Yok» sayılır)"
                             : eksikN ? "Onaylanamaz: " + ftBinlik(eksikN) + " kolonun açıklaması eksik. Açıklamaları tamamlayın ya da kullanmayacağınız kolonu «Çalışılacak Kolonlar»dan çıkarın"
@@ -5345,7 +5355,7 @@ function kaynakSayfasiAc(alan, kart) {
                     }
                 }
             }
-            if (bo && !blok.hidden && bar && bo[kod] !== "onay" && bo[kod] !== "gec") acik = false;
+            if (bo && !blok.hidden && bar && bo[kod] !== "onay" && bo[kod] !== "gec" && bo[kod] !== "degisti") acik = false;
         });
         /* AŞAMALAR: tablonun üstünde, her blok durumuyla tek çip (tıklayınca o bloğa gidilir) */
         if (k.asama) {
@@ -5358,7 +5368,7 @@ function kaynakSayfasiAc(alan, kart) {
                     const d_ = BLOK_DURUM[a[2]], c_ = elYap("button", "kts-cip " + d_[1] + " kts-asama-cip kts-asama-" + a[2], (a[1].blokNo || "") + " " + a[1].getAttribute("aria-label") + ": " + d_[0]);
                     c_.type = "button"; c_.dataset.blok = a[0];
                     if (a[2] === "sirada") c_.setAttribute("aria-current", "step");
-                    c_.title = (a[2] === "onay" ? "Onaylandı" : a[2] === "sirada" ? "Şimdi bu aşamadasınız" : a[2] === "gec" ? "Onaylanmadan geçildi; dönüp onaylamanız gerekir" : a[2] === "kapali" ? "Önceki aşama onaylanınca açılır" : "Açık") + ". Tıklayın: bu aşamaya gidilir";
+                    c_.title = (a[2] === "onay" ? "Onaylandı" : a[2] === "sirada" ? "Şimdi bu aşamadasınız" : a[2] === "gec" ? "Onaylanmadan geçildi; dönüp onaylamanız gerekir" : a[2] === "degisti" ? "Onaydan sonra roller değişti. Yeniden onaylamanız gerekir" : a[2] === "kapali" ? "Önceki aşama onaylanınca açılır" : "Açık") + ". Tıklayın: bu aşamaya gidilir";
                     c_.onclick = () => { try { a[1].scrollIntoView({ behavior: "smooth", block: "start" }); } catch (h) { a[1].scrollIntoView(); } };
                     k.asama.appendChild(c_);
                 });

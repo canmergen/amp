@@ -8029,3 +8029,12 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Çıkış.** Aynı düğmeye yeniden basılır. Başka sayfaya geçilince ya da açık tahta kalmayınca kendiliğinden kapanır.
 - **Kayıt.** Yalnız görünümdür. Çizime ve kayda dokunmaz, sayfa yenilenince normal görünüm gelir.
 - **Kod.** `webapp/app.js`: `ttTamSayfa`, `ttTamYaz`. `webapp/style.css`: `.tt-sag.tt-tam`.
+
+## Kaynak Tablolar: Onaydan sonra rol değişince sonraki bloklar kapanmaz
+
+- **Sorun (canlıda görüldü).** Yapılandırma onaylandıktan sonra bir rol değişince (hedef ya da segment eklemek gibi) onay düşüyor ve 2–5 numaralı bloklar kapanıyordu. Hesaplanan kolon özeti kayıtta durduğu halde görünmüyor, kaydolmamış gibi duruyordu.
+- **Yeni davranış.** Onay yine düşer, kendiliğinden onay verilmez. Sonraki bloklar açık kalır. Genel Bakış ve öteki sonuçlar görünür.
+- **Ekranda.** Yapılandırma başlığında ve onay çubuğunda sarı «Roller değişti: Yeniden onaylayın» çipi durur. «Onayla» dolu renklidir. «Aşamalar» satırında «Roller Değişti» yazar.
+- **Eski seçime dönülürse** onay geri gelir (değişmedi). Hiç onaylanmamış ve geçilmemiş tabloda bloklar eskisi gibi kapalıdır.
+- **Eski kayıtlar.** Onayı bu yüzden düşmüş tablolarda kayıt değiştirilmez. Yeni kod yapıştırılınca bloklar kendiliğinden açılır.
+- **Kod.** `fe_agent/kaynak_sayfa.py`: `blok_onaylari` Yapılandırma için `"degisti"` kararını döndürür (`rol_onay` kayıtlı ama şimdiki seçimin imzasını tutmuyor). `webapp/app.js`: `blokOnayCiz`.
