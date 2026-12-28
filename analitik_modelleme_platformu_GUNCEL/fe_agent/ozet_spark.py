@@ -1234,6 +1234,50 @@ def kimlik_profili(df, kimlik, kolonlar=None):
             "olculemeyen": [c for c in aday if c not in olc]}
 
 
+# ===========================================================================
+# KOLONLAR ARASI BULGULARIN TABLONUN TAMAMINDA SAYILMASI, TEK BASINA («iliski» modu; fe_agent/iliski_tam.py).
+# Kolon ozeti isi bu sayimi yalniz TAM TARAMADA yapar. Bulgular hizli taramadan / rastgele satirlardan geldiyse (ya da bir
+# bulgu o sirada sayilamadiysa) sayim icin butun ozeti yeniden hesaplamak gerekmesin diye bu mod yalniz sayimi yapar: tablo
+# BIR kez okunur (yalniz bulgularin kolonlari), basit bulgular tek toplama sorgusunda, birebir / belirliyor bulgulari
+# ikinci sorguda sayilir. Tablo, ozet isiyle AYNI sirayla hazirlanir (yeni kolonlar -> on filtre). Ozetin dosyalarina dokunulmaz.
+# ===========================================================================
+ILISKI_DOSYA = "iliski_tam.json"
+
+
+def iliski_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, ILISKI_DOSYA)
+
+
+def _iliski_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
+    from fe_agent import iliski_tam, on_filtre
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
+    try:
+        bulgular = [dict(b) for b in (istek.get("bulgular") or []) if isinstance(b, dict)]
+        if not bulgular:
+            raise RuntimeError("Sayılacak bulgu yok.")
+        turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
+        if turet:
+            from fe_agent import duzenleme
+            var_ = set(c.lower() for c in df.columns)
+            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_], digerler)
+        filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
+        kosul = on_filtre.spark_kosul(df, filtre)
+        if kosul is not None:
+            df = df.where(kosul)
+        bilgi = iliski_tam.dogrula(df, bulgular)
+        sonuc.update({"bulgular": [{"tur": b.get("tur"), "kolonlar": list(b.get("kolonlar") or []), "gosterim": b.get("gosterim") or "",
+                                    "tam": b.get("tam")} for b in bulgular],
+                      "satir": bilgi.get("satir"), "sayim": bilgi, "filtreli": bool(filtre)})
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = str(e)[:500]
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(iliski_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def _profil_recetesi(sql, df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
     """Recipe'in «profil» modu: ozet hesaplanmaz; kimlik ici profil hesaplanip profil_yolu'na yazilir. Kaynak:
     istek["dosyalar"] verildiyse yalniz o dosyalar (hizli taramanin dosyalari); degilse veri setinin tamami. Kimlik bazli
@@ -1428,6 +1472,10 @@ def recete_calistir():
     if eslesir and istek.get("mod") == "profil":        # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
         _profil_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
+        return
+    if eslesir and istek.get("mod") == "iliski":        # (kolonlar arasi bulgularin tablonun tamaminda sayimi; ozete DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        _iliski_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
         return
 
     def bildir(durum, zorla=False):

@@ -773,18 +773,27 @@ SAYFA_BILGISI = (
      "dönemler azalır, boş oranı değişir). Örneklemde «Değişti» sarıdır: örneklem tabloyu temsil etmelidir, fark büyükse örnekleme "
      "ayarına bakılır. «Ölçüler» düğmesi o kolonun bütün ölçülerini iki tarafta yan yana gösterir. «Yalnız Değişenler» / «Bütün "
      "Kolonlar» hangi kolonların listeleneceğini seçer. Neyin «belirgin» sayıldığı (eşikler) başlık cümlesinin ipucunda yazar.", "calisma"),
-    ("Dil modelinin tablo yorumu: Kolonlar Arası Bulgular ve dayanağı",
-     "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor dayanak rastgele satir ilk satir tablonun tamami az satir kanit tahmin gereksiz kolon",
-     "Genel Bakış bloğundaki «Dil Modelinin Yorumu»nda kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod "
-     "ölçer, dil modeli yalnız ölçüleni yorumlar. Yorumun içinde «Kolonlar Arası Bulgular» tablosu vardır: İlişki (aynı değer, "
-     "birebir eşleşme, belirleme, tarihten türeme, toplam / fark, iki tarihin sırası gibi), Kolonlar, Bakılan Satır, Uyan Satır "
-     "ve Oran. Başlıktaki çip DAYANAĞI yazar: «Rastgele N satır» (kolon özeti hesaplanırken tablodan rastgele seçilen "
-     "satırlar), «Tablonun tamamı: N satır» (küçük tablo) ya da sarı «İlk N satır» (kolon özeti bu ölçümden önce hesaplanmışsa "
-     "tablonun ilk satırları; ilk satırlar tabloyu temsil etmeyebilir, kolon özeti yeniden hesaplanınca rastgele satırlara "
-     "geçilir). Az satırda görülen bulgu sarı «az satır» işaretlidir ve kesin sayılmaz. Dil modelinin bulgularda olmayan bir "
-     "ilişkiyi söyleyen, dayanağından geniş konuşan («her satırda») ya da bir kolona «gereksiz» diyen cümlesi kodla ayıklanır "
-     "ve ekrana çıkmaz («gereksiz» yalnız kolon özetinde tek değerli / tamamı boş olan ya da bir bulguda başka kolonla hep aynı "
-     "çıkan kolon için kalır). Kolonun tutulup tutulmayacağına kullanıcı karar verir.", "calisma"),
+    ("Dil modelinin tablo yorumu: tablonun tamamı, Kolonlar Arası Bulgular, düzenleme ve kendi yorumunuz",
+     "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor iceriyor dayanak kapsam tablonun tamami tablonun tamaminda say secilen satirlar az satir kanit tahmin gereksiz kolon duzenle elle duzenlendi dil modelininkine don cikar geri al sizin yorumunuz yorum ekle duzeltme kesin bilgi henuz okumadi",
+     "Genel Bakış bloğundaki «Dil Modelinin Yorumu» tablonun TAMAMINA dayanır: dil modeline giden bütün kolon sayıları (boş "
+     "oranı, farklı değer sayısı, değerlerin satır sayısı ve payı, sayı kolonlarının dağılımı, tarih aralığı) tablonun "
+     "tamamından hesaplanan kolon özetinden gelir. Ekranda görülen ilk satırlar dil modeline yalnız örnek değer olarak verilir; "
+     "onlardan sayı çıkarılmaz. Yorumun çipinde dayanak yazar («tablonun tamamı: N satır»); bir kolonun ölçüsü örneklemden "
+     "geliyorsa sarı çip bunu söyler. Kolonlar arasındaki ilişkileri dil modeli TAHMİN ETMEZ: ilişkileri kod ölçer, dil modeli "
+     "yalnız ölçüleni yorumlar. «Kolonlar Arası Bulgular» tablosu: İlişki (aynı değer, birebir eşleşme, belirleme, içerme, "
+     "tarihten türeme, toplam / fark, iki tarihin sırası gibi), Kolonlar, Kapsam, Bakılan Satır, Uyan Satır, Uymayan Satır ve "
+     "Oran. Aday ilişkiler tablodan seçilen satırlarda bulunur, sonra her biri tablonun bütün satırlarında sayılır. Kapsam "
+     "mavi «Tablonun tamamı» ise sayılar bütün satırlardandır; sarı «Seçilen satırlar» ise yalnız seçilen satırlar içindir ve "
+     "tablonun tamamında uyduğunu göstermez. Sayılmamış bulgu varsa «Tablonun Tamamında Say» yalnız sayımı çalıştırır (kolon "
+     "özeti yeniden hesaplanmaz; büyük tabloda tabloyu baştan sona okuduğu için uzun sürebilir, «İptal» ile bırakılır); bitince "
+     "yorum kendiliğinden yenilenir. Dil modelinin bulgularda olmayan bir ilişkiyi söyleyen, dayanağından geniş konuşan («her "
+     "satırda») ya da bir kolona «gereksiz» diyen cümlesi kodla ayıklanır ve ekrana çıkmaz. DÜZENLEME: son yorumda «Düzenle» "
+     "açılınca özet, kolon yorumları ve maddeler yazılabilir kutu olur; kutudan çıkınca kaydedilir. «Çıkar» maddeyi yorumdan "
+     "çıkarır («Geri Al» ile döner); düzeltilen metnin yanında «Elle düzenlendi» yazar ve «Dil Modelininkine Dön» dil modelinin "
+     "yazdığını geri getirir (dil modelinin yazdığı silinmez). Kolon yorumundaki düzeltme 03 Kolon Açıklamaları'ndaki yorumla "
+     "aynı kayıttır. «Sizin Yorumunuz» bölümüne tablo hakkında bildiklerinizi yazarsınız; yorum yenilense de durur. Düzeltmeleriniz "
+     "ve yorumlarınız bir sonraki «Dil Modeline Yorumlat»ta dil modeline kesin bilgi olarak verilir; mavi çip dil modelinin "
+     "henüz okumadığı değişiklik sayısını söyler. Kolonun tutulup tutulmayacağına kullanıcı karar verir.", "calisma"),
     ("Baz tablo planı: bütün tablolardan kimlik × dönem baz tablosu", "baz tablo plani kodla planla dil modeliyle planla kimlik donem izgara pencere saat gun ay once sonra sira zenginlestirme kopru varlik gozlem tablolar arasi olay akisi alt alta ekle union",
      "«Birleştirme» sekmesinin 02 bölümünde iki düğme bütün tablolardan TEK baz tabloya giden adımların tamamını kurar: «Kodla "
      "Planla» dil modeli olmadan; «Dil Modeliyle Planla» kodun planını dil modeline gözden geçirtir (dil modelinin her seçimi "

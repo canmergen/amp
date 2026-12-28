@@ -164,7 +164,9 @@ def ifadeler(b, tipler):
     if tur == "icerir":
         x, y = k
         sx, sy = _sade(_metin(x, t(x))), _sade(_metin(y, t(y)))
-        return _dolu(x, t(x)) & _dolu(y, t(y)) & (sx != "") & (sy != ""), (sy != sx) & (F.instr(sx, sy) > 0)
+        # (Column.contains: iki taraf da kolon olabilir. F.instr'in ikinci girdisi yalniz SABIT metindir; kolon verilince
+        #  «Column is not iterable» hatasi verir ve bulgu sayilamaz)
+        return _dolu(x, t(x)) & _dolu(y, t(y)) & (sx != "") & (sy != ""), (sy != sx) & sx.contains(sy)
     if tur == "toplam":
         a = k[0]
         sol_, isaret, sag_ = _islem(b)
@@ -187,7 +189,7 @@ def _sayilamadi(b, neden):
 
 def dogrula(df, bulgular, once=None):
     """`bulgular`in (kolon_iliski bulgulari; YERINDE degisir) her birini df'in BUTUN satirlarinda sayar. once: her Spark
-    isinden once cagrilir (is grubu). Doner: {"sayilan", "sayilamayan", "sorgu"}. Bir sorgu hata verirse o sorgunun
+    isinden once cagrilir (is grubu). Doner: {"sayilan", "sayilamayan", "sorgu", "satir"}. Bir sorgu hata verirse o sorgunun
     bulgulari «sayilamadi» olur; digeri etkilenmez."""
     from pyspark.sql import functions as F
     from pyspark.sql import Window
@@ -215,10 +217,10 @@ def dogrula(df, bulgular, once=None):
             _sayilamadi(b, e)
         except Exception as e:      # pylint: disable=broad-except
             _sayilamadi(b, str(e).split("\n")[0])
-    sorgu = 0
+    sorgu, satir = 0, None
     if basit:
         try:
-            toplamlar = []
+            toplamlar = [F.count(F.lit(1)).alias("n")]
             for i, (_b, bak, uy) in enumerate(basit):
                 toplamlar.append(F.sum(F.when(bak, 1).otherwise(0)).alias("b%d" % i))
                 toplamlar.append(F.sum(F.when(bak & F.coalesce(uy, F.lit(False)), 1).otherwise(0)).alias("u%d" % i))
@@ -226,6 +228,7 @@ def dogrula(df, bulgular, once=None):
                 once()
             r = df.agg(*toplamlar).collect()[0]
             sorgu += 1
+            satir = int(r["n"] or 0)
             for i, (b, _bak, _uy) in enumerate(basit):
                 _yaz(b, r["b%d" % i], r["u%d" % i])
         except Exception as e:      # pylint: disable=broad-except
@@ -256,4 +259,5 @@ def dogrula(df, bulgular, once=None):
             for b, _x, _y in esleme:
                 _sayilamadi(b, "sayım sorgusu çalışmadı: " + str(e).split("\n")[0])
     sayilan = sum(1 for b in bulgular if isinstance(b, dict) and (b.get("tam") or {}).get("durum") == "sayildi")
-    return {"sayilan": sayilan, "sayilamayan": sum(1 for b in bulgular if isinstance(b, dict)) - sayilan, "sorgu": sorgu}
+    # satir: tablonun satir sayisi (basit bulgularin sorgusunda birlikte sayilir; o sorgu calismadiysa None)
+    return {"sayilan": sayilan, "sayilamayan": sum(1 for b in bulgular if isinstance(b, dict)) - sayilan, "sorgu": sorgu, "satir": satir}

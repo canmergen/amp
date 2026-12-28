@@ -23974,11 +23974,14 @@ function kaynakSayfasiAc(alan, kart) {
        ARASI BULGULARI ise dayanağı belli satırlarda ölçer (kolon özetinin rastgele satırları; yoksa tablonun ilk satırları).
        Dil modeli bunları ve varsa 02 Tablo Açıklamasını okuyup yazar; ilişkiyi yalnız o bulgulardan yazabilir (sunucu denetler).
        Yorumlar saklanır: öncekiler çipten seçilip okunur. Tablo açıklaması sonradan yazılırsa yorum kendiliğinden yenilenir.
-       Kolon yorumları 03'te görünür ve düzenlenebilir. (Eski kayıtlardaki «degisim» bölümü artık gösterilmez.) ---- */
+       Kolon yorumları 03'te görünür ve düzenlenebilir. (Eski kayıtlardaki «degisim» bölümü artık gösterilmez.)
+       TAM VERİ: kolon analizlerinin sayıları tablonun TAMAMINDAN hesaplanan kolon özetinden gelir; görülen ilk satırlar dil
+       modeline yalnız ÖRNEK DEĞER olarak (sayısız) verilir. Kolonlar arası bulgular tablonun bütün satırlarında sayılır.
+       DÜZENLEME: son yorumda «Düzenle» açılınca özet, kolon yorumları ve maddeler düzeltilir / çıkarılır (dil modelinin yazdığı
+       saklanır: «Dil Modelininkine Dön»). «Sizin Yorumunuz» bölümü kullanıcının kendi yorumlarıdır (kalıcı). İkisi de sonraki
+       yorumlatmada dil modeline KESİN BİLGİ olarak gider. ---- */
     const YORUM_BOLUM = [["iliskiler", "Kolonlar Arası İlişkiler"], ["hassas", "Hassas Bilgiler"], ["kalite", "Veri Kalitesi"],
                          ["uretilebilir", "Modele Girecek Veri İçin Üretilebilecekler"]];
-    /* KOLONLAR ARASI BULGULAR (kodun ölçtüğü; yorumla birlikte saklanır): dayanağı çipte, bulgular tabloda. Dayanak:
-       rastgele satırlar / tablonun tamamı (mavi: bilgi) ya da ilk satırlar (sarı: tablonun tamamını temsil etmeyebilir). */
     const YORUM_ZAYIF = { az_satir: ["Az satır", "Bakılan satır 1.000 satırdan az: bulgu kesin sayılmaz"],
                           az_tekrar: ["Az satır", "Değer başına düşen satır az: bulgu kesin sayılmaz"] };
     const yorumOran = b => {
@@ -23987,52 +23990,62 @@ function kaynakSayfasiAc(alan, kart) {
         const y = Math.floor(1000 * b.uyan / b.bakilan) / 10;           /* (aşağı yuvarlanır: hepsi uymuyorsa %100 yazmaz) */
         return ftOran(y / 100);
     };
-    const yorumKanit = (il, bolum) => {
+    /* KOLONLAR ARASI BULGULAR: her bulgunun SAYILARI TABLONUN TAMAMINDANDIR (kod bütün satırlarda saydıysa); sayılmadıysa
+       seçilen satırlarınkidir ve «Kapsam» bunu söyler (sarı). Adaylar seçilen satırlarda bulunur (başlıktaki çip); tablonun
+       tamamında sayılmamış bulgu varsa «Tablonun Tamamında Say» yalnız sayımı çalıştırır (kolon özeti yeniden hesaplanmaz) ve
+       bitince yorum kendiliğinden yenilenir. */
+    const yorumKanit = (il, bolum, t, guncel) => {
         const d = bolum("kts-yorum-kanit", "Kolonlar Arası Bulgular"), bas = elYap("div", "kts-yorum-kanit-bas");
         bas.appendChild(d.firstChild);
-        /* DAYANAK: hızlı taramanın okuduğu dosyalardan seçilen satırlar tablonun tamamından rastgele seçilmiş DEĞİLDİR (okunmayan
-           dosyalar farklı olabilir): «rastgele» diye sunulmaz, sarıdır. Her bulgunun tablonun tamamındaki sayımı son kolondadır. */
         const ilk = il.yontem === "ilk", tam = il.yontem === "tamami", hizli_ = !ilk && !tam && il.kaynak === "hizli";
-        const cip = elYap("span", "kts-cip kts-yorum-dayanak " + (ilk || hizli_ ? "sari" : "mavi"),
-            (tam ? "Tablonun tamamı: " : ilk ? "İlk " : hizli_ ? "Hızlı taramanın dosyalarından " : "Rastgele ") + ftBinlik(il.satir) + " satır");
-        cip.title = (ilk ? "Bulgular tablonun ilk satırlarında ölçüldü; ilk satırlar tablonun tamamını temsil etmeyebilir. Kolon özeti yeniden hesaplanınca ilişkiler rastgele satırlarda ölçülür; sonraki yorum onlara dayanır"
-            : tam ? "Bulgular tablonun bütün satırlarında ölçüldü"
-            : hizli_ ? "Bulgular, hızlı taramanın okuduğu dosyalardan seçilen satırlarda ölçüldü; bu satırlar tablonun tamamını temsil etmeyebilir. «Bakılan Satır» ve «Uyan Satır» yalnız bu satırlar içindir; tablonun tamamındaki durum son kolondadır"
-            : "Bulgular, kolon özeti hesaplanırken tablodan rastgele seçilen satırlarda ölçüldü. «Bakılan Satır» ve «Uyan Satır» yalnız bu satırlar içindir; tablonun tamamındaki durum son kolondadır")
+        const liste = il.bulgular || [];
+        const tamOf = b => b.tam || (tam ? { durum: "sayildi", bakilan: b.bakilan, uyan: b.uyan } : { durum: "yok" });
+        const sayilan = liste.filter(b => tamOf(b).durum === "sayildi").length;
+        const cip = elYap("span", "kts-cip kts-yorum-dayanak " + (tam || (liste.length && sayilan === liste.length) ? "mavi" : "sari"),
+            tam ? "Tablonun tamamı: " + ftBinlik(il.satir) + " satır"
+                : (liste.length && sayilan === liste.length ? "Tablonun tamamında sayıldı" + (il.tam_satir ? ": " + ftBinlik(il.tam_satir) + " satır" : "")
+                    : sayilan ? ftBinlik(sayilan) + " / " + ftBinlik(liste.length) + " bulgu tablonun tamamında sayıldı"
+                    : (ilk ? "İlk " : hizli_ ? "Hızlı taramanın dosyalarından " : "Rastgele ") + ftBinlik(il.satir) + " satır"));
+        cip.title = (tam ? "Bulgular tablonun bütün satırlarında ölçüldü"
+            : "Aday ilişkiler " + (ilk ? "tablonun ilk " : hizli_ ? "hızlı taramanın okuduğu dosyalardan seçilen " : "tablodan rastgele seçilen ") + ftBinlik(il.satir)
+              + " satırda bulundu; her biri tablonun bütün satırlarında ayrıca sayılır. «Kapsam» sütunu sayıların nereden geldiğini söyler")
             + (il.filtreli ? ". Ön filtreden geçen satırlar" : "") + ". Sayıları kod hesapladı";
         bas.appendChild(cip);
         d.appendChild(bas);
-        const liste = il.bulgular || [];
         if (!liste.length) { const yok = elYap("span", "kts-cip gri kts-yorum-kanit-yok", "Yok"); yok.title = "Bu satırlarda kolonlar arasında belirgin bir ilişki ölçülmedi"; bas.appendChild(yok); return; }
-        const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-kanit-tablo"), hr = elYap("tr");
-        ["İlişki", "Kolonlar", "Bakılan Satır", "Uyan Satır", "Oran", "Tablonun Tamamı"].forEach(x => hr.appendChild(elYap("th", "", x)));
-        /* TABLONUN TAMAMI: ilişki bütün satırlarda SAYILDIYSA uymayan satır sayısı (kod saydı); sayılmadıysa «Doğrulanmadı»
-           (seçilen satırların hepsinde uysa bile tablonun tamamı için bir şey söylemez). */
-        const tamCip = b => {
-            const t_ = b.tam || (tam ? { durum: "sayildi", bakilan: b.bakilan, uyan: b.uyan } : { durum: "yok" });
-            let c_;
-            if (t_.durum === "sayildi") {
-                const uymayan = (t_.bakilan || 0) - (t_.uyan || 0);
-                c_ = !t_.bakilan ? elYap("span", "kts-cip gri kts-kanit-tam", "Bakılacak satır yok")
-                    : uymayan > 0 ? elYap("span", "kts-cip sari kts-kanit-tam", ftBinlik(uymayan) + " satır uymuyor") : elYap("span", "kts-cip yesil kts-kanit-tam", "Hepsi uyuyor");
-                c_.title = "Tablonun tamamında " + ftBinlik(t_.bakilan || 0) + " satıra bakıldı; " + ftBinlik(t_.uyan || 0) + " tanesi uyuyor. Kod saydı";
-            } else if (t_.durum === "sayilamadi") {
-                c_ = elYap("span", "kts-cip gri kts-kanit-tam", "Sayılamadı");
-                c_.title = "Bu ilişki tablonun tamamında sayılamadı" + (t_.neden ? ": " + t_.neden : "") + ". Yalnız seçilen satırlarda ölçüldü";
-            } else {
-                c_ = elYap("span", "kts-cip sari kts-kanit-tam", "Doğrulanmadı");
-                c_.title = "Bu ilişki yalnız seçilen satırlarda ölçüldü; tablonun tamamında sayılmadı. Seçilen satırların hepsinde uyması tablonun tamamında uyduğunu göstermez. Kolon özeti tablonun tamamıyla hesaplanınca sayılır";
+        /* TABLONUN TAMAMINDA SAY: yalnız son yorumda; sayılmamış bulgu varsa. İş sürerken satırı ve «İptal»i görünür. */
+        const is_ = t.iliski_is || {}, say_ = t.iliski_say || {}, sayiyor = is_.durum === "calisiyor";
+        if (guncel) {
+            if (sayiyor) d.appendChild(isSatiri("kts-yorum-is kts-kanit-is", "Bulgular tablonun tamamında sayılıyor" + (is_.asama && is_.asama !== "iptal ediliyor" ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".", t.ad, "iliski", is_));
+            else if (say_.olur && say_.eksik > 0) {
+                const sb = elYap("button", "dg-toplu-btn kts-kanit-say", "Tablonun Tamamında Say");
+                sb.type = "button"; sb.title = ftBinlik(say_.eksik) + " bulgu tablonun tamamında sayılmadı. Yalnız sayım çalışır; kolon özeti yeniden hesaplanmaz. Bitince yorum kendiliğinden yenilenir";
+                sb.onclick = () => { sb.disabled = true; istek("iliski_say", { tablo: t.ad }); };
+                bas.appendChild(sb);
             }
-            return c_;
-        };
+            if (!sayiyor && is_.durum === "hata" && is_.hata) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-kanit-hata"); h_.append(elYap("b", "", "Bulgular sayılamadı"), elYap("span", "", is_.hata)); d.appendChild(h_); }
+            else if (!sayiyor && is_.durum === "iptal") d.appendChild(iptalNotu("kts-kanit-iptal"));
+        }
+        const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-kanit-tablo"), hr = elYap("tr");
+        ["İlişki", "Kolonlar", "Kapsam", "Bakılan Satır", "Uyan Satır", "Uymayan Satır", "Oran"].forEach(x => hr.appendChild(elYap("th", "", x)));
         const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
         const gv = elYap("tbody");
         liste.forEach(b => {
             const tr_ = elYap("tr"), ad = elYap("td", "", b.ad || "");
             const z = YORUM_ZAYIF[b.zayif];
-            if (z) { const zc = elYap("span", "kts-cip sari kts-kanit-zayif", z[0]); zc.title = z[1]; ad.append(" ", zc); }
-            const tdT = elYap("td", ""); tdT.appendChild(tamCip(b));
-            tr_.append(ad, elYap("td", "gl-dg-kolon", b.gosterim || (b.kolonlar || []).join(", ")), elYap("td", "", ftBinlik(b.bakilan)), elYap("td", "", ftBinlik(b.uyan)), elYap("td", "", yorumOran(b)), tdT);
+            const t_ = tamOf(b), sayildi = t_.durum === "sayildi";
+            /* (tablonun tamamında sayılan bulguda «az satır» notu geçersizdir: bütün satırlara bakıldı) */
+            if (z && !sayildi) { const zc = elYap("span", "kts-cip sari kts-kanit-zayif", z[0]); zc.title = z[1]; ad.append(" ", zc); }
+            const s_ = sayildi ? { bakilan: t_.bakilan || 0, uyan: t_.uyan || 0 } : { bakilan: b.bakilan || 0, uyan: b.uyan || 0 };
+            const kc = elYap("span", "kts-cip kts-kanit-tam " + (sayildi ? "mavi" : "sari"), sayildi ? "Tablonun tamamı" : "Seçilen satırlar");
+            kc.title = sayildi ? "Sayılar tablonun bütün satırlarından. Kod saydı"
+                : (t_.durum === "sayilamadi" ? "Bu ilişki tablonun tamamında sayılamadı" + (t_.neden ? ": " + t_.neden : "") + ". "
+                    : "Bu ilişki tablonun tamamında sayılmadı. ") + "Sayılar yalnız seçilen satırlar içindir; hepsinde uyması tablonun tamamında uyduğunu göstermez";
+            const tdK = elYap("td", ""); tdK.appendChild(kc);
+            const uymayan = Math.max(0, s_.bakilan - s_.uyan), tdU = elYap("td", "");
+            const uc = elYap("span", "kts-cip kts-kanit-uymayan " + (!s_.bakilan ? "gri" : uymayan ? "sari" : "yesil"), !s_.bakilan ? "Bakılacak satır yok" : uymayan ? ftBinlik(uymayan) : "Yok");
+            tdU.appendChild(uc);
+            tr_.append(ad, elYap("td", "gl-dg-kolon", b.gosterim || (b.kolonlar || []).join(", ")), tdK, elYap("td", "", ftBinlik(s_.bakilan)), elYap("td", "", ftBinlik(s_.uyan)), tdU, elYap("td", "", yorumOran(s_)));
             gv.appendChild(tr_);
         });
         tb.appendChild(gv); sar.appendChild(tb); d.appendChild(sar);
@@ -24041,16 +24054,22 @@ function kaynakSayfasiAc(alan, kart) {
         const k = kartlar[ad];
         if (!k) return;
         const n = (onz[ad] && onz[ad].veri && onz[ad].veri.istenen) || onzSatir[ad] || (veri && veri.onizleme_satir) || 20;
-        k.yorumHata = ""; k.yorumSecili = null;
+        k.yorumHata = ""; k.yorumSecili = null; k.yorumDuzen = false;
         istek("yorumla", { tablo: ad, satir: n, sessiz: true }).then(j => { if (!(j && j.tamam)) { k.yorumHata = (j && (j.hata === true ? j.cevap : j.hata)) || "Sunucu cevap vermedi."; k.yorumImza = ""; ciz(); } });
     };
+    /* YORUMUN İMZASI: içerik değişmedikçe blok yeniden çizilmez (yazılan kutu odağını yitirmesin) */
+    const yorumImzasi = (t, k) => {
+        const is_ = t.yorum_is || {}, den_ = t.yorum_denetim || null, ii = t.iliski_is || {};
+        return JSON.stringify([is_.durum || "", is_.hata || "", is_.sure || 0, is_.asama || "", (t.yorumlar || []).map(y => [y.zaman, y.elle || {}]), k.yorumSecili || 0, k.yorumHata || "",
+            den_ ? den_.zaman : 0, !!t.yorum_hazir, !!k.yorumDuzen, t.yorum_notlar || [], t.yorum_bekleyen || 0, ii.durum || "", ii.sure || 0, ii.asama || "", ii.hata || "", t.iliski_say || {}]);
+    };
+    const yorumSade = (m, enUzun) => String(m || "").replace(/\s+/g, " ").trim().slice(0, enUzun);
+    const YORUM_UZUN = { ozet: 3600, madde: 1400, not: 1500 };
     const yorumCiz = (t, k) => {
         const is_ = t.yorum_is || {}, liste = t.yorumlar || [], calisiyor = is_.durum === "calisiyor";
-        /* YORUM İKİ DAYANAKLA istenir: ilk satırlar VE kolon özeti. «Dil Modeline Yorumlat» 01'de (ilk satırlarda) YOKTUR:
-           Genel Bakış'ta, kolon özetinin hemen altındaki yorum kutusunda ve kolon açıklamalarında durur; kolon özeti yokken
-           görünmez (20 satıra bakıp «benzersiz» demesin: o hüküm tablonun tamamından hesaplanan özetten gelir). */
+        /* YORUM, tablonun TAMAMINDAN hesaplanan kolon özetine dayanır; kolon özeti yokken «Dil Modeline Yorumlat» görünmez. */
         const yorumDugme = b => { b.hidden = !t.yorum_hazir && !calisiyor; b.disabled = calisiyor; b.textContent = calisiyor ? "Yorumlanıyor" : "Dil Modeline Yorumlat";
-            b.title = calisiyor ? "Dil modeli yorumluyor" : "Dil modeli, kolon özetinden ve görülen ilk satırlardan tabloyu ve kolonları yorumlar; tablo açıklaması varsa onu da okur"; };
+            b.title = calisiyor ? "Dil modeli yorumluyor" : "Dil modeli tabloyu ve kolonları, tablonun tamamından hesaplanan kolon özetinden yorumlar; tablo açıklamasını, yorumlarınızı ve düzeltmelerinizi de okur"; };
         if (k.yorumBtn03) yorumDugme(k.yorumBtn03);
         /* iş bitti: kolon yorumları 03'e HEMEN yansısın; en yeni yorum seçilsin */
         if (k.yorumOnceki === "calisiyor" && !calisiyor) { k.yorumSecili = null; istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad)); }
@@ -24058,14 +24077,20 @@ function kaynakSayfasiAc(alan, kart) {
         const el = k.yorumKutu;
         if (!el) return;
         const den_ = t.yorum_denetim || null;
-        const imza_ = JSON.stringify([is_.durum || "", is_.hata || "", is_.sure || 0, is_.asama || "", liste.map(y => y.zaman), k.yorumSecili || 0, k.yorumHata || "", den_ ? den_.zaman : 0, !!t.yorum_hazir]);
+        const imza_ = yorumImzasi(t, k);
         if (imza_ === k.yorumImza && el.isConnected) return;
+        /* YAZARKEN ÇİZİLMEZ: kullanıcı bloktaki bir kutuya yazıyorsa çizim, kutudan çıkınca yapılır (yazdığı silinmesin) */
+        const odak = document.activeElement;
+        if (k.yorumImza && el.isConnected && odak && odak.tagName === "TEXTAREA" && el.contains(odak)) { k.yorumBekle = true; return; }
+        k.yorumBekle = false;
         k.yorumImza = imza_;
         el.textContent = "";
         const hata_ = !calisiyor && (k.yorumHata || (is_.durum === "hata" ? is_.hata : ""));
         el.hidden = !calisiyor && !liste.length && !hata_ && !t.yorum_hazir && is_.durum !== "iptal";
         if (el.hidden) return;
-        /* başlık: ad, (yorum yokken «Yok»), yorumların çipleri ve en sağda «Dil Modeline Yorumlat» */
+        const guncelT = () => (veri && (veri.tablolar || []).find(x => x.ad === t.ad)) || t;
+        const sonraCiz = () => { if (k.yorumBekle) setTimeout(() => yorumCiz(guncelT(), k), 0); };
+        /* başlık: ad, (yorum yokken «Yok»), yorumların çipleri, «Düzenle» ve en sağda «Dil Modeline Yorumlat» */
         const bas = elYap("div", "kts-yorum-bas");
         bas.appendChild(elYap("b", "kts-yorum-baslik", "Dil Modelinin Yorumu"));
         const iste_ = elYap("button", "dg-toplu-btn kts-yorum-iste", "");
@@ -24075,47 +24100,186 @@ function kaynakSayfasiAc(alan, kart) {
         if (calisiyor) el.appendChild(isSatiri("kts-yorum-is", "Dil modeli tabloyu yorumluyor" + (is_.asama && is_.asama !== "iptal ediliyor" ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".", t.ad, "yorum", is_));
         else if (is_.durum === "iptal") el.appendChild(iptalNotu("kts-yorum-iptal"));
         if (hata_) { const h_ = elYap("div", "gl-olcum-uyari kts-is-hata kts-yorum-hata"); h_.append(elYap("b", "", "Dil modeli yorumlayamadı"), elYap("span", "", hata_)); el.appendChild(h_); }
-        if (!liste.length) { const y0 = elYap("span", "kts-cip gri kts-yorum-yok", "Yok"); y0.title = "Bu tablo için henüz yorum istenmedi"; bas.append(y0, iste_); return; }
+        const bolum = (sinif, baslik) => { const d = elYap("div", "kts-yorum-bolum " + sinif); d.appendChild(elYap("b", "kts-yorum-bolum-ad", baslik)); el.appendChild(d); return d; };
+        /* DİL MODELİ OKUMADI: son yorumdan sonra yazılan yorum / düzeltme sayısı (mavi: bilgi). «Sizin Yorumunuz» başlığının
+           yanında durur (üst başlıkta olsaydı gelip gittikçe çipleri alt satıra iterdi: yer değiştirme olmaz). */
+        const bekleyenCip = () => {
+            if (!(t.yorum_bekleyen > 0)) return null;
+            const c_ = elYap("span", "kts-cip mavi kts-yorum-bekleyen", "Dil modeli " + ftBinlik(t.yorum_bekleyen) + (liste.length ? " değişikliğinizi" : " yorumunuzu") + " henüz okumadı");
+            c_.title = "«Dil Modeline Yorumlat» deyince yorumlarınız ve düzeltmeleriniz dil modeline kesin bilgi olarak verilir; yeni yorum onlara göre yazılır";
+            return c_;
+        };
+        /* SİZİN YORUMUNUZ: kullanıcının bu tabloya yazdıkları. Kalıcıdır (yorum yenilense de durur); kutudan çıkınca kaydedilir. */
+        const notlarCiz = () => {
+            const d = bolum("kts-yorum-notlar", "Sizin Yorumunuz"), notlar = t.yorum_notlar || [];
+            const nb = elYap("div", "kts-yorum-kanit-bas kts-yorum-not-bas"), bc = bekleyenCip();
+            nb.appendChild(d.firstChild);
+            if (bc) nb.appendChild(bc);
+            d.appendChild(nb);
+            const satir = (n) => {
+                const s_ = elYap("div", "kts-yorum-not-satir"), g = document.createElement("textarea");
+                g.className = "kts-acik-giris kts-yorum-duz kts-yorum-not-giris"; g.rows = 2; g.maxLength = YORUM_UZUN.not;
+                g.value = n ? n.metin : ""; g.placeholder = n ? "" : "Tablo ya da yorum hakkında bildiğinizi yazın";
+                g.setAttribute("aria-label", n ? "Yorumunuz" : "Yeni yorum");
+                const b_ = elYap("button", "dg-toplu-btn " + (n ? "kts-yorum-not-sil" : "kts-yorum-not-ekle"), n ? "Sil" : "Ekle");
+                b_.type = "button";
+                const yaz = metin => { b_.disabled = true; g.disabled = true; k.yorumImza = ""; k.yorumBekle = false; istek("yorum_not_yaz", Object.assign({ tablo: t.ad, metin: metin }, n ? { no: n.no } : {})); };
+                if (n) {
+                    g.addEventListener("blur", () => { const yeni = yorumSade(g.value, YORUM_UZUN.not); if (yeni && yeni !== n.metin) yaz(yeni); else { g.value = n.metin; sonraCiz(); } });
+                    b_.title = "Yorumunuzu siler"; b_.onclick = () => yaz("");
+                } else {
+                    const ekle = () => { const yeni = yorumSade(g.value, YORUM_UZUN.not); if (yeni) yaz(yeni); };
+                    b_.title = "Yorumunuzu kaydeder; sonraki yorumlatmada dil modeline kesin bilgi olarak verilir"; b_.onclick = ekle;
+                    g.addEventListener("blur", sonraCiz);
+                }
+                s_.append(g, b_);
+                return s_;
+            };
+            notlar.forEach(n => d.appendChild(satir(n)));
+            d.appendChild(satir(null));
+        };
+        if (!liste.length) {
+            const y0 = elYap("span", "kts-cip gri kts-yorum-yok", "Yok"); y0.title = "Bu tablo için henüz yorum istenmedi"; bas.appendChild(y0);
+            bas.appendChild(iste_);
+            if (t.yorum_hazir || (t.yorum_notlar || []).length) notlarCiz();
+            return;
+        }
         const son = liste[liste.length - 1].zaman;
         const sec = liste.some(y => y.zaman === k.yorumSecili) ? k.yorumSecili : son, y = liste.find(x => x.zaman === sec), yr = y.yorum || {};
-        /* yorumlar (yeniden eskiye): tıklanabilir çip; seçilen okunur (öncesi ve sonrası karşılaştırılabilir) */
+        const elle = y.elle || {}, guncel = sec === son, duzen = guncel && !!k.yorumDuzen && !calisiyor;
+        /* yorumlar (yeniden eskiye): tıklanabilir çip; seçilen okunur. Çipte yorumun DAYANAĞI yazar: kolon analizleri kolon
+           özetinden (tablonun tamamı ve satır sayısı). Eski yorumlar ilk satırların sayılarını da kullanırdı: onlarda eski yazı. */
         const cipler = elYap("div", "gp-suz-cipler kts-yorum-surum");
         cipler.setAttribute("role", "group"); cipler.setAttribute("aria-label", "Gösterilecek yorum");
         liste.slice().reverse().forEach(x => {
+            const yeni_ = x.dayanak === "ozet" && x.ozet;
             const b = elYap("button", "gp-suz-cip" + (x.zaman === sec ? " secili" : ""),
-                (x.zaman === son ? "Son: " : "Önceki: ") + gpTarih(x.zaman) + " · " + ftBinlik(x.satir) + " satır" + (x.ozet ? " + kolon özeti" : "") + " · " + (x.aciklamali ? "tablo açıklamasıyla" : "tablo açıklaması yokken"));
-            if (x.ozet) b.title = "Kolon özeti: " + (x.ozet.tam ? "tablonun tamamı, " : "tablonun ilk satırları, ") + ftBinlik(x.ozet.satir) + " satır" + (x.ozet.ornek ? "; bir bölüm ölçü yaklaşık (hızlı taramadan)" : "") + (x.ozet.kismi ? "; hesap sürerken alındı" : "");
+                (x.zaman === son ? "Son: " : "Önceki: ") + gpTarih(x.zaman) + " · "
+                + (yeni_ ? (x.ozet.tam ? "tablonun tamamı: " : "ilk ") + ftBinlik(x.ozet.satir) + " satır" : ftBinlik(x.satir) + " satır" + (x.ozet ? " + kolon özeti" : ""))
+                + " · " + (x.aciklamali ? "tablo açıklamasıyla" : "tablo açıklaması yokken"));
+            if (yeni_) b.title = "Kolon analizleri kolon özetinden: " + (x.ozet.tam ? "tablonun tamamı, " : "tablonun ilk satırları, ") + ftBinlik(x.ozet.satir) + " satır"
+                + (x.ozet.ornek_kolon ? "; " + ftBinlik(x.ozet.ornek_kolon) + " kolonun ölçüsü örneklemden" : "") + (x.ozet.olcusuz ? "; " + ftBinlik(x.ozet.olcusuz) + " kolonun ölçüsü yoktu" : "")
+                + ". Örnek değerler ilk " + ftBinlik(x.satir) + " satırdan" + (x.kullanici ? ". Dil modeline " + ftBinlik(x.kullanici) + " yorumunuz / düzeltmeniz verildi" : "");
+            else if (x.ozet) b.title = "Bu yorum ilk satırların sayılarını da kullanıyordu. Kolon özeti: " + (x.ozet.tam ? "tablonun tamamı, " : "tablonun ilk satırları, ") + ftBinlik(x.ozet.satir) + " satır" + (x.ozet.ornek ? "; bir bölüm ölçü yaklaşık (hızlı taramadan)" : "") + (x.ozet.kismi ? "; hesap sürerken alındı" : "");
             else b.title = "Bu yorum kolon özeti olmadan, yalnız ilk satırlardan yazılmıştı";
             b.type = "button"; b.setAttribute("aria-pressed", x.zaman === sec ? "true" : "false");
-            b.onclick = () => { k.yorumSecili = x.zaman; yorumCiz(t, k); };
+            b.onclick = () => { k.yorumSecili = x.zaman; k.yorumDuzen = false; yorumCiz(t, k); };
             cipler.appendChild(b);
         });
         bas.appendChild(cipler);
+        /* KAPSAM UYARISI (sarı): kolon analizinin bir bölümü tablonun tamamından değil */
+        if (y.dayanak === "ozet" && y.ozet && (!y.ozet.tam || y.ozet.ornek_kolon || y.ozet.olcusuz)) {
+            const kc = elYap("span", "kts-cip sari kts-yorum-kapsam", !y.ozet.tam ? "Kolon özeti tablonun tamamından değil"
+                : y.ozet.ornek_kolon ? ftBinlik(y.ozet.ornek_kolon) + " kolonun ölçüsü örneklemden" : ftBinlik(y.ozet.olcusuz) + " kolonun ölçüsü yoktu");
+            kc.title = "Bu kolonların analizi tablonun tamamına dayanmıyor. Kolon özeti tablonun tamamıyla hesaplanınca yorum yeni özetle kendiliğinden denetlenir";
+            bas.appendChild(kc);
+        } else if (y.dayanak !== "ozet") {
+            const kc = elYap("span", "kts-cip sari kts-yorum-kapsam", "İlk satırların sayılarıyla yazılmış");
+            kc.title = "Bu yorum, tablonun ilk satırlarından hesaplanan sayıları da kullanıyor. «Dil Modeline Yorumlat» deyince kolon analizleri tablonun tamamından hesaplanan kolon özetine dayanır";
+            bas.appendChild(kc);
+        }
         /* KOLON ÖZETİ YENİLENDİ: son yorum yeni özetle denetlendi ve geçerli bulundu (yeşil: sorun yok). Hatalı bulunan
            yorum kendiliğinden yenilenir; yenisi gelene kadar nedeni sarı yazar. */
-        if (den_ && den_.yorum_zaman === son && sec === son) {
+        if (den_ && den_.yorum_zaman === son && guncel) {
             const dc = elYap("span", "kts-cip kts-yorum-denetim " + (den_.sonuc === "gecerli" ? "yesil" : "sari"),
                 den_.sonuc === "gecerli" ? "Yeni kolon özetiyle denetlendi: geçerli" : "Yeni kolon özetiyle çelişiyor: yenileniyor");
             dc.title = (den_.sonuc === "gecerli" ? "Kolon özeti yenilendi; yorumdaki hükümler yeni özetle çelişmiyor. Denetim: " : "Denetim: ") + gpTarih(den_.zaman)
                 + ((den_.neden || []).length ? ". " + den_.neden.join("; ") : "");
             bas.appendChild(dc);
         }
+        /* DÜZENLE (yalnız son yorumda): açıkken özet, kolon yorumları ve maddeler yazılabilir kutu olur; kutudan çıkınca kaydedilir */
+        if (guncel && !calisiyor) {
+            const db = elYap("button", "gp-suz-cip kts-yorum-duzen" + (duzen ? " secili" : ""), "Düzenle");
+            db.type = "button"; db.setAttribute("aria-pressed", duzen ? "true" : "false");
+            db.title = duzen ? "Düzenlemeyi kapatır" : "Dil modelinin yazdıklarını düzeltin ya da çıkarın; dil modelinin yazdığı saklanır, geri dönebilirsiniz";
+            db.onclick = () => { k.yorumDuzen = !k.yorumDuzen; k.yorumImza = ""; yorumCiz(guncelT(), k); };
+            bas.appendChild(db);
+        }
         bas.appendChild(iste_);
-        const bolum = (sinif, baslik) => { const d = elYap("div", "kts-yorum-bolum " + sinif); d.appendChild(elYap("b", "kts-yorum-bolum-ad", baslik)); el.appendChild(d); return d; };
-        if (yr.ozet) bolum("kts-yorum-ozet", "Özet").appendChild(elYap("p", "", yr.ozet));
-        const maddeler = (anahtar, baslik) => { if (!(yr[anahtar] || []).length) return; const ul = elYap("ul", "kts-yorum-liste"); yr[anahtar].forEach(m => ul.appendChild(elYap("li", "", m))); bolum("kts-yorum-" + anahtar, baslik).appendChild(ul); };
+        /* DÜZELTME KAYDI: sunucuya yazılır; yerel kayıt da aynı kuralla güncellenir ve YALNIZ o öğe yeniden çizilir (öteki
+           kutular yerinde kalır: bir kutudan ötekine geçerken tıklama kaybolmaz) */
+        const elleCip = () => { const e_ = elYap("span", "kts-kaynak kts-k-elle kts-yorum-elle", "Elle düzenlendi"); e_.title = "Bu metni siz yazdınız. Dil modelinin yazdığı saklanır; düzenleme açıkken «Dil Modelininkine Dön» ile geri gelir"; return e_; };
+        const kaydet = (alan, anahtar, metin, geri, asil) => {
+            if (alan === "ozet") { if (geri || metin === asil) delete elle.ozet; else elle.ozet = metin; }
+            else {
+                const eb = (elle[alan === "kolon" ? "kolon" : alan] = elle[alan === "kolon" ? "kolon" : alan] || {});
+                if (geri || metin === asil || (alan === "kolon" && !metin)) delete eb[String(anahtar)]; else eb[String(anahtar)] = metin;
+            }
+            y.elle = elle;
+            k.yorumImza = yorumImzasi(guncelT(), k);
+            istek("yorum_duzenle", { tablo: t.ad, zaman: y.zaman, alan: alan, anahtar: anahtar, metin: metin, geri: !!geri, sessiz: true }).then(j => {
+                if (!(j && j.tamam)) { k.yorumHata = (j && (j.hata === true ? j.cevap : j.hata)) || "Düzeltme kaydedilemedi."; k.yorumImza = ""; yorumCiz(guncelT(), k); }
+                else if (alan === "kolon") istek("kolonlar", { tablo: t.ad, kolonlar_tablo: t.ad }).then(() => tabloCiz(t.ad));
+            });
+        };
+        /* BİR ÖĞE (özet, kolon yorumu, madde): okurken metin + «Elle düzenlendi»; düzenlerken kutu + işlemler.
+           elleMetin: undefined = düzeltilmemiş; "" = çıkarılmış. cikarilir: öğe çıkarılabilir mi (kolon yorumu çıkarılmaz). */
+        const oge = (kap, alan, anahtar, asil, enUzun, etiket, cikarilir) => {
+            const ciz_ = () => {
+                const eb = alan === "ozet" ? elle : (elle[alan] || {}), an = alan === "ozet" ? "ozet" : String(anahtar);
+                const duzeltildi = Object.prototype.hasOwnProperty.call(eb, an) && typeof eb[an] === "string", cikti = duzeltildi && eb[an] === "";
+                const metin = duzeltildi && !cikti ? eb[an] : asil;
+                kap.textContent = "";
+                kap.classList.toggle("kts-yorum-cikti", cikti);
+                if (!duzen) {
+                    kap.hidden = cikti || !metin;
+                    kap.appendChild(elYap("span", "kts-yorum-oge-metin", metin));
+                    if (duzeltildi) kap.append(" ", elleCip());
+                    return;
+                }
+                kap.hidden = false;
+                const g = document.createElement("textarea");
+                g.className = "kts-acik-giris kts-yorum-duz"; g.rows = alan === "ozet" ? 4 : 2; g.maxLength = enUzun; g.value = metin; g.disabled = cikti;
+                g.setAttribute("aria-label", etiket);
+                if (!asil && alan === "kolon") g.placeholder = "Yorum yok; kendiniz yazabilirsiniz";
+                g.addEventListener("blur", () => {
+                    const yeni = yorumSade(g.value, enUzun);
+                    if (yeni === metin || (!yeni && !cikarilir && !duzeltildi)) { g.value = metin; sonraCiz(); return; }
+                    if (!yeni && !cikarilir) kaydet(alan, anahtar, "", true, asil);         /* (kolon yorumu boşaltıldı: dil modelininki) */
+                    else kaydet(alan, anahtar, yeni, false, asil);
+                    ciz_(); sonraCiz();
+                });
+                const alt = elYap("div", "kts-yorum-oge-alt");
+                if (cikti) alt.appendChild(elYap("span", "kts-cip gri kts-yorum-cikti-cip", "Çıkarıldı"));
+                else if (duzeltildi) alt.appendChild(elleCip());
+                if (cikarilir && !cikti) { const cb = elYap("button", "dg-toplu-btn kts-yorum-cikar", "Çıkar"); cb.type = "button"; cb.title = "Bu metni yorumdan çıkarır; geri alınabilir"; cb.onclick = () => { kaydet(alan, anahtar, "", false, asil); ciz_(); }; alt.appendChild(cb); }
+                if (duzeltildi) { const gb = elYap("button", "dg-toplu-btn kts-yorum-don", cikti ? "Geri Al" : "Dil Modelininkine Dön"); gb.type = "button"; gb.title = "Dil modelinin yazdığı metin geri gelir"; gb.onclick = () => { kaydet(alan, anahtar, "", true, asil); ciz_(); }; alt.appendChild(gb); }
+                kap.appendChild(g);
+                if (alt.childNodes.length) kap.appendChild(alt);
+            };
+            ciz_();
+            return kap;
+        };
+        if (yr.ozet || typeof elle.ozet === "string") {
+            const d = bolum("kts-yorum-ozet", "Özet");
+            oge(d.appendChild(elYap("div", "kts-yorum-oge")), "ozet", null, yr.ozet || "", YORUM_UZUN.ozet, "Yorumun özeti", true);
+            if (!duzen && elle.ozet === "") d.hidden = true;
+        }
+        const maddeler = (anahtar, baslik) => {
+            const asillar = yr[anahtar] || [], eb = elle[anahtar] || {};
+            if (!asillar.length || (!duzen && asillar.every((m, i) => eb[String(i)] === ""))) return;
+            const ul = elYap("ul", "kts-yorum-liste" + (duzen ? " kts-yorum-liste-duz" : ""));
+            asillar.forEach((m, i) => oge(ul.appendChild(elYap("li", "kts-yorum-oge")), anahtar, i, m, YORUM_UZUN.madde, baslik + " maddesi " + (i + 1), true));
+            bolum("kts-yorum-" + anahtar, baslik).appendChild(ul);
+        };
         if ((yr.kolonlar || []).length) {
-            const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo"), hr = elYap("tr");
+            const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-kolon-yorum-tablo"), hr = elYap("tr");
             hr.append(elYap("th", "", "Kolon"), elYap("th", "", "Yorum"));
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
-            yr.kolonlar.forEach(c => { const tr_ = elYap("tr"); tr_.append(elYap("td", "gl-dg-kolon", c.ad), elYap("td", "", c.yorum)); gv.appendChild(tr_); });
+            yr.kolonlar.forEach(c => {
+                const tr_ = elYap("tr"), td = elYap("td", "kts-yorum-oge");
+                oge(td, "kolon", c.ad, c.yorum || "", YORUM_UZUN.madde, c.ad + " kolonunun yorumu", false);
+                td.hidden = false;
+                tr_.append(elYap("td", "gl-dg-kolon", c.ad), td); gv.appendChild(tr_);
+            });
             tb.appendChild(gv); sar.appendChild(tb);
             bolum("kts-yorum-kolonlar", "Kolonlar").appendChild(sar);
         }
         /* kodun ölçtüğü bulgular, dil modelinin onlar hakkındaki yorumundan HEMEN ÖNCE (eski yorumda kayıt yoktur: çizilmez) */
-        if (y.iliski && Array.isArray(y.iliski.bulgular)) yorumKanit(y.iliski, bolum);
+        if (y.iliski && Array.isArray(y.iliski.bulgular)) yorumKanit(y.iliski, bolum, t, guncel);
         YORUM_BOLUM.forEach(x => maddeler(x[0], x[1]));
+        notlarCiz();
     };
     /* İLK SATIRLAR OKUNURKEN «İptal»: okuma sunucuda kesilemez (tek istek); ekran beklemeyi bırakır ve GEÇ GELEN CEVAP
        YOK SAYILIR (her isteğin sıra numarası vardır: yalnız son, iptal edilmemiş isteğin cevabı işlenir). */
@@ -32695,7 +32859,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s2a31552485", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "sea6dec2531", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -40470,5 +40634,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftTazele: typeof ftTazele, kolonlariDuyur: typeof kolonlariDuyur, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, rozetYuvasinaEkle: typeof rozetYuvasinaEkle, gelenekselKartiEkle: typeof gelenekselKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, arsivSatiri: typeof arsivSatiri, ntYeniNot: typeof ntYeniNot, ortakBakisYaz: typeof ortakBakisYaz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, ftCiplarCiz: typeof ftCiplarCiz, kolonlariHazirla: typeof kolonlariHazirla, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfGerekceYaz: typeof pfGerekceYaz, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, ekraniTemizle: typeof ekraniTemizle, ntGunlukDegisti: typeof ntGunlukDegisti, ntBtBirak: typeof ntBtBirak, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

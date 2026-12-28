@@ -684,7 +684,7 @@ def tablo_yaz(durum, tablo, not_metni=""):
     kaynak = " ".join([gorunen_ad(tablo), simdiki] + notlar + [k["ad"] + " " + k["aciklama"] for k in kolonlar])
     # SIRA: ilk satirlar + kolon ozeti -> dil modelinin yorumu -> tablo aciklamasi. Aciklama yorumun ozetini ve kolon
     # ozetinin hukumlerini de okur (tablonun satir duzeyini dogru yazsin); kullanicinin notlari yine kesin bilgidir.
-    son_yorum = ((t.get("yorumlar") or [None])[-1] or {}).get("yorum") or {}
+    son_yorum = tablo_yorum.gecerli_yorum((t.get("yorumlar") or [None])[-1])      # (kullanicinin duzeltmeleri islenmis hali)
     hukumler = []
     if tablo_yorum.ozet_var(t):
         h = tablo_yorum.ozet_hukumleri(t["ozet"], [k["ad"] for k in kolonlar])
@@ -2369,7 +2369,7 @@ def profil_kaynagi(t, tam=False):
 # OZET TARIFININ «MOD» ISLERI (kimlik ici profil, eslesme denetimi): SUREN ISIN KAYDI taslakta tutulur (tablonun "profil_kosu" /
 # "esleme_kosu" alani: {"kosu", "bas", "arg"}). Arka uc is surerken yeniden baslarsa (HTML / kod kaydedilince olur) sayfa
 # acilinca bu kayittan isin surdugu anlasilir ve ona YENIDEN BAGLANILIR (mod_isi_devam_dene); is o arada bittiyse sonucu alinir.
-MOD_ISI_ALANI = {"profil": "profil_kosu", "esleme": "esleme_kosu"}
+MOD_ISI_ALANI = {"profil": "profil_kosu", "esleme": "esleme_kosu", "iliski": "iliski_kosu"}
 MOD_BEKLEME_SN = 20.0       # suren kolon ozeti isinin bitmesi bu aralikla yoklanir
 
 
@@ -2452,6 +2452,8 @@ def mod_isi_devam_dene(klasor, tablo, t):
         arg = kosu.get("arg") if isinstance(kosu.get("arg"), dict) else {}
         if tur == "profil":
             hedef, argl = _profil_calistir, (klasor, tablo, arg.get("kaynak") or "tam", arg.get("girdi"), dict(arg.get("istek") or {}), dict(kosu))
+        elif tur == "iliski":
+            hedef, argl = _iliski_say_calistir, (klasor, tablo, dict(arg.get("istek") or {}), dict(kosu))
         else:
             hedef, argl = _hedef_esleme_calistir, (klasor, tablo, arg.get("oteki") or "", arg.get("kaynak") or "tam", dict(arg.get("istek") or {}), dict(kosu))
         threading.Thread(target=hedef, args=argl, daemon=True).start()
@@ -2508,6 +2510,110 @@ def profil_alani(klasor, tablo, t):
     return {"olur": not sunucu_tablo.sunucu_mu(tablo) and not t.get("sade_kaynak"), "kimlik": kimlik, "kaynak": kaynak,
             "kaynak_adi": kimlik_profil.KAYNAK_ADI[kaynak], "is": _is_durumu(klasor, tablo, "profil"),
             "son": kimlik_profil.alan(t, t.get("kimlik_profil"), kimlik, ornek_filtresi(t))}
+
+
+# ===========================================================================
+# KOLONLAR ARASI BULGULARIN TABLONUN TAMAMINDA SAYILMASI, TEK BASINA (ozet tarifinin «iliski» modu; fe_agent/iliski_tam.py).
+# Kolon ozeti bu sayimi yalniz tam taramada yapar; bulgular hizli taramadan / rastgele satirlardan / ilk satirlardan geldiyse
+# (ya da bir bulgu o sirada sayilamadiysa) kullanici «Tablonun Tamamında Say» der: yalniz sayim calisir, ozet YENIDEN
+# HESAPLANMAZ. ADAYLAR: kolon ozetinin olctugu bulgular; yoksa son yorumun bulgulari (tablonun ilk satirlarinda olculmus).
+# KAYIT (ozete dokunulmaz): t["iliski_tam"] = {"zaman", "sure", "satir", "filtre", "turet", "bulgular": {anahtar: tam}};
+# yorum isi bulgulara bu sayimi isler (tablo_yorum.tam_sayimi_isle) ve sayim bitince yorum KENDILIGINDEN yenilenir.
+# ===========================================================================
+def iliski_anahtari(b):
+    """Bulgunun kimligi (tur + kolonlar + gosterim): sayim sonucu bulguya bununla eslenir."""
+    return "%s|%s|%s" % (b.get("tur") or "", ",".join(str(k) for k in b.get("kolonlar") or []), b.get("gosterim") or "")
+
+
+def iliski_tam_kaydi(t):
+    """Tablonun GECERLI tek basina sayim kaydi ({anahtar: tam}); yoksa / eskidiyse {}. Eskime: sayimdan SONRA kolon ozeti
+    yeniden hesaplandi (ozetin kendi sayimi daha yeni) ya da on filtre / yeni kolonlar degisti (baska satirlar sayilmisti)."""
+    k = t.get("iliski_tam") if isinstance(t.get("iliski_tam"), dict) else None
+    if not k or not isinstance(k.get("bulgular"), dict):
+        return {}
+    if float(k.get("zaman") or 0) < float(((t.get("ozet") or {}).get("zaman")) or 0):
+        return {}
+    ayni = lambda x, y: json.dumps(x, sort_keys=True, ensure_ascii=False, default=str) == json.dumps(y, sort_keys=True, ensure_ascii=False, default=str)   # noqa: E731
+    if not ayni(list(k.get("filtre") or []), ornek_filtresi(t)) or not ayni(list(k.get("turet") or []), sade_turetleri(t)):
+        return {}
+    return k["bulgular"]
+
+
+def iliski_adaylari(t):
+    """Tablonun tamaminda sayilacak bulgular (aday): kolon ozetinin olctukleri; yoksa son yorumun bulgulari."""
+    from fe_agent import kolon_iliski
+    kolonlar = [str(k) for k in (t.get("kolonlar") or [])]
+    kayitli = kolon_iliski.sec((t.get("ozet") or {}).get("iliski"), kolonlar) if isinstance(t.get("ozet"), dict) else None
+    if kayitli is not None:
+        return kayitli["bulgular"], kayitli
+    son = (t.get("yorumlar") or [None])[-1] or {}
+    il = son.get("iliski") if isinstance(son.get("iliski"), dict) else {}
+    var = set(kolonlar)
+    return [dict(b) for b in il.get("bulgular") or [] if isinstance(b, dict) and all(str(k) in var for k in b.get("kolonlar") or [])], il
+
+
+def iliski_eksikleri(t):
+    """Tablonun tamaminda SAYILMAMIS ve tek basina sayimin da henuz denemedigi bulgular (kullaniciya «say» denebilecekler)."""
+    from fe_agent import kolon_iliski
+    bulgular, il = iliski_adaylari(t)
+    if il.get("yontem") == "tamami":
+        return []
+    kayit = iliski_tam_kaydi(t)
+    return [b for b in bulgular if kolon_iliski.tam_sayimi(b, il)["durum"] != "sayildi" and iliski_anahtari(b) not in kayit]
+
+
+def _iliski_say_calistir(klasor, tablo, istek, devam=None):
+    from fe_agent import ozet_spark, tablo_yorum
+    alindi = False
+    try:
+        _is_yaz(klasor, tablo, "iliski", asama="sırada bekliyor")
+        _sira_al(klasor, tablo, "iliski")
+        alindi = True
+        _is_yaz(klasor, tablo, "iliski", asama="")
+        sonuc = _mod_isi_kos(klasor, tablo, "iliski", _ek_girdili([tablo], istek.get("turet")), istek, ozet_spark.iliski_yolu(tablo), {"istek": istek}, devam,
+                             "Kolonlar arası bulguların sayımı")
+        iptal_denetle(klasor, tablo, "iliski")
+        yeni = dict((iliski_anahtari(b), b["tam"]) for b in sonuc.get("bulgular") or [] if isinstance(b, dict) and isinstance(b.get("tam"), dict))
+
+        def islev(veri):
+            t2 = _tablo(veri, tablo)
+            onceki = iliski_tam_kaydi(t2)       # (gecerliyse onceki sayimlar durur: yalniz eksikler sayilmis olabilir)
+            t2["iliski_tam"] = {"zaman": time.time(), "sure": sonuc.get("gecen"), "satir": sonuc.get("satir"), "filtre": list(istek.get("filtre") or []),
+                                "turet": list(istek.get("turet") or []), "bulgular": dict(onceki, **yeni)}
+        _guncelle(klasor, islev)
+        _is_yaz(klasor, tablo, "iliski", durum="bitti", bit=time.time())
+        try:
+            tablo_yorum.sayim_degisti(klasor, tablo)        # (yorum varsa: yeni sayimlarla kendiliginden yenilenir)
+        except Exception:       # pylint: disable=broad-except
+            pass
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "iliski", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+    finally:
+        if alindi:
+            _OZET_SIRA.release()
+
+
+def iliski_say_baslat(durum, tablo, esli=False):
+    """Kolonlar arasi bulgulari tablonun TAMAMINDA sayar (arka planda). Sayilacak bulgu yoksa AdimHatasi."""
+    klasor = _klasor(durum)
+    t = _tablo(_oku(klasor), tablo)
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Bulgular yalnız Dataiku veri setlerinde tablonun tamamında sayılır.")
+    ozet_gecerli_iste(t, tablo)
+    eksik = iliski_eksikleri(t)
+    if not eksik:
+        raise AdimHatasi("Tablonun tamamında sayılacak bulgu yok.")
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "iliski")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "iliski")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    alanlar = ("tur", "kolonlar", "gosterim", "bicim", "islem")
+    istek = {"mod": "iliski", "bulgular": [dict((a, b[a]) for a in alanlar if b.get(a) is not None) for b in eksik],
+             "filtre": ornek_filtresi(t), "turet": sade_turetleri(t)}
+    if esli:
+        _iliski_say_calistir(klasor, tablo, istek)
+    else:
+        threading.Thread(target=_iliski_say_calistir, args=(klasor, tablo, istek), daemon=True).start()
 
 
 def sade_tekrar(t):
@@ -3547,8 +3653,8 @@ def _is_yaz(klasor, tablo, tur, **alanlar):
 # onceki sonuc durur. Dataiku'da calisan Spark isi de durdurulur (kumede bosuna calismasin); dil modeli islerinde cevap
 # beklenir ama SONUCU YAZILMAZ. Kolon ozetinin kendi durdurmasi vardir (ozet_durdur): ayni dugme onu cagirir.
 # ---------------------------------------------------------------------------
-IPTAL_TURLERI = ("ozet", "esleme", "profil", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
-_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
+IPTAL_TURLERI = ("ozet", "esleme", "profil", "iliski", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
+_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "iliski": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
 IPTAL_YOKLAMA_SN = 5.0
 IPTAL_YOKLAMA_EN_COK = 24      # (Dataiku isi henuz baslamadiysa: baslayinca durdurulsun diye bu kadar kez yoklanir)
 
@@ -4088,6 +4194,12 @@ def alan(durum):
                           # dil modelinin tablo yorumu (01 / 03): isin durumu ve saklanan yorumlar (eskiden yeniye)
                           # yorum_hazir: kolon ozeti var (yorum ancak o zaman istenebilir)
                           "yorum_is": _is_durumu(klasor, ad, "yorum"), "yorumlar": tablo_yorum.alan_kaydi(t),
+                          # KULLANICININ KENDI YORUMLARI (kalici; dil modeline kesin bilgi olarak gider) ve son yorumdaki
+                          # duzeltmeler yorumlar[i]["elle"]'dedir (bkz. tablo_yorum.duzenle)
+                          "yorum_notlar": tablo_yorum.not_alani(t), "yorum_bekleyen": tablo_yorum.bekleyen(t),
+                          # kolonlar arasi bulgularin TABLONUN TAMAMINDA tek basina sayimi: isin durumu ve sayilabilecek bulgu sayisi
+                          "iliski_is": _is_durumu(klasor, ad, "iliski"),
+                          "iliski_say": {"olur": not sunucu_tablo.sunucu_mu(ad) and not tablo_degisti(t), "eksik": len(iliski_eksikleri(t))},
                           # SERBEST METIN KOLONLARININ KONULARI (fe_agent/metin_tema.py): {kolon: {"temalar": [{"ad",
                           # "sozcukler", "satir", "kimlik"}], "disi", "anlamsiz", "kaynak", "okunan" ...}}; isin durumu
                           "metin_tema": metin_tema.alan_kaydi(t), "tema_is": _is_durumu(klasor, ad, "tema"),
@@ -4153,7 +4265,7 @@ def alan(durum):
             "kategori_tekil": tam_ozet.KATEGORI_TEKIL, "metin_turu": tam_ozet.METIN_TURU, "iskelet": isk, "birlestirme": bir,
             "baz_oneri": baz_oneri.alan(veri),
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
-                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
+                        or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is", "iliski_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
                         or any(((t.get(i) or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("sade", "profil"))
                         or any((((t.get("hedef_ek") or {}).get("esleme") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
@@ -4355,6 +4467,15 @@ def islem(durum, ad, govde):
             raise AdimHatasi("Dil modeli bu tabloyu şu anda yorumluyor; bitmesini bekleyin.")
     elif ad == "kolon_yorum_yaz":
         tablo_yorum.kolon_yorum_yaz(durum, tablo, str(govde.get("kolon") or ""), govde.get("metin"))
+    elif ad == "yorum_duzenle":
+        # DIL MODELININ YORUMUNU DUZENLE: ozet / kolon yorumu / bir bolumun maddesi (geri: dil modelininkine don)
+        tablo_yorum.duzenle(durum, tablo, govde.get("zaman"), str(govde.get("alan") or ""), govde.get("anahtar"), govde.get("metin"),
+                            geri=bool(govde.get("geri")))
+    elif ad == "yorum_not_yaz":
+        # KULLANICININ KENDI YORUMU: ekle (no yok) / degistir / sil (bos metin)
+        cikti["not_no"] = tablo_yorum.not_yaz(durum, tablo, govde.get("no"), govde.get("metin"))
+    elif ad == "iliski_say":
+        iliski_say_baslat(durum, tablo)
     elif ad == "tablo_onayla":
         tablo_onayla(durum, tablo, govde.get("onay", True))
     elif ad == "tablo_not_sil":

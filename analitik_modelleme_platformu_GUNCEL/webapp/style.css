@@ -8966,8 +8966,9 @@ body.nt-bt-surukleniyor, body.nt-bt-surukleniyor * { cursor: grabbing !important
 #tt-kok .tt-sag > .yrm-panel.yrm-yan { position: absolute; right: 0; width: 330px; max-width: 80%; max-height: none; z-index: 8; box-sizing: border-box; border-left: 2px solid var(--metin); border-bottom: 0; box-shadow: -8px 0 20px rgba(0, 0, 0, 0.12); }
 /* KOLONLAR ARASI BULGULAR (dil modelinin tablo yorumunda; kodun olctugu): baslik + dayanak cipi tek satirda, altinda tablo */
 .kts-yorum-kanit-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(1) { width: 21%; }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 13%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(1) { width: 17%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(n+3) { width: 11%; }
+.dg-tablo.kts-yorum-tablo.kts-kanit-tablo th:nth-child(3) { width: 14%; }
 .kts-kanit-zayif { margin-left: 4px; }
 /* KOLON AÇIKLAMASI ZORUNLUDUR: «Tanımlar» onay çubuğundaki kırmızı «Açıklaması eksik» çipi (tıklanır), geçersiz açıklama durumu,
    toplu onay düğmesinin iki yazısı da sığsın (yazı değişince yanındakiler kaymaz) ve baz tablodaki kesin engel satırları. */
@@ -9039,5 +9040,23 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 .kts-akis[hidden] { display: none; }
 .kts-akis > .kts-akis-ciz { flex: none; height: var(--btn-h); }
 .kts-sekmeler.kts-sekmeler-akisli > .kts-sekme.kts-sekme-bir { margin-left: var(--b-2); }
+/* DİL MODELİNİN YORUMU: düzenleme ve kullanıcının kendi yorumu. Kutular bölümün tam genişliğindedir; okurken ve
+   düzenlerken bölüm başlıkları ve sıra AYNI kalır (yalnız metin kutuya döner: yer değiştirme yok). */
+.kts-yorum-bas > .kts-yorum-duzen { flex: 0 0 auto; }
+.kts-yorum-kanit-bas > .kts-kanit-say { margin-left: auto; flex: 0 0 auto; }
+.kts-yorum-oge-metin { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.kts-acik-giris.kts-yorum-duz { display: block; width: 100%; text-align: left; min-height: 56px; line-height: 1.5; border-left: 3px solid var(--kirmizi); }
+.kts-yorum-ozet .kts-acik-giris.kts-yorum-duz { min-height: 96px; }
+.kts-yorum-tablo .kts-acik-giris.kts-yorum-duz { text-align: center; }
+.kts-acik-giris.kts-yorum-duz:disabled { background: var(--yuzey-alt); color: var(--metin-soluk); text-decoration: line-through; }
+.kts-yorum-oge-alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: 4px; }
+.kts-yorum-tablo .kts-yorum-oge-alt { justify-content: center; }
+.kts-yorum-liste.kts-yorum-liste-duz { gap: var(--b-2); }
+.kts-yorum-oge[hidden] { display: none; }
+.kts-yorum-tablo td.kts-yorum-oge .kts-yorum-elle { margin-top: 0; }
+.kts-yorum-not-satir { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: var(--b-2); align-items: start; }
+.kts-yorum-not-satir + .kts-yorum-not-satir { margin-top: 2px; }
+.kts-yorum-not-satir > .dg-toplu-btn { width: 100%; padding: 0; }
+.kts-yorum-notlar { padding-top: var(--b-3); border-top: 1px solid var(--kenar); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s2a31552485; }
+:root { --amp-stil-surum: sea6dec2531; }
