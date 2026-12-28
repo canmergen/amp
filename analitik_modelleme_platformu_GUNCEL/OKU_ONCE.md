@@ -7984,3 +7984,10 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Ekran.** Yazarken blok yeniden çizilmez (çizim kutudan çıkınca yapılır); bir öğe kaydedilince yalnız o öğe çizilir. «Düzenle» açılıp kapanınca başlık yerinden oynamaz; «henüz okumadı» çipi «Sizin Yorumunuz» başlığının yanındadır (üst başlığı alt satıra itmez).
 - **Sınırlar.** Canlıda denenmedi. Sayım tabloyu baştan sona okur; birebir / belirleme türleri gruplama ister: çok büyük tabloda uzun sürer, süresi ölçülmedi (`iliski_tam["sure"]`). Aday ilişkiler yine seçilen satırlarda bulunur: seçilen satırlarda hiç görünmeyen bir ilişki aday olmaz. Var olan yorumlar yeniden yorumlatılana kadar eski dayanağıyla durur (sarı «İlk satırların sayılarıyla yazılmış»).
 - **Testler.** `yorum_test` 61 (sunucu; dil modeli taklit, sayılar bağımsız pandas hesabıyla karşılaştırılır), `iliski_spark_test` 37 (gerçek Spark 3.5 = pandas), `yorum_ui.js` 29 (gerçek tarayıcı; sayım gerçek Spark'la). Regresyon: `soy_test` 26, `sayim_spark_test`, `sayim_uc_test` 13, `soy_ui.js` 23, `sayim_ui.js` 4.
+
+## Testler depoda (`testler/`)
+
+- **Neden.** Testler geçici klasörde duruyordu; oturum kapanınca kayboluyordu.
+- **Ne var.** `testler/calistir.sh [sunucu|spark|ekran|hepsi]` sekiz test dosyasını çalıştırır (toplam 242 denetim); gerekeni olmayan bölüm atlanır ve atlandığı yazılır. Ayrıntı: `testler/README.md`.
+- **Sınır.** Yalnız son işlerin testleri (tablo soyu, adım başına sayım, dil modelinin yorumu). Daha eski testler depoya alınmadan önce yazılmıştı; burada yoktur. Canlı Dataiku ve gerçek dil modeli sınanmaz.
+
