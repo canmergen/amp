@@ -1834,7 +1834,7 @@ def _hedef_ek_adaylari(veri, tablo):
 def hedef_ek_secenekleri(veri, tablo):
     """Sayfadaki formun secenekleri: [{"ad", "gorunen", "kolonlar": oteki tablonun (fiziksel) kolonlari, "hedef": oradaki hedef
     rolu kolonu ("" olabilir), "ortak": [[bu tablonun kolonu, oteki tablonun kolonu]] ADI AYNI olan kolonlar (buyuk / kucuk
-    harf ayirmadan), "roller": {rol: o tablodaki o rolun kolonu ("" olabilir)}}]."""
+    harf ayirmadan), "roller": {rol: o tablodaki o rolun kolonu ("" olabilir)}, "aile": {kolon: sayi | tarih | metin}}]."""
     t = (veri.get("tablo") or {}).get(tablo) or {}
     bu = list(t.get("kolonlar") or [])
     cikti = []
@@ -1848,7 +1848,9 @@ def hedef_ek_secenekleri(veri, tablo):
         hedef = [k for k in roller(t2)["hedef"]["kolonlar"] if k in oteki][:1]
         # o tabloda HER ROLUN (tekil kimlik, hedef, donem, segment) secili ilk kolonu: form o rolu alirken hazir getirir
         rol_kolon = dict((kod, ([k for k in roller(t2)[kod]["kolonlar"] if k in oteki] or [""])[0]) for kod, _ad in ROLLER)
+        from fe_agent import on_filtre
         cikti.append({"ad": ad, "gorunen": gorunen_ad(ad), "kolonlar": oteki, "hedef": hedef[0] if hedef else "", "roller": rol_kolon,
+                      "aile": dict((c, on_filtre.aile((t2.get("tur") or {}).get(c))) for c in oteki),         # (tutar duzeltme: katsayi adaylari sayi kolonlaridir)
                       "ortak": [[c, kucuk[str(c).lower()]] for c in bu if str(c).lower() in kucuk]})
     return cikti
 
@@ -2300,7 +2302,8 @@ def hazirlik_adimlari(t):
             #  adim yeniden kaydedilince secim sessizce kaybolur)
             ekle(dict({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
                        "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, **dict(({"yalniz_eslesen": True} if a.get("yalniz_eslesen") is True else {}),
-                                                                                                    **({"yedek": [[str(c[0]), str(c[1])] for c in a["yedek"]]} if a.get("yedek") else {}))), a)
+                                                                                                    **dict(({"yedek": [[str(c[0]), str(c[1])] for c in a["yedek"]]} if a.get("yedek") else {}),
+                                                                                                           **({"duzelt": dict(a["duzelt"])} if isinstance(a.get("duzelt"), dict) else {})))), a)
     return hazirlik.bolumle(cikti)
 
 
@@ -2433,7 +2436,7 @@ def yon_cevir(durum, tablo, sira):
                 if kalan:
                     yeni.append(dict(a, kosullar=kalan))
             else:
-                bakan = set(duzenleme.kullanilan(a["tanim"])) if a["tur"] == "kolon" else set(s_ for s_, _g in a["anahtar"])
+                bakan = set(duzenleme.kullanilan(a["tanim"])) if a["tur"] == "kolon" else set(s_ for s_, _g in a["anahtar"]) | set(k_["tutar"] for k_ in a.get("kolonlar") or [] if k_.get("tutar"))
                 if bakan & cikan:
                     raise AdimHatasi("%d. hazırlık adımı %s kolonuna bakıyor: önce o adımı kaldırın ya da değiştirin." % (i + 1, ", ".join("«%s»" % c for c in sorted(bakan & cikan))))
                 yeni.append(a)
@@ -3353,7 +3356,8 @@ def soy_ekleri(turet):
 
 def soy_adimlari(t):
     """Tablonun hazirlik adimlari, SIRASIYLA ve akis semasina yetecek kadar sade:
-    [{"tur": "kolon", "ad", "metin"} | {"tur": "ekle", "tablo", "anahtar", "kolonlar": [ad], "yalniz_eslesen"} | {"tur": "filtre", "metin"}]"""
+    [{"tur": "kolon", "ad", "metin"} | {"tur": "ekle", "tablo", "anahtar", "kolonlar": [ad], "yalniz_eslesen", "duzelt"?: {"islem", "duzey",
+    "yoksa", "tutarlar"} (tutar duzeltme adimi)} | {"tur": "filtre", "metin"}]"""
     return soy_adim_listesi(hazirlik_adimlari(t))
 
 
@@ -3369,8 +3373,9 @@ def soy_adim_listesi(adimlar):
                 metin = ""
             cikti.append({"tur": "kolon", "ad": str(a["tanim"]["ad"]), "metin": str(metin or "")})
         elif a.get("tur") == "ekle":
-            cikti.append({"tur": "ekle", "tablo": str(a["tablo"]), "anahtar": [list(c) for c in a.get("anahtar") or []],
-                          "kolonlar": [str(k.get("ad") or k.get("kolon")) for k in a.get("kolonlar") or []], "yalniz_eslesen": bool(a.get("yalniz_eslesen"))})
+            cikti.append(dict({"tur": "ekle", "tablo": str(a["tablo"]), "anahtar": [list(c) for c in a.get("anahtar") or []],
+                               "kolonlar": [str(k.get("ad") or k.get("kolon")) for k in a.get("kolonlar") or []], "yalniz_eslesen": bool(a.get("yalniz_eslesen"))},
+                              **({"duzelt": dict(a["duzelt"], tutarlar=[str(k.get("tutar") or "") for k in a.get("kolonlar") or []])} if hazirlik.duzeltme_mi(a) else {})))
         elif a.get("tur") == "filtre":
             metin = on_filtre.metin(a.get("kosullar") or [])
             if metin:
@@ -3486,7 +3491,8 @@ def nasil_olustu(s_, kayit=None):
     for a in ekle:
         esleme = [[str(c[0]), str(c[1])] for c in (a.get("anahtar") or []) if isinstance(c, (list, tuple)) and len(c) == 2]
         yalniz = bool(a.get("yalniz_eslesen"))
-        onceki = next((x for x in satirlar if x["rol"] == "ek" and x["ad"] == a["tablo"] and x["esleme"] == esleme and x["yalniz_eslesen"] == yalniz), None)
+        dz = dict(a["duzelt"]) if isinstance(a.get("duzelt"), dict) else None       # (tutar duzeltme: katsayi tablosu ayri satirda)
+        onceki = next((x for x in satirlar if x["rol"] == "ek" and x["ad"] == a["tablo"] and x["esleme"] == esleme and x["yalniz_eslesen"] == yalniz and x.get("duzelt") == dz), None)
         n = adim_cikan(a) if yalniz else 0
         if onceki is not None:          # (ayni tablodan ayni eslesmeyle ikinci adim: tek satirda toplanir)
             onceki["alinan"]["adlar"] += [str(k) for k in (a.get("kolonlar") or []) if str(k) not in onceki["alinan"]["adlar"]]
@@ -3498,6 +3504,8 @@ def nasil_olustu(s_, kayit=None):
         satirlar.append({"tablo": str(a.get("gorunen") or gorunen_ad(a["tablo"])), "ad": str(a["tablo"]), "rol": "ek",
                          "satir": sayi((ek.get("ozet") or {}).get("satir")), "kolon": len(_tum_kolonlar(ek)) or None,
                          "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz, "cikan": n})
+        if dz:
+            satirlar[-1]["duzelt"] = dz
     for x in satirlar:
         x.pop("ad", None)
     return {"satirlar": satirlar, "yeni": [str(k) for k in (s_.get("yeni_kolonlar") or [])], "ozet_kimlik": [str(k) for k in (s_.get("ozet_kimlik") or [])],
@@ -4962,7 +4970,7 @@ def alan(durum):
                                    # tekrar: birebir ayni satirlarin teki mi kalacak; turet_metin: her turetilen kolonun kodla yazilan tanimi
                                    "ozetleme": sade_ozet.alan(t) if duzenlenir(ad, t) else None,
                                    "tekrar": sade_tekrar(t), "turet_metin": dict((x["ad"], duzenleme.aciklama(x)) for x in sade_turetleri(t)),
-                                   "turet_tur": dict((x["ad"], duzenleme.TUR_ADI[duzenleme.tur(x)]) for x in sade_turetleri(t)),
+                                   "turet_tur": dict((x["ad"], duzenleme.tur_adi(x)) for x in sade_turetleri(t)),
                                    "guncel": (not t.get("sade_veri")) or ((t.get("sade_veri") or {}).get("imza") == sade_ayar_imzasi(t)
                                                                            and (t.get("sade_veri") or {}).get("ad") == sade_adi(ad, t))},
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",

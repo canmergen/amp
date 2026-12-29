@@ -710,6 +710,18 @@ SAYFA_BILGISI = (
      "gelen tutar; her pencere için). Yer tutucu değer (ör. müşteri olmayan taraf için 0 ya da -999) hem işlem tablosunda hem "
      "listede varsa yanlış eşleşir: Önce «Eşleşmeyi Denetle» ile eşleşen satır sayısına bakın, gerekiyorsa o değeri «Özel değeri boş "
      "say» adımıyla boşaltıp eşleşmeyi yeni kolonla kurun.", "calisma"),
+    ("Tutar düzeltme: tutarı katsayı tablosuyla (ör. enflasyon katsayısı) çarpmak ya da bölmek",
+     "tutar duzeltme enflasyon duzeltmesi enflasyon katsayisi katsayi tablosu reel tutar bugunku degere getirme carp bol ayni gun ayni ay tarih duzeyi katsayisi olmayan satir duzeltilmis tutar asiri deger",
+     "Tutarları bir katsayı tablosuyla (ör. tarih başına enflasyon katsayısı) düzeltmek için katsayı tablosu sayfaya eklenir ve işlem "
+     "tablosunun hazırlık adımlarında «Tutar Düzeltme Adımı Ekle»ye basılır. Seçilenler: Katsayı tablosu, düzeltilecek tutar kolonları "
+     "(birden çok olabilir), iki tablonun tarih kolonları, tarih düzeyi («Aynı Gün» ya da «Aynı Ay»), katsayı kolonu ve işlem "
+     "(«Katsayıyla Çarp» ya da «Katsayıya Böl»). İşlem ve tarih düzeyi kendiliğinden seçilmez: Katsayının anlamını bilen seçer. "
+     "Düzeltilmiş tutar yeni kolona yazılır (ör. TUTAR_DZ), tutar kolonunun kendisi ve satır sayısı değişmez. Tarihler gün ya da ay "
+     "anahtarına çevrilerek eşleşir: Tarih, zaman damgası, tarih yazan metin ve YYYYAAGG / YYYYAA biçimli tam sayı birbiriyle eşleşir. "
+     "Katsayısı bulunamayan satırda yeni kolon boş kalır ya da seçilirse tutar olduğu gibi yazılır; kaç satırın katsayısız kaldığı "
+     "kolon özetinde yeni kolonun boş oranından görülür. Katsayı 0 ise bölmede değer boş kalır. Katsayı tablosunda aynı gün (ya da "
+     "ay) için birden çok farklı katsayı varsa iş nedenini yazıp durur: Günlük tabloda «Aynı Ay» seçilirse böyle olur. Özetleme "
+     "adayında değişkenler düzeltilmiş tutardan üretilir, düzeltilmemiş tutar kendiliğinden alınmaz (istenirse tıklanıp alınır).", "calisma"),
     ("Hazırlık adımlarını hemen uygulamak: Adımları Uygula, süzülmüş tabloyla devam",
      "adimlari uygula filtre hemen calissin filtre uygulanmiyor onay tusu yok suzulmus tabloyla devam et filtrelenmis tablo yeni veri seti sade veri seti kenara alindi geri getir eksik adim kaydedilmedi hazirlik adimlari",
      "Hazırlık adımı (yeni kolon, başka tablodan kolon, filtre) tamamlandığı anda kendiliğinden KAYDEDİLİR; ayrı bir kaydet düğmesi "

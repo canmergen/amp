@@ -487,6 +487,12 @@ def kur(klasor, veri, tablo):
         if b.get("tur") == "ayni" and float(b.get("oran") or 0) >= 1.0 and len(b["kolonlar"]) == 2 and all(k in sira for k in b["kolonlar"]):
             ilk_, son_ = sorted(b["kolonlar"], key=sira.index)
             kopya.setdefault(son_, ilk_)
+    # DUZELTILMIS TUTAR: «Tutarı düzelt» adimiyla katsayiyla duzeltilmis hali uretilen HAM tutar kolonu -> duzeltilmis kolonun adi
+    duzeltilen = {}
+    for td in ks.sade_turetleri(t):
+        d_ = td.get("duzelt") if isinstance(td, dict) and td.get("tur") == "ekle" and isinstance(td.get("duzelt"), dict) else None
+        if d_ and td.get("ad") in sira and d_.get("kolon") in sira:
+            duzeltilen.setdefault(str(d_["kolon"]), str(td["ad"]))
     # KAPSAYAN METIN: baska bir serbest metin kolonunu icinde tasiyan metin kolonu (konular icteki kolondan cikarilir)
     kapsayan = {}
     for b in bulgular:
@@ -540,11 +546,14 @@ def kur(klasor, veri, tablo):
             s.update(metin="Değişken üretilmez", neden="Hedef kolonu: ondan değişken üretilirse model hedefi görmüş olur")
         elif aile == "olcu":
             s.update(degisir=True, metin="%s toplamı, ortalaması, en küçüğü, en büyüğü, standart sapması" % ad)
-            if al(ad, True):
+            # (katsayiyla DUZELTILMIS hali olan ham tutar kendiliginden alinmaz: ayni degiskenler iki ayri olcekle uretilmesin)
+            if al(ad, ad not in duzeltilen):
                 s["durum"] = "alindi"
                 olculer += [{"kolon": ad, "islev": i} for i in OLCU_ISLEVLERI]
             else:
                 s["durum"] = "alinmadi"
+                if ad in duzeltilen and ad not in secim:
+                    s["neden"] = "«%s» bu kolonun katsayıyla düzeltilmiş halidir: Değişkenler düzeltilmiş tutardan üretilir" % duzeltilen[ad]
         elif aile == "kirilim":
             degerler = _degerler(dag, o, ad)
             if not degerler:

@@ -980,7 +980,13 @@ def tablo_akisi_semasi(soy, ad=""):
             elif a.get("tur") == "ekle":
                 esleme = ", ".join("%s = %s" % (x, z) for x, z in a.get("anahtar") or [])
                 metin = "Eşleme: %s\nAlınan kolonlar: %s" % (esleme or "Yok", ", ".join(a.get("kolonlar") or []) or "Yok")
-                if not a.get("yalniz_eslesen"):
+                dz = a.get("duzelt") if isinstance(a.get("duzelt"), dict) else None
+                if dz:                  # (tutar duzeltme: katsayi tablosundan)
+                    metin = "Tutar düzeltme: %s katsayıyla %s\nKatsayı: %s (%s)\nYeni kolonlar: %s\n%s" % (
+                        ", ".join(x for x in dz.get("tutarlar") or [] if x) or "Tutar", "çarpıldı" if dz.get("islem") == "carp" else "bölündü", esleme or "Yok",
+                        "aynı ay" if dz.get("duzey") == "ay" else "aynı gün", ", ".join(a.get("kolonlar") or []) or "Yok",
+                        "Katsayısı bulunamayan satırda tutar olduğu gibi" if dz.get("yoksa") == "ayni" else "Katsayısı bulunamayan satırda boş")
+                elif not a.get("yalniz_eslesen"):
                     metin += "\nKarşılığı olmayan satırda alınan kolonlar boş kalır"
                 ust_ = cy
                 k, h = islem(metin)
