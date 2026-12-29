@@ -29696,12 +29696,50 @@ function kaynakSayfasiAc(alan, kart) {
                     k.kenar.hidden = !sk_ && !sv_ && !t.kenarda;
                     if (sk_ && !t.kenarda) {
                         /* NASIL OLUŞTU: hangi tablodan kuruldu, hangi tablodan hangi kolonlar eklendi, kuralla hangi kolonlar oluşturuldu */
-                        const yeni_ = sk_.yeni || sk_.turet || [];
-                        k.kenar.append(elYap("b", "", "Nasıl oluştu"), elYap("span", "kts-cip mavi kts-kenar-kaynak", sk_.tablo + " tablosundan"));
-                        (sk_.ekler || []).forEach(e_ => { if ((e_.kolonlar || []).length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-ek", e_.tablo + " tablosundan eklenen: " + e_.kolonlar.join(", "))); });
-                        if (yeni_.length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-yeni", "Kuralla oluşturulan: " + yeni_.join(", ")));
-                        if (sk_.filtre_metin) { const c_ = elYap("span", "kts-cip mavi", "Filtre: " + sk_.filtre_metin); c_.title = sk_.filtre_metin; k.kenar.appendChild(c_); }
-                        if ((sk_.ozet_kimlik || []).length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-ozet", "Her satırı bir " + sk_.ozet_kimlik.join(" + ")));
+                        const yeni_ = sk_.yeni || sk_.turet || [], ns_ = sk_.nasil;
+                        k.kenar.appendChild(elYap("b", "", "Nasıl oluştu"));
+                        if (ns_ && (ns_.satirlar || []).length) {
+                            /* HER KAYNAK TABLO BİR SATIR: ondan ne alındı, satırlar nasıl süzüldü, kaç satır çıktı (kaynak_sayfa.nasil_olustu) */
+                            const sar_ = elYap("div", "kts-isk-sar kts-nasil-sar"), tb_ = elYap("table", "dg-tablo kts-oneri-tablo kts-nasil-tablo"), th_ = elYap("thead"), hr_ = elYap("tr"), gv_ = elYap("tbody");
+                            ["Kaynak Tablo", "Alınan Kolonlar", "Filtre ve Eşleşme", "Çıkan Satır"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
+                            const alt_ = (td_, metin, baslik) => { const d_ = elYap("div", "kts-nasil-alt", metin); if (baslik) d_.title = baslik; td_.appendChild(d_); };
+                            const adlar_ = (liste, n) => liste.length > n ? liste.slice(0, n).join(", ") + " ve " + ftBinlik(liste.length - n) + " kolon daha" : liste.join(", ");
+                            ns_.satirlar.forEach(x => {
+                                const tr_ = elYap("tr", "kts-nasil-" + x.rol), tdT = elYap("td", "gl-dg-kolon", x.tablo), tdA = elYap("td", "kts-oneri-metin"), tdF = elYap("td", "kts-oneri-metin"), tdC = elYap("td", "");
+                                const boyut_ = [x.satir != null ? ftBinlik(x.satir) + " satır" : "", x.kolon != null ? ftBinlik(x.kolon) + " kolon" : ""].filter(Boolean).join(" × ");
+                                if (boyut_) alt_(tdT, boyut_);
+                                const a_ = x.alinan || {};
+                                if (a_.ozet) tdA.textContent = "Kimlik başına özetlendi" + ((ns_.ozet_kimlik || []).length ? ": Her satırı bir " + ns_.ozet_kimlik.join(" + ") : "");
+                                else if (x.rol === "ana") {
+                                    const yok_ = a_.alinmayan || [];
+                                    tdA.textContent = a_.toplam == null ? (yok_.length ? "Bazı kolonlar alınmadı" : "Kolonların hepsi") : !yok_.length ? ftBinlik(a_.toplam) + " kolonun hepsi" : ftBinlik(a_.toplam) + " kolondan " + ftBinlik(a_.sayi) + " tanesi";
+                                    if (yok_.length) alt_(tdA, "Alınmayan: " + adlar_(yok_, 8), yok_.join(", "));
+                                } else {
+                                    tdA.textContent = ftBinlik(a_.sayi || 0) + " kolon";
+                                    if ((a_.adlar || []).length) alt_(tdA, adlar_(a_.adlar, 8), a_.adlar.join(", "));
+                                }
+                                if (x.rol === "ana") {
+                                    if ((x.filtre || []).length) { tdF.textContent = x.filtre[0]; x.filtre.slice(1).forEach(f_ => tdF.appendChild(elYap("div", "kts-nasil-satir", f_))); }
+                                    else tdF.textContent = "Filtre yok";
+                                } else {
+                                    tdF.textContent = (x.esleme || []).length ? x.esleme.map(c_ => c_[0] === c_[1] ? c_[0] : c_[0] + " = " + c_[1]).join(", ") + " ile eşleşti" : "Eşleşme kolonu yazılmamış";
+                                    alt_(tdF, x.yalniz_eslesen ? "Karşılığı olmayan satırlar çıkarıldı" : "Karşılığı olmayan satırda alınan kolonlar boş");
+                                }
+                                if (x.cikan == null) { const c_ = elYap("span", "kts-cip gri", "Sayılmadı"); c_.title = ns_.sayim_neden ? "Adım başına sayım yapılamadı: " + ns_.sayim_neden : "Bu işlemle çıkan satır ayrıca sayılmadı"; tdC.appendChild(c_); }
+                                else { tdC.textContent = x.cikan ? ftBinlik(x.cikan) : "Yok"; if (x.cikan && x.satir && x.rol === "ana") alt_(tdC, ftOran(x.cikan / x.satir)); }
+                                tr_.append(tdT, tdA, tdF, tdC); gv_.appendChild(tr_);
+                            });
+                            th_.appendChild(hr_); tb_.append(th_, gv_); sar_.appendChild(tb_); k.kenar.appendChild(sar_);
+                            if (yeni_.length) { const c_ = elYap("span", "kts-cip mavi kts-kenar-yeni", "Kuralla oluşturulan: " + adlar_(yeni_, 8)); c_.title = yeni_.join(", "); k.kenar.appendChild(c_); }
+                            if (ns_.tekrar) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-tekrar", "Birebir aynı satırların teki kaldı" + (ns_.tekrar_cikan != null ? ": " + (ns_.tekrar_cikan ? ftBinlik(ns_.tekrar_cikan) + " satır çıktı" : "Çıkan satır yok") : "")));
+                            if (ns_.toplam_cikan != null && ns_.satirlar.some(x => x.cikan == null)) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-toplam", "Toplam çıkan: " + ftBinlik(ns_.toplam_cikan) + " satır"));
+                        } else {
+                            k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-kaynak", sk_.tablo + " tablosundan"));
+                            (sk_.ekler || []).forEach(e_ => { if ((e_.kolonlar || []).length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-ek", e_.tablo + " tablosundan eklenen: " + e_.kolonlar.join(", "))); });
+                            if (yeni_.length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-yeni", "Kuralla oluşturulan: " + yeni_.join(", ")));
+                            if (sk_.filtre_metin) { const c_ = elYap("span", "kts-cip mavi", "Filtre: " + sk_.filtre_metin); c_.title = sk_.filtre_metin; k.kenar.appendChild(c_); }
+                            if ((sk_.ozet_kimlik || []).length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-ozet", "Her satırı bir " + sk_.ozet_kimlik.join(" + ")));
+                        }
                         /* (baz tabloya geçiş düğmesi alttaki «Sıradaki adım» satırındadır: aynı düğme iki kez durmaz) */
                     } else {
                         k.kenar.appendChild(elYap("b", "", "Sonraki adımlar"));
@@ -33240,7 +33278,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s28040dcb8b", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s1d3b36ad54", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41084,5 +41122,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfUyeKontroller: typeof pfUyeKontroller, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, reddedilenFormlariAyikla: typeof reddedilenFormlariAyikla, ntIstek: typeof ntIstek, ntBtSurukleBasla: typeof ntBtSurukleBasla, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, profilKartiEkle: typeof profilKartiEkle, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, gecilenBloklariCiz: typeof gecilenBloklariCiz, ntIstek: typeof ntIstek, ntBtMenuCiz: typeof ntBtMenuCiz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

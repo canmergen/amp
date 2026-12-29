@@ -3447,6 +3447,62 @@ def tablo_soyu(veri):
     return cikti
 
 
+def nasil_olustu(s_, kayit=None):
+    """Uretilen tablonun kartindaki «Nasıl oluştu» tablosu: her KAYNAK TABLO bir satir (ondan NE ALINDI, satirlar NASIL
+    SUZULDU, KAC SATIR CIKTI). s_: tablo_soyu ogesi. kayit: {tablo: kayit} (ek tablonun satir / kolon sayisi icin). Doner:
+      {"satirlar": [{"tablo", "rol": "ana" | "ek", "satir", "kolon" (kaynagin boyutu; bilinmiyorsa None),
+                     "alinan": {"ozet": True} | {"sayi", "toplam" (ana), "adlar" (ek: alinan kolonlar), "alinmayan" (ana)},
+                     "filtre": [metin] (ana) | "esleme": [[bu tablonun kolonu, oteki tablonun kolonu]], "yalniz_eslesen" (ek),
+                     "cikan": bu tablonun islemleriyle cikan satir (sayilmadiysa None)}],
+       "yeni": kuralla olusturulan kolonlar, "ozet_kimlik", "tekrar", "tekrar_cikan", "toplam_cikan", "sayim_neden"}
+    Butun sayilar kayittan (kod saydi). Satir cikaran TEK islem varsa toplam cikan satir onundur (akis cizimiyle ayni kural)."""
+    kayit = kayit if isinstance(kayit, dict) else {}
+    adimlar = [a for a in (s_.get("adimlar") or []) if isinstance(a, dict)]
+
+    def sayi(v):
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None
+    tekrar = bool(s_.get("tekrar"))
+    cikaran = sum(1 for a in adimlar if a.get("tur") == "filtre" or (a.get("tur") == "ekle" and a.get("yalniz_eslesen"))) + (1 if tekrar else 0)
+    toplam = sayi(s_.get("cikan"))
+
+    def adim_cikan(a):
+        n = sayi(a.get("cikan"))
+        return n if n is not None else toplam if cikaran == 1 else None
+    kaynak = s_.get("kaynak") or {}
+    elenen = s_.get("elenen")
+    filtreler = [a for a in adimlar if a.get("tur") == "filtre"]
+    fc = [adim_cikan(a) for a in filtreler]
+    ana = {"tablo": str(kaynak.get("gorunen") or kaynak.get("ad") or ""), "rol": "ana", "satir": sayi(kaynak.get("satir")), "kolon": sayi(kaynak.get("kolon")),
+           "alinan": {"ozet": True} if elenen is None else {"sayi": (sayi(kaynak.get("kolon")) - len(elenen)) if sayi(kaynak.get("kolon")) is not None else None,
+                                                            "toplam": sayi(kaynak.get("kolon")), "alinmayan": [str(k) for k in elenen]},
+           "filtre": [str(a.get("metin") or "") for a in filtreler],
+           "cikan": 0 if not filtreler else sum(fc) if all(n is not None for n in fc) else None}
+    satirlar = [ana]
+    ekle = [a for a in adimlar if a.get("tur") == "ekle" and a.get("tablo")]
+    if not ekle:                        # (eski kayit: adimlarda yok, ekler tanimdan)
+        ekle = [dict(e, tur="ekle") for e in (s_.get("ekler") or []) if isinstance(e, dict) and e.get("tablo")]
+    for a in ekle:
+        esleme = [[str(c[0]), str(c[1])] for c in (a.get("anahtar") or []) if isinstance(c, (list, tuple)) and len(c) == 2]
+        yalniz = bool(a.get("yalniz_eslesen"))
+        onceki = next((x for x in satirlar if x["rol"] == "ek" and x["ad"] == a["tablo"] and x["esleme"] == esleme and x["yalniz_eslesen"] == yalniz), None)
+        n = adim_cikan(a) if yalniz else 0
+        if onceki is not None:          # (ayni tablodan ayni eslesmeyle ikinci adim: tek satirda toplanir)
+            onceki["alinan"]["adlar"] += [str(k) for k in (a.get("kolonlar") or []) if str(k) not in onceki["alinan"]["adlar"]]
+            onceki["alinan"]["sayi"] = len(onceki["alinan"]["adlar"])
+            onceki["cikan"] = None if onceki["cikan"] is None or n is None else onceki["cikan"] + n
+            continue
+        ek = kayit.get(a["tablo"]) if isinstance(kayit.get(a["tablo"]), dict) else {}
+        adlar = [str(k) for k in (a.get("kolonlar") or [])]
+        satirlar.append({"tablo": str(a.get("gorunen") or gorunen_ad(a["tablo"])), "ad": str(a["tablo"]), "rol": "ek",
+                         "satir": sayi((ek.get("ozet") or {}).get("satir")), "kolon": len(_tum_kolonlar(ek)) or None,
+                         "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz, "cikan": n})
+    for x in satirlar:
+        x.pop("ad", None)
+    return {"satirlar": satirlar, "yeni": [str(k) for k in (s_.get("yeni_kolonlar") or [])], "ozet_kimlik": [str(k) for k in (s_.get("ozet_kimlik") or [])],
+            "tekrar": tekrar, "tekrar_cikan": (sayi(s_.get("tekrar_cikan")) if sayi(s_.get("tekrar_cikan")) is not None else toplam if cikaran == 1 else None) if tekrar else None,
+            "toplam_cikan": toplam, "sayim_neden": str(s_.get("sayim_neden") or "")}
+
+
 def soy_alani(veri):
     """Her tablo icin sekmenin altindaki serit: {tablo: {"kaynaklar": [{"ad", "gorunen", "rol": "ana" | "ek", "sayfada"}],
     "uretilenler": [{"ad", "gorunen"}]}} (ikisi de bos olan tablo yazilmaz)."""
@@ -4804,10 +4860,10 @@ def alan(durum):
     try:
         for s_ in tablo_soyu(veri):
             soy[s_["ad"]] = {"ekler": [{"tablo": e_["gorunen"], "kolonlar": list(e_.get("kolonlar") or [])} for e_ in s_["ekler"]],
-                             "yeni": list(s_["yeni_kolonlar"])}
+                             "yeni": list(s_["yeni_kolonlar"]), "nasil": nasil_olustu(s_, veri.get("tablo"))}
     except Exception:           # pylint: disable=broad-except
         soy = {}
-    bos_soy = {"ekler": [], "yeni": None}
+    bos_soy = {"ekler": [], "yeni": None, "nasil": None}
     for ad in veri.get("tablolar") or []:
         t = veri["tablo"].get(ad) or {}
         acik = t.get("aciklama") or {}
@@ -4910,6 +4966,8 @@ def alan(durum):
                                            "turet": list(t["sade_kaynak"].get("turet") or []),
                                            # (NASIL OLUSTU: baska tablodan alinan kolonlar tablo tablo, kalan yeni kolonlar ayri)
                                            "ekler": soy.get(ad, bos_soy)["ekler"], "yeni": soy.get(ad, bos_soy)["yeni"],
+                                           # (her kaynak tablo bir satir: ne alindi, nasil suzuldu, kac satir cikti; nasil_olustu)
+                                           "nasil": soy.get(ad, bos_soy).get("nasil"),
                                            "ozet_kimlik": list(t["sade_kaynak"].get("ozet_kimlik") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")), "kenar_yerine": str(t.get("kenar_yerine") or ""),
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)

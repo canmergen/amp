@@ -8173,3 +8173,15 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Sınama.** Sunucu mantığı 14 denetim (taklit Spark). Ekran, gerçek kodla ve yerel Spark'la 12 denetim: Onaydan sonra işin düğmesiz başlaması, tek Spark işi, dil modelinin sayımdan önce hiç çağrılmaması, 7 bulgunun 7'sinin tablonun tamamında sayılması, kırılımın aynı düğmeyle hesaplanması, sayım düşünce sarı çip. Eski yorum sınamaları (63 ve 42 denetim) geçti.
 - **Canlıda denenmedi.** Çok büyük tabloda her «Dil Modeline Yorumlat» ilk seferde tabloyu baştan sona bir kez okur (sayım ve kırılım), süresi ölçülmedi.
 - **Kod.** `fe_agent/tablo_yorum.py`, `fe_agent/kaynak_sayfa.py`, `fe_agent/rehber.py`, `webapp/app.js`, `webapp/style.css`.
+
+## Kaynak Tablolar: «Nasıl oluştu» artık tablo (her kaynak tablo bir satır)
+
+- **Neden.** Üretilen tablonun kartında «Nasıl oluştu» yan yana çiplerdi. Hangi tablodan ne alındığı ve satırların nasıl süzüldüğü okunmuyordu.
+- **Yeni hali** (`kaynak_sayfa.nasil_olustu`, `app.js`, `style.css .kts-nasil-tablo`). Dört kolonlu küçük bir tablo: «Kaynak Tablo», «Alınan Kolonlar», «Filtre ve Eşleşme», «Çıkan Satır». Her kaynak tablo bir satırdır.
+  - Ana tablo: Boyutu, kolonlarının kaçının alındığı, alınmayanların adları, uygulanan filtreler ve filtrelerle çıkan satır.
+  - Kolon alınan öteki tablo: Alınan kolonların adları, hangi kolonlarla eşleştiği, karşılığı olmayan satırların çıkarılıp çıkarılmadığı ve bu yüzden çıkan satır.
+  - Altında gerekiyorsa çipler: «Kuralla oluşturulan», «Birebir aynı satırların teki kaldı», «Toplam çıkan».
+- **Sayılar.** Hepsi tablonun yazıldığı işin kaydından gelir (adım başına sayım, `adim_sayim.py`). Adım başına sayım yapılamadıysa hücrede gri «Sayılmadı» yazar, toplam çıkan satır ayrı çipte durur. Satır çıkaran tek işlem varsa toplam onundur (akış çizimiyle aynı kural).
+- **Eski kayıt.** Adımları kaydedilmemiş eski tabloda satırlar tanımdan kurulur, çıkan satır «Sayılmadı» olur.
+- **Sınama.** `nasil_olustu` için 14 denetim, kartın ekran görüntüsü, soy / sıradaki adım / sade tablo / zincir ekran sınamaları (23, 14, 21, 10 denetim).
+- **Canlıda denenmedi.**
