@@ -28,8 +28,10 @@ ANALIZIN DAYANAGI: TABLONUN TAMAMI (kolon ozeti olmadan yorum BASLAMAZ)
     satirlarda bulunur (kolon ozeti hesaplanirken tablodan rastgele secilen satirlar; ozet eskiyse ilk
     kolon_iliski.ILK_SATIR satir), sonra her aday TABLONUN BUTUN SATIRLARINDA sayilir:
       1) kolon ozetinin tam taramasi sayar (ozet["iliski"] bulgularinda "tam");
-      2) saymadiysa kullanici sayar (kaynak_sayfa.iliski_say_baslat; ozet tarifinin "iliski" modu): satirdaki «Say»
-         TEK bulguyu, «Eksikleri Say» sayilmamis / sayilamamis olanlari, «Tümünü Say» hepsini. YALNIZ sayim calisir;
+      2) saymadiysa YORUM ISI sayar (ks.yorum_tam_say; ozet tarifinin "iliski" modu): «Dil Modeline Yorumlat» her satir
+         seciminde sayilmamis bulgulari ve gecerli kaydi olmayan kirilimlari yorumdan ONCE tablonun tamaminda saydirir
+         (TEK IS; ekranda ayri «say» dugmesi yok). Duzenleme blogundaki «Tablonun Tamamında Say» ayni sayimi tek basina
+         calistirir (kaynak_sayfa.iliski_say_baslat). YALNIZ sayim calisir;
          sonuc t["iliski_tam"]'da durur ve tam_sayimi_isle ile bulgulara islenir; sayim bitince yorum kendiliginden
          yenilenir (sayim_degisti). Sayfaya giden kayitta (alan_kaydi -> _canli_iliski) yorumdan SONRA yapilan sayim da
          gorunur ve her bulgu "anahtar" tasir.
@@ -869,7 +871,9 @@ def kullanici_bilgisi(t):
 
 _SAYI = re.compile(r"\d+(?:[.,]\d+)*")
 _CUMLE_BOL = re.compile(r"(?<=[.!?])\s+")
-_KISALTMA = re.compile(r"(?:^|[\s(«\"'/])(?:ör|örn|vb|vs|bkz|yak|no|dr|sn|tic|ltd|şti|md)\.$", re.I)
+# (ad _KISALTMA DEGIL: o ad yukarida «A, B, ...» kisaltilmis liste desenidir; ayni ad burada yeniden tanimlaninca kisaltma_suz
+# calismaz oluyordu)
+_KISALTMA_SONU = re.compile(r"(?:^|[\s(«\"'/])(?:ör|örn|vb|vs|bkz|yak|no|dr|sn|tic|ltd|şti|md)\.$", re.I)
 
 
 class _CUMLE(object):
@@ -880,7 +884,7 @@ class _CUMLE(object):
     def split(metin):
         cikti = []
         for parca in _CUMLE_BOL.split(metin):
-            if cikti and _KISALTMA.search(cikti[-1]):
+            if cikti and _KISALTMA_SONU.search(cikti[-1]):
                 cikti[-1] += " " + parca
             else:
                 cikti.append(parca)
@@ -1110,12 +1114,20 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
             # ILISKI ADAYLARI: kolon ozetinin rastgele satirlarda olctukleri (daha cok satir); yoksa secilen satirlarda bulunanlar
             iliski = ki.sec(ozet.get("iliski"), kolonlar) or ki.sec(satir_kayit.get("iliski"), kolonlar) or _bos_iliski(bulgu["satir"], kolonlar)
             secim_kayit = secim_ozeti(secim, satir_kayit.get("bilgi"))
-            if secim["yontem"] == "tamami" and not kendiliginden:
-                # TABLONUN TAMAMI: bulgularin HEPSI yorumdan ONCE tablonun tamaminda sayilir (sayilmis olanlar yeniden sayilmaz)
+        # TEK IS (her satir seciminde): kolonlar arasi bulgularin sayilmamis olanlari ve gecerli kaydi olmayan KIRILIMLAR yorumdan
+        # ONCE tablonun tamaminda sayilir (tek tarama; sayilmis olan yeniden sayilmaz). Kullanici ayrica «say» / «hesapla» demez.
+        # Yorum kendiliginden yenilenirken (aciklama / kolon ozeti / sayim degisti) tablo TARANMAZ. Sayim DUSERSE yorum dusmez:
+        # dil modeli sayilmamis iliskiyi «hep / her zaman» diye yazamaz (kanit_suz); nedeni kayitta ve ekranda sari cipte durur.
+        sayim_hata = ""
+        if not kendiliginden and not ks.sunucu_tablo.sunucu_mu(tablo):
+            try:
                 if ks.yorum_tam_say(klasor, tablo, iliski):
                     t = ks._tablo(ks._oku(klasor), tablo)
-        if tam_iste and ks.yorum_tam_say(klasor, tablo, iliski):       # (satirlar getirilemedi ama sayim tablonun tamaminda)
-            t = ks._tablo(ks._oku(klasor), tablo)
+            except Exception as e:      # pylint: disable=broad-except
+                if ks.iptal_mi(klasor, tablo, "yorum") or "İptal edildi" in str(e):
+                    raise
+                sayim_hata = llm_mod.model_adi_gizle(str(e)).split("\n\n")[0][:400] or e.__class__.__name__
+                t = ks._tablo(ks._oku(klasor), tablo)
         iliski = tam_sayimi_isle(t, iliski)
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
@@ -1197,6 +1209,8 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                                if isinstance(v_, dict) and v_.get("elle") and v_.get("metin") and k_ in set(kolonlar)),
                  # kolonlar arasi bulgular ve DAYANAGI (ekranda «Kolonlar Arası Bulgular» tablosu; dil modeli bunlari gordu)
                  "iliski": kolon_iliski.sayfa_kaydi(iliski)}
+        if sayim_hata:          # (tablonun tamamindaki sayim bu yorumda yapilamadi: nedeni)
+            kayit["sayim_hata"] = sayim_hata
 
         sira_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
 
@@ -1255,6 +1269,20 @@ def _baslat(klasor, durum, tablo, satir, esli, kendiliginden=False):
     else:
         threading.Thread(target=_calistir, args=(klasor, durum, tablo, satir, kendiliginden), daemon=True).start()
     return True
+
+
+def ilk_yorum(klasor, tablo, esli=False):
+    """YORUM KENDILIGINDEN BASLAR: «Genel Bakış» blogu onaylandiginda (3. blok acilir) ya da blok onayliyken kolon ozeti
+    hesaplandiginda, tablonun HENUZ yorumu yoksa yorum isi kullanici dugmeye basmadan baslar (tam is: bulgular ve kirilimlar
+    tablonun tamaminda sayilir, sonra dil modeli yorumlar). Yorumu olan tabloda hicbir sey yapilmaz. Doner: baslatildi mi."""
+    from fe_agent import kaynak_sayfa as ks
+    try:
+        t = ks._tablo(ks._oku(klasor), tablo)
+        if t.get("yorumlar") or not ozet_var(t) or ks.blok_onaylari(t).get("genel") != "onay":
+            return False
+        return bool(_baslat(klasor, None, tablo, None, esli))
+    except AdimHatasi:
+        return False
 
 
 def aciklama_degisti(durum, tablo, esli=False):
@@ -1568,6 +1596,6 @@ def _alan_kaydi(t):
              "kullanici": int(y.get("kullanici") or 0),
              # satir secimi (bu ozellikten once yazilmis yorumda yok: ilk satirlar)
              "secim": y.get("secim") if isinstance(y.get("secim"), dict) else None,
-             "kirilim": float(y.get("kirilim") or 0),
+             "kirilim": float(y.get("kirilim") or 0), "sayim_hata": str(y.get("sayim_hata") or ""),
              "iliski": _canli_iliski(t, y.get("iliski"))}
             for y in (t.get("yorumlar") or [])[-YORUM_EN_COK:] if isinstance(y, dict)]

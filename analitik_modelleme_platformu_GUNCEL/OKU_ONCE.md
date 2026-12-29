@@ -5378,8 +5378,8 @@ borç, kripto ...). Tablo milyarlarca satır olabilir: **satırlar dil modeline 
    - **Gizlilik eşiği:** en az 5 farklı kimlikte (`EN_AZ_KIMLIK`; kimlik rolü yoksa satırda) geçmeyen sözcük listeye
      girmez; rakam içeren sözcükler de girmez (hesap numarası, kimlik numarası, tutar). Açıklamanın tamamında rakamlar
      `#` olur. Tek kişiye özel yazılar dil modeline gitmez.
-   - **Nereden sayılır:** tablonun örneklem veri seti oluşturulduysa ondan, yoksa tablonun ilk 300.000 satırından
-     (`OKUNAN_SATIR`). Sık geçen sözcükler örneklemde de çıkar; seyrek konular kaçabilir (aşağıdaki sınır).
+   - **Nereden sayılır:** TABLONUN TAMAMINDAN (Dataiku'da Spark işi; `say_spark`). Örneklemden ya da ilk satırlardan sayım
+     kaldırıldı (bkz. sondaki «Kural: Tablonun bir bölümünden değişken kararı verilmez» bölümü).
 2. **Dil modeli konulara ayırır (`llm.metin_tema_oner`).** Yalnız sözcük listesini (sözcük | satır | kimlik) görür;
    her konu o konuyu anlatan sözcüklerdir. Anlamı çıkarılamayan / rastgele yazılmış sözcükleri «anlamsız» diye ayırır;
    kişi adlarını konu yapmaz. Kullanıcı not yazabilir (ör. «bahis ayrı konu olsun»); notlar birikir.
@@ -6140,9 +6140,8 @@ her biri için ne yapılmalı?» Cevabın ölçüm kısmını dil modeli değil 
 - **Sınıf ve özetleme ailesi** (saf kurallar): kolon kimlik içinde sabitse «olduğu gibi taşınır»; değişiyorsa türüne göre aile:
   sayı → adet / toplam / ortalama; az değerli kod → değer başına ayrı adet ve toplam; tarih → pencereler; kimlik benzeri → farklı
   değer sayısı; serbest metin → konular; kişisel veri → değişken olmaz.
-- **Kaynak.** Varsayılan hızlı taramanın dosyalarıdır (dakikalar); bir kimliğin bütün satırları o dosyalarda olmayabileceği için
-  paylar «en az» değerlerdir ve ekranda öyle yazar. «Tablonun Tamamında Hesapla» kesin değeri verir. Kimlik bazlı örneklem varsa o
-  kullanılır (seçilen kimliklerin bütün satırları: kimlik içi ölçüler kesin).
+- **Kaynak.** Varsayılan TABLONUN TAMAMIDIR («Profili Hesapla»). Tablonun bir bölümü (kimlik bazlı örneklem ya da hızlı taramanın
+  dosyaları) yalnız kullanıcı ikinci düğmeyle seçerse okunur; o zaman paylar «en az» değerlerdir ve «sabit» kesin sayılmaz.
 - **Güncellik.** Profil başka bir tekil kimlik ya da ön filtreyle hesaplandıysa sarı «Ayarlar değişti» çıkar.
 - İş kolon özetiyle aynı Spark tarifini ve sırasını kullanır (özet sürerken başlatılmaz). Denetim: `profil_test.py`.
 
@@ -8135,3 +8134,42 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Sınama.** Ekran sınamaları yerel sunucuda çalıştırıldı (aday, sade, soy, zincir, sıradaki adım, form, akış, geniş tablo). Sayfada 45 karakterden uzun görünen sabit açıklama sayısı 23'ten 3'e indi, kalan üçü hesaplanan durum satırıdır.
 - **Canlıda denenmedi.**
 - **Kod.** `webapp/app.js`, `webapp/style.css`, `fe_agent/kaynak_sayfa.py`, `fe_agent/rehber.py` (asistanın sayfa anlatımı).
+
+
+## Kural: Tablonun bir bölümünden değişken kararı verilmez (kullanıcı seçmediyse)
+
+- **Neden.** Çok büyük tabloda bir sözcük, bir kolon ilişkisi ya da bir kolonun kimlik içinde değişmesi okunan bölümde hiç görünmeyip tablonun geri kalanında çok görünebilir. Değişken üretimini besleyen hiçbir karar artık örneklemden, hızlı taramanın dosyalarından, rastgele seçilen ya da ilk satırlardan verilmez. Kullanıcı açıkça seçerse verilir ve ekranda sarı çiple yazar.
+- **Metin konuları tablonun tamamından** (`metin_tema.say_spark`, `kapsam_spark`, `_tam_say`; `ozet_spark._metin_recetesi`, özet tarifinin `"mod": "metin"` işi). Sözcükler, ikili öbekler ve açıklamalar tablonun bütün satırlarında sayılır, konuların kapsamı da öyle ölçülür. Yalnız Spark ifadeleri kullanılır (UDF, `rdd.map`, `toPandas` yok), sonuç `collect()` ile alınır. Ön filtre ve yeni kolonlar uygulanır (kolon özetiyle aynı satırlar). Örneklemden ve ilk 300.000 satırdan sayım (`_oku`, `OKUNAN_SATIR`) silindi, sessiz geri dönüş yok.
+- **Satır sayıları her zaman kesindir.** Farklı kimlik sayısı tablo 20 milyon satırdan büyükse (`KESIN_KIMLIK_SATIR`) yaklaşık sayılır (bağıl hata yüzde 2, `YAKLASIK_HATA`; her satır yine sayılır). O durumda gizlilik eşiği iki katına çıkar (en az 10 kimlik, `YAKLASIK_ESIK_KATI`) ve kayıtta `"yaklasik": true` yazar.
+- **Büyük tabloya dayanıklı iki aşama** (`_spark_ogeler`). Önce her öğenin satır sayısı sayılır (öğe başına tek sayaç). Farklı kimlik sayısı yalnız adaylarda sayılır: Satır sayısı en yüksek (liste sınırı × 20) öğe. Bir öğenin kimlik sayısı satır sayısını geçemez. Adayların dışında kalan en yüksek satır sayısı listenin son öğesinin kimlik sayısından büyük değilse liste kesindir. Değilse aday sayısı 200 kata çıkar, yine kesinleşmezse kayıtta `"sira_kesin": false` yazar (çipin ipucunda görünür).
+- **Eski konu kaydı.** Tablonun bir bölümünden çıkarılmış konular (kayıtta `"kaynak"` «tam» değil) değişken üretmez (`metin_tema.tam_kayitlar`; aday, plan ve dil modeli önerisi yalnız bunu okur). Ekranda sarı «Tablonun bir bölümünden sayılmış» çipiyle durur, düğmesi «Yeniden Çıkar» olur. Elle kurulan özetleme formunda «Konuları Dilimlere Yaz» bu kayıtta kapalıdır.
+- **Kimlik içi profil** (`kaynak_sayfa.profil_kaynagi`, `profil_baslat`). «Profili Hesapla» tablonun tamamını okur. Kimlik bazlı örneklem ya da hızlı tarama dosyası varsa ikinci düğme çıkar («Örneklemde Hesapla» / «Hızlı Tarama Satırlarında Hesapla»): Bu kullanıcının açık seçimidir, kayda `"secildi": true` yazılır. Adayda «sabit» yalnız tablonun tamamından hesaplanan profilde kesin sayılır.
+- **Özetleme adayının dayanağı** (`ozet_aday.dayanak`, `ozet_bolum`, `_bulgu_ayir`). Aday şu üç durumda kurulmaz, «Özetleme» satırında sarı «Kurulmadı» yazar ve altında her eksik kendi «Önce» satırında düğmesiyle durur:
+  - Profil tablonun bir bölümünden hesaplanmış ve kullanıcı bunu seçmemiş (eski kayıt). Düğme: «Profili Tablonun Tamamında Hesapla».
+  - Çalışılan kolonlardan bazılarının ölçüleri hızlı taramadan (200 milyon satırdan büyük tabloda varsayılan: Ortalama, sapma, yüzdelik ve farklı değer sayısı). Düğmeler: «Tamamını Tara» ya da kullanıcının açık seçimi «Hızlı Taramayla Kur» (kolon özeti yenilenince seçim düşer, «Vazgeç» ile geri alınır).
+  - Adayın kullandığı kolon ilişkileri (iki taraf, tarih sırası, aynı değer, iç içe metin) tablonun tamamında sayılmamış. Düğme: «Tablonun Tamamında Say».
+- **Tablonun tamamında tutmayan ilişki düşer.** Sayımdan sonra pay eşiğin altındaysa (tarih sırası ve iki taraf için yüzde 95) o ilişkiden yön, referans tarihi kurulmaz. «Kopya kolon» için tablonun tamamında her satır, «iç içe metin» için yüzde 99 aranır. Payın kendisi artık tablonun tamamındaki sayımdır.
+- **Dil modeli önerisi ve plan.** «Özetleme Önerisi Al» aynı dayanak eksikse istenmez ve nedenini yazar. Çok tablolu plan (`baz_plan.kur`) ölçüleri hızlı taramadan gelen kolonu olan tabloyla kurulmaz, tabloyu ve kolon sayısını yazar.
+- **Henüz tablonun bir bölümünden bakan yerler (değişken üretimini beslemez ya da ayrıca ele alınacak).** Kişisel veri önerisi tablonun ilk 10.000 satırına bakar (kolonu dışarıda bırakmayı önerir, kullanıcı onaylar). Sunucu (SQL) tablolarında kolon tipi ilk satırlardan okunur. Önizleme, baz tablo denetimi ve dil modelinin yorumuna giden örnek satırlar seçilmiş satırlardır (gösterim ve yorum içindir). 250'den çok farklı değeri olan kolonun değer sayımı hızlı taramada bölümden kalır (yukarıdaki «ölçüleri hızlı taramadan» maddesi bunu yakalar). Model akışındaki analizler (IV, PSI, korelasyon) varsayılan olarak tabakalı örneklemde ölçülür, bu baz tablonun dışındadır.
+- **Sınama.** Uydurma veride (gösterim amaçlıdır) yerel Spark ile: Spark sayımı aynı veride bağımsız pandas sayımıyla birebir aynı çıktı (81 denetim: Sözcük, ikili, açıklama listeleri, konu kapsamı, konu dışı sözcükler, boşluk / Türkçe harf / rakam kenar durumları, kimliksiz tablo, yaklaşık kipte satır sayılarının kesinliği, dar aday sınırında «kesin değil» demesi). İş uçtan uca (istek, tarif işlevi, sonuç dosyası, kayıt) 11 denetim. Eski konu kaydı 13, dayanak kuralı 25 denetim. Ekran 15 denetim. Uçtan uca üretim (Temel) 353 denetim, değişken sayısı aynı kaldı (2.289).
+- **Canlıda denenmedi.** Metin sayımı işi Dataiku'da çalıştırılmadı, çok büyük tabloda süresi ölçülmedi (tablo en az iki kez baştan sona okunur: Sayım ve kapsam). Kimlik içi profilin tablonun tamamında süresi de ölçülmedi.
+- **Kod.** `fe_agent/metin_tema.py`, `fe_agent/ozet_spark.py`, `fe_agent/ozet_aday.py`, `fe_agent/kaynak_sayfa.py`, `fe_agent/baz_plan.py`, `fe_agent/baz_oneri.py`, `fe_agent/rehber.py`, `webapp/app.js`.
+
+## Kaynak Tablolar: tablo kartının başlığı
+
+- **Düzen** (`app.js`, `style.css .kts-tablo-bas`). «TABLO» etiketi kalktı. İlk satırda tablonun adı, boyutu ve durum çipleri yan yana durur, «Tabloyu Çıkar» sağdadır. Altında «Nasıl oluştu» satırı, ince bir çizgi, adım çizgisi ve kendi kutusunda «Sıradaki adım» gelir. Kart başlığındaki çipler kenarlıksız ve yumuşak dolguludur. «Açıklaması olan kolon» çipi «Açıklamalı kolon» oldu.
+- **Canlıda denenmedi.**
+- **Kod.** `webapp/app.js`, `webapp/style.css`.
+
+## Dil Modelinin Yorumu: tek iş, kendiliğinden başlar
+
+- **Neden.** 3. blokta birden çok düğme vardı: «Dil Modeline Yorumlat», bulgular için «Say», «Eksikleri Say», «Tümünü Say», kırılımlar için «Kırılımları Hesapla» ve 4. blokta ikinci bir «Dil Modeline Yorumlat». Hangisine basılacağı anlaşılmıyordu, sayım ve kırılım ayrı ayrı başlatılıp yorum birkaç kez yenileniyordu.
+- **Tek iş** (`tablo_yorum._calistir`, `kaynak_sayfa.yorum_tam_say`). «Dil Modeline Yorumlat» her örnek satır seçiminde aynı sırayla çalışır: Sayılmamış kolonlar arası bulgular ve geçerli kaydı olmayan kırılımlar tablonun tamamında tek taramada sayılır, ardından dil modeli yorumlar. Önceden bu yalnız «Tablonun Tamamı» seçiliyken böyleydi. Sayılmış bulgu yeniden sayılmaz.
+- **Kendiliğinden başlar** (`tablo_yorum.ilk_yorum`, `kaynak_sayfa.islem` içinde `blok_onay`). «Genel Bakış» bloğu onaylanınca tablonun yorumu yoksa iş düğmeye basılmadan başlar. Blok onaylıyken kolon özeti sonradan hesaplanırsa özet bitince başlar. Yorumu olan tabloda kendiliğinden yeniden başlamaz.
+- **Sayım düşerse yorum düşmez.** Sayımın hatası kayda yazılır (`yorumlar[-1]["sayim_hata"]`), «Kolonlar Arası Bulgular» başlığında sarı «Tablonun tamamında sayılamadı» çipi çıkar, nedeni çipin üstündedir. Dil modeli sayılmamış ilişkiyi «her zaman» diye yazamaz (var olan `kanit_suz` kuralı). İptal yorumu durdurur.
+- **Ekrandan kalkanlar** (`app.js`). Bulgular başlığındaki «Eksikleri Say» ve «Tümünü Say», satırlardaki «Say» / «Yeniden Say» ve «Sayım» sütunu, «Kırılımları Hesapla» / «Yeniden Hesapla», 4. bloktaki ikinci «Dil Modeline Yorumlat». «Satır Seçimi» başlığı «Örnek Satırlar» oldu: Seçim yalnız dil modeline örnek değer olarak gösterilecek satırları belirler, sayılar her seçimde tablonun tamamındandır.
+- **Hata düzeltmesi: Kısaltılmış liste ayıklaması çalışmıyordu** (`tablo_yorum.py`). Dil modelinin «A, B, ...» diye kısaltarak yazdığı liste kodla ayıklanır (`kisaltma_suz`). Aynı dosyada sonradan aynı adla (`_KISALTMA`) ikinci bir desen tanımlanmıştı, ayıklama o desenle çalıştığı için hiçbir kısaltmayı yakalamıyordu. İkinci desenin adı `_KISALTMA_SONU` oldu, ayıklama yeniden çalışıyor (kırılım sınaması 86 denetim).
+- **Değişmeyenler.** Yorum kendiliğinden yenilenirken (tablo açıklaması, kolon özeti ya da ayrı sayım değişti) tablo taranmaz. Sunucu (SQL) tablolarında tablonun tamamında sayım yapılmaz. Düzenleme bloğundaki «Tablonun Tamamında Say» aynı sayımı tek başına çalıştırır.
+- **Sınama.** Sunucu mantığı 14 denetim (taklit Spark). Ekran, gerçek kodla ve yerel Spark'la 12 denetim: Onaydan sonra işin düğmesiz başlaması, tek Spark işi, dil modelinin sayımdan önce hiç çağrılmaması, 7 bulgunun 7'sinin tablonun tamamında sayılması, kırılımın aynı düğmeyle hesaplanması, sayım düşünce sarı çip. Eski yorum sınamaları (63 ve 42 denetim) geçti.
+- **Canlıda denenmedi.** Çok büyük tabloda her «Dil Modeline Yorumlat» ilk seferde tabloyu baştan sona bir kez okur (sayım ve kırılım), süresi ölçülmedi.
+- **Kod.** `fe_agent/tablo_yorum.py`, `fe_agent/kaynak_sayfa.py`, `fe_agent/rehber.py`, `webapp/app.js`, `webapp/style.css`.

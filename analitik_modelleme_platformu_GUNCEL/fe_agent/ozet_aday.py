@@ -69,6 +69,7 @@ import re
 import time
 
 from fe_agent import adim_donusum as donusum
+from fe_agent import metin_tema
 from fe_agent import baz_oneri, kimlik_profil, sade_ozet, takvim_tr
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
@@ -160,19 +161,97 @@ def imza(t):
     """Adayi BELIRLEYEN her seyin ozeti (profil, tekil kimlik, calisilan kolonlar, yeni kolonlar, kullanicinin secimi, kolon
     ozetinin zamani, karsi taraf kolonlari, metin konulari)."""
     p, k = _profil(t) or {}, _kayit(t)
-    tema = t.get("metin_tema") if isinstance(t.get("metin_tema"), dict) else {}
+    tema = metin_tema.tam_kayitlar(t)                   # (yalniz TABLONUN TAMAMINDAN sayilan konular degisken uretir)
     govde = [ADAY_SURUM, p.get("zaman"), p.get("kimlik"), p.get("kaynak"), ks.roller(t), list(t.get("kolonlar") or []), ks.sade_turetleri(t),
-             [(b.get("tur"), b.get("kolonlar")) for b in _bulgular(t)],
+             [(b.get("tur"), b.get("kolonlar"), b.get("oran")) for b in _bulgular(t)], [d["kod"] for d in dayanak(t)], k.get("ozet_izin"),
              k.get("secim") or {}, k.get("zaman"), kapsam(t), (t.get("ozet") or {}).get("zaman"), ks.ornek_taraflari(t),
              sorted((a, [x.get("ad") for x in (v or {}).get("temalar") or []]) for a, v in tema.items() if isinstance(v, dict))]
     return hashlib.sha1(json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:12]
 
 
-def _bulgular(t):
-    """Kolon ozetindeki kolonlar arasi bulgular (yoksa [])."""
-    from fe_agent import kolon_iliski
+# ADAYIN KULLANDIGI BULGU TURLERI ve tablonun tamamindaki sayimda gereken en az pay (kolon_iliski'nin kesfederken aradigi pay).
+# «ayni» ve «icerir» icin pay adayin kendi kosulunda aranir (kopya kolon: her satir; kapsayan metin: yuzde 99).
+BULGU_TURLERI = {"tarih_sirasi": 0.95, "ikisinden_biri": 0.95, "ayni": 0.0, "icerir": 0.0}
+
+
+def _bulgu_ayir(t):
+    """Kolonlar arasi bulgular (kolon ozeti SECILEN satirlarda kesfeder) -> (sayilan, bekleyen).
+    sayilan: TABLONUN TAMAMINDA sayilmis olanlar; "bakilan", "uyan", "oran" tablonun tamamindaki sayimdir (pay BULGU_TURLERI'nin
+             altindaysa bulgu DUSER: secilen satirlarda gorulen iliski tablonun tamaminda tutmuyor).
+    bekleyen: adayin kullandigi turden olup tablonun tamaminda henuz SAYILMAMIS bulgular (degisken kararina GIRMEZ)."""
+    from fe_agent import kolon_iliski, tablo_yorum
     il = kolon_iliski.sec((t.get("ozet") or {}).get("iliski"), t.get("kolonlar") or [])
-    return list((il or {}).get("bulgular") or [])
+    if not il:
+        return [], []
+    il = tablo_yorum.tam_sayimi_isle(t, il)
+    sayilan, bekleyen = [], []
+    for b in il.get("bulgular") or []:
+        if b.get("tur") not in BULGU_TURLERI:
+            continue
+        tam = kolon_iliski.tam_sayimi(b, il)
+        if tam["durum"] == "yok":
+            bekleyen.append(b)
+        elif tam["durum"] == "sayildi" and tam["bakilan"]:
+            oran = float(tam["uyan"]) / float(tam["bakilan"])
+            if oran >= BULGU_TURLERI[b["tur"]]:
+                sayilan.append(dict(b, bakilan=tam["bakilan"], uyan=tam["uyan"], oran=round(oran, 6)))
+    return sayilan, bekleyen
+
+
+def _bulgular(t):
+    """Degisken kararina giren kolonlar arasi bulgular: yalniz TABLONUN TAMAMINDA sayilmis olanlar (yoksa [])."""
+    return _bulgu_ayir(t)[0]
+
+
+# ===========================================================================
+# DAYANAK. KURAL: kullanici ACIKCA secmediyse tablonun bir bolumunden (orneklem, hizli taramanin dosyalari, secilen / ilk
+# satirlar) DEGISKEN KARARI VERILMEZ. Aday uc bilgiye dayanir; biri tablonun bir bolumunden geldiyse aday KURULMAZ ve ekran ne
+# yapilacagini soyler:
+#   profil : kimlik ici profil tablonun tamamindan hesaplanmamis (ve kullanici bolumu secmemis: kayitta "secildi" yok)
+#   ozet   : calisilan kolonlardan bazilarinin olculeri hizli taramadan (kolon ozetinde "ornekten" / "yuzdelik_ornekten");
+#            kullanici «Hızlı Taramayla Kur» demediyse (kayit: ozet_aday["ozet_izin"] = kolon ozetinin zamani)
+#   iliski : adayin kullandigi kolon iliskileri tablonun tamaminda sayilmamis (_bulgu_ayir'in «bekleyen»i)
+# Metin konulari ayrica: yalniz tablonun tamamindan sayilan konu kaydi degisken uretir (metin_tema.tam_kayitlar).
+# ===========================================================================
+def ozet_bolum(t):
+    """Calisilan kolonlardan, olculeri HIZLI TARAMADAN gelenler (kullanici «Hızlı Taramayla Kur» dediyse []). Kategorik degerler,
+    bos orani, en kucuk / en buyuk ve takvim hizli taramada da tablonun tamamindandir; ortalama, sapma, yuzdelik ve farkli
+    deger sayisi tablonun bir bolumundendir."""
+    oz = t.get("ozet") if isinstance(t.get("ozet"), dict) else {}
+    kolon = oz.get("kolon") or {}
+    hizli = [k for k in (t.get("kolonlar") or []) if isinstance(kolon.get(k), dict) and (kolon[k].get("ornekten") or kolon[k].get("yuzdelik_ornekten"))]
+    return [] if hizli and _kayit(t).get("ozet_izin") is not None and _kayit(t).get("ozet_izin") == oz.get("zaman") else hizli
+
+
+def dayanak(t):
+    """Adayi DURDURAN dayanak eksikleri: [{"kod": "profil" | "ozet" | "iliski", "metin", "adet"}] (bos: aday kurulabilir)."""
+    cikti = []
+    p = _profil(t) or {}
+    if p and (p.get("kaynak") or "tam") != "tam" and not p.get("secildi"):
+        cikti.append({"kod": "profil", "adet": 0, "metin": "Kimlik içi profil tablonun bir bölümünden hesaplanmış (%s)" % kimlik_profil.KAYNAK_ADI.get(p.get("kaynak"), "bölüm")})
+    hizli = ozet_bolum(t)
+    if hizli:
+        cikti.append({"kod": "ozet", "adet": len(hizli), "metin": "%d kolonun ölçüleri hızlı taramadan" % len(hizli)})
+    bekleyen = _bulgu_ayir(t)[1]
+    if bekleyen:
+        cikti.append({"kod": "iliski", "adet": len(bekleyen), "metin": "%d kolon ilişkisi tablonun tamamında sayılmadı" % len(bekleyen)})
+    return cikti
+
+
+def ozet_izin(durum, tablo, ver=True):
+    """Kullanici ACIKCA secti: aday hizli taramadan gelen kolon olculeriyle de kurulsun (kolon ozeti yenilenince secim duser)."""
+    klasor = ks._klasor(durum)
+
+    def islev(v):
+        t = ks._tablo(v, tablo)
+        k = t.setdefault("ozet_aday", {})
+        if ver:
+            k["ozet_izin"] = (t.get("ozet") or {}).get("zaman")
+        else:
+            k.pop("ozet_izin", None)
+    ks._guncelle(klasor, islev)
+    if not dayanak(ks._tablo(ks._oku(klasor), tablo)):      # (baska eksik kaldiysa aday yine kurulmaz; ekran onu gosterir)
+        hesapla(durum, tablo)
 
 
 def kapsam(t):
@@ -309,6 +388,9 @@ def kur(klasor, veri, tablo):
     profil = _profil(t)
     if not profil:
         raise AdimHatasi(PROFIL_GEREK)
+    eksik = dayanak(t)
+    if eksik:               # (kullanici secmediyse tablonun bir bolumunden degisken karari verilmez)
+        raise AdimHatasi("Özetleme kurulmadı: %s." % ". ".join(d["metin"] for d in eksik))
     kimlik = [k for k in ks.roller(t)["kimlik"]["kolonlar"]]
     if not kimlik:
         raise AdimHatasi(sade_ozet.KIMLIK_GEREK)
@@ -318,8 +400,8 @@ def kur(klasor, veri, tablo):
     except Exception:           # pylint: disable=broad-except
         dag = {}
     secim = _kayit(t).get("secim") or {}
-    tema = t.get("metin_tema") if isinstance(t.get("metin_tema"), dict) else {}
-    kesin = profil.get("kaynak") != "hizli"
+    tema = metin_tema.tam_kayitlar(t)                   # (yalniz TABLONUN TAMAMINDAN sayilan konular degisken uretir)
+    kesin = (profil.get("kaynak") or "tam") == "tam"       # («sabit» yalniz tablonun tamamindan hesaplanan profilde kesindir)
     liste = kimlik_profil.satirlar(t, profil)
     sinif = dict((x["ad"], x["sinif"]) for x in liste)
     aile0 = dict((x["ad"], x["aile"]) for x in liste)
@@ -437,7 +519,7 @@ def kur(klasor, veri, tablo):
                 s["durum"] = "alinmadi"
                 if ad not in secim:
                     s["neden"] = ("Kişisel veri: kendiliğinden taşınmaz" if kisisel else
-                                  "Profil hızlı taramadan: «sabit» kesin değil, kolon tablonun tamamında değişiyorsa kimlik başına tek satır bozulur. Profili tablonun tamamında hesaplayın ya da kendiniz alın")
+                                  "Profil tablonun bir bölümünden: «sabit» kesin değil, kolon tablonun tamamında değişiyorsa kimlik başına tek satır bozulur. Profili tablonun tamamında hesaplayın ya da kendiniz alın")
         elif ad in hedefler:
             # (kimlik icinde SABIT hedef yukarida anahtarla tasinir; DEGISEN hedef ozetlenmez)
             s.update(metin="Değişken üretilmez", neden="Hedef kolonu: ondan değişken üretilirse model hedefi görmüş olur")
@@ -495,9 +577,14 @@ def kur(klasor, veri, tablo):
                     s["neden"] = "İşlemin iki tarafından birinin %s: Kimliğin kendisi de bu kolonda geçer. Karşı tarafı yönüyle «Karşı taraf» satırı sayar" % ("adı" if ad in ad_es_kolon else "numarası")
         elif aile == "konu":
             s["konu"] = True
+            eski_tema = set(k_ for k_, v_ in (t.get("metin_tema") or {}).items() if isinstance(v_, dict) and v_.get("temalar") and k_ not in tema) if isinstance(t.get("metin_tema"), dict) else set()
             temalar = [m for m in ((tema.get(ad) or {}).get("temalar") or []) if isinstance(m, dict) and m.get("ad") and m.get("sozcukler")]
             if ad in kapsayan and not temalar:
                 s.update(metin="Değişken üretilmez", neden="«%s» kolonunun metnini içinde taşıyor: Konular o kolondan çıkarılır" % kapsayan[ad], konu=False)
+            elif not temalar and ad in eski_tema:
+                # (ESKI KAYIT: konular tablonun bir bolumunden cikarilmis; degisken uretmez)
+                s.update(metin="Konular tablonun bir bölümünden çıkarılmıştı: Değişken üretmez. Tablonun tamamından yeniden çıkarın",
+                         neden="Sözcükler artık tablonun tamamında sayılır. Okunan bölümde hiç geçmeyen bir sözcük tablonun geri kalanında çok geçebilir")
             elif not temalar:
                 s.update(metin="Konu başına ayrı değişkenler (kira, maaş, borç gibi)", neden="Bu metin kolonunun konuları henüz çıkarılmadı")
             else:
@@ -755,12 +842,19 @@ def alan(t):
     "secim_var": kullanici varsayilani degistirdi mi, "satirlar", "adim": {"gecerli", "metin", "degisken", "hata", "uyari",
     "denetim", "uygulandi"} | None}."""
     if not _profil(t) or not ks.roller(t)["kimlik"]["kolonlar"]:
-        return {"profil": bool(_profil(t)), "gerek": False, "imza": "", "secim_var": False, "satirlar": [], "adim": None, "kapsam": kapsam(t), "kapsamlar": []}
+        return {"profil": bool(_profil(t)), "gerek": False, "imza": "", "secim_var": False, "satirlar": [], "adim": None, "kapsam": kapsam(t), "kapsamlar": [],
+                "dayanak": [], "ozet_izin": False}
+    eksik = dayanak(t)
+    oz_ = t.get("ozet") if isinstance(t.get("ozet"), dict) else {}
+    izinli = k_izin = bool(_kayit(t).get("ozet_izin") is not None and _kayit(t).get("ozet_izin") == oz_.get("zaman"))
+    if eksik:               # (aday KURULMAZ; ekran dayanagi ve ne yapilacagini gosterir)
+        return {"profil": True, "gerek": False, "imza": "", "secim_var": False, "satirlar": [], "adim": None, "kapsam": kapsam(t), "kapsamlar": [],
+                "dayanak": eksik, "ozet_izin": izinli}
     k, simdi = _kayit(t), imza(t)
     s = k.get("sonuc") if isinstance(k.get("sonuc"), dict) else None
     a = (s or {}).get("adim")
     y = sade_ozet.kayitli(t)
-    return {"profil": True, "gerek": not s or s.get("imza") != simdi, "imza": simdi, "secim_var": bool(k.get("secim")) or "zaman" in k or kapsam(t) != KAPSAM_VARSAYILAN,
+    return {"profil": True, "dayanak": [], "ozet_izin": k_izin, "gerek": not s or s.get("imza") != simdi, "imza": simdi, "secim_var": bool(k.get("secim")) or "zaman" in k or kapsam(t) != KAPSAM_VARSAYILAN,
             "kapsam": kapsam(t), "kapsamlar": [{"kod": kd, "ad": ad_, "aciklama": KAPSAM_ACIKLAMA[kd]} for kd, ad_ in KAPSAMLAR],
             "satirlar": list((s or {}).get("satirlar") or []),
             "adim": {"gecerli": bool(a.get("gecerli")), "metin": a.get("metin") or "", "degisken": int(a.get("degisken") or 0), "hata": a.get("hata") or "",

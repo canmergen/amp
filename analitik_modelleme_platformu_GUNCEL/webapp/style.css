@@ -9049,7 +9049,6 @@ button.kts-sekme-kaynak:hover, button.kts-sekme-kaynak:focus-visible { color: va
 /* DİL MODELİNİN YORUMU: düzenleme ve kullanıcının kendi yorumu. Kutular bölümün tam genişliğindedir; okurken ve
    düzenlerken bölüm başlıkları ve sıra AYNI kalır (yalnız metin kutuya döner: yer değiştirme yok). */
 .kts-yorum-bas > .kts-yorum-duzen { flex: 0 0 auto; }
-.kts-yorum-kanit-bas > .kts-kanit-say { margin-left: auto; flex: 0 0 auto; }
 .kts-yorum-oge-metin { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .kts-acik-giris.kts-yorum-duz { display: block; width: 100%; text-align: left; min-height: 56px; line-height: 1.5; border-left: 3px solid var(--kirmizi); }
 .kts-yorum-ozet .kts-acik-giris.kts-yorum-duz { min-height: 96px; }
@@ -9093,13 +9092,6 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-yorum-tablo.kts-kolon-degerli th:nth-child(2) { width: 38%; }
 .kts-deger-liste { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 6px; }
 .kts-deger-oge { padding: 1px 7px; border-radius: var(--r-kucuk); background: var(--yuzey-alt); font-size: var(--fs-kucuk); line-height: 1.5; overflow-wrap: anywhere; }
-.kts-kanit-dugmeler { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex: 0 0 auto; }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(1) { width: 14%; }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(n+3) { width: 10%; }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(3) { width: 13%; }
-.dg-tablo.kts-yorum-tablo.kts-kanit-tablo.kts-kanit-sayimli th:nth-child(8) { width: 11%; }
-.kts-kanit-tek { white-space: nowrap; }
-.kts-yorum-kanit-bas > .kts-kirilim-hesapla { margin-left: auto; flex: 0 0 auto; }
 .kts-yorum-kirilim { gap: 6px; }
 .dg-tablo.kts-yorum-tablo.kts-kirilim-tablo { table-layout: auto; }
 .dg-tablo.kts-yorum-tablo.kts-kirilim-tablo th:nth-child(n) { width: auto; }
@@ -9137,5 +9129,21 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-asama > .kts-asama-cip[aria-current="step"] > .kts-asama-ad { font-weight: var(--fw-kalin); }
 .kts-asama > .kts-asama-cip:hover > .kts-asama-ad { text-decoration: underline; }
 .kts-asama > .kts-asama-cip:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: 2px; border-radius: 999px; }
+/* KAYNAK TABLOLAR: TABLO KARTININ BAŞLIĞI. Tek satırda ad | boyut | durum çipleri (sağda «Tabloyu Çıkar»). Altında «Nasıl
+   oluştu», ince çizgi, adım çizgisi ve kendi kutusunda «Sıradaki adım». Başlıktaki çipler kenarlıksız, yumuşak dolguludur. */
+.kts-tablo-bas { gap: var(--b-3) var(--b-4); }
+.kts-tablo-bas > .kts-tablo-bilgi { flex: 0 1 auto; padding-left: var(--b-4); border-left: 1px solid var(--kenar-guclu); font-size: var(--fs-ustbar); }
+.kts-tablo-bas > .kts-tablo-cipler { flex: 1 1 auto; min-width: 0; }
+.kts-tablo-bas > .kts-cikar { flex: 0 0 auto; margin-left: auto; }
+.kts-tablo-bas .kts-cip { padding: 3px 12px; border-color: transparent; border-radius: var(--r-kucuk); background: var(--kenar-acik); }
+.kts-tablo-bas .kts-cip.yesil { background: var(--yesil-acik); color: var(--yesil); }
+.kts-tablo-bas .kts-cip.sari { background: var(--amber-acik); color: var(--amber); }
+.kts-tablo-bas .kts-cip.mavi { background: var(--mavi-acik); color: var(--mavi); }
+.kts-tablo-bas .kts-cip.kirmizi { background: color-mix(in srgb, var(--kirmizi) 10%, var(--yuzey)); color: var(--kirmizi); }
+.kts-tablo-bas > .kts-kenar > b, .kts-tablo-bas > .kts-sonraki > b { color: var(--metin); }
+.kts-tablo-bas > .kts-asama { padding-top: var(--b-4); border-top: 1px solid var(--kenar); }
+.kts-asama > .kts-asama-cip + .kts-asama-cip::before { width: 3rem; margin-left: var(--b-3); margin-right: var(--b-1); }
+.kts-tablo-bas > .kts-sonraki { padding: var(--b-2) var(--b-3); border-radius: var(--r-kucuk); background: var(--yuzey-alt); }
+.kts-sonraki > .kts-sonraki-metin { overflow-wrap: anywhere; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s4325a9f7a7; }
+:root { --amp-stil-surum: s28040dcb8b; }

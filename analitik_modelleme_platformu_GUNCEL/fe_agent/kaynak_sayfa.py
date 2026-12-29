@@ -1173,8 +1173,10 @@ def _ozet_yaz(klasor, tablo, ozet, dagilim=None, hafizadan=None, iz=None):
                  "ozet": dict(ozet, zaman=zaman, surum=OZET_SURUM, hesap_zaman=zaman, dagilim_payda=payda, takvim_gun=takvim_gun)},
                 ensure_ascii=False, default=str))
     # KOLON OZETI YENILENDI: dil modelinin yorumu varsa yeni ozetle denetlenir; hataliysa yenilenir, degilse kalir
+    # Yorumu OLMAYAN tabloda «Genel Bakış» onayliysa yorum kendiliginden baslar (tablo_yorum.ilk_yorum).
     try:
-        tablo_yorum.ozet_degisti(klasor, tablo)
+        if tablo_yorum.ozet_degisti(klasor, tablo) is None:
+            tablo_yorum.ilk_yorum(klasor, tablo)
     except Exception:           # pylint: disable=broad-except
         pass
 
@@ -2489,14 +2491,17 @@ def hazirlik_alani(tablo, t, veri=None):
 #   tam  : tablonun tamami (kucuk tabloda varsayilan; cok buyuk tabloda saatler surebilir).
 # Kayit: taslakta tablonun "kimlik_profil" alani.
 # ===========================================================================
-def profil_kaynagi(t, tam=False):
-    """(kaynak kodu, girdi veri seti | None (tablonun kendisi), dosyalar)."""
-    ov = t.get("ornek_veri") if isinstance(t.get("ornek_veri"), dict) else {}
-    if not tam and ov.get("yontem") == "kimlik" and ov.get("ad"):
-        return "ornek", str(ov["ad"]), []
-    dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
-    if not tam and dosyalar:
-        return "hizli", None, dosyalar
+def profil_kaynagi(t, bolum=False):
+    """(kaynak kodu, girdi veri seti | None (tablonun kendisi), dosyalar). VARSAYILAN TABLONUN TAMAMIDIR. bolum=True (kullanici
+    ACIKCA secti): kimlik bazli orneklem veri seti varsa o, yoksa hizli taramanin okudugu dosyalar; ikisi de yoksa yine tamami.
+    KURAL: kullanici secmediyse tablonun bir bolumunden degisken karari verilmez (bkz. ozet_aday.dayanak)."""
+    if bolum:
+        ov = t.get("ornek_veri") if isinstance(t.get("ornek_veri"), dict) else {}
+        if ov.get("yontem") == "kimlik" and ov.get("ad"):
+            return "ornek", str(ov["ad"]), []
+        dosyalar = list((t.get("ozet") or {}).get("ornek_dosyalar") or [])
+        if dosyalar:
+            return "hizli", None, dosyalar
     return "tam", None, []
 
 
@@ -2616,7 +2621,8 @@ def _profil_calistir(klasor, tablo, kaynak, girdi, istek, devam=None):
         _is_yaz(klasor, tablo, "profil", asama="")
         sonuc = _mod_isi_kos(klasor, tablo, "profil", _ek_girdili([girdi or tablo], istek.get("turet")), istek, ozet_spark.profil_yolu(girdi or tablo), {"kaynak": kaynak, "girdi": girdi, "istek": istek}, devam, "Kimlik içi profil")
         kayit = dict((a, sonuc.get(a)) for a in ("kimlik_sayisi", "satir", "cok_satirli", "satir_medyan", "satir_p95", "satir_en_cok", "kolon", "olculemeyen"))
-        kayit.update({"kimlik": list(istek["kimlik"]), "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "zaman": time.time(), "sure": sonuc.get("gecen")})
+        kayit.update({"kimlik": list(istek["kimlik"]), "kaynak": kaynak, "filtre": list(istek.get("filtre") or []), "zaman": time.time(), "sure": sonuc.get("gecen"),
+                      "secildi": kaynak != "tam"})      # (tablonun bir bolumu yalniz kullanici ACIKCA sectiyse okunur)
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(kimlik_profil=kayit))
         _is_yaz(klasor, tablo, "profil", durum="bitti", bit=time.time())
     except Exception as e:      # pylint: disable=broad-except
@@ -2626,8 +2632,9 @@ def _profil_calistir(klasor, tablo, kaynak, girdi, istek, devam=None):
             _OZET_SIRA.release()
 
 
-def profil_baslat(durum, tablo, tam=False, esli=False):
-    """Kimlik ici profili arka planda hesaplar (tam: kaynak ne olursa olsun tablonun tamami)."""
+def profil_baslat(durum, tablo, bolum=False, esli=False):
+    """Kimlik ici profili arka planda hesaplar: TABLONUN TAMAMINDAN. bolum=True: kullanici tablonun bir bolumunu secti
+    (kimlik bazli orneklem ya da hizli taramanin dosyalari; profil_kaynagi)."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     if sunucu_tablo.sunucu_mu(tablo):
@@ -2635,7 +2642,7 @@ def profil_baslat(durum, tablo, tam=False, esli=False):
     kimlik = list(roller(t)["kimlik"]["kolonlar"])
     if not kimlik:
         raise AdimHatasi("Önce tekil kimlik kolonunu seçin: profil o kimliğe göre hesaplanır.")
-    kaynak, girdi, dosyalar = profil_kaynagi(t, tam)
+    kaynak, girdi, dosyalar = profil_kaynagi(t, bolum)
     with _KILIT:
         if (_ISLER.get((klasor, tablo, "profil")) or {}).get("durum") == "calisiyor":
             return
@@ -2653,8 +2660,9 @@ def profil_alani(klasor, tablo, t):
     "is", "son": profil kaydi | None}."""
     from fe_agent import kimlik_profil
     kimlik = list(roller(t)["kimlik"]["kolonlar"])
-    kaynak = profil_kaynagi(t)[0]
-    return {"olur": duzenlenir(tablo, t), "kimlik": kimlik, "kaynak": kaynak,
+    kaynak, bolum = "tam", profil_kaynagi(t, True)[0]         # (bolum: kullanicinin SECEBILECEGI bolum; yoksa "tam")
+    return {"olur": duzenlenir(tablo, t), "kimlik": kimlik, "kaynak": kaynak, "bolum": "" if bolum == "tam" else bolum,
+            "bolum_adi": "" if bolum == "tam" else kimlik_profil.KAYNAK_ADI[bolum],
             "kaynak_adi": kimlik_profil.KAYNAK_ADI[kaynak], "is": _is_durumu(klasor, tablo, "profil"),
             "son": kimlik_profil.alan(t, t.get("kimlik_profil"), kimlik, ornek_filtresi(t))}
 
@@ -2662,7 +2670,8 @@ def profil_alani(klasor, tablo, t):
 # ===========================================================================
 # KOLONLAR ARASI BULGULARIN TABLONUN TAMAMINDA SAYILMASI, TEK BASINA (ozet tarifinin «iliski» modu; fe_agent/iliski_tam.py).
 # Kolon ozeti bu sayimi yalniz tam taramada yapar; bulgular hizli taramadan / rastgele satirlardan / ilk satirlardan geldiyse
-# (ya da bir bulgu o sirada sayilamadiysa) kullanici sayar («Say»: tek bulgu; «Eksikleri Say»; «Tümünü Say»): yalniz sayim
+# (ya da bir bulgu o sirada sayilamadiysa) sayim ayrica calisir (Duzenleme blogundaki «Tablonun Tamamında Say»; dil modeli
+# yorumu isi ayni sayimi KENDI icinde yapar: yorum_tam_say): yalniz sayim
 # calisir, ozet YENIDEN HESAPLANMAZ. Ayni is KIRILIMLARI da hesaplar (istek["kirilim"]; kirilim_* islevleri). ADAYLAR: kolon ozetinin olctugu bulgular; yoksa son yorumun bulgulari (tablonun ilk satirlarinda olculmus).
 # KAYIT (ozete dokunulmaz): t["iliski_tam"] = {"zaman", "sure", "satir", "filtre", "turet", "bulgular": {anahtar: tam}};
 # yorum isi bulgulara bu sayimi isler (tablo_yorum.tam_sayimi_isle) ve sayim bitince yorum KENDILIGINDEN yenilenir.
@@ -2671,8 +2680,8 @@ def profil_alani(klasor, tablo, t):
 # KIRILIMLAR: hedef, segment ve donem kolonlarinin HER DEGERI icin tablonun TAMAMINDAN satir adedi, satir payi, hedef orani ve
 # sayi kolonlarinin dolu sayisi / toplami / ortalamasi / en kucugu / en buyugu. Dil modeli «bu tablodan ne uretilebilir» diye
 # karar verirken bunlari OKUR (tablo_yorum: KIRILIMLAR; baz_oneri: tablo bilgisi); hicbirini kendisi hesaplamaz.
-#   HESAP   : Spark (iliski_tam.kirilim), «tablonun tamamında sayım» isinin icinde (ayri tarama yok). «Kırılımları Hesapla»
-#             tek basina da calistirir; «Tablonun Tamamı» secili yorum, gecerli kaydi yoksa kendisi hesaplatir.
+#   HESAP   : Spark (iliski_tam.kirilim), «tablonun tamamında sayım» isinin icinde (ayri tarama yok). Ekranda ayri dugmesi yoktur:
+#             «Dil Modeline Yorumlat» isi, gecerli kaydi yoksa kendisi hesaplatir (her satir seciminde).
 #   BOYUT   : hedef kolonu (ilki), segment kolonlari, donem kolonu (ilki; AY duzeyinde). Hedef ve segmentte kolon ozetine
 #             gore en cok KIRILIM_DEGER_EN_COK farkli deger (kimlik gibi cok degerli kolon boyut olmaz).
 #   OLCU    : kolon ozetinin «sayısal» dedigi, kimlik benzeri / kisisel olmayan ve rol verilmemis kolonlar (ilk
@@ -4307,7 +4316,7 @@ def _is_yaz(klasor, tablo, tur, **alanlar):
 # beklenir ama SONUCU YAZILMAZ. Kolon ozetinin kendi durdurmasi vardir (ozet_durdur): ayni dugme onu cagirir.
 # ---------------------------------------------------------------------------
 IPTAL_TURLERI = ("ozet", "esleme", "profil", "iliski", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
-_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "iliski": "ozet", "yorum": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
+_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "iliski": "ozet", "yorum": "ozet", "tema": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
 IPTAL_YOKLAMA_SN = 5.0
 IPTAL_YOKLAMA_EN_COK = 24      # (Dataiku isi henuz baslamadiysa: baslayinca durdurulsun diye bu kadar kez yoklanir)
 
@@ -4972,7 +4981,7 @@ def islem(durum, ad, govde):
     elif ad == "sade_turet_kaydet":
         sade_turet_kaydet(durum, tablo, govde.get("turet"))
     elif ad == "profil":
-        profil_baslat(durum, tablo, tam=bool(govde.get("tam")))
+        profil_baslat(durum, tablo, bolum=bool(govde.get("bolum")))
     elif ad == "sade_tekrar_kaydet":
         sade_tekrar_kaydet(durum, tablo, bool(govde.get("tekrar")))
     elif ad == "sade_olustur":
@@ -4999,6 +5008,12 @@ def islem(durum, ad, govde):
         cikti["yon"] = yon_cevir(durum, tablo, govde.get("sira"))
     elif ad == "blok_onay":
         blok_onay_kaydet(durum, tablo, govde.get("blok"), govde.get("karar"))
+        if govde.get("blok") == "genel" and govde.get("karar") == "onay":
+            # 3. BLOK ACILDI: tablonun yorumu yoksa dil modelinin yorumu KENDILIGINDEN baslar (tek is; dugmeye basilmaz)
+            try:
+                tablo_yorum.ilk_yorum(_klasor(durum), tablo)
+            except Exception:       # pylint: disable=broad-except
+                pass
     elif ad == "ozet_durdur":
         ozet_durdur(durum, tablo)
     elif ad == "is_iptal":
@@ -5075,7 +5090,7 @@ def islem(durum, ad, govde):
     elif ad == "hedef_esleme":
         # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
         hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=("tam" not in govde) or bool(govde.get("tam")), ek=govde.get("ek"))     # (varsayilan: tablonun TAMAMI)
-    elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_kapsam", "ozetleme_aday_sifirla", "ozetleme_aday_uygula"):
+    elif ad in ("ozetleme_aday", "ozetleme_aday_sec", "ozetleme_aday_kapsam", "ozetleme_aday_sifirla", "ozetleme_aday_uygula", "ozetleme_aday_ozet_izin"):
         # OZETLEMENIN KOD ADAYI (fe_agent/ozet_aday.py): kimlik ici profilden kurallarla kurulan hazir ozetleme adimi (dil modeli
         # yok); kullanici kolonlari tek tek alir / cikarir, begenirse uygular
         from fe_agent import ozet_aday
@@ -5087,6 +5102,8 @@ def islem(durum, ad, govde):
             ozet_aday.kapsam_sec(durum, tablo, govde.get("kapsam"))
         elif ad == "ozetleme_aday_sifirla":
             ozet_aday.sifirla(durum, tablo)
+        elif ad == "ozetleme_aday_ozet_izin":     # (kullanici ACIKCA secti: hizli taramadan gelen olculerle de kurulsun / vazgecti)
+            ozet_aday.ozet_izin(durum, tablo, bool(govde.get("ver", True)))
         else:
             ozet_aday.uygula(durum, tablo)
     elif ad in ("ozetleme_oner", "ozetleme_uygula", "ozetleme_kaldir", "ozetleme_sil", "ozetleme_not_sil"):
@@ -5094,6 +5111,10 @@ def islem(durum, ad, govde):
         # denetler; uygulanan ozetleme sade tabloyu kimlik basina tek satira indirir
         from fe_agent import sade_ozet
         if ad == "ozetleme_oner":
+            from fe_agent import ozet_aday
+            eksik = ozet_aday.dayanak(_tablo(_oku(_klasor(durum)), tablo))       # (kural: tablonun bir bolumunden degisken karari verilmez)
+            if eksik:
+                raise AdimHatasi("Öneri istenmedi: %s." % ". ".join(d["metin"] for d in eksik))
             sade_ozet.oner(durum, tablo, govde.get("not"))
         elif ad == "ozetleme_uygula":
             sade_ozet.uygula(durum, tablo, govde.get("no"))

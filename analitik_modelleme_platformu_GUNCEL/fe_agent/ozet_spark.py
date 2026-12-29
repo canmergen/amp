@@ -1338,6 +1338,49 @@ def satir_yolu(veri_seti):
     return "/%s/%s" % (veri_seti, SATIR_DOSYA)
 
 
+# METIN KONULARININ SAYIMI (istek["mod"] == "metin"): serbest metin kolonunun sozcukleri (istek["is"] == "say") ya da konularin
+# kapsami ("kapsam") TABLONUN TAMAMINDAN sayilir (fe_agent/metin_tema.py say_spark / kapsam_spark). Sonuc metin_yolu'na yazilir.
+METIN_DOSYA = "metin_sayim.json"
+
+
+def metin_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, METIN_DOSYA)
+
+
+def _metin_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
+    from fe_agent import metin_tema, on_filtre
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic, "is": istek.get("is")}
+    try:
+        turet = [t_ for t_ in (istek.get("turet") or []) if isinstance(t_, dict) and t_.get("ad")]
+        if turet:
+            from fe_agent import duzenleme
+            var_ = set(c.lower() for c in df.columns)
+            df = duzenleme.spark_uygula(df, [t_ for t_ in turet if t_["ad"].lower() not in var_], digerler)
+        filtre = istek.get("filtre") if isinstance(istek.get("filtre"), list) else []
+        kosul = on_filtre.spark_kosul(df, filtre)
+        if kosul is not None:
+            df = df.where(kosul)
+        kolon, kimlik = str(istek.get("kolon") or ""), [str(k) for k in (istek.get("kimlik") or [])]
+        eksik = [c for c in [kolon] + kimlik if c not in df.columns]
+        if eksik:
+            raise RuntimeError("Tabloda şu kolonlar yok: %s." % ", ".join(eksik))
+        df = df.select(*[_kolon(c) for c in kimlik + [kolon]])
+        kesin = bool(istek.get("kesin"))
+        if istek.get("is") == "kapsam":
+            sonuc["sayim"] = metin_tema.kapsam_spark(df, kolon, [t_ for t_ in (istek.get("temalar") or []) if isinstance(t_, dict)], istek.get("anlamsiz") or [], kimlik, kesin)
+        else:
+            sonuc["sayim"] = metin_tema.say_spark(df, kolon, kimlik, kesin)
+        sonuc["filtreli"] = bool(filtre)
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = hata_metni(e)
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(metin_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def kota_dagit(sayilar, adet):
     """ORANTILI KOTA (en buyuk kalan yontemi; tam sayi hesabi). sayilar: {tabaka: tablodaki satir}. Doner: {tabaka: secilecek
     satir}; toplami min(adet, toplam satir)dir, hicbir kota tabakanin satirini asmaz."""
@@ -1748,6 +1791,10 @@ def recete_calistir():
     if eslesir and istek.get("mod") == "iliski":        # (kolonlar arasi bulgularin tablonun tamaminda sayimi; ozete DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())
         _iliski_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
+        return
+    if eslesir and istek.get("mod") == "metin":         # (metin konularinin sayimi: tablonun tamami; ozete DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        _metin_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
         return
     if eslesir and istek.get("mod") == "satir":         # (yorumun satirlari: oranlari koruyan rastgele secim; ozete DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())

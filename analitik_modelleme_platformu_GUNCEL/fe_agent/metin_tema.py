@@ -8,17 +8,23 @@ NEDEN
   1) KOD SAYAR (say): metin sadelesir (buyuk harf, Turkce harf sade, noktalama bosluk; RAKAM iceren sozcukler atilir),
      sozcuklere ayrilir. Her sozcuk, ikili sozcuk obegi ve aciklamanin TAMAMI icin kac SATIRDA ve kac FARKLI KIMLIKTE
      gectigi sayilir. Az kimlikte gecenler (EN_AZ_KIMLIK) listeye GIRMEZ: tek kisiye ozel yazilar, adlar, hesap
-     numaralari dil modeline gitmez. Sayim tablonun bir bolumunden yapilir (orneklem veri seti varsa o, yoksa ilk
-     satirlar): sik gecen sozcukler orneklemde de ayni cikar.
+     numaralari dil modeline gitmez. Sayim TABLONUN TAMAMINDAN yapilir (Dataiku'da Spark isi: say_spark). Orneklemden ya da
+     ilk satirlardan sayim YOKTUR: bir sozcuk okunan bolumde hic gecmeyip tablonun geri kalaninda cok gecebilir.
   2) DIL MODELI yalniz bu SOZCUK LISTESINI gorur ve KONULARA ayirir (llm.metin_tema_oner): her konu, o konuyu anlatan
      sozcuklerdir. Anlami cikarilamayan / rastgele yazilmis sozcukleri «anlamsiz» diye ayirir; kisi adlarini konu yapmaz.
      Dil modelinin yazdigi her sozcuk KODLA dogrulanir (listedeki bir sozcugun basi olmali; degilse atilir).
 
-  Sonra KOD OLCER (kapsam): her konuya ornekte kac satir ve kac kimlik dusuyor; hicbir konuya girmeyen dolu aciklama
+  Sonra KOD OLCER (kapsam_spark; yine tablonun tamami): her konuya kac satir ve kac kimlik dusuyor; hicbir konuya girmeyen dolu aciklama
   kac satir ve onlarda en sik gecen sozcukler neler (ikinci turda dil modeli eksik konuyu bunlardan tamamlar).
 
   Konular ozetleme adiminda «metin iceriyor» suzgec boyutuna yazilir (fe_agent/degisken_uretim.py): konu x pencere x olcu
   degiskenleri tablonun TAMAMINDAN, tek gecisle uretilir. «Hicbir konuya girmeyen» ayrica bir dilimdir.
+
+SAYILAR: satir sayilari her zaman KESINDIR. Farkli kimlik sayilari KESIN_KIMLIK_SATIR'dan buyuk tabloda YAKLASIK sayilir
+(bagil hata YAKLASIK_HATA; her satir yine sayilir, ornekleme yoktur) ve kayitta "yaklasik": True yazar.
+ESKI KAYIT: tablonun bir bolumunden cikarilmis konular (kayitta "kaynak" != "tam") degisken uretimine GIRMEZ (tam_kayitlar);
+ekranda durur ve «Yeniden Çıkar» ile tablonun tamamindan yeniden cikarilir.
+say / kapsam (pandas) ayni kuralin KUCUK veri cercevesindeki halidir: sinamalarda Spark sayimiyla karsilastirilir.
 
 DIL MODELI SAYI YAZMAZ: butun sayilar bu dosyada hesaplanir; yorumunda verilmeyen sayi gecen cumle atilir.
 
@@ -35,7 +41,6 @@ import time
 from fe_agent.akis_durum import AdimHatasi
 
 EN_AZ_KIMLIK = 5            # sozcuk / aciklama en az bu kadar FARKLI kimlikte (kimlik yoksa satirda) gecmeli
-OKUNAN_SATIR = 300000       # sayim icin okunan en cok satir
 SOZCUK_EN_COK = 500         # dil modeline giden en cok sozcuk
 IKILI_EN_COK = 150
 METIN_EN_COK = 250
@@ -69,7 +74,7 @@ HAZIR_KONULAR = (
     ("Hukuk ve icra", ("AVUKAT", "DAVA", "ICRA", "MAHKEME", "TAZMINAT")),
     ("Emeklilik ve sosyal ödeme", ("EMEKLI", "ENGELLI", "KIDEM", "ISSIZLIK")))
 YOLLAR = {"dil": "Dil modeli", "sozluk": "Hazır sözlük"}
-_RAKAM = re.compile(r"\d")
+_RAKAM = re.compile(r"[0-9]")        # (Spark sayimiyla AYNI kural: yalniz 0 - 9)
 _BOSLUK = re.compile(r"\s+")
 
 
@@ -113,7 +118,7 @@ def say(df, kolon, kimlik=None):
     cikti["sozcuk"] = tablo(tekil, SOZCUK_EN_COK)
     cikti["ikili"] = tablo(liste.apply(lambda l: sorted(set("%s %s" % (a, b) for a, b in zip(l, l[1:])))), IKILI_EN_COK)
     # aciklamanin TAMAMI (rakamlar # olur: tutar, tarih, hesap numarasi ayni kaliba duser)
-    tam = sade.where(dolu).str.replace(r"\d+", "#", regex=True)
+    tam = sade.where(dolu).str.replace(r"[0-9]+", "#", regex=True)
     cikti["metin"] = tablo(tam.apply(lambda x: [x] if isinstance(x, str) and 1 < len(x) <= 80 else []), METIN_EN_COK)
     return cikti
 
@@ -162,7 +167,7 @@ def hazir(sayim):
 
 
 def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
-    """Her konuya ORNEKTE kac satir ve kac kimlik dusuyor (sozcuk basindan eslesme: degisken_uretim ile ayni kural).
+    """Her konuya (verilen veri cercevesinde) kac satir ve kac kimlik dusuyor (sozcuk basindan eslesme: degisken_uretim ile ayni kural).
     Doner: {"temalar": [{"ad", "satir", "kimlik"}], "anlamsiz": {...} | None, "disi": {"satir", "kimlik"},
     "disi_sozcuk": [[sozcuk, satir, kimlik]]} (disi: metni dolu, hicbir konuya ve anlamsiza girmeyen)."""
     import pandas as pd
@@ -190,6 +195,154 @@ def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
     cikti["disi"] = {"satir": int(disi.sum()), "kimlik": int(anahtar[disi].nunique())}
     alt = say(df.loc[disi, kimlik + [kolon]], kolon, kimlik) if int(disi.sum()) else {"sozcuk": []}
     cikti["disi_sozcuk"] = alt["sozcuk"][:KAPSAM_DISI_EN_COK]
+    return cikti
+
+
+# ===========================================================================
+# 2b) TABLONUN TAMAMINDA SAYIM ve KAPSAM (Spark; say / kapsam ile AYNI kural ve AYNI cikti)
+# ===========================================================================
+# YURUTUCUDE PYTHON YOK: yalniz Spark ifadeleri (UDF, rdd.map, toPandas yok); sonuc collect() ile alinir. Desenlerde ters
+# bolu YOKTUR (SQL metin sabitlerinin kacis ayarindan etkilenmesin).
+KESIN_KIMLIK_SATIR = 20000000   # tablo bundan buyukse FARKLI KIMLIK sayilari yaklasik sayilir (satir sayilari hep kesindir)
+YAKLASIK_HATA = 0.02            # yaklasik farkli sayisinin bagil hatasi
+YAKLASIK_ESIK_KATI = 2          # yaklasik sayimda kimlik esigi bu kadar katidir (esigin altindaki sozcuk yanlislikla gecmesin)
+_BOSLUKLAR = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+
+
+def _spark_taban(df, kolon, kimlik):
+    """df -> [_k (kimlik anahtari; kimlik yoksa kolon yok), _s (sade metin), _d (metin dolu mu)]. Doner: (df, kimlikli)."""
+    from pyspark.sql import functions as F
+    from fe_agent import degisken_uretim as U
+    kimlik = [k for k in (kimlik or []) if k in df.columns and k != kolon]
+    sade = F.trim(F.regexp_replace(F.translate(F.upper(F.col("`%s`" % kolon).cast("string")), U.TR_BUYUK[0] + U.NOKTALAMA + _BOSLUKLAR,
+                                               U.TR_BUYUK[1] + " " * (len(U.NOKTALAMA) + len(_BOSLUKLAR))), " +", " "))
+    kolonlar = [sade.alias("_s")]
+    if kimlik:
+        kolonlar.insert(0, F.concat_ws("|", *[F.coalesce(F.col("`%s`" % k).cast("string"), F.lit("")) for k in kimlik]).alias("_k"))
+    d = df.select(*kolonlar)
+    return d.withColumn("_d", F.col("_s").isNotNull() & (F.col("_s") != F.lit(""))), bool(kimlik)
+
+
+_SOZCUK_SQL = "filter(split(_s, ' '), x -> length(x) > 1 AND NOT (x RLIKE '[0-9]'))"
+
+
+def _farkli(ifade, kesin):
+    from pyspark.sql import functions as F
+    return F.countDistinct(ifade) if kesin else F.approx_count_distinct(ifade, YAKLASIK_HATA)
+
+
+ADAY_KATLARI = (20, 200)       # farkli kimlik sayisi, satir sayisi en yuksek (liste siniri x bu kat) ogede sayilir; yetmezse ikinci kat
+
+
+def _spark_ogeler(d, oge_sql, kimlikli, kesin, sinirlar):
+    """d: _s dolu satirlar (+ _l sozcuk listesi). oge_sql: satir basina ETIKETLI oge dizisi («S|sozcuk», «I|ikili», «M|metin»).
+    sinirlar: {etiket: en cok}. Doner: ({etiket: [[oge, satir, kimlik]]}, sira_kesin) (say'daki tablo() ile ayni sira ve esik).
+
+    BUYUK TABLO ICIN IKI ASAMA (her satir yine sayilir; ornekleme yok):
+      1) her ogenin SATIR sayisi (ucuz: oge basina tek sayac). Esikten az satirda gecen oge esik kadar kimlikte gecemez: atilir.
+      2) FARKLI KIMLIK sayisi yalniz ADAYLARDA sayilir: satir sayisi en yuksek (sinir x kat) oge. Bir ogenin kimlik sayisi satir
+         sayisini gecemez; adaylarin disinda kalan en yuksek satir sayisi listenin son ogesinin kimlik sayisindan buyuk degilse
+         liste KESINDIR (disaridaki hicbir oge listeye giremez). Degilse aday sayisi buyutulur (ADAY_KATLARI); son katta da
+         kesinlesmediyse sira_kesin False doner.
+    Neden: butun ogelerde (yuz milyonlarca farkli aciklama olabilir) farkli kimlik saymak, oge basina bir sayim yapisi tasir."""
+    from pyspark import StorageLevel
+    from pyspark.sql import functions as F
+    esik = EN_AZ_KIMLIK * (1 if kesin or not kimlikli else YAKLASIK_ESIK_KATI)
+    uzun = d.select(*(["_k"] if kimlikli else []), F.explode(F.expr(oge_sql)).alias("_o"))
+    sayim = (uzun.groupBy("_o").agg(F.count(F.lit(1)).alias("satir")).where(F.col("satir") >= F.lit(esik))
+             .withColumn("_e", F.substring("_o", 1, 1)).persist(StorageLevel.MEMORY_AND_DISK))
+    try:
+        def adaylar(kat):
+            parca = None
+            for etiket, en_cok in sinirlar.items():
+                x = sayim.where(F.col("_e") == F.lit(etiket)).orderBy(F.col("satir").desc(), F.col("_o").asc()).limit(int(en_cok) * kat)
+                parca = x if parca is None else parca.unionByName(x)
+            return parca
+        cikti, sira_kesin = dict((e, []) for e in sinirlar), True
+        for kat in (ADAY_KATLARI if kimlikli else ADAY_KATLARI[:1]):
+            aday = adaylar(1 if not kimlikli else kat).persist(StorageLevel.MEMORY_AND_DISK)
+            try:
+                if kimlikli:
+                    kim = uzun.join(F.broadcast(aday.select("_o")), "_o", "left_semi").groupBy("_o").agg(_farkli(F.col("_k"), kesin).alias("kimlik"))
+                    satirlar = aday.join(kim, "_o").select("_e", "_o", "satir", "kimlik").collect()
+                else:
+                    satirlar = aday.select("_e", "_o", "satir", F.col("satir").alias("kimlik")).collect()
+            finally:
+                aday.unpersist()
+            sira_kesin = True
+            for etiket, en_cok in sinirlar.items():
+                hepsi = [(str(r[1])[2:], int(r[2]), int(r[3])) for r in satirlar if r[0] == etiket]
+                liste = sorted([x for x in hepsi if x[2] >= esik], key=lambda x: (-x[2], -x[1], x[0]))[:int(en_cok)]
+                cikti[etiket] = [list(x) for x in liste]
+                if kimlikli and len(hepsi) >= int(en_cok) * kat:       # (aday listesi kesildi: disarida oge var)
+                    disarida_en_cok = min(x[1] for x in hepsi)
+                    son = liste[-1][2] if len(liste) >= int(en_cok) else esik
+                    if disarida_en_cok > son:
+                        sira_kesin = False
+            if sira_kesin:
+                break
+        return cikti, sira_kesin
+    finally:
+        sayim.unpersist()
+
+
+def say_spark(df, kolon, kimlik=None, kesin=True):
+    """say ile AYNI sozluk; tablonun TAMAMINDAN (df bir Spark veri cercevesidir). kesin=False: farkli kimlik sayilari
+    yaklasiktir (satir sayilari kesin); sonuca "yaklasik": True yazilir."""
+    from pyspark.sql import functions as F
+    d, kimlikli = _spark_taban(df, kolon, kimlik)
+    d = d.withColumn("_l", F.expr("CASE WHEN _d THEN %s END" % _SOZCUK_SQL))
+    g = d.agg(F.count(F.lit(1)).alias("satir"), F.sum(F.when(F.col("_d"), 1).otherwise(0)).alias("dolu"),
+              F.sum(F.when(F.col("_d") & F.col("_s").rlike("[0-9]"), 1).otherwise(0)).alias("rakamli"),
+              F.sum(F.when(F.col("_d"), F.size("_l")).otherwise(0)).alias("sozcuk"),
+              *([_farkli(F.when(F.col("_d"), F.col("_k")), kesin).alias("kimlik")] if kimlikli else [])).collect()[0]
+    satir, dolu = int(g["satir"] or 0), int(g["dolu"] or 0)
+    cikti = {"satir": satir, "dolu": dolu, "kimlik": int(g["kimlik"] or 0) if kimlikli else dolu, "kimlikli": kimlikli, "esik": EN_AZ_KIMLIK,
+             "yaklasik": bool(kimlikli and not kesin),
+             "bicim": {"bos": satir - dolu, "rakamli": int(g["rakamli"] or 0), "sozcuk_ort": round(float(g["sozcuk"] or 0) / dolu, 2) if dolu else 0.0}}
+    ogeler = ("array_distinct(concat("
+              "transform(_l, x -> concat('S|', x)), "
+              "transform(filter(sequence(1, greatest(size(_l), 1)), i -> i < size(_l)), i -> concat('I|', element_at(_l, i), ' ', element_at(_l, i + 1))), "
+              "filter(array(concat('M|', regexp_replace(_s, '[0-9]+', '#'))), x -> length(x) > 3 AND length(x) <= 82)))")
+    o, sira_kesin = _spark_ogeler(d.where(F.col("_d")), ogeler, kimlikli, kesin, {"S": SOZCUK_EN_COK, "I": IKILI_EN_COK, "M": METIN_EN_COK}) if dolu else ({"S": [], "I": [], "M": []}, True)
+    cikti.update({"sozcuk": o["S"], "ikili": o["I"], "metin": o["M"], "sira_kesin": sira_kesin})
+    return cikti
+
+
+def kapsam_spark(df, kolon, temalar, anlamsiz=None, kimlik=None, kesin=True):
+    """kapsam ile AYNI sozluk; tablonun TAMAMINDAN. Sozcuk basindan eslesme (degisken_uretim ile ayni kural)."""
+    from pyspark.sql import functions as F
+    d, kimlikli = _spark_taban(df, kolon, kimlik)
+    d = d.withColumn("_a", F.concat(F.lit(" "), F.coalesce(F.col("_s"), F.lit("")), F.lit(" ")))
+
+    def maske(sozcukler):
+        m = F.lit(False)
+        for s in sozcukler:
+            m = m | F.col("_a").contains(" " + str(s))
+        return m & F.col("_d")
+    gruplar = [list(t["sozcukler"]) for t in temalar] + ([list(anlamsiz)] if anlamsiz else [])
+    hepsi = F.lit(False)
+    for i, g_ in enumerate(gruplar):
+        d = d.withColumn("_f%d" % i, maske(g_).cast("int"))
+        hepsi = hepsi | (F.col("_f%d" % i) == F.lit(1))
+    d = d.withColumn("_fd", (F.col("_d") & ~hepsi).cast("int"))
+    bayraklar = ["_f%d" % i for i in range(len(gruplar))] + ["_fd"]
+    if kimlikli and kesin:              # KESIN: once kimlik basina toplam, sonra genel (tek karistirma; cok sayida farkli sayimi yok)
+        ara = d.groupBy("_k").agg(*[F.sum(b).alias(b) for b in bayraklar])
+        r = ara.agg(*([F.sum(b).alias("s" + b) for b in bayraklar] + [F.sum(F.when(F.col(b) > 0, 1).otherwise(0)).alias("k" + b) for b in bayraklar])).collect()[0]
+    else:
+        r = d.agg(*([F.sum(b).alias("s" + b) for b in bayraklar]
+                    + ([F.approx_count_distinct(F.when(F.col(b) == 1, F.col("_k")), YAKLASIK_HATA).alias("k" + b) for b in bayraklar] if kimlikli else []))).collect()[0]
+
+    def sayi(b):
+        s_ = int(r["s" + b] or 0)
+        return {"satir": s_, "kimlik": int(r["k" + b] or 0) if kimlikli else s_}
+    cikti = {"temalar": [dict(sayi("_f%d" % i), ad=t["ad"]) for i, t in enumerate(temalar)],
+             "anlamsiz": sayi("_f%d" % len(temalar)) if anlamsiz else None, "disi": sayi("_fd"), "yaklasik": bool(kimlikli and not kesin)}
+    cikti["disi_sozcuk"] = []
+    if cikti["disi"]["satir"]:
+        dd = d.where(F.col("_fd") == F.lit(1)).withColumn("_l", F.expr(_SOZCUK_SQL))
+        cikti["disi_sozcuk"] = _spark_ogeler(dd, "array_distinct(transform(_l, x -> concat('S|', x)))", kimlikli, kesin, {"S": KAPSAM_DISI_EN_COK})[0]["S"]
     return cikti
 
 
@@ -232,19 +385,41 @@ def govde(tablo_adi, kolon, sayim, kolon_aciklama="", tablo_aciklama="", onceki=
 # ===========================================================================
 # 4) IS (arka planda): say -> dil modeli -> dogrula -> kapsam -> kaydet
 # ===========================================================================
-def _oku(veri, tablo, kolonlar):
-    """Sayim icin satirlar: tablonun ORNEKLEM VERI SETI olusturulduysa o (tabloya yayilmis), yoksa tablonun ilk
-    satirlari. Doner: (df, kapsam metni kodu: "ornek" | "ilk")."""
-    from fe_agent import adim_birlestirme as B
-    t = (veri.get("tablo") or {}).get(tablo) or {}
-    orn = ((t.get("ornek_veri") or {}).get("ad")) if isinstance(t.get("ornek_veri"), dict) else None
-    if orn and t.get("calisma_verisi", "ornek") == "ornek":       # (calisma verisi «tablonun tamami» secildiyse ilk satirlar)
-        try:
-            from fe_agent import iskelet
-            return iskelet._kolon_oku(orn, list(kolonlar), OKUNAN_SATIR), "ornek"
+def tam_kayitlar(t):
+    """DEGISKEN URETIMINE giren konu kayitlari: {kolon: kayit}; yalniz TABLONUN TAMAMINDAN sayilanlar ("kaynak" == "tam")."""
+    kayit = t.get("metin_tema") if isinstance(t, dict) and isinstance(t.get("metin_tema"), dict) else {}
+    return dict((k, v) for k, v in kayit.items() if isinstance(v, dict) and v.get("kaynak") == "tam")
+
+
+def _tam_say(klasor, tablo, t, kolon, kimlik, is_, temalar=None, anlamsiz=None, asama=""):
+    """Sayimi TABLONUN TAMAMINDA yapar: Dataiku'da Spark isi (ozet tarifinin «metin» modu; ozet_spark._metin_recetesi). Tablonun
+    yeni kolonlari ve on filtresi uygulanir (kolon ozetiyle ayni satirlar). is_: "say" | "kapsam". Doner: sayim sozlugu."""
+    from fe_agent import kaynak_sayfa as ks
+    from fe_agent import ozet_spark, spark_is
+    satir = (t.get("ozet") or {}).get("satir")
+    istek = {"mod": "metin", "is": is_, "kolon": kolon, "kimlik": list(kimlik),
+             # (farkli kimlik sayisi: tablo buyukse yaklasik; satir sayisi bilinmiyorsa da yaklasik)
+             "kesin": bool(isinstance(satir, (int, float)) and not isinstance(satir, bool) and satir <= KESIN_KIMLIK_SATIR),
+             "temalar": [{"ad": x["ad"], "sozcukler": list(x["sozcukler"])} for x in (temalar or [])], "anlamsiz": list(anlamsiz or []),
+             "filtre": ks.ornek_filtresi(t), "turet": ks.sade_turetleri(t)}
+    yol, alindi, sonuc = ozet_spark.metin_yolu(tablo), False, {}
+    try:
+        ks._is_yaz(klasor, tablo, "tema", asama=asama + " (sırada bekliyor)")
+        ks._sira_al(klasor, tablo, "tema")
+        alindi = True
+        sonuc = ks._mod_isi_kos(klasor, tablo, "tema", ks._ek_girdili([tablo], istek.get("turet")), istek, yol, {"istek": istek}, None, "Metin sayımı", asama=asama)
+    finally:
+        if alindi:
+            ks._OZET_SIRA.release()
+        try:                    # (sozcuk listesi tabloya yazilan kayitta durur; is dosyasi silinir)
+            spark_is.klasor("AMP_OZET").delete_path(yol)
         except Exception:       # pylint: disable=broad-except
             pass
-    return B._df(veri, {"tur": "tablo", "ad": tablo}, list(kolonlar), OKUNAN_SATIR, []), "ilk"
+    ks.iptal_denetle(klasor, tablo, "tema")
+    sayim = sonuc.get("sayim")
+    if not isinstance(sayim, dict):
+        raise AdimHatasi("Metin sayımı işi bitti ama sonucu okunamadı.")
+    return sayim
 
 
 def _calistir(klasor, tablo, kolon, yol="dil"):
@@ -257,11 +432,10 @@ def _calistir(klasor, tablo, kolon, yol="dil"):
         if kolon not in (t.get("kolonlar") or []):
             raise AdimHatasi("«%s» tablosunda «%s» kolonu yok." % (ks.gorunen_ad(tablo), kolon))
         kimlik = [k for k in ks.roller(t)["kimlik"]["kolonlar"] if k != kolon]
-        df, kaynak = _oku(veri, tablo, kimlik + [kolon])
-        sayim = say(df, kolon, kimlik)
-        if not sayim["sozcuk"]:
-            raise AdimHatasi("«%s» kolonunda en az %d farklı %s içinde geçen sözcük bulunamadı (okunan %d satırın %d tanesi dolu). Kolon serbest "
-                             "metin olmayabilir ya da okunan bölüm çok küçük." % (kolon, EN_AZ_KIMLIK, "kimlik" if kimlik else "satır", sayim["satir"], sayim["dolu"]))
+        sayim = _tam_say(klasor, tablo, t, kolon, kimlik, "say", asama="Sözcükler tablonun tamamında sayılıyor")
+        if not sayim.get("sozcuk"):
+            raise AdimHatasi("«%s» kolonunda en az %d farklı %s içinde geçen sözcük bulunamadı (tablonun %d satırının %d tanesi dolu). Kolon serbest "
+                             "metin olmayabilir." % (kolon, EN_AZ_KIMLIK, "kimlik" if kimlik else "satır", sayim["satir"], sayim["dolu"]))
         onceki = ((t.get("metin_tema") or {}).get(kolon) or {}) if isinstance(t.get("metin_tema"), dict) else {}
         notlar = list(onceki.get("notlar") or [])
         if yol != "sozluk":
@@ -282,14 +456,14 @@ def _calistir(klasor, tablo, kolon, yol="dil"):
             sonuc = temizle(ham, sayim)
             if not sonuc["temalar"]:
                 raise AdimHatasi("Dil modelinin yazdığı konuların hiçbiri doğrulanamadı (sözcükleri sayım listesinde yok). Yeniden deneyin ya da ne beklediğinizi yazın.")
-        ks._is_yaz(klasor, tablo, "tema", asama="Konuların kapsamı ölçülüyor")
-        kp = kapsam(df, kolon, sonuc["temalar"], sonuc["anlamsiz"], kimlik)
+        kp = _tam_say(klasor, tablo, t, kolon, kimlik, "kapsam", sonuc["temalar"], sonuc["anlamsiz"], asama="Konuların kapsamı tablonun tamamında ölçülüyor")
         for tm, k_ in zip(sonuc["temalar"], kp["temalar"]):
             tm.update({"satir": k_["satir"], "kimlik": k_["kimlik"]})
         # yorum: dil modeline verilmeyen sayi iceren cumle atilir (sayi denetimi; tablo_yorum ile ayni kural)
         kaynak_metni = metin + " " + " ".join(str(x) for tm in sonuc["temalar"] for x in (tm["satir"], tm["kimlik"]))
         yorum = _sayisiz(sonuc["yorum"], kaynak_metni)
-        kayit = {"zaman": time.time(), "yol": "sozluk" if yol == "sozluk" else "dil", "kaynak": kaynak, "okunan": sayim["satir"], "dolu": sayim["dolu"], "kimlikli": sayim["kimlikli"],
+        kayit = {"zaman": time.time(), "yol": "sozluk" if yol == "sozluk" else "dil", "kaynak": "tam", "okunan": sayim["satir"], "dolu": sayim["dolu"], "kimlikli": sayim["kimlikli"],
+                 "yaklasik": bool(sayim.get("yaklasik") or kp.get("yaklasik")), "sira_kesin": sayim.get("sira_kesin", True) is not False,
                  "kimlik": sayim["kimlik"], "esik": sayim["esik"], "bicim": sayim["bicim"], "sozcuk_sayisi": len(sayim["sozcuk"]),
                  "temalar": sonuc["temalar"], "anlamsiz": {"sozcukler": sonuc["anlamsiz"], "satir": (kp["anlamsiz"] or {}).get("satir", 0),
                                                            "kimlik": (kp["anlamsiz"] or {}).get("kimlik", 0)},

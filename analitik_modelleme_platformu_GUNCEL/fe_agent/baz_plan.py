@@ -39,6 +39,7 @@ import re
 import time
 
 from fe_agent import adim_birlestirme as B
+from fe_agent import metin_tema
 from fe_agent import adim_donusum as D
 from fe_agent import baz_oneri as BO
 from fe_agent import kaynak_sayfa as ks
@@ -204,7 +205,7 @@ def gercekler(klasor, veri):
                         "rol": dict((kod, [c for c in rl[kod]["kolonlar"] if c in sira]) for kod, _a in ks.ROLLER), "aciklama": str(t.get("tablo_aciklama") or "")[:600],
                         # serbest metin kolonlarinin KONULARI (fe_agent/metin_tema.py: kod saydi, dil modeli ayirdi, kod olctu)
                         "tema": dict((k, [x for x in (v.get("temalar") or []) if isinstance(x, dict) and x.get("ad") and x.get("sozcukler")])
-                                     for k, v in (t.get("metin_tema") or {}).items() if isinstance(v, dict) and k in sira) if isinstance(t.get("metin_tema"), dict) else {}}
+                                     for k, v in metin_tema.tam_kayitlar(t).items() if k in sira)}        # (yalniz tablonun tamamindan sayilan konular)
     kimlik, kaynak = _ana_kimlik(tablolar)
     for t in tablolar.values():
         t["kimlik_es"] = _kimlik_es(t, kimlik) if kimlik else None
@@ -1304,6 +1305,14 @@ def kur(klasor, veri, ham=None, notlar_metni=""):
     """Plani kurar ve derler. ham: dil modelinin secimleri (yoksa kodun plani). Genislik, degisken siniri asilmayacak
     bicimde daraltilir (kullanici / dil modeli genisligi ACIKCA sectiyse dokunulmaz). Doner: {"plan", "adimlar", "notlar",
     "red", "gercek", "degisken"}."""
+    # KURAL: kullanici secmediyse tablonun bir bolumunden degisken karari verilmez. Plan kolon ozetine dayanir; olculeri hizli
+    # taramadan gelen kolonu olan tabloyla plan KURULMAZ (kullanici o tabloda «Hızlı Taramayla Kur» dediyse kurulur).
+    from fe_agent import ozet_aday
+    bolum = [(ks.gorunen_ad(ad).split(".")[-1], len(ozet_aday.ozet_bolum(t_))) for ad, t_ in ((a_, (veri.get("tablo") or {}).get(a_)) for a_ in veri.get("tablolar") or [])
+             if isinstance(t_, dict) and ozet_aday.ozet_bolum(t_)]
+    if bolum:
+        raise AdimHatasi("Plan kurulmadı: %s. Bu tablolarda kolon özetini tamamlayın (Genel Bakış: «Tamamını Tara»)."
+                         % "; ".join("%s tablosunda %d kolonun ölçüleri hızlı taramadan" % b for b in bolum))
     g = gercekler(klasor, veri)
     sinir = _sinir(veri)
     ham = ham if isinstance(ham, dict) else None

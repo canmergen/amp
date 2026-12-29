@@ -176,7 +176,8 @@ def _bilgi_metni(klasor, veri, deger_en_cok):
             if acik:
                 parca.append("açıklama: %s" % str(acik)[:ACIKLAMA_EN_UZUN])
             # serbest metin kolonunun KONULARI (fe_agent/metin_tema.py; kod saydi, dil modeli ayirdi, kod olctu)
-            tema = (((t.get("metin_tema") or {}).get(k) or {}).get("temalar")) if isinstance(t.get("metin_tema"), dict) else None
+            from fe_agent import metin_tema
+            tema = (metin_tema.tam_kayitlar(t).get(k) or {}).get("temalar")        # (yalniz tablonun tamamindan sayilan konular)
             if tema:
                 parca.append("KONULAR (sistem ölçtü; konu: sözcükler): " + "; ".join("%s: %s" % (x["ad"], ", ".join(x["sozcukler"][:12])) for x in tema[:20]))
             satirlar.append("  - " + " | ".join(parca))
