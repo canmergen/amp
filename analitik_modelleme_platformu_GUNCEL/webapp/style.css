@@ -9005,6 +9005,7 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-blok-bas > .kts-blok-durum { flex: none; }
 .kts-blok-bas > .kts-blok-durum-onay { color: var(--yesil); background: var(--yuzey); border-color: var(--yesil); }
 .kts-blok-bas > .kts-blok-durum-sirada { color: var(--metin); background: var(--amber-acik); border-color: var(--amber); }
+.kts-blok-bas > .kts-blok-durum-istege { color: var(--metin); background: var(--mavi-acik); border-color: var(--mavi); }
 .kts-blok.kts-blok-sirada > .kts-blok-onay .kts-onay-evet:not(.secili):not(:disabled) { color: #fff; background: var(--kirmizi); border-color: var(--kirmizi); }
 .kts-blok-onay .kts-onay-evet.secili { color: var(--metin); background: var(--yuzey); border-color: var(--kenar-guclu); }      /* («Onayı Geri Al»: yeşil «Onaylandı» çipi yanında durur) */
 .kts-blok-onay > .kts-blok-onay-tamam { flex: none; }
@@ -9160,4 +9161,4 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-konu-tablo .kts-konu-cip.kts-konu-kok:disabled { opacity: 1; }
 .dg-tablo.kts-konu-tablo.kts-konu-eski td.kts-konu-sayi { color: var(--metin-soluk); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s6a57c7e652; }
+:root { --amp-stil-surum: s7473e9332e; }

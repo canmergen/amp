@@ -42,11 +42,13 @@ ayni eslesmeyle ART ARDA alinan kolonlar TEK join ile eklenir.
 TUTARI KATSAYIYLA DUZELTME («ekle» taniminda "duzelt"; hazirlik adimi «Tutarı düzelt»; or. enflasyon duzeltmesi):
   {"ad", "tur": "ekle", "tablo": katsayi tablosu, "kolon": oradaki KATSAYI kolonu, "anahtar": [[bu tablonun TARIH kolonu, katsayi
    tablosunun TARIH kolonu]], "duzelt": {"kolon": bu tablonun TUTAR kolonu, "islem": "carp" | "bol", "duzey": "gun" | "ay",
-   "yoksa": "bos" | "ayni"}}
+   "yoksa": "bos" | "ayni" | "onceki"}}
   Yeni kolon = tutar x katsayi (carp) ya da tutar / katsayi (bol). Katsayi, tarihi AYNI GUN (gun) ya da AYNI AY (ay) olan
   satirdan alinir: iki tarih kolonu TARIH ANAHTARINA cevrilip karsilastirilir (gun: YYYYAAGG, ay: YYYYAA tam sayisi), boylece
   biri zaman damgasi oteki tarih, ya da biri metin / YYYYAAGG tam sayisi olsa da eslesir. Kaynak tutar kolonu DEGISMEZ.
-  Katsayisi bulunamayan satirda yeni kolon BOS kalir ("yoksa": "ayni" ise tutar oldugu gibi yazilir). Katsayi 0 iken bolme
+  Katsayisi bulunamayan satirda yeni kolon BOS kalir ("yoksa": "ayni" ise tutar oldugu gibi yazilir). "yoksa": "onceki" ise
+  tarihin katsayisi yokken (ya da bossa) EN YAKIN ONCEKI tarihin katsayisi alinir (katsayi tablosunun son tarihinden sonraki
+  tarihler son katsayiyi alir; ilk tarihinden onceki ya da tarihi okunamayan satirda yeni kolon bos kalir). Katsayi 0 iken bolme
   bos verir. Katsayi tablosunda ayni gun / ay icin FARKLI katsayilar varsa hesap durur. Tek esleme kolonu cifti; "yalniz_eslesen"
   ve "yedek" ile birlikte kullanilmaz. SQL karsiligi iki tarih kolonunun da DATE oldugunu varsayar.
 """
@@ -77,7 +79,7 @@ TARIH_DUZEYLERI = (("gun", "aynı gün"), ("ay", "aynı ay"))                # (
 DUZEY_ADI = dict(TARIH_DUZEYLERI)
 DUZELT_ISLEMLERI = (("carp", "çarpılır"), ("bol", "bölünür"))
 ISLEM_ADI = dict(DUZELT_ISLEMLERI)
-DUZELT_YOKSA = ("bos", "ayni")
+DUZELT_YOKSA = ("bos", "ayni", "onceki")
 DUZELT_TIP = "ondalıklı"
 TARIH_PARCALARI = (("yil_ay", "yıl ve ay (YYYYAA)"), ("yil", "yıl"), ("ay", "ay (1 - 12)"), ("hafta_gunu", "haftanın günü (1 Pazartesi - 7 Pazar)"),
                    ("hafta_sonu", "hafta sonu mu (1 evet, 0 hayır)"), ("saat", "günün saati (0 - 23)"))
@@ -120,6 +122,20 @@ def duzelt(t):
 def _duzey(t):
     """Eslesmenin tarih duzeyi ("gun" | "ay") | None (degerler oldugu gibi karsilastirilir)."""
     return (duzelt(t) or {}).get("duzey") or None
+
+
+def _onceki(t):
+    """Tutar duzeltmede katsayisi olmayan tarih icin EN YAKIN ONCEKI tarihin katsayisi mi alinir."""
+    return (duzelt(t) or {}).get("yoksa") == "onceki"
+
+
+YOKSA_METNI = {"bos": "Katsayısı bulunamayan satırda boş.", "ayni": "Katsayısı bulunamayan satırda tutar olduğu gibi yazılır.",
+               "onceki": "Tarihin katsayısı yoksa en yakın önceki tarihin katsayısı alınır; ondan önce de katsayı yoksa boş."}
+
+
+def yoksa_metni(d):
+    """Tutar duzeltmede «katsayi yoksa» seciminin okunur hali."""
+    return YOKSA_METNI.get((d or {}).get("yoksa"), YOKSA_METNI["bos"])
 
 
 def _ekle_dogrula(t, var, tablolar, ad, turler=None):
@@ -193,7 +209,7 @@ def _ekle_dogrula(t, var, tablolar, ad, turler=None):
             raise ValueError("«%s» için tutarın katsayıyla çarpılacağını mı bölüneceğini mi seçin." % ad)
         if str(d.get("duzey") or "") not in DUZEY_ADI:
             raise ValueError("«%s» için katsayının aynı günün mü aynı ayın mı satırından alınacağını seçin." % ad)
-        temiz["duzelt"] = {"kolon": tutar, "islem": str(d["islem"]), "duzey": str(d["duzey"]), "yoksa": "ayni" if d.get("yoksa") == "ayni" else "bos"}
+        temiz["duzelt"] = {"kolon": tutar, "islem": str(d["islem"]), "duzey": str(d["duzey"]), "yoksa": d.get("yoksa") if d.get("yoksa") in DUZELT_YOKSA else "bos"}
         temiz["tip"] = DUZELT_TIP
     return temiz
 
@@ -350,8 +366,7 @@ def aciklama(t):
     if duzelt(t):
         d, (sol, sag) = duzelt(t), t["anahtar"][0]
         return "«%s» kolonunun düzeltilmiş hali: %s tablosunun «%s» katsayısıyla %s. Katsayı, «%s» ile %s olan satırdan alınır (%s). %s" % (
-            d["kolon"], t["tablo"].split(".")[-1], t["kolon"], ISLEM_ADI[d["islem"]], sol, DUZEY_ADI[d["duzey"]], sag,
-            "Katsayısı bulunamayan satırda tutar olduğu gibi yazılır." if d.get("yoksa") == "ayni" else "Katsayısı bulunamayan satırda boş.")
+            d["kolon"], t["tablo"].split(".")[-1], t["kolon"], ISLEM_ADI[d["islem"]], sol, DUZEY_ADI[d["duzey"]], sag, yoksa_metni(d))
     if tr == "ekle":
         return "%s tablosunun «%s» kolonu; eşleşme: %s%s. %s" % (
             t["tablo"].split(".")[-1], t["kolon"], ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in t["anahtar"]), yedek_metni(t),
@@ -389,6 +404,9 @@ def sql(t):
         d, (sol, sag) = duzelt(t), t["anahtar"][0]
         kes = "TRUNC(%s)" if d["duzey"] == "gun" else "TRUNC(%s, 'MM')"
         k = "(SELECT D.%s FROM %s D WHERE %s = %s)" % (t["kolon"], t["tablo"].split(".")[-1], kes % ("D.%s" % sag), kes % ("T.%s" % sol))
+        if d.get("yoksa") == "onceki":      # (en yakin onceki tarihin DOLU katsayisi)
+            k = "(SELECT MAX(D.%s) KEEP (DENSE_RANK LAST ORDER BY %s) FROM %s D WHERE %s <= %s AND D.%s IS NOT NULL)" % (
+                t["kolon"], kes % ("D.%s" % sag), t["tablo"].split(".")[-1], kes % ("D.%s" % sag), kes % ("T.%s" % sol), t["kolon"])
         ifade = "T.%s * %s" % (d["kolon"], k) if d["islem"] == "carp" else "T.%s / NULLIF(%s, 0)" % (d["kolon"], k)
         return "CASE WHEN %s IS NULL THEN T.%s ELSE %s END" % (k, d["kolon"], ifade) if d.get("yoksa") == "ayni" else ifade
     if tr == "ekle":
@@ -467,7 +485,7 @@ def _ekle_gruplari(turet):
             cikti.append(("tek", t))
         elif cikti and cikti[-1][0] == "ekle" and cikti[-1][1][0]["tablo"] == t["tablo"] and cikti[-1][1][0]["anahtar"] == t["anahtar"] \
                 and bool(cikti[-1][1][0].get("yalniz_eslesen")) == bool(t.get("yalniz_eslesen")) and (cikti[-1][1][0].get("yedek") or []) == (t.get("yedek") or []) \
-                and _duzey(cikti[-1][1][0]) == _duzey(t):
+                and _duzey(cikti[-1][1][0]) == _duzey(t) and _onceki(cikti[-1][1][0]) == _onceki(t):
             cikti[-1][1].append(t)
         else:
             cikti.append(("ekle", [t]))
@@ -754,14 +772,50 @@ def _spark_sag(diger, ciftler, alinan, adlar, gecici, oteki_adi, belirsiz_at=Fal
     return sag
 
 
-def _spark_kosul(df, sag, ciftler, gecici, duzey=None):
+def _spark_onceki_doldur(df, sag, gecici, adlar, duzey):
+    """EN YAKIN ONCEKI TARIH: katsayi tablosu (sag) ilk ile son tarihi arasindaki HER tarih anahtarini tasiyacak sekilde
+    genisletilir; katsayisi olmayan (ya da bos olan) anahtar kendinden onceki son DOLU katsayiyi alir (ileri doldurma).
+    Boylece buyuk tabloyla eslesme yine ESITLIKLE yapilir (aralik birlestirmesi ya da buyuk tabloyu siralama yok).
+    Anahtarlar tam sayidir (gun: YYYYAAGG, ay: YYYYAA): yil x ay (x 1 - 31 gun) carpimiyla uretilir, tarihe cevrilmez
+    (takvimde olmayan 31 Subat gibi bir anahtar da bir onceki katsayiyi alir; pandas ikiziyle ayni).
+    Doner: (genisletilmis sag, son anahtar | None). Son anahtardan SONRAKI tarihler eslesmede son anahtara indirilir."""
+    from pyspark.sql import functions as F
+    from pyspark.sql.window import Window
+    a = gecici[0]
+    q = lambda ad: F.col("`%s`" % ad.replace("`", "``"))        # noqa: E731
+    sinir = sag.agg(F.min(q(a)).alias("lo"), F.max(q(a)).alias("hi")).collect()[0]
+    if sinir["lo"] is None:                 # (katsayi tablosunda okunabilen tarih yok: hicbir satir eslesmez)
+        return sag, None
+    lo, hi = int(sinir["lo"]), int(sinir["hi"])
+    bol = 10000 if duzey == "gun" else 100
+    oturum = df.sparkSession if hasattr(df, "sparkSession") else df.sql_ctx.sparkSession
+    takvim = oturum.range(lo // bol, hi // bol + 1).select(F.col("id").alias("y"), F.explode(F.sequence(F.lit(1), F.lit(12))).alias("m"))
+    if duzey == "gun":
+        takvim = takvim.select("y", "m", F.explode(F.sequence(F.lit(1), F.lit(31))).alias("g"))
+        anahtar = F.col("y") * 10000 + F.col("m") * 100 + F.col("g")
+    else:
+        anahtar = F.col("y") * 100 + F.col("m")
+    takvim = takvim.select(anahtar.cast("bigint").alias("AMP_TK")).where((F.col("AMP_TK") >= lo) & (F.col("AMP_TK") <= hi))
+    tipler = dict(sag.dtypes)
+    dolu = lambda ad: F.when(~F.isnan(q(ad)), q(ad)) if tipler[ad] in ("float", "double") else q(ad)       # noqa: E731   (NaN da bostur)
+    pencere = Window.orderBy("AMP_TK").rowsBetween(Window.unboundedPreceding, Window.currentRow)
+    genis = takvim.join(sag, takvim["AMP_TK"] == sag[a], "left")
+    return genis.select(F.col("AMP_TK").alias(a), *[F.last(dolu(ad), ignorenulls=True).over(pencere).alias(ad) for ad in adlar]), hi
+
+
+def _spark_kosul(df, sag, ciftler, gecici, duzey=None, ust=None):
     """Eslesme kosulu: ayni tipte ya da ikisi de sayiysa dogrudan (sayi olarak) karsilastirilir; degilse (or. biri metin) metin olarak.
-    duzey verilmisse bu tablonun kolonu TARIH ANAHTARINA cevrilir (oteki tablonunki _spark_sag'da cevrilmistir)."""
+    duzey verilmisse bu tablonun kolonu TARIH ANAHTARINA cevrilir (oteki tablonunki _spark_sag'da cevrilmistir). ust (en yakin
+    onceki tarih): bu tablonun anahtari ust'ten buyukse ust sayilir (katsayi tablosunun son tarihinden sonraki tarihler)."""
     sol_tip, sag_tip = dict(df.dtypes), dict(sag.dtypes)
     if duzey:
+        from pyspark.sql import functions as F
         kosul = None
         for (s_, _g), a in zip(ciftler, gecici):
-            esit = _spark_tarih_anahtari(df, s_, duzey) == sag[a]
+            sol = _spark_tarih_anahtari(df, s_, duzey)
+            if ust is not None:             # (LEAST bos degeri atlar: bos anahtar bos kalmali)
+                sol = F.when(sol.isNotNull(), F.least(sol, F.lit(int(ust))))
+            esit = sol == sag[a]
             kosul = esit if kosul is None else (kosul & esit)
         return kosul, sol_tip, sag_tip, None
     sayisal = lambda tip: tip in ("tinyint", "smallint", "int", "bigint", "float", "double") or tip.startswith("decimal")    # noqa: E731
@@ -812,10 +866,12 @@ def spark_ekle(df, diger, grup):
     from pyspark.sql import functions as F
     ciftler, alinan, oteki_adi = _ekle_ciftleri(df.columns, diger.columns, grup)
     gecici = ["AMP_EK_%d" % i for i in range(len(ciftler))]
-    duzey = _duzey(grup[0])
+    duzey, ust = _duzey(grup[0]), None
     sag = _spark_sag(diger, ciftler, alinan, [t["ad"] for t in grup], gecici, oteki_adi, duzey=duzey)
+    if duzey and _onceki(grup[0]):          # (katsayisi olmayan tarih: en yakin onceki tarihin katsayisi)
+        sag, ust = _spark_onceki_doldur(df, sag, gecici, [t["ad"] for t in grup], duzey)
     sag, yayin = _spark_yayin_hazirla(df, sag, oteki_adi)
-    kosul, sol_tip, sag_tip, sayisal = _spark_kosul(df, sag, ciftler, gecici, duzey)
+    kosul, sol_tip, sag_tip, sayisal = _spark_kosul(df, sag, ciftler, gecici, duzey, ust)
     if duzey:
         # TUTAR DUZELTME: katsayi yeni kolonun adiyla geldi; yerine tutar x katsayi (ya da tutar / katsayi) yazilir
         if not yayin:
@@ -828,6 +884,7 @@ def spark_ekle(df, diger, grup):
                 raise RuntimeError("«%s» için düzeltilecek «%s» kolonu tabloda yok." % (t["ad"], d["kolon"]))
             tutar = F.col("`%s`" % sol_ad[str(d["kolon"]).lower()].replace("`", "``")).cast("double")
             k = F.col("`%s`" % t["ad"]).cast("double")
+            tutar, k = F.when(~F.isnan(tutar), tutar), F.when(~F.isnan(k), k)         # (sayi olmayan deger (NaN) BOSTUR; pandas ikiziyle ayni)
             deger = (tutar * k) if d["islem"] == "carp" else F.when(k != 0, tutar / F.when(k != 0, k))       # (0'a bolme: bos)
             if d.get("yoksa") == "ayni":
                 deger = F.when(k.isNull(), tutar).otherwise(deger)
@@ -989,6 +1046,14 @@ def pandas_ekle(pdf, diger, grup):
     import pandas as pd
     sol_anahtar, haritalar, var = _pandas_esle(pdf, diger, grup)
     bul = lambda harita, anahtarlar_: [None if a is None or _bos_mu(harita.get(a)) else harita[a] for a in anahtarlar_]        # noqa: E731
+    if _onceki(grup[0]):                    # (en yakin onceki tarihin DOLU katsayisi; spark_ekle ile ayni kural)
+        import bisect
+
+        def bul(harita, anahtarlar_):       # noqa: F811
+            dolu = sorted((a[0], v) for a, v in harita.items() if not _bos_mu(v))
+            sirali = [a for a, _v in dolu]
+            konum = [(-1 if a is None else bisect.bisect_right(sirali, a[0]) - 1) for a in anahtarlar_]
+            return [dolu[i][1] if i >= 0 else None for i in konum]
     degerler = [bul(h, sol_anahtar) for h in haritalar]
     if not grup[0].get("yalniz_eslesen"):
         for cift in grup[0].get("yedek") or []:

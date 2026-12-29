@@ -1056,13 +1056,36 @@ def _satir_kaydi_kur(ks, ki, klasor, tablo, secim, df, bilgi):
     return ks.yorum_satir_kayit_yaz(klasor, tablo, secim, {"bulgu": bulgu, "kolonlar": [str(c) for c in df.columns][:KOLON_EN_COK], "iliski": il_, "bilgi": bilgi})
 
 
+class _SecimDegisti(Exception):
+    """Yorum SURERKEN kullanici satir secimini degistirdi: is yeni secimle BASTAN yurur (bkz. _calistir)."""
+
+
+SECIM_TUR_EN_COK = 6            # (ayni iste secim en cok bu kadar kez yeniden okunur; sonuncusu bitirilir)
+
+
 def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
+    """Yorum isi. SATIR SECIMI IS SURERKEN DEGISEBILIR (yorum kendiliginden basladigi icin kullanici secimi is basladiktan sonra
+    yapar): is iki noktada (tablonun tamamindaki sayim bittiginde ve dil modelinin cevabi geldiginde) kayitli secime bakar;
+    basladigi secimden farkliysa yorumu KAYDETMEZ, yeni secimle bastan yurur. Tablonun tamamindaki sayim ve kirilimlar
+    YINELENMEZ (sayilmis olan yeniden sayilmaz); yalniz satirlar yeniden okunur ve dil modeline yeniden sorulur."""
+    for tur_ in range(SECIM_TUR_EN_COK):
+        try:
+            return _calistir_tek(klasor, durum, tablo, satir, kendiliginden, devam=tur_ > 0, son=tur_ == SECIM_TUR_EN_COK - 1)
+        except _SecimDegisti:
+            continue
+
+
+def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False, son=False):
     """kendiliginden: yorum KULLANICI istemeden yenileniyor (aciklama / kolon ozeti / sayim degisti). O zaman tablo
-    TARANMAZ: rastgele secimin kayitli sonucu varsa o kullanilir; yoksa bu yenileme ilk satirlarla yapilir (kayda yazilir)."""
+    TARANMAZ: rastgele secimin kayitli sonucu varsa o kullanilir; yoksa bu yenileme ilk satirlarla yapilir (kayda yazilir).
+    devam: ayni isin secim degistigi icin yeniden yuruyen turu (gecen sure sifirlanmaz). son: secime artik bakilmaz."""
     from fe_agent import kaynak_sayfa as ks
     from fe_agent import kolon_iliski as ki
     from fe_agent import llm as llm_mod
-    ks._is_yaz(klasor, tablo, "yorum", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="Satırlar okunuyor")
+    if devam:
+        ks._is_yaz(klasor, tablo, "yorum", asama="Satırlar okunuyor")
+    else:
+        ks._is_yaz(klasor, tablo, "yorum", durum="calisiyor", bas=time.time(), bit=None, hata="", asama="Satırlar okunuyor")
     try:
         t = ks._tablo(ks._oku(klasor), tablo)
         if not ozet_var(t):
@@ -1071,6 +1094,12 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
         ozet = t["ozet"]
         # SATIR SECIMI (kullanicinin): ilk N / rastgele (hedef oraninda; hedef + donem + segment oraninda) / tablonun tamami
         secim, dustu, satir_kayit, tam_iste = ks.yorum_satir_secimi(t, satir), False, None, False
+        secim0 = dict(secim)
+
+        def secim_denetle():
+            """Kullanici is surerken secimi degistirdiyse is yeni secimle bastan yurur (kendiliginden yenilemede bakilmaz)."""
+            if not kendiliginden and not son and ks.yorum_satir_secimi(ks._tablo(ks._oku(klasor), tablo), satir) != secim0:
+                raise _SecimDegisti()
         if secim["yontem"] != "ilk":
             satir_kayit = ks.yorum_satir_kaydi(t, secim, gevsek=kendiliginden)
             if satir_kayit is None and kendiliginden:
@@ -1128,6 +1157,7 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                     raise
                 sayim_hata = llm_mod.model_adi_gizle(str(e)).split("\n\n")[0][:400] or e.__class__.__name__
                 t = ks._tablo(ks._oku(klasor), tablo)
+        secim_denetle()                 # (sayim bitti: secim degistiyse dil modeline sormadan once yeni secime gecilir)
         iliski = tam_sayimi_isle(t, iliski)
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
@@ -1190,6 +1220,7 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                 uyari += ("\nUYARI: önceki denemende dayanağı olmayan cümleler yazdın (%s). Kolonlar arası ilişkiyi YALNIZ KOLONLAR ARASI BULGULAR'dan "
                           "ve dayanağıyla yaz; bir kolonun gereksiz olduğuna hükmetme; girdide olmayan alt çizgili ad yazma." % "; ".join(kanitsiz[:8]))
         ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
+        secim_denetle()                 # (cevap beklenirken secim degisti: bu yorum kaydedilmez, yeni secimle yeniden yazilir)
         if yorum is None or bos_mu(yorum):
             raise AdimHatasi("Dil modeli yorumu yazamadı%s. Yeniden deneyebilirsiniz." % ((": " + str(hata)[:200]) if hata else ""))
         kolon_iliski = ki
@@ -1235,6 +1266,8 @@ def _calistir(klasor, durum, tablo, satir, kendiliginden=False):
                 kayit["elle"] = {"kolon": ek}
         ks._guncelle(klasor, islev)
         ks._is_yaz(klasor, tablo, "yorum", durum="bitti", bit=time.time(), asama="")
+    except _SecimDegisti:
+        raise
     except Exception as e:      # pylint: disable=broad-except
         if not isinstance(e, AdimHatasi):
             import traceback

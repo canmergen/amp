@@ -3136,7 +3136,8 @@ def yorum_satir_engeli(t, tablo, yontem):
 
 
 def yorum_satir_sec(durum, tablo, yontem, satir):
-    """Kullanicinin secimini kaydeder (hemen gecerli: bir sonraki «Dil Modeline Yorumlat» bununla calisir)."""
+    """Kullanicinin secimini kaydeder. Secim HEMEN uygulanir: suren yorum isi yeni secimi alir, is yoksa yorum yeni secimle
+    baslar (bkz. sayfa istegi "yorum_satir_sec")."""
     yontem = str(yontem or "")
     if yontem not in dict(YORUM_YONTEMLERI):
         raise AdimHatasi("Satır seçimi geçersiz.")
@@ -3460,7 +3461,10 @@ def nasil_olustu(s_, kayit=None):
       {"satirlar": [{"tablo", "rol": "ana" | "ek", "satir", "kolon" (kaynagin boyutu; bilinmiyorsa None),
                      "alinan": {"ozet": True} | {"sayi", "toplam" (ana), "adlar" (ek: alinan kolonlar), "alinmayan" (ana)},
                      "filtre": [metin] (ana) | "esleme": [[bu tablonun kolonu, oteki tablonun kolonu]], "yalniz_eslesen" (ek),
-                     "cikan": bu tablonun islemleriyle cikan satir (sayilmadiysa None)}],
+                     "eslesme_cikan" (ana): [{"tablo", "cikan" | None}] karsiligi olmayan satirlari CIKARAN eslesmeler,
+                     "cikan" (YALNIZ ana): ana tablodan cikan satir = filtreler + bu eslesmeler (sayilmadiysa None)}],
+    SATIR YALNIZ ANA TABLODAN CIKAR: «karsiligi olmayan satirlar cikarilsin» eslesmesinde cikan satirlar ANA tablonun
+    satirlaridir, o yuzden sayi ana tablonun satirinda yazar (oteki tablonun satirinda «cikan» yoktur: ondan yalniz kolon alinir).
        "yeni": kuralla olusturulan kolonlar, "ozet_kimlik", "tekrar", "tekrar_cikan", "toplam_cikan", "sayim_neden"}
     Butun sayilar kayittan (kod saydi). Satir cikaran TEK islem varsa toplam cikan satir onundur (akis cizimiyle ayni kural)."""
     kayit = kayit if isinstance(kayit, dict) else {}
@@ -3482,8 +3486,9 @@ def nasil_olustu(s_, kayit=None):
     ana = {"tablo": str(kaynak.get("gorunen") or kaynak.get("ad") or ""), "rol": "ana", "satir": sayi(kaynak.get("satir")), "kolon": sayi(kaynak.get("kolon")),
            "alinan": {"ozet": True} if elenen is None else {"sayi": (sayi(kaynak.get("kolon")) - len(elenen)) if sayi(kaynak.get("kolon")) is not None else None,
                                                             "toplam": sayi(kaynak.get("kolon")), "alinmayan": [str(k) for k in elenen]},
-           "filtre": [str(a.get("metin") or "") for a in filtreler],
-           "cikan": 0 if not filtreler else sum(fc) if all(n is not None for n in fc) else None}
+           "filtre": [str(a.get("metin") or "") for a in filtreler], "eslesme_cikan": [],
+           "filtre_cikan": 0 if not filtreler else sum(fc) if all(n is not None for n in fc) else None}
+    ana["cikan"] = ana["filtre_cikan"]
     satirlar = [ana]
     ekle = [a for a in adimlar if a.get("tur") == "ekle" and a.get("tablo")]
     if not ekle:                        # (eski kayit: adimlarda yok, ekler tanimdan)
@@ -3493,17 +3498,23 @@ def nasil_olustu(s_, kayit=None):
         yalniz = bool(a.get("yalniz_eslesen"))
         dz = dict(a["duzelt"]) if isinstance(a.get("duzelt"), dict) else None       # (tutar duzeltme: katsayi tablosu ayri satirda)
         onceki = next((x for x in satirlar if x["rol"] == "ek" and x["ad"] == a["tablo"] and x["esleme"] == esleme and x["yalniz_eslesen"] == yalniz and x.get("duzelt") == dz), None)
-        n = adim_cikan(a) if yalniz else 0
+        if yalniz:                      # (cikan satirlar ana tablonun satirlaridir: ana satira yazilir)
+            n, ad_ = adim_cikan(a), str(a.get("gorunen") or gorunen_ad(a["tablo"]))
+            var_ = next((x for x in ana["eslesme_cikan"] if x["tablo"] == ad_), None)
+            if var_ is None:
+                ana["eslesme_cikan"].append({"tablo": ad_, "cikan": n})
+            else:
+                var_["cikan"] = None if var_["cikan"] is None or n is None else var_["cikan"] + n
+            ana["cikan"] = None if ana["cikan"] is None or n is None else ana["cikan"] + n
         if onceki is not None:          # (ayni tablodan ayni eslesmeyle ikinci adim: tek satirda toplanir)
             onceki["alinan"]["adlar"] += [str(k) for k in (a.get("kolonlar") or []) if str(k) not in onceki["alinan"]["adlar"]]
             onceki["alinan"]["sayi"] = len(onceki["alinan"]["adlar"])
-            onceki["cikan"] = None if onceki["cikan"] is None or n is None else onceki["cikan"] + n
             continue
         ek = kayit.get(a["tablo"]) if isinstance(kayit.get(a["tablo"]), dict) else {}
         adlar = [str(k) for k in (a.get("kolonlar") or [])]
         satirlar.append({"tablo": str(a.get("gorunen") or gorunen_ad(a["tablo"])), "ad": str(a["tablo"]), "rol": "ek",
                          "satir": sayi((ek.get("ozet") or {}).get("satir")), "kolon": len(_tum_kolonlar(ek)) or None,
-                         "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz, "cikan": n})
+                         "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz})
         if dz:
             satirlar[-1]["duzelt"] = dz
     for x in satirlar:
@@ -5255,6 +5266,12 @@ def islem(durum, ad, govde):
     elif ad == "yorum_satir_sec":
         # YORUMUN SATIRLARI: ilk N / rastgele (hedef oraninda; hedef + donem + segment oraninda) / tablonun tamami
         yorum_satir_sec(durum, tablo, govde.get("yontem"), govde.get("satir"))
+        # SECIM HEMEN UYGULANIR: yorum suruyorsa suren is yeni secimi kendisi alir (tablo_yorum._calistir); surmuyorsa yorum
+        # yeni secimle simdi baslar (dugmeye basilmaz). Baslatilamiyorsa (or. kolon ozeti eskidi) secim yine kayitlidir.
+        try:
+            tablo_yorum.baslat(durum, tablo, govde.get("satir"))
+        except AdimHatasi:
+            pass
     elif ad == "tablo_onayla":
         tablo_onayla(durum, tablo, govde.get("onay", True))
     elif ad == "tablo_not_sil":

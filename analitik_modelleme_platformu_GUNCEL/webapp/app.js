@@ -24252,7 +24252,9 @@ function kaynakSayfasiAc(alan, kart) {
         yorumDugme(iste_);
         el.appendChild(bas);
         /* SATIR SEÇİMİ: dil modeli hangi satırlara baksın (ilk N / rastgele: hedef oranında / rastgele: hedef, dönem ve segment
-           oranında / tablonun tamamı). Çipe basınca HEMEN kaydedilir; bir sonraki «Dil Modeline Yorumlat» bununla çalışır.
+           oranında / tablonun tamamı). Çipe basınca HEMEN uygulanır: yorum sürüyorsa süren iş yeni seçimi alır (tablonun
+           tamamındaki sayım yinelenmez), sürmüyorsa yorum yeni seçimle başlar. Çipler iş sürerken de AÇIKTIR (yorum kendiliğinden
+           başladığı için seçim çoğu zaman iş başladıktan sonra yapılır).
            Kullanılamayan seçenek gri durur, nedeni üstüne gelince yazar. Kolon analizinin sayıları her seçenekte kolon özetindendir. */
         const ss = t.yorum_satir;
         if (ss && (t.yorum_hazir || calisiyor)) {
@@ -24273,7 +24275,7 @@ function kaynakSayfasiAc(alan, kart) {
                 const cipler_ = elYap("div", "gp-suz-cipler " + sinif);
                 cipler_.setAttribute("role", "group"); cipler_.setAttribute("aria-label", ad);
                 secenekler.forEach(o => { const c = elYap("button", "gp-suz-cip" + (o.secili ? " secili" : ""), o.ad); c.type = "button"; c.setAttribute("aria-pressed", o.secili ? "true" : "false");
-                    c.disabled = !!o.engel || calisiyor; c.title = o.engel || o.ipucu || ""; c.onclick = o.sec; cipler_.appendChild(c); });
+                    c.disabled = !!o.engel; c.title = o.engel || o.ipucu || ""; c.onclick = o.sec; cipler_.appendChild(c); });
                 kutu_.appendChild(cipler_);
             };
             satir_("Örnek Satırlar", "kts-yorum-secim-yontem", (ss.secenekler || []).map(o => ({ ad: o.ad, secili: o.kod === ss.yontem, engel: o.engel, ipucu: IPUCU[o.kod], sec: () => sec_(o.kod, nSecili) })));
@@ -25464,15 +25466,19 @@ function kaynakSayfasiAc(alan, kart) {
             /* (yedek eşleşme: asıl eşleşme tutmayan satırda sırayla denenen kolon çiftleri; «tablodan çıkarılsın» seçiliyken yazılmaz) */
             const yedekli = (d_, yedek_, cikar_) => { if (!cikar_ && (yedek_ || []).length) d_.yedek = yedek_.map(c => [c[0], c[1]]); return d_; };
             /* TUTAR DÜZELTME taslağı («ekle» adımının katsayıyla düzelten hali): tablo = katsayı tablosu; dzSol / dzSag = iki tarih kolonu;
-               katsayi = katsayı kolonu; islem: carp | bol; duzey: gun | ay; yoksa: bos | ayni; kolonlar: [{tutar, ad}] (düzeltilecek tutarlar) */
+               katsayi = katsayı kolonu; islem: carp | bol; duzey: gun | ay; yoksa: bos | ayni | onceki; kolonlar: [{tutar, ad}] (düzeltilecek tutarlar) */
             const dzAd = k_ => (String(k_) + "_DZ").slice(0, 30);
+            /* «Katsayı yoksa» seçimi: bos | ayni | onceki (tanınmayan değer «bos» sayılır) */
+            const dzYoksa = v_ => v_ === "ayni" || v_ === "onceki" ? v_ : "bos";
+            const DZ_YOKSA_METIN = { bos: "Katsayısı bulunamayan satırda yeni kolon boş kalır.", ayni: "Katsayısı bulunamayan satırda tutar olduğu gibi yazılır.",
+                                     onceki: "Tarihin katsayısı yoksa en yakın önceki tarihin katsayısı alınır." };
             const dzCift = a => (a.dzSol && a.dzSag ? [[a.dzSol, a.dzSag]] : []);
             const dzAile = (y, aile_) => (y ? y.kolonlar.filter(c => ((y.aile || {})[c] || "") === aile_) : []);
             const dzTabloSec = (a, v) => { const y = ((t.hedef_ek || {}).secenekler || []).find(q => q.ad === v), tr_ = dzAile(y, "tarih"), sy_ = dzAile(y, "sayi");
                 a.tablo = v; a.dzSag = tr_.length === 1 ? tr_[0] : ""; a.katsayi = sy_.length === 1 ? sy_[0] : ""; };
             const adimTaslak = a => bolumlu(a.tur === "kolon" ? { tur: "kolon", x: turetTaslak(a.tanim) }
                 : a.tur === "ekle" && a.duzelt ? { tur: "ekle", duzelt: true, tablo: a.tablo || "", dzSol: ((a.anahtar || [])[0] || [])[0] || "", dzSag: ((a.anahtar || [])[0] || [])[1] || "",
-                                                  katsayi: ((a.kolonlar || [])[0] || {}).kolon || "", islem: a.duzelt.islem || "", duzey: a.duzelt.duzey || "", yoksa: a.duzelt.yoksa === "ayni" ? "ayni" : "bos",
+                                                  katsayi: ((a.kolonlar || [])[0] || {}).kolon || "", islem: a.duzelt.islem || "", duzey: a.duzelt.duzey || "", yoksa: dzYoksa(a.duzelt.yoksa),
                                                   kolonlar: (a.kolonlar || []).map(q => ({ tutar: q.tutar, ad: q.ad })), ek: [], secili: [], yedek: [] }
                 : a.tur === "ekle" ? { tur: "ekle", tablo: a.tablo || "", ek: (a.anahtar || []).map(c => [c[0], c[1]]), secili: (a.anahtar || []).map(esAnh),
                                        kolonlar: (a.kolonlar || []).map(q => ({ kolon: q.kolon, ad: q.ad && q.ad !== q.kolon ? q.ad : "" })), yeniSol: "", yeniSag: "", yalnizEslesen: a.yalniz_eslesen === true,
@@ -25522,7 +25528,7 @@ function kaynakSayfasiAc(alan, kart) {
             };
             const adimGovde = a => bolumlu(a.tur === "kolon" ? { tur: "kolon", tanim: turetGovde(a.x) }
                 : a.tur === "ekle" && a.duzelt ? { tur: "ekle", tablo: a.tablo, anahtar: dzCift(a), kolonlar: a.kolonlar.map(q => ({ kolon: a.katsayi, ad: String(q.ad || "").trim(), tutar: q.tutar })),
-                                                  duzelt: { islem: a.islem, duzey: a.duzey, yoksa: a.yoksa === "ayni" ? "ayni" : "bos" } }
+                                                  duzelt: { islem: a.islem, duzey: a.duzey, yoksa: dzYoksa(a.yoksa) } }
                 : a.tur === "ekle" ? yedekli(eslesenli({ tur: "ekle", tablo: a.tablo, anahtar: ekSecili(a), kolonlar: a.kolonlar.map(q => ({ kolon: q.kolon, ad: String(q.ad || "").trim() || q.kolon })) }, a.yalnizEslesen), a.yedek, a.yalnizEslesen)
                 : { tur: "filtre", kosullar: a.kosullar.filter(kosulTam).map(govde) }, a);
             const yalin = a => bolumlu(a.tur === "kolon" ? { tur: "kolon", tanim: a.tanim }
@@ -25748,7 +25754,7 @@ function kaynakSayfasiAc(alan, kart) {
                         const r5a = satirE("İşlem", "kts-duzelt-islem-satir", "Tutar katsayıyla çarpılır mı, katsayıya bölünür mü");
                         tekSec(r5a, "işlem", [["carp", "Katsayıyla Çarp", "Yeni kolon = tutar × katsayı"], ["bol", "Katsayıya Böl", "Yeni kolon = tutar ÷ katsayı (katsayı 0 ise boş kalır)"]], a.islem, "kts-duzelt-islem", "dzislem", v => { a.islem = v; });
                         const r5b = satirE("Katsayı yoksa", "kts-duzelt-yoksa-satir", "Tarihi katsayı tablosunda olmayan (ya da tarihi boş) satırda ne yazılacağı");
-                        tekSec(r5b, "katsayısı olmayan satır", [["bos", "Boş Kalsın", "Yeni kolon o satırda boş kalır"], ["ayni", "Tutar Olduğu Gibi Kalsın", "Yeni kolona tutarın düzeltilmemiş hali yazılır"]], a.yoksa === "ayni" ? "ayni" : "bos", "kts-duzelt-yoksa", "dzyoksa", v => { a.yoksa = v; });
+                        tekSec(r5b, "katsayısı olmayan satır", [["bos", "Boş Kalsın", "Yeni kolon o satırda boş kalır"], ["onceki", "Önceki Tarihin Katsayısı", "En yakın önceki tarihin katsayısı kullanılır. Katsayı tablosunun ilk tarihinden önceki satırda yeni kolon boş kalır"], ["ayni", "Tutar Olduğu Gibi Kalsın", "Yeni kolona tutarın düzeltilmemiş hali yazılır"]], dzYoksa(a.yoksa), "kts-duzelt-yoksa", "dzyoksa", v => { a.yoksa = v; });
                         /* YENİ KOLON ADI: tutar başına bir ad (hazır gelir; değiştirilebilir) */
                         if (a.kolonlar.length) {
                             const r6 = satirE("Yeni kolon adı", "kts-ekle-adlar kts-duzelt-adlar");
@@ -25765,7 +25771,7 @@ function kaynakSayfasiAc(alan, kart) {
                     if (eksikD_) { const u_ = elYap("span", "kts-cip sari kts-ekle-eksik", "Eksik"); u_.title = eksikD_ + "; tamamlanınca kaydedilir"; r7.append(u_, ara(eksikD_)); }
                     else r7.appendChild(elYap("span", "kts-ekle-ozet-metin", a.kolonlar.map(q => q.tutar + " (" + String(q.ad).trim() + " adıyla)").join(", ") + ": " + secenek.gorunen + " tablosunun " + a.katsayi + " katsayısı"
                         + (a.islem === "carp" ? "yla çarpılır" : "na bölünür") + ". Katsayı, " + a.dzSol + " ile " + (a.duzey === "ay" ? "aynı ay" : "aynı gün") + " olan satırdan alınır (" + a.dzSag + "). "
-                        + (a.yoksa === "ayni" ? "Katsayısı bulunamayan satırda tutar olduğu gibi yazılır." : "Katsayısı bulunamayan satırda yeni kolon boş kalır.") + " Tutar kolonu ve satır sayısı değişmez."));
+                        + DZ_YOKSA_METIN[dzYoksa(a.yoksa)] + " Tutar kolonu ve satır sayısı değişmez."));
                     el.appendChild(kutu_);
                     return;
                 }
@@ -29054,26 +29060,30 @@ function kaynakSayfasiAc(alan, kart) {
        ve başlığında yeşil «Onaylandı» yazar. Sırası gelen ilk blok «Sırada»dır: başlığında sarı
        çip, «Onayla» düğmesi dolu renkle. Tablonun üstündeki adım çizgisi bütün blokları durumuyla (renk) gösterir; adıma basınca
        o bloğa gidilir. Onaylanan bloğun düğmesi «Onayı Geri Al» yazar (onay geri alınınca blok yeniden açılır). */
-    const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], degisti: ["Roller Değişti", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
+    /* İSTEĞE BAĞLI BLOKLAR (Düzenleme, Örneklem): «Tanımlar» geçilince İKİSİ BİRDEN açılır; biri ötekini kilitlemez, ikisi de
+       yapılmadan ilerlenebilir. Başlıklarında mavi «İsteğe Bağlı» yazar («Sırada» yazmaz, «Onayla» dolu renkle durmaz). */
+    const BLOK_ISTEGE = { duzen: 1, ornek: 1 };
+    const BLOK_DURUM = { istege: ["İsteğe Bağlı", "mavi"], onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], degisti: ["Roller Değişti", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
     const blokOnayCiz = (t, k) => {
         const bo = t.blok_onay;
         const ozetli_ = !!(t.sade_kaynak && (t.sade_kaynak.ozet_kimlik || []).length);
-        let acik = true, onceki = "", siradaVar = false;
+        let acik = true, onceki = "", siradaVar = false;      /* (onceki: kendisi onaylanmadan sonrakini AÇMAYAN son görünen blok) */
         const asamalar = [];
         k.blokSira.forEach((x, i) => {
             const kod = x[0], blok = x[1], bar = k.onayBar[kod];
             if (bo && !blok.hidden) {
-                const kr_ = bo[kod] || "", dr_ = !acik ? "kapali" : kr_ === "onay" ? "onay" : kr_ === "gec" ? "gec" : kr_ === "degisti" ? "degisti" : !siradaVar ? "sirada" : "acik";
+                const kr_ = bo[kod] || "", dr_ = !acik ? "kapali" : kr_ === "onay" ? "onay" : kr_ === "gec" ? "gec" : kr_ === "degisti" ? "degisti" : BLOK_ISTEGE[kod] ? "istege" : !siradaVar ? "sirada" : "acik";
                 /* (roller değişti: kullanıcıdan beklenen iş BU bloktur; «Onayla» dolu renkle durur, sonraki blok «Sırada» sayılmaz) */
                 if (dr_ === "sirada" || dr_ === "degisti") siradaVar = true;
                 blok.classList.toggle("kts-blok-tamam", dr_ === "onay"); blok.classList.toggle("kts-blok-sirada", dr_ === "sirada" || dr_ === "degisti");
                 asamalar.push([kod, blok, dr_]);
                 const bs0 = blok.querySelector(":scope > .kts-blok-bas");
                 let dc_ = bs0 ? bs0.querySelector(".kts-blok-durum") : null;
-                if (bs0 && (dr_ === "onay" || dr_ === "sirada")) {
+                if (bs0 && (dr_ === "onay" || dr_ === "sirada" || dr_ === "istege")) {
                     if (!dc_) { dc_ = elYap("span", "kts-cip kts-blok-durum", ""); bs0.appendChild(dc_); }
                     dc_.textContent = BLOK_DURUM[dr_][0]; dc_.className = "kts-cip kts-blok-durum kts-blok-durum-" + dr_;
-                    dc_.title = dr_ === "onay" ? "Bu aşama onaylandı. Değiştirmek için sonundaki «Onayı Geri Al»a basın"
+                    dc_.title = dr_ === "istege" ? "Bu aşama zorunlu değildir: Yapmadan da ilerleyebilirsiniz"
+                        : dr_ === "onay" ? "Bu aşama onaylandı. Değiştirmek için sonundaki «Onayı Geri Al»a basın"
                         : bar ? "Şimdi bu aşamadasınız: bitince sonundaki «Onayla»ya basın" : "Şimdi bu aşamadasınız";
                 } else if (dc_) dc_.remove();
             } else { blok.classList.remove("kts-blok-tamam", "kts-blok-sirada"); const dc0 = blok.querySelector(":scope > .kts-blok-bas > .kts-blok-durum"); if (dc0) dc0.remove(); }
@@ -29106,9 +29116,10 @@ function kaynakSayfasiAc(alan, kart) {
                     BLOK_BOLUM[kod].forEach(x => { const s_ = elYap("div", "kts-blok-alt"); s_.append(elYap("span", "kts-bolum-no", bolumNo(t, x[0])), elYap("b", "kts-blok-alt-ad", x[1])); s_.title = x[2]; al_.appendChild(s_); });
                 }
             } else if (al_) al_.remove();
-            if (!blok.hidden) onceki = blok.getAttribute("aria-label") || onceki;
+            if (!blok.hidden && !BLOK_ISTEGE[kod]) onceki = blok.getAttribute("aria-label") || onceki;
             if (bar) {
-                const karar = bo ? bo[kod] || "" : null, sonraki = k.blokSira.slice(i + 1).map(y => y[1]).find(y => !y.hidden);
+                /* (isteğe bağlı bloğun onayı sonraki bloğu açmaz: o zaten açıktır; ipucunda «açılır» yazmaz) */
+                const karar = bo ? bo[kod] || "" : null, sonraki = BLOK_ISTEGE[kod] ? null : k.blokSira.slice(i + 1).map(y => y[1]).find(y => !y.hidden);
                 /* TANIMLAR: açıklaması eksik kolon varken «Onayla» KAPALI; yanında kırmızı «Açıklaması eksik: N kolon» (tıklayınca eksikler listelenir) */
                 const ek_ = kod === "tanim" ? (t.aciklama_eksik || {}) : {}, eksikN = ek_.sayi || 0;
                 const eksikAd = eksikN ? eksikYazi(ek_.kolonlar, ek_.neden_adi, 12) + (eksikN > 12 ? " ve " + ftBinlik(eksikN - 12) + " kolon daha" : "") : "";
@@ -29156,7 +29167,7 @@ function kaynakSayfasiAc(alan, kart) {
             }
             /* (KİMLİK BAŞINA ÖZETLENMİŞ sade tabloda bloklar KİLİTLENMEZ: aşamaları isteğe bağlıdır, «Sıradaki adım» eksik
                açıklamayı gösterirken Tanımlar kapalı kalmasın. Hiçbir onay kendiliğinden verilmez.) */
-            if (!ozetli_ && bo && !blok.hidden && bar && bo[kod] !== "onay" && bo[kod] !== "gec" && bo[kod] !== "degisti") acik = false;
+            if (!ozetli_ && bo && !blok.hidden && bar && !BLOK_ISTEGE[kod] && bo[kod] !== "onay" && bo[kod] !== "gec" && bo[kod] !== "degisti") acik = false;
         });
         /* AŞAMALAR: tablonun üstünde, her blok durumuyla tek çip (tıklayınca o bloğa gidilir) */
         if (k.asama) {
@@ -29175,7 +29186,7 @@ function kaynakSayfasiAc(alan, kart) {
                     c_.append(elYap("span", "kts-asama-no", a[1].blokNo || ""), elYap("span", "kts-asama-ad", " " + a[1].getAttribute("aria-label")), elYap("span", "kts-asama-durum", ": " + d_[0]));
                     c_.type = "button"; c_.dataset.blok = a[0];
                     if (a[2] === "sirada") c_.setAttribute("aria-current", "step");
-                    c_.title = (a[2] === "onay" ? "Onaylandı" : a[2] === "sirada" ? "Şimdi bu aşamadasınız" : a[2] === "gec" ? "Onaylanmadan geçildi; dönüp onaylamanız gerekir" : a[2] === "degisti" ? "Onaydan sonra roller değişti. Yeniden onaylamanız gerekir" : a[2] === "kapali" ? "Önceki aşama onaylanınca açılır" : "Açık") + ". Tıklayın: bu aşamaya gidilir";
+                    c_.title = (a[2] === "onay" ? "Onaylandı" : a[2] === "sirada" ? "Şimdi bu aşamadasınız" : a[2] === "gec" ? "Onaylanmadan geçildi; dönüp onaylamanız gerekir" : a[2] === "degisti" ? "Onaydan sonra roller değişti. Yeniden onaylamanız gerekir" : a[2] === "kapali" ? "Önceki aşama onaylanınca açılır" : a[2] === "istege" ? "Zorunlu değil" : "Açık") + ". Tıklayın: bu aşamaya gidilir";
                     c_.onclick = () => { try { a[1].scrollIntoView({ behavior: "smooth", block: "start" }); } catch (h) { a[1].scrollIntoView(); } };
                     k.asama.appendChild(c_);
                 });
@@ -29885,13 +29896,16 @@ function kaynakSayfasiAc(alan, kart) {
                         const yeni_ = sk_.yeni || sk_.turet || [], ns_ = sk_.nasil;
                         k.kenar.appendChild(elYap("b", "", "Nasıl oluştu"));
                         if (ns_ && (ns_.satirlar || []).length) {
-                            /* HER KAYNAK TABLO BİR SATIR: ondan ne alındı, satırlar nasıl süzüldü, kaç satır çıktı (kaynak_sayfa.nasil_olustu) */
+                            /* HER KAYNAK TABLO BİR SATIR: ondan ne alındı, satırlar nasıl süzüldü, kaç satır çıktı (kaynak_sayfa.nasil_olustu).
+                               SATIR YALNIZ ANA TABLODAN ÇIKAR: «karşılığı olmayan satırlar çıkarılsın» eşleşmesinde çıkan satırlar ana tablonun
+                               satırlarıdır; sayı ana tablonun satırında yazar, öteki tablonun satırında gri «Uygulanmaz» durur. */
+                            const anaAd_ = ((ns_.satirlar.find(x => x.rol === "ana") || {}).tablo) || "ana";
                             const sar_ = elYap("div", "kts-isk-sar kts-nasil-sar"), tb_ = elYap("table", "dg-tablo kts-oneri-tablo kts-nasil-tablo"), th_ = elYap("thead"), hr_ = elYap("tr"), gv_ = elYap("tbody");
-                            ["Kaynak Tablo", "Alınan Kolonlar", "Filtre ve Eşleşme", "Çıkan Satır"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
+                            ["Kaynak Tablo", "Alınan Kolonlar", "Filtre ve Eşleşme", "Çıkan Satır", "Kalan Satır"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
                             const alt_ = (td_, metin, baslik) => { const d_ = elYap("div", "kts-nasil-alt", metin); if (baslik) d_.title = baslik; td_.appendChild(d_); };
                             const adlar_ = (liste, n) => liste.length > n ? liste.slice(0, n).join(", ") + " ve " + ftBinlik(liste.length - n) + " kolon daha" : liste.join(", ");
                             ns_.satirlar.forEach(x => {
-                                const tr_ = elYap("tr", "kts-nasil-" + x.rol), tdT = elYap("td", "gl-dg-kolon", x.tablo), tdA = elYap("td", "kts-oneri-metin"), tdF = elYap("td", "kts-oneri-metin"), tdC = elYap("td", "");
+                                const tr_ = elYap("tr", "kts-nasil-" + x.rol), tdT = elYap("td", "gl-dg-kolon", x.tablo), tdA = elYap("td", "kts-oneri-metin"), tdF = elYap("td", "kts-oneri-metin"), tdC = elYap("td", ""), tdK = elYap("td", "kts-nasil-kalan");
                                 const boyut_ = [x.satir != null ? ftBinlik(x.satir) + " satır" : "", x.kolon != null ? ftBinlik(x.kolon) + " kolon" : ""].filter(Boolean).join(" × ");
                                 if (boyut_) alt_(tdT, boyut_);
                                 const a_ = x.alinan || {};
@@ -29905,21 +29919,31 @@ function kaynakSayfasiAc(alan, kart) {
                                     if ((a_.adlar || []).length) alt_(tdA, adlar_(a_.adlar, 8), a_.adlar.join(", "));
                                 }
                                 if (x.rol === "ana") {
-                                    if ((x.filtre || []).length) { tdF.textContent = x.filtre[0]; x.filtre.slice(1).forEach(f_ => tdF.appendChild(elYap("div", "kts-nasil-satir", f_))); }
+                                    const ec_ = x.eslesme_cikan || [], cok_ = ec_.length + ((x.filtre || []).length ? 1 : 0) > 1;      /* (birden çok neden varsa her birinin sayısı ayrıca yazar) */
+                                    if ((x.filtre || []).length) { tdF.textContent = x.filtre[0] + (cok_ && x.filtre_cikan != null ? ": " + ftBinlik(x.filtre_cikan) + " satır çıktı" : ""); x.filtre.slice(1).forEach(f_ => tdF.appendChild(elYap("div", "kts-nasil-satir", f_))); }
                                     else tdF.textContent = "Filtre yok";
+                                    ec_.forEach(e_ => tdF.appendChild(elYap("div", "kts-nasil-satir kts-nasil-eslesme", e_.tablo + " tablosunda karşılığı olmayan satırlar çıkarıldı" + (cok_ && e_.cikan != null ? ": " + ftBinlik(e_.cikan) + " satır" : ""))));
                                 } else {
                                     tdF.textContent = (x.esleme || []).length ? x.esleme.map(c_ => c_[0] === c_[1] ? c_[0] : c_[0] + " = " + c_[1]).join(", ") + (x.duzelt ? (x.duzelt.duzey === "ay" ? " (aynı ay)" : " (aynı gün)") : "") + " ile eşleşti" : "Eşleşme kolonu yazılmamış";
-                                    if (x.duzelt) alt_(tdF, "Tutar katsayıyla " + (x.duzelt.islem === "carp" ? "çarpıldı" : "bölündü") + ". " + (x.duzelt.yoksa === "ayni" ? "Katsayısı bulunamayan satırda tutar olduğu gibi" : "Katsayısı bulunamayan satırda yeni kolon boş"));
-                                    else alt_(tdF, x.yalniz_eslesen ? "Karşılığı olmayan satırlar çıkarıldı" : "Karşılığı olmayan satırda alınan kolonlar boş");
+                                    if (x.duzelt) alt_(tdF, "Tutar katsayıyla " + (x.duzelt.islem === "carp" ? "çarpıldı" : "bölündü") + ". " + ({ ayni: "Katsayısı bulunamayan satırda tutar olduğu gibi", onceki: "Tarihin katsayısı yoksa en yakın önceki tarihin katsayısı" }[x.duzelt.yoksa] || "Katsayısı bulunamayan satırda yeni kolon boş"));
+                                    else alt_(tdF, x.yalniz_eslesen ? "Karşılığı olmayan satırlar " + anaAd_ + " tablosundan çıkarıldı" : "Karşılığı olmayan satırda alınan kolonlar boş");
                                 }
-                                if (x.cikan == null) { const c_ = elYap("span", "kts-cip gri", "Sayılmadı"); c_.title = ns_.sayim_neden ? "Adım başına sayım yapılamadı: " + ns_.sayim_neden : "Bu işlemle çıkan satır ayrıca sayılmadı"; tdC.appendChild(c_); }
-                                else { tdC.textContent = x.cikan ? ftBinlik(x.cikan) : "Yok"; if (x.cikan && x.satir && x.rol === "ana") alt_(tdC, ftOran(x.cikan / x.satir)); }
-                                tr_.append(tdT, tdA, tdF, tdC); gv_.appendChild(tr_);
+                                /* ÇIKAN ve KALAN: yalnız ana tablonun satırında (kalan = tablonun satırı − çıkan). Öteki tablodan satır çıkmaz. */
+                                const yok_ = (td_, sinif) => { const c_ = elYap("span", "kts-cip gri " + sinif, "Uygulanmaz"); c_.title = "Bu tablodan yalnız kolon alındı, satırı çıkmaz. Eşleşmeyle çıkan satırlar " + anaAd_ + " tablosunun satırlarıdır: Sayı onun satırında yazar"; td_.appendChild(c_); };
+                                const sayilmadi_ = td_ => { const c_ = elYap("span", "kts-cip gri", "Sayılmadı"); c_.title = ns_.sayim_neden ? "Adım başına sayım yapılamadı: " + ns_.sayim_neden : "Bu işlemle çıkan satır ayrıca sayılmadı"; td_.appendChild(c_); };
+                                if (x.rol !== "ana") { yok_(tdC, "kts-nasil-uygulanmaz"); yok_(tdK, "kts-nasil-uygulanmaz"); }
+                                else {
+                                    if (x.cikan == null) sayilmadi_(tdC);
+                                    else { tdC.textContent = x.cikan ? ftBinlik(x.cikan) : "Yok"; if (x.cikan && x.satir) alt_(tdC, ftOran(x.cikan / x.satir)); }
+                                    if (x.cikan == null || x.satir == null) sayilmadi_(tdK);
+                                    else { const kl_ = Math.max(0, x.satir - x.cikan); tdK.textContent = ftBinlik(kl_); if (x.cikan && x.satir) alt_(tdK, ftOran(kl_ / x.satir)); }
+                                }
+                                tr_.append(tdT, tdA, tdF, tdC, tdK); gv_.appendChild(tr_);
                             });
                             th_.appendChild(hr_); tb_.append(th_, gv_); sar_.appendChild(tb_); k.kenar.appendChild(sar_);
                             if (yeni_.length) { const c_ = elYap("span", "kts-cip mavi kts-kenar-yeni", "Kuralla oluşturulan: " + adlar_(yeni_, 8)); c_.title = yeni_.join(", "); k.kenar.appendChild(c_); }
                             if (ns_.tekrar) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-tekrar", "Birebir aynı satırların teki kaldı" + (ns_.tekrar_cikan != null ? ": " + (ns_.tekrar_cikan ? ftBinlik(ns_.tekrar_cikan) + " satır çıktı" : "Çıkan satır yok") : "")));
-                            if (ns_.toplam_cikan != null && ns_.satirlar.some(x => x.cikan == null)) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-toplam", "Toplam çıkan: " + ftBinlik(ns_.toplam_cikan) + " satır"));
+                            if (ns_.toplam_cikan != null && ns_.satirlar.some(x => x.rol === "ana" && x.cikan == null)) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-toplam", "Toplam çıkan: " + ftBinlik(ns_.toplam_cikan) + " satır"));
                         } else {
                             k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-kaynak", sk_.tablo + " tablosundan"));
                             (sk_.ekler || []).forEach(e_ => { if ((e_.kolonlar || []).length) k.kenar.appendChild(elYap("span", "kts-cip mavi kts-kenar-ek", e_.tablo + " tablosundan eklenen: " + e_.kolonlar.join(", "))); });
@@ -33465,7 +33489,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s6a57c7e652", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s7473e9332e", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41309,5 +41333,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, durumuYokla: typeof durumuYokla, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtGizle: typeof ntBtGizle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kartlariGeriAl: typeof kartlariGeriAl, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtGizle: typeof ntBtGizle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

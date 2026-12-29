@@ -15,7 +15,7 @@ her adim turu hic, bir kez ya da istendigi kadar kullanilir ve adimlar yukaridan
                                                                     "yedek": [[bu tablonun kolonu, oteki tablonun kolonu], ...]:
                                                                     asil eslesme tutmayan satirda sirayla denenen kolon ciftleri.
                                                                     TUTARI DUZELT (or. enflasyon): "duzelt": {"islem": carp | bol,
-                                                                    "duzey": gun | ay, "yoksa": bos | ayni}; anahtar TEK tarih
+                                                                    "duzey": gun | ay, "yoksa": bos | ayni | onceki}; anahtar TEK tarih
                                                                     cifti, her kolonda "tutar": duzeltilecek tutar kolonu,
                                                                     "kolon": katsayi kolonu, "ad": yeni kolon (duzenleme «duzelt»).
 KURAL: bir adim yalniz KAYNAK kolonlara ve KENDINDEN ONCEKI adimlarin urettigi yeni kolonlara bakabilir. Yeni kolon artik
@@ -290,7 +290,7 @@ def metin(adim):
         return "%s: %s tablosunun %s katsayısıyla %s; katsayı %s ile %s olan satırdan (%s)%s" % (
             ", ".join("%s (%s adıyla)" % (k.get("tutar"), k["ad"]) for k in adim["kolonlar"]), str(adim["tablo"]).split(".")[-1], adim["kolonlar"][0]["kolon"],
             duzenleme.ISLEM_ADI[d["islem"]], sol, duzenleme.DUZEY_ADI[d["duzey"]], sag,
-            "; katsayısı bulunamayan satırda tutar olduğu gibi" if d.get("yoksa") == "ayni" else "; katsayısı bulunamayan satırda boş")
+            {"ayni": "; katsayısı bulunamayan satırda tutar olduğu gibi", "onceki": "; tarihin katsayısı yoksa en yakın önceki tarihin katsayısı"}.get(d.get("yoksa"), "; katsayısı bulunamayan satırda boş"))
     if adim.get("tur") == "ekle":
         return "%s tablosundan %s; eşleşme: %s%s%s" % (
             str(adim["tablo"]).split(".")[-1], ", ".join(k["ad"] if k["ad"] == k["kolon"] else "%s (%s adıyla)" % (k["kolon"], k["ad"]) for k in adim["kolonlar"]),
