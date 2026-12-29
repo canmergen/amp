@@ -379,6 +379,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                 dilim.update({"kolon": str(d.get("kolon") or ""), "kolon2": str(d.get("kolon2") or ""), "islem": str(d.get("islem") or "")})
             else:
                 dilim["sozcukler"] = [str(v) for v in _liste(d.get("sozcukler")) if str(v).strip() != ""]
+                if _liste(d.get("haric")):          # (konuya ait olmayan tam sozcukler; motor dogrular: degisken_uretim.dogrula)
+                    dilim["haric"] = [str(v) for v in _liste(d.get("haric")) if str(v).strip() != ""]
             b["dilimler"].append(dilim)
         boyutlar.append(b)
     birlikte = str(x.get("birlikte") or "").strip()

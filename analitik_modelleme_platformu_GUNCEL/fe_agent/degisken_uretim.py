@@ -76,6 +76,11 @@ BAYRAK_ON_EKI = "AMP_D_"
 TR_BUYUK = ("ÇĞİÖŞÜ", "CGIOSU")            # UPPER'dan SONRA kalan Turkce buyuk harfler -> sade karsiliklari
 NOKTALAMA = ".,;:!?()/-_*+"                # metinde BOSLUGA cevrilen isaretler (sozcuk sinirlari belli olsun)
 _TR_BUYUK = str.maketrans(TR_BUYUK[0] + NOKTALAMA, TR_BUYUK[1] + " " * len(NOKTALAMA))
+# ARANAN METINDE (konu dilimleri) bosluk sayilan karakterler: sekme, satir sonu ve oteki bosluklar. Sozcuk sayimi (metin_tema)
+# ile AYNI liste: «ev<satir sonu>kirasi» yazisinda KIRASI sayimda da degiskende de ayri sozcuktur.
+BOSLUKLAR = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+_TR_ARANAN = str.maketrans(TR_BUYUK[0] + NOKTALAMA + BOSLUKLAR, TR_BUYUK[1] + " " * (len(NOKTALAMA) + len(BOSLUKLAR)))
+_COK_BOSLUK = re.compile(r" +")
 _SESLI = "AEIOU"
 DILIM_TURLERI = {"esit": "İki kolon aynı", "deger": "Kolonun değeri", "icerir": "Metin içeriyor", "saat": "Saat aralığı",
                  "haftasonu": "Hafta sonu", "soyad": "Soyad aynı / farklı", "aralik": "Sayı aralığı", "kiyas": "İki kolonu karşılaştır",
@@ -334,6 +339,11 @@ def dogrula(ham, kolonlar, adim, ad=""):
                 dilim["sozcukler"] = _sozcukler(d.get("sozcukler"))
                 if not dilim["sozcukler"]:
                     raise AdimHatasi("«%s» boyutunun bir diliminde aranacak sözcük yazılmamış." % boyut["kolon"])
+                # HARIC SOZCUKLER: konunun kokuyle baslayip konuya AIT OLMAYAN tam sozcukler (KIRA konusunda KIRALIK). Arama
+                # yapilmadan once metinden cikarilir. Tek sozcuk olur, kokun kendisi olamaz. Yoksa anahtar hic yazilmaz.
+                haric = [w for w in _sozcukler(d.get("haric")) if " " not in w and w not in dilim["sozcukler"]][:HARIC_EN_COK]
+                if haric:
+                    dilim["haric"] = haric
             elif tur == "saat":
                 try:
                     bas, bit = int(d.get("bas")), int(d.get("bit"))
@@ -583,7 +593,7 @@ def _dilim_metni(boyut, dilim):
     if boyut["tur"] == "icerir" and dilim.get("diger"):
         return "%s dolu olup tanımlı konuların hiçbirine girmeyen" % boyut["kolon"]
     if boyut["tur"] == "icerir":
-        return "%s içinde %s ile başlayan sözcük geçen" % (boyut["kolon"], " ya da ".join(dilim["sozcukler"]))
+        return "%s içinde %s ile başlayan sözcük geçen%s" % (boyut["kolon"], " ya da ".join(dilim["sozcukler"]), _haric_metni(dilim))
     if boyut["tur"] == "saat":
         return "saati %02d:00 - %02d:59 arasında olan" % (dilim["bas"], dilim["bit"] - 1)
     if boyut["tur"] == "soyad":
@@ -935,10 +945,45 @@ def _sade_sql(kolon):
     return "TRANSLATE(UPPER(%s), '%s', '%s')" % (kolon, TR_BUYUK[0] + NOKTALAMA, TR_BUYUK[1] + " " * len(NOKTALAMA))
 
 
-def _metin_sql(kolon, vt):                    # pylint: disable=unused-argument
-    """Metnin ARANAN hali: sade hali, basinda ve sonunda birer boslukla. Sozcuk «% SOZCUK%» ile aranir: sozcugun
-    BASINDAN eslesir («KIRA», «KIRASI» ve «KIRADAN»i bulur; «UKIRA»yi bulmaz)."""
-    return "CONCAT(CONCAT(' ', %s), ' ')" % _sade_sql(kolon)
+def _metin_sql(kolon, vt):
+    """Metnin ARANAN hali: sade hali, basinda ve sonunda birer boslukla, sozcuklerin arasinda TEK boslukla. Sozcuk
+    «% SOZCUK%» ile aranir: sozcugun BASINDAN eslesir («KIRA», «KIRASI» ve «KIRADAN»i bulur; «UKIRA»yi bulmaz).
+    Art arda bosluklar teke iner (yalniz REPLACE ile; «*» noktalama listesinde oldugu icin sade metinde hic gecmez):
+    cok sozcuklu aranan (MAL BEDELI) arada iki bosluk ya da noktalama olsa da bulunur. Spark'ta sekme, satir sonu ve oteki
+    bosluk karakterleri de bosluk sayilir (sozcuk sayimi metin_tema ile AYNI kural: ekranda gorulen sayi ile degisken tutar)."""
+    bos = BOSLUKLAR if vt == "Spark" else ""
+    sade = "TRANSLATE(UPPER(%s), '%s', '%s')" % (kolon, TR_BUYUK[0] + NOKTALAMA + bos, TR_BUYUK[1] + " " * (len(NOKTALAMA) + len(bos)))
+    return "REPLACE(REPLACE(REPLACE(CONCAT(CONCAT(' ', %s), ' '), ' ', ' *'), '* ', ''), '*', '')" % sade
+
+
+HARIC_EN_COK = 60
+
+
+def _haric_metni(dilim):
+    return (" (%s sayılmaz)" % ", ".join(dilim["haric"])) if dilim.get("haric") else ""
+
+
+def _icerir_kosul(metin, dilim):
+    """Konu diliminin kosulu: metinde konunun sozcuklerinden biriyle BASLAYAN bir sozcuk var. HARIC sozcukler (tam sozcuk)
+    aramadan once metinden cikarilir. Yalniz REPLACE kullanilir (her veritabaninda ayni sonuc): once her bosluk IKI bosluk
+    yapilir, sonra « SOZCUK » silinir. Boylece art arda gelen ayni sozcuklerin hepsi cikar ve kalan her sozcugun onunde yine
+    bosluk kalir. Cok sozcuklu aranan (MAL BEDELI) iki boslukla aranir. pandas yolu (_Hesap.dilim) ve metin_tema.kapsam ayni
+    kurali uygular."""
+    if not dilim.get("haric"):
+        return " OR ".join("%s LIKE '%% %s%%'" % (metin, s) for s in dilim["sozcukler"])
+    m = "REPLACE(%s, ' ', '  ')" % metin
+    for w in dilim["haric"]:
+        m = "REPLACE(%s, ' %s ', '')" % (m, w)
+    return " OR ".join("%s LIKE '%% %s%%'" % (m, s.replace(" ", "  ")) for s in dilim["sozcukler"])
+
+
+def haricsiz_seri(aranan, haric):
+    """_icerir_kosul'un pandas karsiligi: aranan (basinda ve sonunda bosluk olan sade metin serisi) -> haric sozcukleri
+    cikarilmis, bosluklari ikilenmis seri. Sozcuk « S» ile, cok sozcuklu aranan iki boslukla aranir."""
+    m = aranan.str.replace(" ", "  ", regex=False)
+    for w in haric:
+        m = m.str.replace(" %s " % w, "", regex=False)
+    return m
 
 
 def _uzunluk(ifade_, vt):
@@ -1097,12 +1142,12 @@ def _kaynak_sql(adim, kaynak_sql, vt):
     for b in adim["tarif"]["boyutlar"]:
         if b["tur"] == "icerir":
             metin = _metin_sql("K.%s" % D._guvenli(b["kolon"]), vt)
-            hepsi = ["%s LIKE '%% %s%%'" % (metin, s) for d in b["dilimler"] for s in d["sozcukler"]]
+            hepsi = [_icerir_kosul(metin, d) for d in b["dilimler"] if not d.get("diger")]
             for d in b["dilimler"]:
-                if d.get("diger"):      # metin dolu VE hicbir konunun sozcugu gecmiyor
-                    kosul = "%s > 0 AND NOT (%s)" % (_uzunluk("TRIM(%s)" % _sade_sql("K.%s" % D._guvenli(b["kolon"])), vt), " OR ".join(hepsi))
+                if d.get("diger"):      # metin dolu VE hicbir konuya girmiyor (her konu kendi haric sozcukleriyle)
+                    kosul = "%s > 0 AND NOT (%s)" % (_uzunluk("TRIM(%s)" % metin, vt), " OR ".join(hepsi))
                 else:
-                    kosul = " OR ".join("%s LIKE '%% %s%%'" % (metin, s) for s in d["sozcukler"])
+                    kosul = _icerir_kosul(metin, d)
                 ek.append("CASE WHEN %s THEN 1 ELSE 0 END AS %s" % (kosul, _bayrak_adi(d)))
         elif b["tur"] == "soyad":
             for d in b["dilimler"]:
@@ -1182,8 +1227,8 @@ def yardimci_tanimlari(adim):
         if b["tur"] == "icerir":
             for d in b["dilimler"]:
                 tanim[_bayrak_adi(d)] = ("%s = %s dolu ve tanımlı konuların hiçbir sözcüğü geçmiyorsa 1, değilse 0" % (_bayrak_adi(d), b["kolon"])) if d.get("diger") else \
-                    "%s = %s içinde %s ile başlayan bir sözcük geçiyorsa 1, değilse 0 (büyük / küçük ve Türkçe harf ayrımı olmadan)" % (
-                        _bayrak_adi(d), b["kolon"], " ya da ".join(d["sozcukler"]))
+                    "%s = %s içinde %s ile başlayan bir sözcük geçiyorsa 1, değilse 0 (büyük / küçük ve Türkçe harf ayrımı olmadan)%s" % (
+                        _bayrak_adi(d), b["kolon"], " ya da ".join(d["sozcukler"]), _haric_metni(d))
         elif b["tur"] == "soyad":
             for d in b["dilimler"]:
                 tanim[_bayrak_adi(d)] = "%s = %s ile %s kolonlarının son sözcüğü (soyad) %s ise 1, değilse 0 (ikisi de dolu; kurum adları sayılmaz)" % (
@@ -1446,8 +1491,13 @@ class _Hazirlik(object):
                     if not d2.get("diger"):
                         m |= self.dilim(boyut, d2)
                 m = ~m & (ust.str.strip().str.len() > 0).fillna(False)
-            for s in dilim["sozcukler"]:
-                m |= ust.str.contains(" " + s, regex=False, na=False)       # sozcugun BASINDAN (metnin basinda bosluk var)
+            if dilim.get("haric"):      # (haric sozcukler aramadan once cikar: _icerir_kosul ile ayni kural)
+                ust2 = haricsiz_seri(ust, dilim["haric"])
+                for s in dilim["sozcukler"]:
+                    m |= ust2.str.contains(" " + s.replace(" ", "  "), regex=False, na=False)
+            else:
+                for s in dilim["sozcukler"]:
+                    m |= ust.str.contains(" " + s, regex=False, na=False)       # sozcugun BASINDAN (metnin basinda bosluk var)
         elif boyut["tur"] == "soyad":
             a, b = self._soyad(dilim["kolon"]), self._soyad(dilim["kolon2"])
             m = ((a == b) if dilim["ayni"] else (a != b)) & a.notna() & b.notna() & (a.str.len() > 1) & (b.str.len() > 1) \
@@ -1498,14 +1548,15 @@ class _Hazirlik(object):
         """Metnin aranan hali (SQL'deki _metin_sql ile ayni): sade, basinda ve sonunda bosluk; bos deger bos kalir."""
         if kolon not in self._metin:
             c = self.df[kolon]
-            self._metin[kolon] = " " + c.where(c.isna(), c.astype(str)).str.upper().str.translate(_TR_BUYUK) + " "
+            self._metin[kolon] = (" " + c.where(c.isna(), c.astype(str)).str.upper().str.translate(_TR_ARANAN) + " ").str.replace(_COK_BOSLUK, " ", regex=True)
         return self._metin[kolon]
 
     def _soyad(self, kolon):
         """Ad kolonunun SON SOZCUGU (sade): bos / yalniz bosluk ise bos."""
         anahtar = "soyad:" + kolon
         if anahtar not in self._metin:
-            s = self._sade(kolon).str.strip().str.split(" ").str[-1]
+            c = self.df[kolon]          # (SQL'deki _son_sozcuk_sql ile ayni: _sade_sql; aranan metnin bosluk kurali burada yok)
+            s = c.where(c.isna(), c.astype(str)).str.upper().str.translate(_TR_BUYUK).str.strip().str.split(" ").str[-1]
             self._metin[anahtar] = s.where(s.notna() & (s != ""))
         return self._metin[anahtar]
 

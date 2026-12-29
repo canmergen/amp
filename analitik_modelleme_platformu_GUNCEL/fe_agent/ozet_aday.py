@@ -165,7 +165,7 @@ def imza(t):
     govde = [ADAY_SURUM, p.get("zaman"), p.get("kimlik"), p.get("kaynak"), ks.roller(t), list(t.get("kolonlar") or []), ks.sade_turetleri(t),
              [(b.get("tur"), b.get("kolonlar"), b.get("oran")) for b in _bulgular(t)], [d["kod"] for d in dayanak(t)], k.get("ozet_izin"),
              k.get("secim") or {}, k.get("zaman"), kapsam(t), (t.get("ozet") or {}).get("zaman"), ks.ornek_taraflari(t),
-             sorted((a, [x.get("ad") for x in (v or {}).get("temalar") or []]) for a, v in tema.items() if isinstance(v, dict))]
+             sorted((a, [[x.get("ad"), list(x.get("sozcukler") or []), list(x.get("haric") or [])] for x in (v or {}).get("temalar") or []]) for a, v in tema.items() if isinstance(v, dict))]
     return hashlib.sha1(json.dumps(govde, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:12]
 
 
@@ -593,7 +593,8 @@ def kur(klasor, veri, tablo):
                     s["durum"] = "alindi"
                     olculer.append({"kolon": ad, "islev": "dolu"})          # aciklama yazilmis islem sayisi
                     suzgecler.append({"tur": "icerir", "kolon": ad, "ad": ad, "diger": True,
-                                      "dilimler": [{"etiket": "%s konulu" % str(m["ad"]).lower(), "sozcukler": list(m["sozcukler"])} for m in temalar]})
+                                      "dilimler": [dict({"etiket": "%s konulu" % str(m["ad"]).lower(), "sozcukler": list(m["sozcukler"])},
+                                                         **({"haric": list(m["haric"])} if m.get("haric") else {})) for m in temalar]})
                 else:
                     s["durum"] = "alinmadi"
         else:       # kisisel

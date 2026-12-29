@@ -9151,5 +9151,13 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-nasil-tablo td:first-child, .dg-tablo.kts-nasil-tablo td:last-child { white-space: nowrap; overflow-wrap: normal; }
 .kts-nasil-alt { margin-top: 2px; font-size: var(--fs-kucuk); font-weight: var(--fw-normal, 400); color: var(--metin-soluk); }
 .kts-nasil-satir { margin-top: 2px; }
+/* KONUNUN SÖZCÜKLERİ (aday satırının altında tam genişlik): sayılan sözcük yeşil çip, hariç tutulan çizili çip */
+.dg-tablo.kts-aday-tablo tr.kts-aday-konu-alt > td { padding: var(--b-2) var(--b-3); background: var(--yuzey-2, var(--yuzey)); white-space: normal; }
+.dg-tablo.kts-konu-tablo { margin: 0; width: 100%; }
+.dg-tablo.kts-konu-tablo td.kts-konu-ad, .dg-tablo.kts-konu-tablo td.kts-konu-sayi { white-space: nowrap; overflow-wrap: normal; }
+.dg-tablo.kts-konu-tablo td.kts-konu-sozcuk { white-space: normal; width: 100%; }
+.dg-tablo.kts-konu-tablo .kts-konu-cipler { margin: 0; justify-content: center; }
+.dg-tablo.kts-konu-tablo .kts-konu-cip.kts-konu-kok:disabled { opacity: 1; }
+.dg-tablo.kts-konu-tablo.kts-konu-eski td.kts-konu-sayi { color: var(--metin-soluk); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s1d3b36ad54; }
+:root { --amp-stil-surum: s6a57c7e652; }

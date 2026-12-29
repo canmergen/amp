@@ -403,7 +403,7 @@ def _tablo_plani(g, t, olcek, duzey, kodlar):
             zengin.append({"tablo": l["ad"], "anahtar": [list(i["anahtar"][0])], "kolonlar": al})
             haric.add(i["anahtar"][0][0])
     # KONULAR: serbest metin kolonunun konulari hazirsa (kaynak tablonun sayfasinda cikarilir) her konu bir dilim olur
-    konular = [{"kolon": k, "temalar": [{"ad": x["ad"], "sozcukler": list(x["sozcukler"])[:12]} for x in tm[:6]]} for k, tm in (t.get("tema") or {}).items() if tm and k not in haric][:1]
+    konular = [{"kolon": k, "temalar": [dict({"ad": x["ad"], "sozcukler": list(x["sozcukler"])[:12]}, **({"haric": list(x["haric"])} if x.get("haric") else {})) for x in tm[:6]]} for k, tm in (t.get("tema") or {}).items() if tm and k not in haric][:1]
     haric.update(x["kolon"] for x in konular)           # (konulari olan metin kolonu ayrica «deger» dilimi olmaz)
     olculer = _olcu_adaylari(t, haric)[:olcek["olcu_kolon"]]
     dilimler = []
@@ -1067,7 +1067,8 @@ class _Derleyici(object):
                 if kod in kodlar or kod[0].isdigit():
                     kod = ("K" + kod)[:8]
                 kodlar.add(kod)
-                dl.append({"sozcukler": list(tm["sozcukler"]), "kod": kod, "etiket": "%s konulu" % str(tm["ad"]).lower()})
+                dl.append(dict({"sozcukler": list(tm["sozcukler"]), "kod": kod, "etiket": "%s konulu" % str(tm["ad"]).lower()},
+                               **({"haric": list(tm["haric"])} if tm.get("haric") else {})))
             boyutlar.append({"tur": "icerir", "kolon": c(x["kolon"]), "ad": x["kolon"], "dilimler": dl})
         if saat:
             boyutlar.append({"tur": "saat", "kolon": c(zaman), "ad": "Günün saati",

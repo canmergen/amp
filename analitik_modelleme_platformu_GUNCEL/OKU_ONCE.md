@@ -8185,3 +8185,19 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Eski kayıt.** Adımları kaydedilmemiş eski tabloda satırlar tanımdan kurulur, çıkan satır «Sayılmadı» olur.
 - **Sınama.** `nasil_olustu` için 14 denetim, kartın ekran görüntüsü, soy / sıradaki adım / sade tablo / zincir ekran sınamaları (23, 14, 21, 10 denetim).
 - **Canlıda denenmedi.**
+
+## Metin konuları: Konuya ait olmayan sözcükler sayımdan çıkarılır (KIRA / KIRALIK)
+
+- **Neden.** Konu sözcüğün başından eşleşir: «KIRA» kökü KIRASI ve KIRADAN sözcüklerini de bulur. Aynı kural KIRALIK araç ya da KIRAZ gibi ilgisiz sözcükleri de kira konusuna sayıyordu. Tablonun tamamı sayıldığı için bu sözcükler artık görülebiliyor, ayıklanması gerekiyordu.
+- **Kural** (`degisken_uretim._icerir_kosul`, `haricsiz_seri`). Her konunun bir «hariç» listesi olabilir: Konunun köküyle başlayan ama konuya ait olmayan TAM sözcükler. Bu sözcükler aramadan önce metinden çıkarılır, sonra kök aranır. «Kiralık araç» kira sayılmaz, «kiralık ev kirası» sayılır (KIRASI duruyor). Sorgu yalnız REPLACE ve LIKE kullanır. Kök hariç tutulamaz.
+- **Liste nereden gelir.**
+  - Hazır sözlük yolunda sık karışan sözcükler baştan listededir (`metin_tema.HAZIR_HARIC`).
+  - Dil modeli yolunda kod her konunun köküyle başlayan sözcükleri tablonun tamamındaki sayımdan çıkarır, dil modeline yalnız bu listeyi sorar (`llm.metin_haric_oner`), cevabı denetler (`metin_tema.haric_dogrula`): Listede olmayan sözcük, kökün kendisi ve konuyu boş bırakacak cevap atılır. Bu çağrı düşerse konular yine yazılır, satırda sarı «Dil modeli sözcük ayıramadı» görünür.
+  - Kullanıcı her zaman elle değiştirir.
+- **Ekran** (`app.js`, `style.css .kts-konu-tablo`). 5.2'de metin kolonunun satırına «Sözcükleri Göster» düğmesi geldi. Altında tam genişlikte bir tablo açılır: «Konu», «Sayılan Sözcükler», «Satır», «Kimlik». Her sözcük bir çiptir, üstüne gelince kaç satırda ve kaç kimlikte geçtiği yazar. Yeşil çip sayılır. Tıklanınca çizili olur ve o konuda sayılmaz, yeniden tıklanınca geri gelir.
+- **Seçim hemen yürürlüğe girer** (`metin_tema.haric_degistir`, `yeniden_say_baslat`). Seçim o anda kaydedilir ve özetleme adayı yeniden kurulur. Konuların satır ve kimlik sayıları tablonun tamamında kendiliğinden yeniden ölçülür (tek Spark işi, dil modeli yok). Ölçüm sürerken yapılan yeni seçimler aynı işin sonunda bir kez daha ölçülür, her tıklamaya ayrı iş açılmaz. Ölçüm yarım kalırsa sarı «Sayılar eski» ve «Yeniden Say» görünür. Seçim yine de geçerlidir.
+- **Eski kayıt.** Bu güncellemeden önce çıkarılmış konularda sözcük listesi yoktur: «Sayılar eski» görünür, «Yeniden Say» listeyi doldurur. Konuları yeniden çıkarmak gerekmez.
+- **Düzeltilen tutarsızlık** (`degisken_uretim._metin_sql`). Ekrandaki sayım sekmeyi, satır sonunu ve art arda boşlukları sözcük ayırıcı sayıyordu, değişkeni üreten sorgu saymıyordu. «ev<satır sonu>kirası» yazan satır ekranda kira sayılıyor, değişkende sayılmıyordu. Çok sözcüklü kök (ör. MAL BEDELI) arada iki boşluk olunca bulunmuyordu. Artık ikisi aynı kuralı kullanır. Bu yüzden konu değişkenlerinin değeri, metninde sekme ya da satır sonu olan satırlar kadar değişebilir.
+- **Özetleme adayının imzası** konuların sözcüklerini ve hariç listesini de içerir (önceden yalnız konu adları vardı): Konusu olan tabloda aday bir kez yeniden kurulur.
+- **Sınama.** Sayım: pandas = Spark = elle sayım. Motor: Spark SQL = pandas = elle sayım, konu süzgeçli 1.139 değişkenin hepsi (48 denetim). Ekran: 17 denetim ve ekran görüntüsü.
+- **Canlıda denenmedi.** Büyük tabloda yeniden sayımın süresi ölçülmedi: Konuları çıkaran işin kapsam aşamasıyla aynı taramadır.

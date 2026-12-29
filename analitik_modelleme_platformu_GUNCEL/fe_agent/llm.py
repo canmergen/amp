@@ -1379,6 +1379,42 @@ def metin_tema_oner(veri_metni, model=None, zaman_asimi=None, deneme=None):
     return None, "dil modeli okunabilir bir konu listesi döndürmedi"
 
 
+SISTEM_METIN_HARIC = """Sen bankacılık verisinde serbest metin (işlem açıklaması gibi) kolonlarını inceleyen deneyimli
+bir veri uzmanısın. Kolonun KONULARI çıkarıldı. Sistem her konuyu sözcüğün BAŞINDAN eşleştirir: kökü «KIRA» olan konu
+KIRA, KIRASI, KIRADAN sözcüklerini bulur ama aynı harflerle başlayan BAŞKA ANLAMDAKİ sözcükleri de (KIRAZ, KIRALIK
+ARAÇ'taki KIRALIK) yakalar. Görevin: her konu için, o konuya AİT OLMAYAN sözcükleri ayırmak.
+
+GİRDİ (hepsini sistem saydı; sen SATIRLARI GÖRMEZSİN)
+  Her konu için: konunun adı, kökleri ve altında o köklerle başlayan sözcükler (kaç satırda, kaç kimlikte geçtiği).
+
+KURALLAR
+  1. Bir sözcüğü YALNIZ konunun anlamından AÇIKÇA farklıysa yaz: başka bir sözcük (KIRA konusunda KIRAZ), yer ya da
+     kişi adı (BURS konusunda BURSA), başka bir iş (KIRA konusunda KIRALIK araç anlamında kullanılıyorsa).
+  2. Konunun EKLİ halleri konuya aittir, YAZMA: KIRASI, KIRAYI, KIRADAN, KIRALAR, KIRAM.
+  3. EMİN DEĞİLSEN YAZMA. Hiçbir sözcüğü ayırmayacağın konuyu çıktıya hiç yazma.
+  4. Yalnız o konunun altında LİSTELENEN sözcükleri, aynen yazıldığı gibi yaz. Listede olmayan sözcük UYDURMA.
+  5. Konunun kökünü yazma. Sayı, açıklama, yorum yazma.
+
+ÇIKTI: Yalnızca şu yapıda JSON; başka hiçbir şey yazma.
+{"haric": [{"konu": "Kira", "sozcukler": ["KIRAZ"]}]}"""
+METIN_HARIC_ZAMAN_ASIMI = 120.0
+METIN_HARIC_BUTCE = 30000
+
+
+def metin_haric_oner(veri_metni, model=None, zaman_asimi=None, deneme=None):
+    """Konularin HARIC sozcukleri (bkz. metin_tema.py): konunun kokuyle baslayip konuya ait olmayan sozcukler.
+    Doner: (ham {"haric": [{"konu", "sozcukler"}]}, hata); cevap cagiranda kodla dogrulanir (metin_tema.haric_dogrula)."""
+    try:
+        ham = _cagir(SISTEM_METIN_HARIC + SINIRLAYICI_KURALI, _veri_blogu("KONULAR VE SÖZCÜKLERİ", str(veri_metni)[:METIN_HARIC_BUTCE]), model=model, sicaklik=0.0,
+                     zaman_asimi=METIN_HARIC_ZAMAN_ASIMI if zaman_asimi is None else zaman_asimi, deneme=deneme)
+        veri = _json_ayristir(ham, {}, dict)
+    except Exception as e:      # pylint: disable=broad-except
+        return None, _hata_metni(e)
+    if isinstance(veri, dict) and isinstance(veri.get("haric"), list):
+        return veri, None
+    return None, "dil modeli okunabilir bir liste döndürmedi"
+
+
 # ===========================================================================
 # BAZ TABLONUN SON DENETIMININ YORUMU (fe_agent/baz_denetim.py)
 # ===========================================================================

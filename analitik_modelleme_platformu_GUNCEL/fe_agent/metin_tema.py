@@ -34,6 +34,7 @@ IKI YOL (baslat(..., yol=)):
              GERCEKTEN gecenler konu olur (ayni dogrulama: temizle). Dil modeline ulasilamadiginda ya da hizli bir ilk tur icin.
   Kayitta "yol" alani hangisiyle cikarildigini soyler.
 """
+import json
 import re
 import threading
 import time
@@ -73,6 +74,20 @@ HAZIR_KONULAR = (
     ("İade", ("IADE",)), ("Elden ve nakit", ("ELDEN", "NAKIT")),
     ("Hukuk ve icra", ("AVUKAT", "DAVA", "ICRA", "MAHKEME", "TAZMINAT")),
     ("Emeklilik ve sosyal ödeme", ("EMEKLI", "ENGELLI", "KIDEM", "ISSIZLIK")))
+# HAZIR SOZLUGUN HARIC SOZCUKLERI: konunun kokuyle baslayan ama BASKA ANLAMA gelen tam sozcukler (sehir, soyad, baska sozcuk).
+# Yalniz anlami acikca farkli olanlar. Anlami iki yone de gidebilenler (KIRALIK gibi) burada YOK: onlari kullanici ekranda secer.
+HAZIR_HARIC = {
+    "Kira": ("KIRAZ", "KIRAZI", "KIRAATHANE"),
+    "Maaş ve ücret": ("MAASALLAH",),
+    "Eğitim": ("BURSA", "BURSADA", "BURSADAN", "BURSAYA", "BURSALI", "BURSASPOR", "KURSAT", "KURSUN"),
+    "Sağlık": ("DOKTORA",),
+    "Kripto ve yatırım": ("ALTINDA", "ALTINCI", "ALTINTAS", "ALTINOK", "ALTINKAYA", "ALTINSOY", "ALTINDAG", "ALTINOZ", "ALTINORDU", "ALTINISIK"),
+    "Araç": ("ARACI", "ARACILIK", "ARACILIGI", "ARACILIGIYLA"),
+    "Hediye ve bağış": ("YARDIMCI", "YARDIMCISI"),
+    "Market ve alışveriş": ("MARKETING",),
+    "Vergi ve resmi ödeme": ("CEZAYIR",)}
+ESLESEN_EN_COK = 40         # konu basina ekranda gosterilen eslesen sozcuk (satir sayisi en yuksek olanlar)
+HARIC_ADAY_EN_COK = 25      # dil modeline konu basina sorulan sozcuk
 YOLLAR = {"dil": "Dil modeli", "sozluk": "Hazır sözlük"}
 _RAKAM = re.compile(r"[0-9]")        # (Spark sayimiyla AYNI kural: yalniz 0 - 9)
 _BOSLUK = re.compile(r"\s+")
@@ -163,7 +178,70 @@ def temizle(ham, sayim):
 def hazir(sayim):
     """HAZIR SOZLUKTEN konular (dil modeli yok): temizle ile AYNI dogrulamadan gecer (sayim listesinde gecmeyen sozcuk ve
     sozcugu kalmayan konu atilir). Doner: temizle'nin dondurdugu yapi."""
-    return temizle({"temalar": [{"ad": ad, "aciklama": "", "sozcukler": list(sozcukler)} for ad, sozcukler in HAZIR_KONULAR], "anlamsiz": [], "yorum": ""}, sayim)
+    sonuc = temizle({"temalar": [{"ad": ad, "aciklama": "", "sozcukler": list(sozcukler)} for ad, sozcukler in HAZIR_KONULAR], "anlamsiz": [], "yorum": ""}, sayim)
+    for tm in sonuc["temalar"]:
+        tm["haric"] = haric_temiz(tm, HAZIR_HARIC.get(tm["ad"]) or ())
+    return sonuc
+
+
+# ---------------------------------------------------------------------------
+# HARIC SOZCUKLER: konu, sozcugun BASINDAN eslesir (KIRA: KIRASI, KIRADAN). Ayni kokle baslayip konuya ait olmayan sozcuk
+# (KIRALIK, KIRAZ) konunun «haric» listesine girer: arama yapilmadan once metinden cikarilir (tam sozcuk olarak).
+# ---------------------------------------------------------------------------
+def haric_temiz(tema, ham):
+    """Konunun haric listesi: sade yazim, TEK sozcuk, konunun tek sozcuklu koklerinden biriyle BASLAR, kokun kendisi DEGIL."""
+    from fe_agent import degisken_uretim as U
+    kokler = [k for k in tema.get("sozcukler") or [] if " " not in k]
+    cikti = []
+    for w in U._sozcukler(list(ham) if isinstance(ham, (list, tuple, set)) else [ham]):
+        if " " not in w and w not in cikti and w not in kokler and any(w.startswith(k) for k in kokler):
+            cikti.append(w)
+    return cikti[:U.HARIC_EN_COK]
+
+
+def haric_adaylari(temalar, sayim):
+    """Dil modeline sorulacak sozcukler: {konu adi: [[sozcuk, satir, kimlik]]}. Sayim listesindeki (tablonun tamami) sozcuklerden
+    konunun tek sozcuklu kokleriyle baslayip kokun kendisi olmayanlar; satir sayisi en yuksek HARIC_ADAY_EN_COK tanesi. Koku
+    disinda eslesen sozcugu olmayan konu yazilmaz."""
+    cikti = {}
+    for tm in temalar:
+        kokler = [k for k in tm.get("sozcukler") or [] if " " not in k]
+        liste = [list(x) for x in sayim.get("sozcuk") or [] if x[0] not in kokler and any(str(x[0]).startswith(k) for k in kokler)]
+        if liste:
+            cikti[tm["ad"]] = sorted(liste, key=lambda x: (-x[1], x[0]))[:HARIC_ADAY_EN_COK]
+    return cikti
+
+
+def haric_govde(tablo_adi, kolon, temalar, adaylar, kimlikli=True):
+    """Dil modeline giden: konu, konunun kokleri ve o koklerle baslayan sozcukler (sayilariyla)."""
+    birim = "kimlik" if kimlikli else "satır"
+    s = ["TABLO: %s" % tablo_adi, "KOLON: %s" % kolon, "KONULAR (konu | kökler; altında o köklerle başlayan sözcükler: sözcük | satır | %s):" % birim]
+    for tm in temalar:
+        if tm["ad"] in adaylar:
+            s.append("KONU: %s | kökler: %s%s" % (tm["ad"], ", ".join(tm["sozcukler"]), (" | " + tm["aciklama"]) if tm.get("aciklama") else ""))
+            s += ["  %s | %d | %d" % (a, b, c) for a, b, c in adaylar[tm["ad"]]]
+    return "\n".join(s)
+
+
+def haric_dogrula(ham, temalar, adaylar, sayim):
+    """Dil modelinin cevabi -> {konu adi: [haric sozcuk]}. Sozcuk o konunun ADAY listesinde olmali. Haric yazilanlardan sonra
+    konuda sayim listesinden HICBIR sozcuk kalmiyorsa (konu bos kalirdi) o konunun cevabi ATILIR."""
+    liste = ham.get("haric") if isinstance(ham, dict) else None
+    sayilan = [x[0] for x in sayim.get("sozcuk") or []]
+    cikti = {}
+    for x in liste if isinstance(liste, list) else []:
+        if not isinstance(x, dict):
+            continue
+        tm = next((t for t in temalar if t["ad"].upper() == _BOSLUK.sub(" ", str(x.get("konu") or "")).strip().upper()), None)
+        if tm is None or tm["ad"] not in adaylar or tm["ad"] in cikti:
+            continue
+        aday = [a_[0] for a_ in adaylar[tm["ad"]]]
+        secilen = [w for w in haric_temiz(tm, x.get("sozcukler") or []) if w in aday]
+        kokler = [k for k in tm["sozcukler"] if " " not in k]
+        kalan = [w for w in sayilan if w not in secilen and any(w.startswith(k) for k in kokler)]
+        if secilen and (kalan or any(" " in k for k in tm["sozcukler"])):
+            cikti[tm["ad"]] = secilen
+    return cikti
 
 
 def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
@@ -177,16 +255,34 @@ def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
     aranan = " " + sade.where(dolu, "") + " "
     anahtar = df[kimlik].astype(str).agg("|".join, axis=1) if kimlik else pd.Series(range(len(df)), index=df.index)
 
-    def maske(sozcukler):
+    from fe_agent import degisken_uretim as U
+
+    def maske(sozcukler, haric=None):
         m = pd.Series(False, index=df.index)
-        for s in sozcukler:
-            m |= aranan.str.contains(" " + s, regex=False)
+        if haric:                       # (haric sozcukler aramadan once cikar; degisken_uretim._icerir_kosul ile AYNI kural)
+            a2 = U.haricsiz_seri(aranan, haric)
+            for s in sozcukler:
+                m |= a2.str.contains(" " + s.replace(" ", "  "), regex=False)
+        else:
+            for s in sozcukler:
+                m |= aranan.str.contains(" " + s, regex=False)
         return m & dolu
+    # ESLESEN SOZCUKLER (konu basina; haric cikarilmadan ONCEKI metinde): konunun tek sozcuklu kokleriyle baslayan sozcukler.
+    # say ile ayni esik (en az EN_AZ_KIMLIK farkli kimlik); satir sayisi en yuksek ESLESEN_EN_COK tanesi.
+    uzun = pd.DataFrame({"k": anahtar, "s": _sozcukler_seri(sade.where(dolu)).apply(lambda l: sorted(set(l)))}).explode("s").dropna(subset=["s"])
+
+    def eslesen(kokler):
+        kokler = tuple(k for k in kokler if " " not in k)
+        if not kokler or uzun.empty:
+            return []
+        g = uzun[uzun["s"].astype(str).str.startswith(kokler)].groupby("s").agg(satir=("k", "size"), kimlik=("k", "nunique")).reset_index()
+        g = g[g["kimlik"] >= EN_AZ_KIMLIK].sort_values(["kimlik", "satir", "s"], ascending=[False, False, True]).head(ESLESEN_EN_COK)
+        return [[str(o), int(a_), int(b_)] for o, a_, b_ in zip(g["s"], g["satir"], g["kimlik"])]
     hepsi, cikti = pd.Series(False, index=df.index), {"temalar": [], "anlamsiz": None}
     for t in temalar:
-        m = maske(t["sozcukler"])
+        m = maske(t["sozcukler"], t.get("haric"))
         hepsi |= m
-        cikti["temalar"].append({"ad": t["ad"], "satir": int(m.sum()), "kimlik": int(anahtar[m].nunique())})
+        cikti["temalar"].append({"ad": t["ad"], "satir": int(m.sum()), "kimlik": int(anahtar[m].nunique()), "eslesen": eslesen(t["sozcukler"])})
     if anlamsiz:
         m = maske(anlamsiz)
         hepsi |= m
@@ -206,7 +302,7 @@ def kapsam(df, kolon, temalar, anlamsiz=None, kimlik=None):
 KESIN_KIMLIK_SATIR = 20000000   # tablo bundan buyukse FARKLI KIMLIK sayilari yaklasik sayilir (satir sayilari hep kesindir)
 YAKLASIK_HATA = 0.02            # yaklasik farkli sayisinin bagil hatasi
 YAKLASIK_ESIK_KATI = 2          # yaklasik sayimda kimlik esigi bu kadar katidir (esigin altindaki sozcuk yanlislikla gecmesin)
-_BOSLUKLAR = "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+from fe_agent.degisken_uretim import BOSLUKLAR as _BOSLUKLAR      # (motorla AYNI liste)
 
 
 def _spark_taban(df, kolon, kimlik):
@@ -231,6 +327,7 @@ def _farkli(ifade, kesin):
     return F.countDistinct(ifade) if kesin else F.approx_count_distinct(ifade, YAKLASIK_HATA)
 
 
+_ETIKETLER = "abcdefghijklmnopqrstuvwxyz0123456789"       # (konu basina tek harfli etiket; «S», «I», «M» sayim etiketleridir)
 ADAY_KATLARI = (20, 200)       # farkli kimlik sayisi, satir sayisi en yuksek (liste siniri x bu kat) ogede sayilir; yetmezse ikinci kat
 
 
@@ -315,15 +412,20 @@ def kapsam_spark(df, kolon, temalar, anlamsiz=None, kimlik=None, kesin=True):
     d, kimlikli = _spark_taban(df, kolon, kimlik)
     d = d.withColumn("_a", F.concat(F.lit(" "), F.coalesce(F.col("_s"), F.lit("")), F.lit(" ")))
 
-    def maske(sozcukler):
-        m = F.lit(False)
+    def maske(sozcukler, haric=None):
+        m, a = F.lit(False), F.col("_a")
+        if haric:                       # (haric sozcukler aramadan once cikar; degisken_uretim._icerir_kosul ile AYNI kural)
+            a_sql = "replace(_a, ' ', '  ')"
+            for w in haric:
+                a_sql = "replace(%s, ' %s ', '')" % (a_sql, re.sub(r"[^A-Z0-9]", "", str(w)))      # (yalniz A-Z, 0-9: SQL metnine guvenle girer)
+            a = F.expr(a_sql)
         for s in sozcukler:
-            m = m | F.col("_a").contains(" " + str(s))
+            m = m | a.contains(" " + (str(s).replace(" ", "  ") if haric else str(s)))
         return m & F.col("_d")
-    gruplar = [list(t["sozcukler"]) for t in temalar] + ([list(anlamsiz)] if anlamsiz else [])
+    gruplar = [(list(t["sozcukler"]), list(t.get("haric") or [])) for t in temalar] + ([(list(anlamsiz), [])] if anlamsiz else [])
     hepsi = F.lit(False)
-    for i, g_ in enumerate(gruplar):
-        d = d.withColumn("_f%d" % i, maske(g_).cast("int"))
+    for i, (g_, h_) in enumerate(gruplar):
+        d = d.withColumn("_f%d" % i, maske(g_, h_).cast("int"))
         hepsi = hepsi | (F.col("_f%d" % i) == F.lit(1))
     d = d.withColumn("_fd", (F.col("_d") & ~hepsi).cast("int"))
     bayraklar = ["_f%d" % i for i in range(len(gruplar))] + ["_fd"]
@@ -339,10 +441,27 @@ def kapsam_spark(df, kolon, temalar, anlamsiz=None, kimlik=None, kesin=True):
         return {"satir": s_, "kimlik": int(r["k" + b] or 0) if kimlikli else s_}
     cikti = {"temalar": [dict(sayi("_f%d" % i), ad=t["ad"]) for i, t in enumerate(temalar)],
              "anlamsiz": sayi("_f%d" % len(temalar)) if anlamsiz else None, "disi": sayi("_fd"), "yaklasik": bool(kimlikli and not kesin)}
+    # TEK GECISTE: hicbir konuya girmeyen satirlarin sozcukleri («S») ve konu basina ESLESEN sozcukler (konunun tek sozcuklu
+    # kokleriyle baslayanlar; haric cikarilmadan ONCEKI metinde: haric yazilan sozcuk de sayisiyla gorunur). Etiket tek harftir.
     cikti["disi_sozcuk"] = []
+    parcalar, sinirlar, etiketler = [], {}, {}
     if cikti["disi"]["satir"]:
-        dd = d.where(F.col("_fd") == F.lit(1)).withColumn("_l", F.expr(_SOZCUK_SQL))
-        cikti["disi_sozcuk"] = _spark_ogeler(dd, "array_distinct(transform(_l, x -> concat('S|', x)))", kimlikli, kesin, {"S": KAPSAM_DISI_EN_COK})[0]["S"]
+        parcalar.append("transform(filter(_l, x -> _fd = 1), x -> concat('S|', x))")
+        sinirlar["S"] = KAPSAM_DISI_EN_COK
+    for i, t in enumerate(temalar):
+        kokler = [str(k) for k in t["sozcukler"] if " " not in str(k)]
+        if kokler and i < len(_ETIKETLER):
+            etiketler[i] = _ETIKETLER[i]
+            parcalar.append("transform(filter(_l, x -> %s), x -> concat('%s|', x))" % (" OR ".join("x LIKE '%s%%'" % k for k in kokler), _ETIKETLER[i]))
+            sinirlar[_ETIKETLER[i]] = ESLESEN_EN_COK
+    if parcalar:
+        dd = d.where(F.col("_d")).withColumn("_l", F.expr(_SOZCUK_SQL))
+        o = _spark_ogeler(dd, "array_distinct(concat(%s))" % ", ".join(parcalar), kimlikli, kesin, sinirlar)[0]
+        cikti["disi_sozcuk"] = o.get("S") or []
+        for i, e_ in etiketler.items():
+            cikti["temalar"][i]["eslesen"] = o.get(e_) or []
+    for x in cikti["temalar"]:
+        x.setdefault("eslesen", [])
     return cikti
 
 
@@ -400,7 +519,7 @@ def _tam_say(klasor, tablo, t, kolon, kimlik, is_, temalar=None, anlamsiz=None, 
     istek = {"mod": "metin", "is": is_, "kolon": kolon, "kimlik": list(kimlik),
              # (farkli kimlik sayisi: tablo buyukse yaklasik; satir sayisi bilinmiyorsa da yaklasik)
              "kesin": bool(isinstance(satir, (int, float)) and not isinstance(satir, bool) and satir <= KESIN_KIMLIK_SATIR),
-             "temalar": [{"ad": x["ad"], "sozcukler": list(x["sozcukler"])} for x in (temalar or [])], "anlamsiz": list(anlamsiz or []),
+             "temalar": [{"ad": x["ad"], "sozcukler": list(x["sozcukler"]), "haric": list(x.get("haric") or [])} for x in (temalar or [])], "anlamsiz": list(anlamsiz or []),
              "filtre": ks.ornek_filtresi(t), "turet": ks.sade_turetleri(t)}
     yol, alindi, sonuc = ozet_spark.metin_yolu(tablo), False, {}
     try:
@@ -456,9 +575,25 @@ def _calistir(klasor, tablo, kolon, yol="dil"):
             sonuc = temizle(ham, sayim)
             if not sonuc["temalar"]:
                 raise AdimHatasi("Dil modelinin yazdığı konuların hiçbiri doğrulanamadı (sözcükleri sayım listesinde yok). Yeniden deneyin ya da ne beklediğinizi yazın.")
+        # HARIC SOZCUKLER: konunun kokuyle baslayip konuya ait olmayanlar. Hazir sozlukte listesi hazirdir (hazir()); dil modeli
+        # yolunda adaylari kod cikarir (tablonun tamamindaki sayimdan), dil modeli ayirir, kod dogrular. Cagri dusse de is surer.
+        haric_hata = ""
+        if yol != "sozluk":
+            adaylar = haric_adaylari(sonuc["temalar"], sayim)
+            secim = {}
+            if adaylar:
+                ks._is_yaz(klasor, tablo, "tema", asama="Dil modeli konuya ait olmayan sözcükleri ayırıyor")
+                ham_h, hata_h = llm_mod.metin_haric_oner(haric_govde(ks.gorunen_ad(tablo), kolon, sonuc["temalar"], adaylar, sayim["kimlikli"]))
+                ks.iptal_denetle(klasor, tablo, "tema")
+                if isinstance(ham_h, dict):
+                    secim = haric_dogrula(ham_h, sonuc["temalar"], adaylar, sayim)
+                else:
+                    haric_hata = llm_mod.model_adi_gizle(str(hata_h or "cevap okunamadı"))[:200]
+            for tm in sonuc["temalar"]:
+                tm["haric"] = list(secim.get(tm["ad"]) or [])
         kp = _tam_say(klasor, tablo, t, kolon, kimlik, "kapsam", sonuc["temalar"], sonuc["anlamsiz"], asama="Konuların kapsamı tablonun tamamında ölçülüyor")
         for tm, k_ in zip(sonuc["temalar"], kp["temalar"]):
-            tm.update({"satir": k_["satir"], "kimlik": k_["kimlik"]})
+            tm.update({"satir": k_["satir"], "kimlik": k_["kimlik"], "eslesen": list(k_.get("eslesen") or [])})
         # yorum: dil modeline verilmeyen sayi iceren cumle atilir (sayi denetimi; tablo_yorum ile ayni kural)
         kaynak_metni = metin + " " + " ".join(str(x) for tm in sonuc["temalar"] for x in (tm["satir"], tm["kimlik"]))
         yorum = _sayisiz(sonuc["yorum"], kaynak_metni)
@@ -468,6 +603,8 @@ def _calistir(klasor, tablo, kolon, yol="dil"):
                  "temalar": sonuc["temalar"], "anlamsiz": {"sozcukler": sonuc["anlamsiz"], "satir": (kp["anlamsiz"] or {}).get("satir", 0),
                                                            "kimlik": (kp["anlamsiz"] or {}).get("kimlik", 0)},
                  "disi": kp["disi"], "disi_sozcuk": kp["disi_sozcuk"], "atilan": sonuc["atilan"], "yorum": yorum, "notlar": notlar}
+        if haric_hata:
+            kayit["haric_hata"] = haric_hata
 
         def islev(v):
             t2 = (v.get("tablo") or {}).get(tablo)
@@ -519,7 +656,109 @@ def baslat(durum, tablo, kolon, not_metni="", esli=False, yol="dil"):
         threading.Thread(target=_calistir, args=(klasor, tablo, kolon, yol), daemon=True).start()
 
 
+# ===========================================================================
+# 5) HARIC SOZCUGU ELLE DEGISTIRME: secim HEMEN kaydedilir (degisken uretimi o andan itibaren yeni listeyi kullanir); konularin
+#    satir / kimlik sayilari eskir ("sayim_eski") ve tablonun tamaminda KENDILIGINDEN yeniden olculur (tek Spark isi; dil
+#    modeli yok). Is surerken yapilan yeni secimler ayni isin sonunda bir kez daha olculur (her tiklamaya ayri is acilmaz).
+# ===========================================================================
+def _haric_imzasi(kayit):
+    return json.dumps([[tm.get("ad"), list(tm.get("sozcukler") or []), sorted(tm.get("haric") or [])] for tm in kayit.get("temalar") or []], ensure_ascii=False)
+
+
+def _yeniden_say(klasor, tablo, kolon):
+    from fe_agent import kaynak_sayfa as ks
+    try:
+        while True:
+            t = ks._tablo(ks._oku(klasor), tablo)
+            kayit = (t.get("metin_tema") or {}).get(kolon) if isinstance(t.get("metin_tema"), dict) else None
+            if not isinstance(kayit, dict) or not kayit.get("temalar") or kayit.get("kaynak") != "tam":
+                break
+            imza = _haric_imzasi(kayit)
+            kimlik = [k for k in ks.roller(t)["kimlik"]["kolonlar"] if k != kolon]
+            kp = _tam_say(klasor, tablo, t, kolon, kimlik, "kapsam", kayit["temalar"], (kayit.get("anlamsiz") or {}).get("sozcukler") or [],
+                          asama="Konuların kapsamı tablonun tamamında yeniden ölçülüyor")
+
+            def islev(v):
+                k2 = ((v.get("tablo") or {}).get(tablo) or {}).get("metin_tema", {}).get(kolon)
+                if not isinstance(k2, dict) or _haric_imzasi(k2) != imza:
+                    return False            # (is surerken secim degisti: bir kez daha olculur)
+                for tm, k_ in zip(k2["temalar"], kp["temalar"]):
+                    tm.update({"satir": k_["satir"], "kimlik": k_["kimlik"], "eslesen": list(k_.get("eslesen") or [])})
+                if isinstance(k2.get("anlamsiz"), dict):
+                    k2["anlamsiz"].update({"satir": (kp["anlamsiz"] or {}).get("satir", 0), "kimlik": (kp["anlamsiz"] or {}).get("kimlik", 0)})
+                k2.update({"disi": kp["disi"], "disi_sozcuk": kp["disi_sozcuk"], "sayim_zaman": time.time()})
+                k2.pop("sayim_eski", None)
+                return True
+            with ks._KILIT:             # (sonucun yazilmasi ile isin bitmesi ayni kilitte: araya giren secim ya burada gorulur ya yeni is acar)
+                if ks._guncelle(klasor, islev):
+                    ks._is_yaz(klasor, tablo, "tema", durum="bitti", bit=time.time(), asama="")
+                    return
+        ks._is_yaz(klasor, tablo, "tema", durum="bitti", bit=time.time(), asama="")
+    except AdimHatasi as e:
+        ks._is_yaz(klasor, tablo, "tema", durum="hata", bit=time.time(), asama="", hata=str(e)[:500])
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        print("konu kapsamı yeniden ölçülemedi (%s.%s): %s" % (tablo, kolon, traceback.format_exc()[-1500:]), flush=True)
+        ks._is_yaz(klasor, tablo, "tema", durum="hata", bit=time.time(), asama="", hata=re.sub(r"\s+", " ", str(e))[:400] or e.__class__.__name__)
+
+
+def yeniden_say_baslat(durum, tablo, kolon, esli=False):
+    """Konularin kapsamini (satir / kimlik sayilari, eslesen sozcukler) tablonun tamaminda yeniden olcer; dil modeli yok.
+    Bu tabloda konu isi suruyorsa yeni is ACMAZ (suren yeniden sayim, sonunda secimin degistigini gorup bir kez daha olcer).
+    Doner: yeni is baslatildi mi."""
+    from fe_agent import kaynak_sayfa as ks
+    klasor, kolon = ks._klasor(durum), str(kolon or "")
+    with ks._KILIT:
+        if (ks._ISLER.get((klasor, tablo, "tema")) or {}).get("durum") == "calisiyor":
+            return False
+        ks._ISLER[(klasor, tablo, "tema")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None, "asama": "Konuların kapsamı yeniden ölçülüyor",
+                                             "kolon": kolon, "ne": "say"}
+    if esli:
+        _yeniden_say(klasor, tablo, kolon)
+    else:
+        threading.Thread(target=_yeniden_say, args=(klasor, tablo, kolon), daemon=True).start()
+    return True
+
+
+def haric_degistir(durum, tablo, kolon, konu, sozcuk, haric, esli=False):
+    """Bir sozcugu konunun haric listesine alir (haric=True) ya da geri getirir. Secim HEMEN kaydedilir; kapsam kendiliginden
+    yeniden olculur. Konular cikarilirken (dil modeli isi) secim kabul edilmez: konular az sonra degisecektir."""
+    from fe_agent import kaynak_sayfa as ks
+    klasor, kolon, konu = ks._klasor(durum), str(kolon or ""), str(konu or "")
+    with ks._KILIT:
+        is_ = ks._ISLER.get((klasor, tablo, "tema")) or {}
+        if is_.get("durum") == "calisiyor" and is_.get("ne") != "say":
+            raise AdimHatasi("Bu tabloda konular çıkarılıyor; bitmesini bekleyin.")
+
+        def islev(v):
+            kayit = ((v.get("tablo") or {}).get(tablo) or {}).get("metin_tema", {}).get(kolon) if isinstance(((v.get("tablo") or {}).get(tablo) or {}).get("metin_tema"), dict) else None
+            if not isinstance(kayit, dict) or kayit.get("kaynak") != "tam":
+                raise AdimHatasi("«%s» kolonunun tablonun tamamından çıkarılmış konusu yok." % kolon)
+            tm = next((x for x in kayit.get("temalar") or [] if x.get("ad") == konu), None)
+            if tm is None:
+                raise AdimHatasi("«%s» adlı konu yok." % konu[:40])
+            w = haric_temiz(tm, [sozcuk])
+            if not w:
+                raise AdimHatasi("Bu sözcük konunun köküyle başlamıyor ya da kökün kendisi: Hariç tutulamaz.")
+            simdi = [x for x in (tm.get("haric") or []) if x != w[0]]
+            if haric:
+                simdi.append(w[0])
+            if simdi == list(tm.get("haric") or []):
+                return False
+            tm["haric"] = simdi
+            kayit["sayim_eski"] = True
+            return True
+        degisti = ks._guncelle(klasor, islev)
+    if degisti:
+        yeniden_say_baslat(durum, tablo, kolon, esli=esli)
+    return degisti
+
+
 def alan_kaydi(t):
     """Sayfaya giden: {kolon: konu kaydi} (sayim listeleri gitmez)."""
     kayit = t.get("metin_tema") if isinstance(t.get("metin_tema"), dict) else {}
-    return dict((k, v) for k, v in kayit.items() if isinstance(v, dict) and v.get("temalar"))
+    cikti = dict((k, v) for k, v in kayit.items() if isinstance(v, dict) and v.get("temalar"))
+    for k, v in list(cikti.items()):        # (eslesen sozcukleri hic sayilmamis kayit: sayilar «eski» sayilir, «Yeniden Say» sayar)
+        if v.get("kaynak") == "tam" and not v.get("sayim_eski") and any("eslesen" not in tm for tm in v["temalar"] if isinstance(tm, dict)):
+            cikti[k] = dict(v, sayim_eski=True)
+    return cikti

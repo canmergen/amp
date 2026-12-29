@@ -609,7 +609,8 @@ def sonraki_adim(x, sayfadakiler=(), digerleri=(), adim_var=False):
     for is_, metin, bolum in ((sade.get("is"), "Sade tablo oluşturuluyor. Bitince bu satır yenilenir.", "sade"),
                               (profil.get("is"), "Kimlik içi profil hesaplanıyor. Bitince bu satır yenilenir.", "profil"),
                               (x.get("ozet_is"), "Kolon özeti hesaplanıyor. Bitince bu satır yenilenir.", "ozet"),
-                              (x.get("tema_is"), "Metin kolonunun konuları çıkarılıyor. Bitince bu satır yenilenir.", "ozetleme"),
+                              (x.get("tema_is"), "Konuların sayıları yenileniyor. Bitince bu satır yenilenir." if (x.get("tema_is") or {}).get("ne") == "say"
+                               else "Metin kolonunun konuları çıkarılıyor. Bitince bu satır yenilenir.", "ozetleme"),
                               (x.get("yorum_is"), "Dil modeli tabloyu yorumluyor. Bitince bu satır yenilenir.", "yorum")):
         if surer(is_):
             return c(metin, "İlerlemeyi Gör", bekle=True, tur="bolum", bolum=SONRAKI_BOLUM[bolum])
@@ -4449,6 +4450,7 @@ def _is_durumu(klasor, tablo, tur):
         sonuc["surec"] = bool(k.get("surec"))
     if tur == "tema":
         sonuc["kolon"] = k.get("kolon") or ""
+        sonuc["ne"] = k.get("ne") or "cikar"            # (cikar: konular cikariliyor | say: yalniz kapsam yeniden sayiliyor)
     if tur == "iliski":
         sonuc["ne"], sonuc["adet"] = k.get("ne") or "bulgu", int(k.get("adet") or 0)      # (kirilim | bulgu; sayilan bulgu sayisi)
     if tur == "ozet" and sonuc["durum"] == "calisiyor":
@@ -5110,6 +5112,12 @@ def islem(durum, ad, govde):
     elif ad == "metin_tema_yaz":
         # SERBEST METIN KOLONUNUN KONULARI: kod sozcukleri sayar, dil modeli konulara ayirir, kod kapsami olcer (arka planda)
         metin_tema.baslat(durum, tablo, str(govde.get("kolon") or ""), str(govde.get("not") or ""), yol=str(govde.get("yol") or "dil"))
+    elif ad == "metin_tema_haric":
+        # KONUNUN HARIC SOZCUGU: secim hemen kaydedilir, kapsam tablonun tamaminda kendiliginden yeniden olculur
+        metin_tema.haric_degistir(durum, tablo, str(govde.get("kolon") or ""), str(govde.get("konu") or ""), str(govde.get("sozcuk") or ""), bool(govde.get("haric")))
+    elif ad == "metin_tema_say":
+        # (yeniden sayim yarim kaldiysa: iptal ya da hata) kapsami yeniden olc
+        metin_tema.yeniden_say_baslat(durum, tablo, str(govde.get("kolon") or ""))
     elif ad in ("baz_oneri_yaz", "baz_oneri_ekle", "baz_oneri_sil", "baz_oneri_not_sil"):
         # DIL MODELININ BAZ TABLO ONERISI (fe_agent/baz_oneri.py): dil modeli adimlari onerir, kullanici yazar ve
         # yeniden yazdirir; begenilen adim sayfanin adimlarina eklenir
