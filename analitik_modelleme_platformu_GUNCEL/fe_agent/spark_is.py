@@ -27,6 +27,7 @@ AYARLAR (proje degiskenleri; tanimli degilse varsayilanlar)
 """
 
 import json
+import logging
 import re
 import threading
 import time
@@ -263,7 +264,14 @@ def _veri_seti_var_mi(proje, ad):
 
 
 def _cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket):
-    """Cikti yoksa olusturur. Doner: recipe'te kullanilacak ref (klasorde id)."""
+    """Cikti yoksa olusturur. Doner: recipe'te kullanilacak ref (klasorde id). Cikti (yeni ya da var olan) platformun
+    akis bolgesine konur (bolgeye_koy): platformun olusturdugu HER veri seti ve klasor bu islevden gecer."""
+    ref = _cikti_var_et(proje, ad, tur, baglanti, baglanti_turu, etiket)
+    bolgeye_koy(proje, [(tur, ref)])
+    return ref
+
+
+def _cikti_var_et(proje, ad, tur, baglanti, baglanti_turu, etiket):
     if tur == "KLASOR":
         kimlik = _klasor_kimligi(proje, ad)
         if kimlik:
@@ -290,36 +298,87 @@ def _cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket):
                      % (etiket, ad, str(son_hata)[:200]))
 
 
-# AKIS BOLGESI: orneklem veri seti (ve sonuc klasoru) ILK KEZ olusturuldugunda platformun kayit klasorunun
-# (AMP_KAYITLAR) bulundugu akis bolgesine konur: platformun urettikleri akista ayni yerde durur. Yalniz olusturulurken
-# (kullanici sonradan baska bolgeye tasidiysa geri alinmaz). Bolge okunamazsa / tasinamazsa is DURMAZ: veri seti
-# olustugu yerde kalir (False doner).
-BOLGEYE_KONANLAR = ("ornek",)
+# AKIS BOLGESI: platformun Flow'da olusturdugu HER SEY (calismanin BAZ / UPDT veri ve sozluk tablolari, sade tablo,
+# orneklem, islerin cikti veri setleri ve sonuc klasorleri, kayit klasoru) kayit klasorunun bulundugu akis bolgesinde
+# durur; istisna yoktur. HEDEF BOLGE (_hedef_bolge): kayit klasoru (AMP_KAYITLAR) ozel bir bolgedeyse o bolge; kayit
+# klasoru varsayilan bolgede kalmissa onceki kayit klasorunun (PROJE_HAFIZASI) bolgesi (kayit klasoru de oraya tasinir).
+# Ikisi de varsayilan bolgedeyse projede platform icin ayrilmis bir bolge yoktur: hicbir sey tasinmaz.
+# Tasima yalniz OLUSTURULURKEN degil ciktinin HER kullaniminda denetlenir (_cikti_kur, veri_seti_hazirla): daha once
+# varsayilan bolgede olusmus cikti da ilk kullanimda tasinir. Isin recipe'i de ayni bolgeye konur (calistir).
+# Bolge okunamazsa / tasinamazsa is DURMAZ (cikti oldugu yerde kalir); neden gunluge ve SON_BOLGE_HATASI'na yazilir.
+BOLGE_DENETIM_SN = 600.0            # hedef bolgede oldugu gorulen cikti bu sure boyunca yeniden sorulmaz
+VARSAYILAN_BOLGE = "default"        # (Dataiku: hicbir bolgeye konmamis nesnelerin bolgesi)
+_BOLGE_KILIT = threading.Lock()
+_BOLGEDE = {}                       # (tur, ref) -> hedef bolgede oldugunun goruldugu an
+SON_BOLGE_HATASI = [""]
 
 
-def _kayit_bolgesine_koy(proje, nesneler):
-    """nesneler: [(tur, ref)] (tur: "KLASOR" | "VERI"). Doner: tasinan nesne sayisi (hata / bolge yok: 0)."""
+_BOLGE_TURU = {"KLASOR": "MANAGED_FOLDER", "VERI": "DATASET", "RECETE": "RECIPE"}
+
+
+def _bolge_nesnesi(proje, tur, ref):
+    return proje.get_managed_folder(ref) if tur == "KLASOR" else proje.get_recipe(ref) if tur == "RECETE" else proje.get_dataset(ref)
+
+
+def _bolgesi(proje, bolgeler, tur, ref):
+    """Nesnenin bulundugu bolgenin kimligi; hicbir ozel bolgede degilse VARSAYILAN_BOLGE. bolgeler: akis.list_zones().
+    (Bolge ogeleri alan alan karsilastirilir: kutuphanenin get_zone_of_object islevi ogeyi JSON metni olarak
+    karsilastirir, alan sirasi degisen surumde nesneyi bulamaz.)"""
+    ot = _BOLGE_TURU[tur]
+    pk = getattr(proje, "project_key", None)
+    for b in bolgeler:
+        if b.id == VARSAYILAN_BOLGE:
+            continue
+        for oge in (getattr(b, "_raw", None) or {}).get("items") or []:
+            if oge.get("objectType") == ot and oge.get("objectId") == ref and oge.get("projectKey") in (None, "", pk):
+                return b.id
+    return VARSAYILAN_BOLGE
+
+
+def _hedef_bolge(proje, bolgeler):
+    """(hedef bolge | None, hedef bolgede OLMAYAN kayit klasorunun kimligi: [kimlik] | []). Onceki kayit klasoru
+    (PROJE_HAFIZASI) yalniz bolgeyi gosterir, kendisi tasinmaz."""
+    from fe_agent import akis_durum
+    bulunan = []
+    for ad in (akis_durum.HAFIZA_FOLDER, akis_durum.ESKI_HAFIZA_FOLDER):
+        kimlik = _klasor_kimligi(proje, ad)
+        if kimlik:
+            bulunan.append((ad, kimlik, _bolgesi(proje, bolgeler, "KLASOR", kimlik)))
+    ozel = [b for _a, _k, b in bulunan if b != VARSAYILAN_BOLGE]
+    if not ozel:
+        return None, []
+    hedef = [b for b in bolgeler if b.id == ozel[0]][0]
+    return hedef, [k for a, k, b in bulunan if a == akis_durum.HAFIZA_FOLDER and b != hedef.id]
+
+
+def bolgeye_koy(proje, nesneler):
+    """nesneler: [(tur, ref)] (tur: "KLASOR" | "VERI" | "RECETE"; klasorde ref kimliktir). Her birini platformun akis bolgesine
+    koyar (zaten oradaysa dokunmaz). Doner: tasinan nesne sayisi. Hata vermez (bkz. yukaridaki not)."""
     try:
-        from fe_agent import akis_durum
-        kimlik = _klasor_kimligi(proje, akis_durum.HAFIZA_FOLDER)
-        if not kimlik or not nesneler:
+        simdi = time.time()
+        with _BOLGE_KILIT:
+            kalan = [(t, r) for t, r in nesneler or [] if r and simdi - _BOLGEDE.get((t, r), 0.0) > BOLGE_DENETIM_SN]
+        if not kalan:
             return 0
-        akis = proje.get_flow()
-        bolge = akis.get_zone_of_object(proje.get_managed_folder(kimlik))
+        bolgeler = proje.get_flow().list_zones()
+        bolge, kayit = _hedef_bolge(proje, bolgeler)
         if bolge is None:
             return 0
         tasinan = 0
-        for tur, ref in nesneler:
+        for tur, ref in [("KLASOR", k) for k in kayit if ("KLASOR", k) not in kalan] + kalan:
             try:
-                nesne = proje.get_managed_folder(ref) if tur == "KLASOR" else proje.get_dataset(ref)
-                if getattr(akis.get_zone_of_object(nesne), "id", None) == getattr(bolge, "id", None):
-                    continue
-                bolge.add_item(nesne)
-                tasinan += 1
-            except Exception:   # pylint: disable=broad-except
-                pass
+                if _bolgesi(proje, bolgeler, tur, ref) != bolge.id:
+                    bolge.add_item(_bolge_nesnesi(proje, tur, ref))
+                    tasinan += 1
+                with _BOLGE_KILIT:
+                    _BOLGEDE[(tur, ref)] = time.time()
+            except Exception as e:  # pylint: disable=broad-except
+                SON_BOLGE_HATASI[0] = "%s akış bölgesine taşınamadı: %s" % (ref, str(e)[:200])
+                logging.getLogger(__name__).warning(SON_BOLGE_HATASI[0])
         return tasinan
-    except Exception:           # pylint: disable=broad-except
+    except Exception as e:      # pylint: disable=broad-except
+        SON_BOLGE_HATASI[0] = "Akış bölgesi okunamadı: %s" % str(e)[:200]
+        logging.getLogger(__name__).warning(SON_BOLGE_HATASI[0])
         return 0
 
 
@@ -644,19 +703,10 @@ def calistir(is_adi, girdiler, istek, sahip, kosu_id=None, ad_eki=None, cikti_ad
         except Exception as e:      # pylint: disable=broad-except
             raise AdimHatasi("%s tablosunun bağlantısı okunamadı: %s"
                              % (girdiler[0], str(e)[:200]))
-        yeni = []           # bu cagrida ILK KEZ olusturulan ciktilar (akis bolgesine yalniz bunlar konur)
-        if is_adi in BOLGEYE_KONANLAR:
-            try:
-                yeni = [(tur, ad) for ad, tur in tanim["ciktilar"]
-                        if not (_klasor_kimligi(proje, ad) if tur == "KLASOR" else _veri_seti_var_mi(proje, ad))]
-            except Exception:   # pylint: disable=broad-except
-                yeni = []
         refler = [_cikti_kur(proje, ad, tur, baglanti, baglanti_turu, etiket)
                   for ad, tur in tanim["ciktilar"]]
         _recete_kur(proje, tanim, girdiler, refler)
-        if yeni:
-            ref_ = dict((ad, r) for (ad, _t), r in zip(tanim["ciktilar"], refler))
-            _kayit_bolgesine_koy(proje, [(tur, ref_.get(ad, ad)) for tur, ad in yeni])
+        bolgeye_koy(proje, [("RECETE", tanim["recete"])])       # (recipe ciktilarindan SONRA kuruldu: o da ayni bolgeye)
         kosu_id = kosu_id or uuid.uuid4().hex
         istek = dict(istek or {}, kosu_id=kosu_id, girdiler=girdiler,
                      veri_seti=girdiler[0])
@@ -754,6 +804,7 @@ def veri_seti_hazirla(ad, kaynak_tablo):
     planiyla yan yana birlestirme) icin; kullanici Flow'a bir sey eklemez."""
     proje = dataiku.api_client().get_default_project()
     if _veri_seti_var_mi(proje, ad):
+        bolgeye_koy(proje, [("VERI", ad)])
         return
     baglanti, baglanti_turu = _baglanti(proje, kaynak_tablo)
     _cikti_kur(proje, ad, "VERI", baglanti, baglanti_turu, ad)

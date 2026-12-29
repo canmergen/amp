@@ -303,11 +303,12 @@ def _yazma_baglantisi(proje, tablolar):
 
 
 def _veri_seti_kur(ad, tablolar):
-    """`ad` veri seti Flow'da yoksa olusturur."""
+    """`ad` veri seti Flow'da yoksa olusturur. Var olan da platformun akis bolgesine konur (spark_is.bolgeye_koy)."""
     import dataiku
     from fe_agent import spark_is
     proje = dataiku.api_client().get_default_project()
     if spark_is._veri_seti_var_mi(proje, ad):
+        spark_is.bolgeye_koy(proje, [("VERI", ad)])
         return
     try:
         baglanti, tur = _yazma_baglantisi(proje, tablolar)

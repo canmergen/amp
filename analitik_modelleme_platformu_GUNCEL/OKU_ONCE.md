@@ -5663,10 +5663,16 @@ söylenir). «Yaklaşık N milyon satır» seçenekleri eskisi gibidir (satır h
 sonra filtre / strateji / karşı taraf / kimlik / hedef / kolon seçimi değişirse sarı «Ayarlar değişti: yeniden
 oluşturun» çıkar (`ornek_ayar_imzasi`; veri seti yeniden oluşturulana kadar eski ayarlarla kalır).
 
-**Akış bölgesi (`spark_is._kayit_bolgesine_koy`):** örneklem veri seti zaten platform kayıt klasörüyle AYNI projede,
-kaynak tablonun bağlantısında (kaynak nesne deposundaysa orada) Parquet olarak kurulur. İlk kez oluşturulurken veri seti
-ve sonuç klasörü kayıt klasörünün bulunduğu akış bölgesine de konur; bölge okunamazsa iş durmaz, veri seti oluştuğu
-yerde kalır. Sonradan elle başka bölgeye taşınırsa geri alınmaz.
+**Akış bölgesi (`spark_is.bolgeye_koy`):** Platformun Flow'da oluşturduğu her şey kayıt klasörünün bulunduğu akış
+bölgesinde durur: çalışmanın BAZ ve UPDT veri / sözlük tabloları, sade tablo, örneklem, işlerin çıktı veri setleri, sonuç
+klasörleri ve reçeteleri. İstisna yoktur. Hedef bölge şöyle bulunur: kayıt klasörü (`AMP_KAYITLAR`) özel bir bölgedeyse
+o bölge. Kayıt klasörü Default bölgede kalmışsa önceki kayıt klasörünün (`PROJE_HAFIZASI`) bölgesi, kayıt klasörü de
+oraya taşınır. İkisi de Default'taysa projede platforma ayrılmış bölge yoktur, hiçbir şey taşınmaz. Denetim yalnız
+oluştururken değil çıktının her kullanımında yapılır (`_cikti_kur`, `veri_seti_hazirla`, `baz_tarif._veri_seti_kur`):
+daha önce Default'ta oluşmuş çıktı da ilk kullanımda taşınır, elle Default'a geri alınan çıktı yeniden konur. Bölgede
+olduğu görülen çıktı 10 dakika yeniden sorulmaz. Bölge okunamazsa ya da taşıma hata verirse iş durmaz, neden arka uç
+günlüğüne «akış bölgesine taşınamadı» satırıyla yazılır. Önceki sürümde yalnız örneklem taşınıyordu ve hedef bölge
+yalnız `AMP_KAYITLAR` klasöründen okunuyordu: klasör Default'taysa hiçbir şey taşınmıyordu.
 
 **Doğrulanmayanlar:** canlı Dataiku'da ve gerçek veri boyutunda çalıştırılmadı (akış bölgesi çağrıları sahte proje
 nesneleriyle denendi).
