@@ -1235,6 +1235,21 @@ def parca_sinirlari(adim, vt, en_cok_degisken, en_cok_karakter):
     return sinirlar
 
 
+def is_sorgulari(kur):
+    """Ozetlemenin Spark sorgulari: (sorgular, sabitle). kur = {"adim": dogrulanmis ozetleme adimi, "kaynak": okunacak gorunum,
+    "en_cok", "karakter": parca sinirlari, "sabitle_esik"}.
+    Sorgu metni ISE TASINMAZ, is bunu KENDISI kurar: istek proje degiskeninde durur ve sorgu yuz binlerce (cok degiskende
+    milyonlarca) karakterdir. Tarif (adim) ise birkac bin karakterdir. Uygulama ayni islevle kurup dogrular (sade_ozet.is_ayari).
+    Parca sinirlari da burada hesaplanir: sorgular ve sinirlar ayni surecte, ayni degisken sirasindan cikar."""
+    adim, kaynak = kur["adim"], kur["kaynak"]
+    if not adim.get("tarif"):
+        return [D.ozetle_sql(adim, kaynak, "Spark", 0)], False
+    sinirlar = parca_sinirlari(adim, "Spark", int(kur.get("en_cok") or 1200), int(kur.get("karakter") or 700000))
+    if len(sinirlar) == 1:
+        return [sql(adim, kaynak, "Spark", 0)], False
+    return [sql(dict(adim, _parca=list(s_)), kaynak, "Spark", 0) for s_ in sinirlar], sinirlar[-1][1] > int(kur.get("sabitle_esik") or 4000)
+
+
 def en_genis_gun(adim):
     """Gun pencerelerinin en genisi (bas, bit) ya da None: denetimde «pencere icinde kalan satir» bununla sayilir."""
     gunler = [p for p in _pencereler(adim) if p and p["birim"] == "gun" and p["kod"] != "TUM"]

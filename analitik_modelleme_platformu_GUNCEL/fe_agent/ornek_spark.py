@@ -286,25 +286,40 @@ def oku(sql, df, dosyalar):
     return parca.select(*[parca[dosya_kolon[c.lower()]].alias(c) for c in df.columns])
 
 
+def ozet_var(ozet):
+    """Istekte kimlik basina ozetleme var mi (sorgusu hazir ya da kurulacak)."""
+    return bool(isinstance(ozet, dict) and (ozet.get("sorgu") or ozet.get("sorgular") or ozet.get("kur")))
+
+
+def ozet_sorgulari(ozet):
+    """(sorgular, sabitle). Sorgu istekte hazir gelmediyse (uygulama metni tasimaz) tariften BURADA kurulur
+    (degisken_uretim.is_sorgulari; uygulamanin dogrularken kullandigi islevle ayni)."""
+    hazir = [s_ for s_ in (ozet.get("sorgular") or []) if s_] or ([ozet["sorgu"]] if ozet.get("sorgu") else [])
+    if hazir:
+        return hazir, bool(ozet.get("sabitle"))
+    from fe_agent import degisken_uretim
+    return degisken_uretim.is_sorgulari(ozet["kur"])
+
+
 def ozet_calistir(sql, ozet):
     """Kimlik basina ozetlemenin sonucu (DataFrame). Tek sorgu oldugu gibi calisir. COK DEGISKENDE ozet["sorgular"] parca
     sorgularidir (her biri ayni anahtarla, degiskenlerin bir bolumu): parcalar ayri toplanir ve ANAHTARDA birlestirilir.
     - Her parca ayni satirlari ayni anahtarla topladigi icin anahtar birlesimleri parcalarda aynidir: birlestirme satir
       eklemez, dusurmez. Anahtarda bos deger olabilir, bu yuzden eslesme bosu da esit sayar.
     - Sonraki parcalarin anahtar kolonlari gecici adla okunur ve birlestirmeden sonra atilir.
-    - ozet["sabitle"] (cok fazla degisken; sade_ozet.SABITLE_ESIK): her parca hesaplaninca SABITLENIR (localCheckpoint:
+    - sabitle (cok fazla degisken; sade_ozet.SABITLE_ESIK): her parca hesaplaninca SABITLENIR (localCheckpoint:
       sonuc yurutuculerde tutulur, plani kesilir). Boylece surucu ayni anda yalniz BIR parcanin ifadelerini tasir.
       Sabitlenmeden tek planda birlestirildiginde butun ifadeler ayni anda bellekte kalir: yaklasik 11.000 degiskende yerel
       Spark 3 GB ile dustu, sabitleyerek 2 GB ile calisti. Daha az degiskende sabitlenmez: plan kucuktur ve parca
       sonuclarini yurutuculerde tutmaya gerek kalmaz."""
-    sorgular = [s_ for s_ in (ozet.get("sorgular") or []) if s_] or [ozet["sorgu"]]
+    sorgular, sabitle = ozet_sorgulari(ozet)
     if len(sorgular) == 1:
         return sql.sql(sorgular[0])
     kimlik = [str(k_).lower() for k_ in ozet.get("kimlik") or []]
     sonuc = None
     for i, sorgu in enumerate(sorgular):
         parca = sql.sql(sorgu)
-        if ozet.get("sabitle") and hasattr(parca, "localCheckpoint"):
+        if sabitle and hasattr(parca, "localCheckpoint"):
             parca = parca.localCheckpoint(True)         # (parca simdi hesaplanir; donen tablo yalniz sonucu okur)
         if sonuc is None:
             sonuc = parca
@@ -433,7 +448,7 @@ def recete_calistir():
                 suzulen = suzulen.dropDuplicates()
             sade = sec(suzulen)
             ozet = istek.get("ozet") if isinstance(istek.get("ozet"), dict) else None
-            if ozet and (ozet.get("sorgu") or ozet.get("sorgular")):
+            if ozet_var(ozet):
                 # KIMLIK BASINA OZETLEME (fe_agent/sade_ozet.py): sorgu, yeni kolonlari eklenmis / suzulmus / kolonlari secilmis
                 # veriyi gorunum adiyla okur; sonuc kimlik basina tek satirdir (anahtar + uretilen degiskenler)
                 sade.createOrReplaceTempView(str(ozet.get("gorunum") or "AMP_SADE_GIRDI"))
@@ -447,8 +462,6 @@ def recete_calistir():
                 except Exception:       # pylint: disable=broad-except
                     pass
                 sade = ozet_calistir(sql, ozet)
-                if len(ozet.get("sorgular") or []) > 1:
-                    sonuc["parca"] = len(ozet["sorgular"])
             if hedef_ek:
                 # HEDEF BASKA TABLODAN: en son adim (ozetleme varsa ondan sonra); satir sayisi degismez
                 if not hedef_girdi:
@@ -479,7 +492,7 @@ def recete_calistir():
                 except Exception:   # pylint: disable=broad-except
                     kapali = False
                 sonuc["adim_sayim"] = adim_sayim.is_sayimi(kaynak_df, sira, digerler, turet, filtre, sonuc["satir"], bool(istek.get("tekrar")),
-                                                           bool(ozet and ozet.get("sorgu")), kapali)
+                                                           ozet_var(ozet), kapali)
         elif kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],

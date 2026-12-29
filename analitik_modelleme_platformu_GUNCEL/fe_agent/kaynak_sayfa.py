@@ -3683,10 +3683,11 @@ def sade_olustur(durum, tablo, esli=False):
     if adim_sayim.gerekli(sira_, bool(ek.get("tekrar"))) and adim_sayim.uyumlu(sira_, turet, filtre):
         istek["sira"] = sira_
     if ek.get("ozet"):
-        # KIMLIK BASINA OZETLEME: ise adimin SORGUSU gider (yeni kolonlari eklenmis, suzulmus, kolonlari secilmis veri uzerinde
-        # calisir). Tablo degismis ve adim artik dogrulanmiyorsa burada (is «calisiyor» diye isaretlenmeden ONCE) reddedilir.
+        # KIMLIK BASINA OZETLEME: ise adimin TARIFI gider, is sorguyu kendisi kurar (yeni kolonlari eklenmis, suzulmus,
+        # kolonlari secilmis veri uzerinde calisir). Sorgu metni tasinmaz: istek proje degiskenidir, sorgu cok uzundur.
+        # Tablo degismis ve adim artik dogrulanmiyorsa burada (is «calisiyor» diye isaretlenmeden ONCE) reddedilir.
         from fe_agent import sade_ozet
-        istek["ozet"] = sade_ozet.is_ayari(veri, tablo)
+        istek["ozet"] = sade_ozet.is_ayari(veri, tablo, tasima=True)
     if ek.get("hedef_ek"):
         neden = hedef_ek_denetle(veri, tablo, ek["hedef_ek"], adimdan=not hedef_ek(t))
         if neden:

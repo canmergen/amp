@@ -90,9 +90,14 @@ def kayitli(t):
     return k if isinstance(k, dict) and isinstance(k.get("adim"), dict) else None
 
 
-def is_ayari(veri, tablo):
-    """Sade tablo isine giden ozetleme ayari: {"sorgu": Spark SQL (cok degiskende bos; o zaman "sorgular": parca sorgulari), "gorunum", "kimlik": anahtar kolonlar, "adim": govde
-    (is okumaz; is bitince degisken aciklamalari bundan yazilir)} | None (ozetleme yok). Tablo degismis ve adim artik dogrulanmiyorsa AdimHatasi (nedeni kullaniciya gider)."""
+def is_ayari(veri, tablo, tasima=False):
+    """Sade tablo isine giden ozetleme ayari | None (ozetleme yok). Tablo degismis ve adim artik dogrulanmiyorsa AdimHatasi
+    (nedeni kullaniciya gider). Anahtarlar: "gorunum", "kimlik" (anahtar kolonlar), "adim" (govde; is okumaz, is bitince
+    degisken aciklamalari bundan yazilir), "bolme", "kur" (sorgulari kuran tarif; degisken_uretim.is_sorgulari).
+    - tasima=False: "sorgu" (Spark SQL; cok degiskende bos, o zaman "sorgular": parca sorgulari) ve "sabitle" de doner.
+    - tasima=True (ISE GIDEN ISTEK): sorgu metni KONMAZ. Istek proje degiskenine yazilir; sorgu yuz binlerce, cok degiskende
+      milyonlarca karakterdir. Is sorgulari "kur"dan kendisi kurar (ayni islev). Sorgu burada yine de bir kez kurulur:
+      kurulamiyorsa is baslamadan burada reddedilir."""
     k = kayitli(ks._tablo(veri, tablo))
     if not k:
         return None
@@ -102,12 +107,15 @@ def is_ayari(veri, tablo):
     # Is, kumenin ayari bundan KUCUKSE yukseltir (buyuk tabloda bolme basina dusen satir ve bellek azalir).
     satir = int(((ks._tablo(veri, tablo).get("ozet") or {}).get("satir")) or 0)
     cikti = {"gorunum": GORUNUM, "kimlik": list(a["anahtar"]), "adim": copy.deepcopy(k["adim"]), "bolme": min(BOLME_EN_COK, satir // BOLME_SATIR)}
-    sinirlar = degisken_uretim.parca_sinirlari(a, "Spark", PARCA_EN_COK, PARCA_KARAKTER) if a.get("tarif") else [(0, 0)]
-    if len(sinirlar) > 1:
-        cikti["sorgu"], cikti["sorgular"] = "", [B.adim_sql(tek, dict(a, _parca=list(s_)), 0, "Spark") for s_ in sinirlar]
-        cikti["sabitle"] = sinirlar[-1][1] > SABITLE_ESIK
+    cikti["kur"] = {"adim": a, "kaynak": B._sql_kaynak(tek, a["kaynak"], 1, "Spark"), "en_cok": PARCA_EN_COK, "karakter": PARCA_KARAKTER,
+                    "sabitle_esik": SABITLE_ESIK}
+    sorgular, sabitle = degisken_uretim.is_sorgulari(cikti["kur"])
+    if tasima:
+        return cikti
+    if len(sorgular) > 1:
+        cikti["sorgu"], cikti["sorgular"], cikti["sabitle"] = "", sorgular, sabitle
     else:
-        cikti["sorgu"] = B.adim_sql(tek, a, 0, "Spark")
+        cikti["sorgu"] = sorgular[0]
     return cikti
 
 
