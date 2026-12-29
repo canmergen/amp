@@ -1615,7 +1615,7 @@ GİRDİ
       on_ek  : değişken adlarının başına gelecek 2 - 4 harflik kod (tablonun kısa adı).
       suzgecler ya da bantlar yazdıysan "kirilim" yazma (değer kırılımı "deger" türünde süzgeçtir) ve
       ölçülerde şunları da kullanabilirsin (kolon "" yazılır; gün içeren olay tarihi gerekir):
-      "gun" (işlem yapılan farklı gün sayısı), "ay" (işlem yapılan farklı AY sayısı: düzenliliği
+      "gun" (işlem yapılan farklı gün sayısı), "hafta" (işlem yapılan farklı hafta sayısı), "ay" (işlem yapılan farklı AY sayısı: düzenliliği
       gösterir; ör. kira konulu GİDEN işlemin kaç ayda yapıldığı kiracılığı, GELEN işleminki ev
       sahipliğini gösterir), "son" (en yeni işlem kaç gün önce), "ilk" (en eski işlem kaç gün önce).
       Bayrak (0 / 1) ve artış / azalış değişkeni ÖNERME: adet ve ay sayısı zaten baz tabloda olur.
@@ -1631,7 +1631,8 @@ GİRDİ
                tutar; karşı taraf başına toplamın en büyüğü). Karşı tarafı boş olan ve kimliğin kendisi
                olan satırları sistem dışarıda tutar. Kimlik kolonlarının DEĞERLERİ sana verilmez.
                GÜNLÜK YOĞUNLUK ölçüleri (olay tarihi gün içeriyorsa; karşı taraf gerekmez): "gn_enb" (kolon "":
-               bir günde yapılan en çok işlem sayısı), "gn_top" (kolon: tutar; bir günlük toplamın en büyüğü).
+               bir günde yapılan en çok işlem sayısı), "gn_top" (kolon: tutar; bir günlük toplamın en büyüğü), "gn_bos"
+               (kolon "": işlem yapılan günler arasındaki en uzun boşluk, gün).
       Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
       adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.

@@ -40,7 +40,9 @@ GUN_SECENEK = (1, 2, 3, 7, 14, 28, 30, 60, 90, 180, 365)   # dil modelinin seceb
 SAAT_SECENEK = (1, 3, 6, 12, 24, 48, 72)         # saat pencereleri (olay tarihi saat tasiyorsa)
 # GENIS TARIF (fe_agent/degisken_uretim.py): dil modeli SAYI yazmaz; saat dilimini ADIYLA, gun araliklarini YONTEMIYLE secer
 SAAT_DILIMLERI = {"gece": (0, 6, "GECE", "gece (00:00 - 05:59) yapılan"), "sabah": (6, 12, "SABAH", "sabah (06:00 - 11:59) yapılan"),
-                  "ogle": (12, 18, "OGLE", "öğle (12:00 - 17:59) yapılan"), "aksam": (18, 24, "AKSAM", "akşam (18:00 - 23:59) yapılan")}
+                  "ogle": (12, 18, "OGLE", "öğle (12:00 - 17:59) yapılan"), "aksam": (18, 24, "AKSAM", "akşam (18:00 - 23:59) yapılan"),
+                  "mesai": (9, 18, "MESAI", "mesai saatlerinde (09:00 - 17:59) yapılan")}
+SERI_GUN_EN_COK, SERI_ADET_EN_COK = 90, 24      # ardisik esit dilim serisi: dilim uzunlugu (gun) ve dilim sayisi siniri
 BANTLAR = {"es": "her «son N gün» penceresinin hemen öncesindeki aynı uzunlukta pencere", "ardisik": "ardışık pencerelerin arası"}
 BIRLIKTE_VARSAYILAN = 2
 SIZINTI_UYARISI = ("Referans tek bir sabit tarih ve sayfada hedef kolonu tanımlı: hedefin gözlendiği tarihten SONRAKİ işlemler de "
@@ -310,6 +312,20 @@ def bant_araliklari(gunler, yontem):
     return []
 
 
+def seri_araliklari(ham):
+    """ARDISIK ESIT DILIM SERISI: {"gun": G, "adet": N} -> [[1, G], [G + 1, 2G], ...] (N dilim; kodla, dil modeli sayi yazmaz).
+    Gecersizse []."""
+    if not isinstance(ham, dict):
+        return []
+    try:
+        g, n = int(ham.get("gun")), int(ham.get("adet"))
+    except (TypeError, ValueError):
+        return []
+    if not (1 <= g <= SERI_GUN_EN_COK and 1 <= n <= SERI_ADET_EN_COK):
+        return []
+    return [[1 + g * i, g * (i + 1)] for i in range(n)]
+
+
 def _tur_islev(ham):
     """{"turler": [...], "islevler": [...]} (metin listeleri; icerigini degisken_uretim.dogrula suzer) ya da None."""
     if not isinstance(ham, dict):
@@ -341,6 +357,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             b["diger"] = True           # «hicbir konuya girmeyen (dolu) aciklama» dilimi
         if str(s.get("pencere_en_az") or "").isdigit():
             b["pencere_en_az"] = int(s["pencere_en_az"])        # dilimler yalniz en az bu kadar gunluk pencerelerde uretilir
+        if _liste(s.get("islevler")):
+            b["islevler"] = [str(i) for i in _liste(s.get("islevler"))][:40]      # bu boyutun dilimlerinde yalniz bu olculer
         if tur == "deger" and s.get("taraf") in U.TARAF_YONU:
             b["taraf"] = s["taraf"]             # kolon islemin o tarafini anlatir (alicinin / gonderenin ozelligi)
         o = None
@@ -408,7 +426,9 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                            "uzun": _tur_islev((x.get("yon_capraz") or {}).get("uzun"))}
             if isinstance(x.get("yon_capraz"), dict) else None,
             # (gun araligi pencerelerinde hesaplanan olculer ve dilim turleri)
-            "aralik": _tur_islev(x.get("aralik"))}
+            "aralik": _tur_islev(x.get("aralik")),
+            # (ardisik esit dilim serisi: son 360 gun 30'ar gunluk 12 dilim gibi; yalniz sayilan olculer ve dilim turleri)
+            "seri": dict(_tur_islev(x.get("seri")), araliklar=seri_araliklari(x.get("seri"))) if seri_araliklari(x.get("seri")) else None}
 
 
 def referans_tarihi(o):
