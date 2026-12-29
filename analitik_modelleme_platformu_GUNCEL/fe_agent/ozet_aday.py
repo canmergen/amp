@@ -82,7 +82,7 @@ KARSI_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent
 KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
 KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit", "kt_entt", "kt_yeni_top")         # her tutar kolonu icin (kt_yeni_top: yalniz gun iceren olay tarihiyle)
 SAAT_DILIMLERI = ("gece", "sabah", "ogle", "aksam", "mesai")      # (baz_oneri.SAAT_DILIMLERI: 00-06, 06-12, 12-18, 18-24; mesai 09-18)
-ADAY_SURUM = 8                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
+ADAY_SURUM = 9                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
 # NUMARA / KOD KOLONU: sayi tipinde olsa da olcu degildir (toplami, ortalamasi anlamsiz); farkli deger sayisi alinir
 KOD_AD = re.compile(r"(^|_)(ID|NO|NUM|NUMARA|NUMARASI|KOD|KODU|CODE|KEY|TCKN|VKN|IBAN|REF|REFERANS)(_|$)", re.I)
 COK_SOZCUK = 1.5                        # ortalama sozcuk sayisi en az bu kadarsa metin «cok sozcuklu» (ad, aciklama); altinda numara / kod
@@ -122,12 +122,15 @@ TAKVIM_SAYILI = ("@isdisi", "@okul", "@indirim", "@yurtdisi", "@mevsim")
 TAKVIM_SAYILI_ISLEVLER = ("adet", "toplam", "kt_say")
 #   - yeni karsi taraflarla toplam, en kisa bosluk, ayni gun hem giden hem gelen gun sayisi, ortanca / yuzdelik ve en cok
 #     tekrar eden deger de ayni sekilde yalniz genelde ve yon dilimlerinde hesaplanir.
-YALNIZ_GENEL = ("gn_bos", "hafta", "gn_kis", "gn_cift", "kt_yeni_top", "medyan", "y25", "y75", "y90", "tk_enb", "tk_deger")
+YALNIZ_GENEL = ("gn_bos", "hafta", "gn_kis", "gn_cift", "kt_yeni_top", "medyan", "y25", "y75", "y90", "tk_enb", "tk_deger", "mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam")
 # TUTAR DAGILIMI: toplamlardan sonradan bulunamayan dagilim olculeri. Genis kapsamda ortanca, %90'lik deger, en cok tekrar
 # eden deger ve tekrar sayisi; Tam kapsamda alt ve ust ceyrek de. Tekrar olculeri, tutar katsayiyla duzeltildiyse HAM tutardan
 # hesaplanir (duzeltilmis tutarda ayni tutar ay ay farkli degere doner, tekrar gorunmez).
 DAGILIM_ISLEVLERI = {"temel": ("medyan", "y90"), "genis": ("medyan", "y90"), "tam": ("medyan", "y25", "y75", "y90")}
 TEKRAR_ISLEVLERI = ("tk_enb", "tk_deger")
+# ACIKLAMA METNI olculeri (serbest metin kolonlarinda; konu cikarimindan bagimsiz, metnin kendisi yazilmaz)
+METIN_ISLEVLERI = ("mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam")
+METIN_KOLON_EN_COK = 3
 # SON N ISLEM: gun sayisindan bagimsiz, kimligin en yeni N islemi (ayni gunun islemlerini siralayan SAAT gerekir)
 SON_ISLEM_ADETLERI = (5, 10, 20)
 SON_ISLEM_ISLEVLERI = ("toplam", "enb", "ilk", "kt_say")
@@ -147,7 +150,7 @@ EK_SINIF_ADI = "Kodun eki"
 EKLER = collections.OrderedDict([
     ("@referans", "Referans tarihi"), ("@onceki", "Önceki dönem"), ("@seri", "30 günlük seri"), ("@yon", "Yön"), ("@yoncapraz", "Yöne göre kırılım"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
     ("@tatil", "Tatil ve bayram"), ("@isdisi", "Bayram çevresi ve iş günü"), ("@aygunu", "Ayın günü"), ("@haftagunu", "Haftanın günü"),
-    ("@okul", "Okul tatili"), ("@indirim", "İndirim ve alışveriş dönemi"), ("@yurtdisi", "Yurt dışı tatilleri"), ("@mevsim", "Mevsim"), ("@gunluk", "Günlük yoğunluk"), ("@dagilim", "Tutar dağılımı"), ("@sonislem", "Son işlemler"), ("@tutar", "Tutar dilimi"),
+    ("@okul", "Okul tatili"), ("@indirim", "İndirim ve alışveriş dönemi"), ("@yurtdisi", "Yurt dışı tatilleri"), ("@mevsim", "Mevsim"), ("@gunluk", "Günlük yoğunluk"), ("@dagilim", "Tutar dağılımı"), ("@sonislem", "Son işlemler"), ("@metin", "Açıklama metni"), ("@tutar", "Tutar dilimi"),
     ("@ayni", "İki tarafta aynı değer"), ("@soyad", "Aynı soyad")])
 # TAKVIM EKLERI (olay tarihinin gununden; degisken_uretim «takvim» boyutu). Dilimler yalniz TAKVIM_PENCERE_EN_AZ gun ve daha
 # uzun pencerelerde uretilir: 3 ya da 7 gunluk pencerede «bayramda yapilan islem» hemen her kimlikte 0 olurdu.
@@ -547,6 +550,7 @@ def kur(klasor, veri, tablo):
     anahtar = list(kimlik) + [k for k in istenen if k in alinan]
     tasinir = bool(cift) and cift["kimlik"] in anahtar
 
+    metin_kolonlari = []
     for x in liste:
         ad, o = x["ad"], ozet.get(x["ad"]) or {}
         s = {"ad": ad, "sinif": x["sinif"], "sinif_adi": x["sinif_adi"], "aile_adi": x["aile_adi"], "tur": x["aile"], "metin": "", "durum": "uygulanmaz", "degisir": False, "neden": ""}
@@ -639,6 +643,8 @@ def kur(klasor, veri, tablo):
                     s["neden"] = "İşlemin iki tarafından birinin %s: Kimliğin kendisi de bu kolonda geçer. Karşı tarafı yönüyle «Karşı taraf» satırı sayar" % ("adı" if ad in ad_es_kolon else "numarası")
         elif aile == "konu":
             s["konu"] = True
+            if not (ad in kapsayan and not ((tema.get(ad) or {}).get("temalar"))) and al(ad, True):
+                metin_kolonlari.append(ad)      # (aciklama metni olculeri: konular cikarilmamis olsa da hesaplanir)
             eski_tema = set(k_ for k_, v_ in (t.get("metin_tema") or {}).items() if isinstance(v_, dict) and v_.get("temalar") and k_ not in tema) if isinstance(t.get("metin_tema"), dict) else set()
             temalar = [m for m in ((tema.get(ad) or {}).get("temalar") or []) if isinstance(m, dict) and m.get("ad") and m.get("sozcukler")]
             if ad in kapsayan and not temalar:
@@ -773,6 +779,13 @@ def kur(klasor, veri, tablo):
         son_islem = ek("@sonislem", "Kimliğin son %s işlemi (gün sayısına bakılmaz): Toplam, en büyük, en eski işlemin kaç gün önce olduğu ve farklı karşı taraf sayısı. Genelde ve yön dilimlerinde hesaplanır%s" % (
             ", ".join(str(n) for n in SON_ISLEM_ADETLERI), (" (sıra %s kolonunun saatine göre)" % saat_kolon) if saat_kolon else ""),
             olur=bool(saat_kolon), neden="" if saat_kolon else "Saat taşıyan tarih kolonu yok: Aynı günün işlemleri sıralanamaz", varsayilan=kapsam(t) != "temel")
+    # ACIKLAMA METNI: yazilmis aciklama sayisi, farkli aciklama sayisi, en cok tekrar eden aciklamanin tekrari, rakam iceren aciklama sayisi
+    # (Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
+    metin_kolonlari = metin_kolonlari[:METIN_KOLON_EN_COK]
+    if metin_kolonlari:
+        if ek("@metin", "%s için yazılmış açıklama sayısı (boş olan sayılmaz), farklı açıklama sayısı, en çok tekrar eden açıklamanın tekrar sayısı ve rakam içeren açıklama sayısı. Genelde ve yön dilimlerinde hesaplanır"
+              % ", ".join(metin_kolonlari), varsayilan=kapsam(t) != "temel"):
+            olculer += [{"kolon": k, "islev": i} for k in metin_kolonlari for i in METIN_ISLEVLERI]
     # TUTAR DILIMI: dusuk / orta / yuksek (kolon ozetindeki ortanca ve %95'lik deger) ve yuvarlak tutar
     tutar_dilim = []
     for k in [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]:

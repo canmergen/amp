@@ -685,6 +685,8 @@ SAYFA_BILGISI = (
      "hem giden hem gelen işlem olan gün sayısı, «Karşı taraf» ekinde yeni karşı taraflarla toplam da hesaplanır. "
      "«Tutar dağılımı» eki ortanca, %90'lık değer, en çok tekrar eden tutar ve tekrar sayısını yazar. «Son işlemler» "
      "eki kimliğin son 5, 10 ve 20 işlemini gün sayısına bakmadan özetler ve saat taşıyan bir tarih kolonu ister. "
+     "«Açıklama metni» eki serbest metin kolonunda yazılmış açıklama sayısını, farklı açıklama sayısını, en çok tekrar eden "
+     "açıklamanın tekrar sayısını ve rakam içeren açıklama sayısını yazar. Açıklamanın kendisi tabloya yazılmaz. "
      "Temel kapsamda bu yeni ekler kendiliğinden "
      "alınmaz, satırına tıklayınca alınır); 5.3 Sade Veri Seti («Sade Tabloyu Oluştur»: Kolon seçimi, hazırlık "
      "adımları ve özetleme uygulanmış tablo yeni bir veri seti olarak yazılır; oluşunca «Sekmesine Git» düğmesi sade "

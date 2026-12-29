@@ -1639,6 +1639,10 @@ GİRDİ
                karsi gönderen / alıcı biçiminde yazılmış olmalı).
                DAĞILIM ölçüleri (kolon: tutar): "medyan" (ortanca), "y25", "y75", "y90" (yüzdelik değerler),
                "tk_enb" (en çok tekrar eden tutarın kaç kez geçtiği), "tk_deger" (o tutarın kendisi).
+               METİN ölçüleri (kolon: serbest metin / açıklama kolonu; metnin kendisi baz tabloya yazılmaz, büyük / küçük harf
+               ve noktalama ayrılmaz, boş açıklama sayılmaz): "mt_dolu" (yazılmış açıklama sayısı), "mt_tekil" (farklı
+               açıklama sayısı), "mt_tekrar" (en çok tekrar eden açıklamanın kaç kez geçtiği), "mt_rakam" (içinde rakam
+               geçen açıklama sayısı).
       son_islem: gün sayısından bağımsız «son N işlem» penceresi istersen yaz (olay tarihi gün içermeli):
                {"adetler": [5, 10, 20], "islevler": ["toplam", "enb", "ilk", "kt_say"]}. Bu pencerede yalnız
                toplam, ortalama, enb, enk, std, ilk, gun, kt_say, medyan ve yüzdelikler hesaplanır; dilimsiz ve

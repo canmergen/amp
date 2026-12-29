@@ -8270,3 +8270,19 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Değişken sayısı** (uydurma tabloda). Temel 2.333 → 2.345, Geniş 7.558 → 7.840, Tam 17.636 → 17.998. Sınır 20.000.
 - **Büyük tabloda maliyet.** Ortanca ve yüzdelik kesin hesaptır: Spark her kimlik için değerleri bellekte tutar. Toplam ve adetten ağırdır. Son N işlem ve tekrar ölçüleri iç sorguya birer sıralama daha ekler. İş ağırlaşırsa önce `@dagilim`, sonra `@sonislem` kapatılır.
 - **Canlıda denenmedi.**
+
+## Baz tablo: açıklama metni ölçüleri (yazılmış, farklı, en çok tekrar eden, rakam içeren)
+
+- **Ne eklendi** (`degisken_uretim.MT_ISLEVLER`, `ozet_aday` `@metin`, `METIN_ISLEVLERI`). Serbest metin (açıklama) kolonu için dört sayı. Yazılmış açıklama sayısı (`mt_dolu`, kod `MTDL`). Farklı açıklama sayısı (`mt_tekil`, `MTFS`). En çok tekrar eden açıklamanın tekrar sayısı (`mt_tekrar`, `MTTK`). İçinde rakam geçen açıklama sayısı (`mt_rakam`, `MTRK`). Adayda «Açıklama metni» satırıyla gelir.
+- **Açıklamanın kendisi yazılmaz.** Baz tabloya yalnız sayılar girer. «En çok tekrar eden açıklamanın metni» bilerek üretilmedi: Açıklama kişisel veri taşıyabilir.
+- **Sade hal.** Açıklamalar karşılaştırılmadan önce sadeleştirilir: Büyük harf, Türkçe harfler sade, noktalama boşluk, sözcük arası tek boşluk, baştaki ve sondaki boşluk atılır. «Kira ödemesi», «KİRA ÖDEMESİ.» ve « kira  odemesi » aynı açıklamadır. Konu çıkarımındaki kuralın aynısıdır (`_metin_sql`, `_Hazirlik.mt`).
+- **Boş açıklama.** Boş değer, boş metin, yalnız boşluk ve yalnız noktalama olan açıklama sayılmaz. `dolu` ölçüsünden farkı budur: `dolu` yalnız boş değere bakar, boş metni dolu sayar. Boş açıklamalı işlem sayısı ayrıca yazılmaz: İşlem sayısı eksi yazılmış açıklama sayısıdır, farklar model akışında üretilir.
+- **Nasıl hesaplanır.** En alttaki iç sorguda kolon başına iki yardımcı kolon: `AMP_MT_n` (sade hal, boşsa boş) ve `AMP_MR_n` (rakam varsa 1). Spark'ta `AMP_MT_n` metnin kendisi değil 64 bitlik özetidir (`XXHASH64`): Pencere işlevi metne göre değil sayıya göre sıralar. Ara katmanda kimlik ve açıklama başına işlem sayısı (`AMP_TM_n`). Farklı açıklama sayısı Spark'ta farklı sayımı olmadan bulunur: Her satır, açıklamasının tekrar sayısının tersi kadar sayılır (karşı taraf sayısındaki yöntem). Öteki veri tabanlarında `COUNT(DISTINCT ...)`.
+- **Konu çıkarımından bağımsız.** Kolonun konuları çıkarılmamış olsa da satır gelir. Başka bir kolonun metnini içinde taşıyan kolon (kopya) alınmaz. En çok 3 metin kolonu (`METIN_KOLON_EN_COK`).
+- **Kapsam.** Genelde ve yön dilimlerinde hesaplanır, öteki dilimlerle çarpılmaz (`YALNIZ_GENEL`). Son N işlem, önceki dönem ve seri pencerelerinde üretilmez. Temel kapsamda kendiliğinden alınmaz.
+- **Baz denetim.** Dört ölçü de sayaçtır: Pencere büyüdükçe ve süzgeç kalkınca azalmaz (`baz_denetim.SAYAC`).
+- **Sınama** (uydurma veri, yerel Spark, katı kip açık). Açıklamaların yazımı bilerek çeşitlendirildi: Büyük harf ve nokta, Türkçe harf, çift boşluk, sekme, yalnız boşluk, yalnız noktalama, boş değer. 160 değişkenin hepsinde Spark SQL = bağımsız hesap = pandas yolu. 24 denetim (`metin_olcu_test.py`, depoda değil).
+- **Değişken sayısı** (uydurma tabloda, tek metin kolonu). Temel 2.345 (değişmedi), Geniş 7.840 → 8.000, Tam 17.998 → 18.158. Sınır 20.000.
+- **Yapılmayanlar.** Açıklama uzunluğu ve sözcük sayısı (istenmedi). Rakamın ne olduğu ayrılmaz: Tutar, tarih, fatura numarası aynı sayılır.
+- **Canlıda denenmedi.**
+
