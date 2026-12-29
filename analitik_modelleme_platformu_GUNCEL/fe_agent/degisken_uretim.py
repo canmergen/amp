@@ -786,6 +786,8 @@ def _saat_sql(kolon, vt):
         return "TO_NUMBER(TO_CHAR(%s, 'HH24'))" % kolon
     if vt in D._UST:
         return "DATEPART(HOUR, %s)" % kolon
+    if vt == "Spark":
+        return "HOUR(%s)" % kolon
     return "EXTRACT(HOUR FROM %s)" % kolon
 
 
@@ -1002,7 +1004,7 @@ def _kaynak_sql(adim, kaynak_sql, vt):
 def _ay_gunu_sql(kolon, bicim, vt):
     """Tarihin AYIN KACINCI GUNU oldugu (1 - 31)."""
     if bicim == "tarih":
-        return ("DAY(%s)" if vt in D._UST else "EXTRACT(DAY FROM %s)") % kolon
+        return ("DAY(%s)" if vt in D._YIL_AY_GUN else "EXTRACT(DAY FROM %s)") % kolon
     return "(%s - FLOOR(%s / 100) * 100)" % (kolon, kolon)
 
 
@@ -1176,9 +1178,13 @@ def ifade(adim, o, vt, adet=""):
 
 
 def sql(adim, kaynak_sql, vt, girinti=0):
+    """Ozetleme sorgusu. adim["_parca"] = (bas, bit) verilirse yalniz o araliktaki degiskenler (ve onlarin ara kolonlari)
+    yazilir: cok degiskenli ozetleme parcalar halinde calistirilip anahtarda birlestirilir (sade_ozet.is_ayari)."""
     bos = "  " * girinti
     secim = ["%s  K.%s" % (bos, D._guvenli(k)) for k in adim["anahtar"]]
     liste, ara, adetler = ozellikler(adim), {}, {}
+    if adim.get("_parca"):
+        liste = liste[int(adim["_parca"][0]):int(adim["_parca"][1])]
     for o in liste:
         if o.get("ara") and o["ara"] not in ara:
             ara[o["ara"]] = _ara_sql(adim, o, vt)
@@ -1201,6 +1207,32 @@ def sql(adim, kaynak_sql, vt, girinti=0):
         ic = "(SELECT K.*, %s FROM %s K)" % (", ".join("%s AS %s" % (v, k) for k, v in ara.items()), ic)
     return "%sSELECT\n%s\n%sFROM %s K\n%sGROUP BY %s" % (bos, ",\n".join(secim), bos, ic, bos,
                                                         ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]))
+
+
+def parca_sinirlari(adim, vt, en_cok_degisken, en_cok_karakter):
+    """Cok degiskenli ozetlemenin parca sinirlari [(bas, bit)]: parca basina en cok en_cok_degisken degisken VE yaklasik
+    en_cok_karakter karakterlik ifade (ara kolonlar dahil). Degisken sayisi tek basina yetmez: karsi taraf ve gunluk
+    olculerin ifadeleri uzundur, ayni sayida degisken tasiyan iki parcanin agirligi kat kat farkli olabilir.
+    Sinirlar sql(dict(adim, _parca=...)) ile kullanilir. Sigiyorsa tek parca doner."""
+    liste, sinirlar, bas, boy, ara = ozellikler(adim), [], 0, 0, set()
+    for i, o in enumerate(liste):
+        uz = len(ifade(adim, o, vt, KT_ADET_ON_EKI + "000")) + len(o["ad"]) + 8
+        ekler = []
+        if o.get("ara"):
+            ekler.append((o["ara"], None))
+        if vt == "Spark" and o["islev"] in KT_SAYIM:
+            ekler.append((_kt_adet_arasi(adim, o, vt), True))
+        for anahtar, hazir in ekler:
+            if anahtar not in ara:
+                uz += len(anahtar if hazir else _ara_sql(adim, o, vt)) + 16
+        if i > bas and (i - bas >= en_cok_degisken or boy + uz > en_cok_karakter):
+            sinirlar.append((bas, i))
+            bas, boy, ara = i, 0, set()
+            uz = len(ifade(adim, o, vt, KT_ADET_ON_EKI + "000")) + len(o["ad"]) + 8 + sum(len(a_ if h_ else _ara_sql(adim, o, vt)) + 16 for a_, h_ in ekler)
+        boy += uz
+        ara.update(a_ for a_, _h in ekler)
+    sinirlar.append((bas, len(liste)))
+    return sinirlar
 
 
 def en_genis_gun(adim):
@@ -1406,13 +1438,27 @@ class _Hazirlik(object):
         return self._kosul[imza]
 
 
+PANDAS_PARCA = 400          # pandas yolunda bir seferde toplanan degisken sayisi
+
+
 def pandas(df, adim):
     import pandas as pd
     h = _Hazirlik(df, adim)
     gecici, islevler, sayisal = {}, {}, {}
     liste = ozellikler(adim)
     ara, sifirla, oranlar = _ara_pandas(df, adim, h, liste, sayisal), [], []
+    parcalar = []
+
+    def topla():
+        # ARA TOPLAMA: satir duzeyindeki gecici kolonlar PANDAS_PARCA degiskende bir toplanir ve birakilir. Hepsi birden
+        # tutulursa bellek satir x degisken kadar buyur (30 bin satir, 3.400 degiskende 3 GB oluyordu).
+        if gecici:
+            tablo_ = pd.concat([df[adim["anahtar"]], pd.DataFrame(gecici, index=df.index)], axis=1)
+            parcalar.append(tablo_.groupby(adim["anahtar"], dropna=False, sort=False).agg(islevler))
+            gecici.clear(); islevler.clear()
     for o in liste:
+        if len(gecici) >= PANDAS_PARCA:
+            topla()
         islev, kolon, ad, m = o["islev"], o["kolon"], o["ad"], h.kosul(o["dilimler"], o["p"])
         if islev in KT_ISLEVLER:
             karsi = h.karsi()[0]
@@ -1470,8 +1516,11 @@ def pandas(df, adim):
             else:
                 gecici[ad] = c.where(m)
                 islevler[ad] = {"toplam": "sum", "ortalama": "mean", "enk": "min", "enb": "max", "tekil": "nunique"}[islev]
-    tablo = pd.concat([df[adim["anahtar"]], pd.DataFrame(gecici, index=df.index)], axis=1)
-    sonuc = tablo.groupby(adim["anahtar"], dropna=False, sort=False).agg(islevler).reset_index()
+    topla()
+    if not parcalar:            # (hic degisken yok: yalniz anahtar birlesimleri)
+        parcalar.append(df[adim["anahtar"]].groupby(adim["anahtar"], dropna=False, sort=False).size().to_frame("AMP_N_").drop(columns=["AMP_N_"]))
+    # (her parca ayni satirlari ayni anahtarla, ayni sirayla toplar: kimlikler parcalarda ayni siradadir)
+    sonuc = (parcalar[0] if len(parcalar) == 1 else pd.concat(parcalar, axis=1)).reset_index()
     if sifirla:                 # karsi tarafi olmayan kimlikte en yogun karsi taraf degeri 0 (SQL: COALESCE)
         sonuc[sifirla] = sonuc[sifirla].fillna(0)
     if oranlar:

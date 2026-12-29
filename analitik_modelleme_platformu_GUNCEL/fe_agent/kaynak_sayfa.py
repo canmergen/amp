@@ -638,7 +638,7 @@ def sonraki_adim(x, sayfadakiler=()):
         return c("Bu aşama isteğe bağlıdır: Dil modeline yorumlatabilir ya da doğrudan bloğun sonundaki «Onayla»ya basabilirsiniz.", "Onaya Git", tur="onay", blok="yorum")
     if bo.get("tanim") not in ("onay", "gec"):
         if eksik:
-            return c("%d kolonun açıklaması eksik. Tamamlayıp «Onayla»ya, sonra tamamlamak için «Şimdilik Geç»e basın." % eksik, "Onaya Git", tur="onay", blok="tanim")
+            return c("%d kolonun açıklaması eksik: Tamamlayıp «Onayla»ya basın. Sonra tamamlayacaksanız «Şimdilik Geç»e basın." % eksik, "Onaya Git", tur="onay", blok="tanim")
         return c("Açıklamalar tamam: Tanımlar bloğunun sonundaki «Onayla»ya basın.", "Onaya Git", tur="onay", blok="tanim")
     if not sade.get("olur"):
         return c("", "")

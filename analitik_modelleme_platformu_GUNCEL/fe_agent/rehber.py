@@ -651,16 +651,20 @@ SAYFA_BILGISI = (
      "kendi yorumunu ekler; blok yorum yazılmadan da onaylanır). Blok 4 Tanımlar: 4.1 Tablo Açıklaması, 4.2 Kolon "
      "Açıklamaları (dil modeli önerir, kullanıcı düzeltir ve onaylar). Blok 5 Düzenleme: 5.1 Kimlik İçi Profil (tekil "
      "kimlik başına kaç satır olduğu ve hangi kolonların kimlik içinde değiştiği ölçülür); 5.2 Kimlik Başına Özetleme "
-     "(tablo tekil kimlik başına tek satıra indirilir: kod her kolondan ne üretileceğini önerir, «Kapsam» çipi değişken "
+     "(tablo tekil kimlik başına tek satıra indirilir: Kod her kolondan ne üretileceğini önerir, «Kapsam» çipi değişken "
      "sayısını belirler, kolon «Alınsın / Alınmasın» ile alınır ya da çıkarılır, «Uygula» yürürlüğe alır; açıklama "
      "metni kolonunun satırındaki «Konuları Çıkar» hazır sözlükle, «Dil Modeline Çıkart» dil modeliyle konuları "
-     "çıkarır ve her konu ayrı değişken olur); 5.3 Sade Veri Seti («Sade Tabloyu Oluştur»: kolon seçimi, hazırlık "
+     "çıkarır ve her konu ayrı değişken olur; tablonun sonundaki «Kodun eki» satırları yön, karşı taraf, günün saati, "
+     "hafta sonu, tatil ve bayram, ayın günü, haftanın günü, günlük yoğunluk, tutar dilimi ve iki tarafta aynı değer "
+     "değişkenlerini açıp kapatır); 5.3 Sade Veri Seti («Sade Tabloyu Oluştur»: Kolon seçimi, hazırlık "
      "adımları ve özetleme uygulanmış tablo yeni bir veri seti olarak yazılır; oluşunca «Sekmesine Git» düğmesi sade "
      "tabloya götürür); 5.4 Dil Modelinin Düzenleme Önerisi (isteğe bağlı). Blok 6 Örneklem: 6.1 Strateji, 6.2 Veri "
      "Seti, 6.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
      "saklanır. Tek tabloyla çalışılıyorsa sade tablonun sekmesindeki «Baz Tabloya Git» ile «Birleştirme» sekmesine "
      "geçilir ve «Baz Tabloyu Oluştur» sade tabloyu baz tablo olarak yazar. Birden çok tablo «Birleştirme» sekmesinde "
-     "adım adım birleştirilir.", "calisma"),
+     "adım adım birleştirilir. Her tablonun başında, «Aşamalar» satırının altında «Sıradaki adım» satırı durur: "
+     "Tablonun o anki durumuna göre ne yapılacağını tek cümleyle söyler, yanındaki düğme o bölüme ya da onay "
+     "çubuğuna götürür. Satırı izleyen kullanıcı baz tabloya kadar başka yere bakmadan ilerler.", "calisma"),
     ("Başka tablodan kolon: eşleşmeyen satır, ne zaman uygulanır, yön önerisi; Birleştirme tabloyu hazırlanmış haliyle okur",
      "baska tablodan kolon al eslesmeyen satir karsiligi olmayan bos kalsin tablodan cikarilsin ortak kimlik inner join ne zaman uygulanir yon onerisi satirlari belirlesin hedef baska tabloda hazirlik adimlari birlestirme yeni kolon filtre",
      "Hazırlık adımlarındaki «Başka tablodan kolon» adımı bir TARİFTİR: kaynak veri seti değişmez; adım kolon özeti hesaplanırken, "
@@ -787,7 +791,7 @@ SAYFA_BILGISI = (
      "Kolonlar» hangi kolonların listeleneceğini seçer. Neyin «belirgin» sayıldığı (eşikler) başlık cümlesinin ipucunda yazar.", "calisma"),
     ("Dil modelinin tablo yorumu: tablonun tamamı, Kolonlar Arası Bulgular, düzenleme ve kendi yorumunuz",
      "dil modelinin yorumu tablo yorumu kolonlar arasi bulgular iliski birebir ayni deger belirliyor iceriyor dayanak kapsam tablonun tamami tablonun tamaminda say secilen satirlar az satir kanit tahmin gereksiz kolon duzenle elle duzenlendi dil modelininkine don cikar geri al sizin yorumunuz yorum ekle duzeltme kesin bilgi henuz okumadi",
-     "«Dil Modelinin Yorumu» bloğu (3. blok, kolon özetinden sonra) tablonun TAMAMINA dayanır: dil modeline giden bütün kolon sayıları (boş "
+     "«Dil Modelinin Yorumu» bloğu (3. blok, kolon özetinden sonra) tablonun TAMAMINA dayanır: Dil modeline giden bütün kolon sayıları (boş "
      "oranı, farklı değer sayısı, değerlerin satır sayısı ve payı, sayı kolonlarının dağılımı, tarih aralığı) tablonun "
      "tamamından hesaplanan kolon özetinden gelir. Ekranda görülen ilk satırlar dil modeline yalnız örnek değer olarak verilir; "
      "onlardan sayı çıkarılmaz. Yalnız SON yorum saklanır ve gösterilir (yorumun tarihçesi yoktur; yenisi gelince eskisi düşer). Yorumun başındaki mavi çipte yazıldığı an, kolon özetinin dayanağı ve bakılan satırlar yazar. SATIR SEÇİMİ: yorum bloğundaki «Satır Seçimi» çipleriyle dil modelinin hangi satırlara bakacağı seçilir: «İlk Satırlar» (tablo taranmaz), «Rastgele: Hedef Oranında» (tablodan rastgele satırlar; hedefin değer payları tablodakiyle aynı tutulur), «Rastgele: Hedef, Dönem ve Segment Oranında» (her hedef, dönem ve segment bileşimi tablodaki payı kadar satır alır) ve «Tablonun Tamamı» (kolonlar arası bulguların hepsi tablonun tamamında sayılır; örnek değerler rastgele 1.000 satırdan gelir). «Satır Sayısı» 20 / 100 / 500 / 1.000 seçilir. Seçim hemen kaydedilir; yorum yalnız «Dil Modeline Yorumlat»a basınca yenilenir. Rastgele seçim ve tablonun tamamı tabloyu tarar (süresi tablonun büyüklüğüne bağlıdır; iş satırındaki «İptal» ile durdurulur); seçilen satırlar saklanmaz. Hedef kolonu seçilmemişse rastgele seçenekler kapalıdır (nedeni çipin üstüne gelince yazar). Kolon analizinin sayıları her seçenekte kolon özetindendir (tablonun tamamı). Rastgele seçimden sonra ikinci mavi çip oranın korunduğunu gösterir (hedefin tablodaki ve seçilen satırlardaki payı); bir kolonun ölçüsü örneklemden "

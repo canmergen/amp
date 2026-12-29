@@ -58,7 +58,23 @@ GEREKCE_EN_UZUN = 600
 SORU_EN_COK = 6
 SORU_EN_UZUN = 300
 ACIKLAMA_EN_UZUN = 220
-_CUMLE = re.compile(r"(?<=[.!?])\s+")
+_CUMLE_BOL = re.compile(r"(?<=[.!?])\s+")
+_KISALTMA = re.compile(r"(?:^|[\s(«\"'/])(?:ör|örn|vb|vs|bkz|yak|no|dr|sn|tic|ltd|şti|md)\.$", re.I)
+
+
+class _CUMLE(object):
+    """Metni cumlelere boler. Kisaltmadan («ör.», «vb.», «bkz.») sonra BOLMEZ: yoksa «(ör. 12 ve 15)» ikiye ayrilir,
+    sayili yarisi atilir ve yarim cumle («... (ör.») kalirdi."""
+
+    @staticmethod
+    def split(metin):
+        cikti = []
+        for parca in _CUMLE_BOL.split(metin):
+            if cikti and _KISALTMA.search(cikti[-1]):
+                cikti[-1] += " " + parca
+            else:
+                cikti.append(parca)
+        return cikti
 _TAM = re.compile(r"^\d+$")
 
 

@@ -337,6 +337,17 @@ HUKUMLER = {"farkli": "HER SATIRDA FARKLI (benzersiz)", "tekrar": "TEKRAR EDİYO
             "bos": "TAMAMI BOŞ", "belirsiz": "KESİN DEĞİL", "yok": "ölçüsü yok"}
 
 
+# Dil modeline hukumler BUYUK HARFLE verilir (gozden kacmasin). Yorumda aynen geri yazdiysa duz yaziya cevrilir.
+_HUKUM_DUZ = (("KESİN DEĞİL", "kesin değil"), ("HER SATIRDA FARKLI", "her satırda farklı"), ("TEKRAR EDİYOR", "tekrar ediyor"),
+              ("benzersiz DEĞİL", "benzersiz değil"), ("TEK DEĞERLİ", "tek değerli"), ("TAMAMI BOŞ", "tamamı boş"))
+
+
+def _hukum_duz(metin):
+    for buyuk, duz in _HUKUM_DUZ:
+        metin = metin.replace(buyuk, duz)
+    return metin
+
+
 def ozet_hukumleri(ozet, kolonlar, ayrinti=None):
     """Kolon ozetinden her kolonun HUKMU: {kolon: {"kod", "metin", "satir": dil modeline giden satir, "cok"}}. Butun
     sayilar ozetten; burada hesap yok, yalniz karsilastirma. kod: farkli (bos yok ve farkli deger sayisi = satir sayisi),
@@ -645,7 +656,7 @@ def hukum_suz(yorum, hukum, cok=()):
                         nedenler.append(n)
             else:
                 kalan.append(c.strip())
-        return " ".join(kalan)
+        return _hukum_duz(" ".join(kalan))
     temiz = dict(yorum)
     temiz["ozet"] = suz(yorum.get("ozet"))
     temiz["kolonlar"] = [x for x in ({"ad": o.get("ad"), "yorum": suz(o.get("yorum"), o.get("ad"))} for o in yorum.get("kolonlar") or []) if x["yorum"]]
@@ -857,7 +868,23 @@ def kullanici_bilgisi(t):
 
 
 _SAYI = re.compile(r"\d+(?:[.,]\d+)*")
-_CUMLE = re.compile(r"(?<=[.!?])\s+")
+_CUMLE_BOL = re.compile(r"(?<=[.!?])\s+")
+_KISALTMA = re.compile(r"(?:^|[\s(«\"'/])(?:ör|örn|vb|vs|bkz|yak|no|dr|sn|tic|ltd|şti|md)\.$", re.I)
+
+
+class _CUMLE(object):
+    """Metni cumlelere boler. Kisaltmadan («ör.», «vb.», «bkz.») sonra BOLMEZ: yoksa «(ör. 12 ve 15)» ikiye ayrilir,
+    sayili yarisi atilir ve yarim cumle («... (ör.») kalirdi."""
+
+    @staticmethod
+    def split(metin):
+        cikti = []
+        for parca in _CUMLE_BOL.split(metin):
+            if cikti and _KISALTMA.search(cikti[-1]):
+                cikti[-1] += " " + parca
+            else:
+                cikti.append(parca)
+        return cikti
 
 
 def sayi_kumesi(kaynak):

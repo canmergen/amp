@@ -286,6 +286,42 @@ def oku(sql, df, dosyalar):
     return parca.select(*[parca[dosya_kolon[c.lower()]].alias(c) for c in df.columns])
 
 
+def ozet_calistir(sql, ozet):
+    """Kimlik basina ozetlemenin sonucu (DataFrame). Tek sorgu oldugu gibi calisir. COK DEGISKENDE ozet["sorgular"] parca
+    sorgularidir (her biri ayni anahtarla, degiskenlerin bir bolumu): parcalar ayri toplanir ve ANAHTARDA birlestirilir.
+    - Her parca ayni satirlari ayni anahtarla topladigi icin anahtar birlesimleri parcalarda aynidir: birlestirme satir
+      eklemez, dusurmez. Anahtarda bos deger olabilir, bu yuzden eslesme bosu da esit sayar.
+    - Sonraki parcalarin anahtar kolonlari gecici adla okunur ve birlestirmeden sonra atilir.
+    - ozet["sabitle"] (cok fazla degisken; sade_ozet.SABITLE_ESIK): her parca hesaplaninca SABITLENIR (localCheckpoint:
+      sonuc yurutuculerde tutulur, plani kesilir). Boylece surucu ayni anda yalniz BIR parcanin ifadelerini tasir.
+      Sabitlenmeden tek planda birlestirildiginde butun ifadeler ayni anda bellekte kalir: yaklasik 11.000 degiskende yerel
+      Spark 3 GB ile dustu, sabitleyerek 2 GB ile calisti. Daha az degiskende sabitlenmez: plan kucuktur ve parca
+      sonuclarini yurutuculerde tutmaya gerek kalmaz."""
+    sorgular = [s_ for s_ in (ozet.get("sorgular") or []) if s_] or [ozet["sorgu"]]
+    if len(sorgular) == 1:
+        return sql.sql(sorgular[0])
+    kimlik = [str(k_).lower() for k_ in ozet.get("kimlik") or []]
+    sonuc = None
+    for i, sorgu in enumerate(sorgular):
+        parca = sql.sql(sorgu)
+        if ozet.get("sabitle") and hasattr(parca, "localCheckpoint"):
+            parca = parca.localCheckpoint(True)         # (parca simdi hesaplanir; donen tablo yalniz sonucu okur)
+        if sonuc is None:
+            sonuc = parca
+            continue
+        gecici = dict((c, "AMP_P%d_%d" % (i, j)) for j, c in enumerate(parca.columns) if c.lower() in kimlik)
+        if len(gecici) != len(kimlik):
+            raise RuntimeError("Özetlemenin %d. parçasında anahtar kolonları bulunamadı." % (i + 1))
+        parca = parca.toDF(*[gecici.get(c, c) for c in parca.columns])
+        var = dict((c.lower(), c) for c in sonuc.columns)
+        kosul = None
+        for c, g in gecici.items():
+            esit = sonuc[var[c.lower()]].eqNullSafe(parca[g])
+            kosul = esit if kosul is None else (kosul & esit)
+        sonuc = sonuc.join(parca, kosul, "inner").drop(*list(gecici.values()))
+    return sonuc
+
+
 def hedef_ekle(df, diger, tanim, diger_adi=""):
     """HEDEFI BASKA TABLODAN ALMA (kaynak_sayfa.hedef_ek): df'e, diger tablonun tanim["kolon"] kolonunu tanim["anahtar"]
     ([[df kolonu, diger kolonu], ...]) esleşmesiyle LEFT JOIN ile ekler (adi tanim["ad"]). df'in satir sayisi DEGISMEZ:
@@ -397,7 +433,7 @@ def recete_calistir():
                 suzulen = suzulen.dropDuplicates()
             sade = sec(suzulen)
             ozet = istek.get("ozet") if isinstance(istek.get("ozet"), dict) else None
-            if ozet and ozet.get("sorgu"):
+            if ozet and (ozet.get("sorgu") or ozet.get("sorgular")):
                 # KIMLIK BASINA OZETLEME (fe_agent/sade_ozet.py): sorgu, yeni kolonlari eklenmis / suzulmus / kolonlari secilmis
                 # veriyi gorunum adiyla okur; sonuc kimlik basina tek satirdir (anahtar + uretilen degiskenler)
                 sade.createOrReplaceTempView(str(ozet.get("gorunum") or "AMP_SADE_GIRDI"))
@@ -410,7 +446,9 @@ def recete_calistir():
                         sonuc["bolme"] = bolme_
                 except Exception:       # pylint: disable=broad-except
                     pass
-                sade = sql.sql(ozet["sorgu"])
+                sade = ozet_calistir(sql, ozet)
+                if len(ozet.get("sorgular") or []) > 1:
+                    sonuc["parca"] = len(ozet["sorgular"])
             if hedef_ek:
                 # HEDEF BASKA TABLODAN: en son adim (ozetleme varsa ondan sonra); satir sayisi degismez
                 if not hedef_girdi:

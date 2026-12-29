@@ -94,6 +94,9 @@ OZET_ANAHTAR_EN_COK = 12
 AD_EN_UZUN = 30
 SIRA_KOLONU = "SN__"
 _UST = ("SQLServer", "Synapse")
+# YEAR(x) / MONTH(x) / DAY(x) yazilan veri tabanlari. Spark da buradadir: EXTRACT(.. FROM ..) Spark'a 2.4 surumunde geldi,
+# bu uc islev 1.5'ten beri var (kumenin Spark surumu bilinmeden calisir).
+_YIL_AY_GUN = _UST + ("Spark",)
 _KOLON_ADI = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,29}$")
 _SAYI = re.compile(r"^-?\d+(\.\d+)?$")
 _TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
@@ -317,10 +320,10 @@ def _turet_sql(t, vt, takma="T"):
     if t["tur"] == "donem":
         if t.get("duzey") == "gun":
             if t["bicim"] == "tarih":
-                return ("(YEAR(%s) * 10000 + MONTH(%s) * 100 + DAY(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 10000 + EXTRACT(MONTH FROM %s) * 100 + EXTRACT(DAY FROM %s))") % (c, c, c)
+                return ("(YEAR(%s) * 10000 + MONTH(%s) * 100 + DAY(%s))" if vt in _YIL_AY_GUN else "(EXTRACT(YEAR FROM %s) * 10000 + EXTRACT(MONTH FROM %s) * 100 + EXTRACT(DAY FROM %s))") % (c, c, c)
             return c
         if t["bicim"] == "tarih":
-            return ("(YEAR(%s) * 100 + MONTH(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 100 + EXTRACT(MONTH FROM %s))") % (c, c)
+            return ("(YEAR(%s) * 100 + MONTH(%s))" if vt in _YIL_AY_GUN else "(EXTRACT(YEAR FROM %s) * 100 + EXTRACT(MONTH FROM %s))") % (c, c)
         return "FLOOR(%s / 100)" % c
     if t["tur"] == "segment":
         return "CASE %s ELSE %s END" % (" ".join("WHEN %s THEN %s" % (_kosul_sql(k, vt, takma), _sql_deger(k["ad"], "metin", vt)) for k in t["kurallar"]),
@@ -816,7 +819,7 @@ def ozetle_cikti(adim):
 def _ay_sql(kolon, bicim, vt):
     """Kolonun AY SIRASI (yil * 12 + ay) ifadesi."""
     if bicim == "tarih":
-        return ("(YEAR(%s) * 12 + MONTH(%s))" if vt in _UST else "(EXTRACT(YEAR FROM %s) * 12 + EXTRACT(MONTH FROM %s))") % (kolon, kolon)
+        return ("(YEAR(%s) * 12 + MONTH(%s))" if vt in _YIL_AY_GUN else "(EXTRACT(YEAR FROM %s) * 12 + EXTRACT(MONTH FROM %s))") % (kolon, kolon)
     ya = "FLOOR(%s / 100)" % kolon if bicim == "yyyymmdd" else kolon
     return "(FLOOR(%s / 100) * 12 + (%s - FLOOR(%s / 100) * 100))" % (ya, ya, ya)
 
@@ -854,7 +857,7 @@ def _gun_sql(kolon, bicim, vt, sonu=False):
         m = "(%s - FLOOR(%s / 100) * 100%s)" % (kolon, kolon, " + 1" if sonu else "")      # (13. ay: formul ertesi yilin ocagini verir)
         d, sonu = "1", False
     elif bicim == "tarih":
-        y, m, d = [(("%s(%%s)" % ad) if vt in _UST else ("EXTRACT(%s FROM %%s)" % ad)) % kolon for ad in ("YEAR", "MONTH", "DAY")]
+        y, m, d = [(("%s(%%s)" % ad) if vt in _YIL_AY_GUN else ("EXTRACT(%s FROM %%s)" % ad)) % kolon for ad in ("YEAR", "MONTH", "DAY")]
     else:
         y = "FLOOR(%s / 10000)" % kolon
         m = "(FLOOR(%s / 100) - FLOOR(%s / 10000) * 100)" % (kolon, kolon)
@@ -873,6 +876,8 @@ def _gun_ici_sn_sql(kolon, vt):
         k = "CAST(%s AS DATETIME2)" % kolon
         return "(DATEPART(HOUR, %s) * 3600 + DATEPART(MINUTE, %s) * 60 + DATEPART(SECOND, %s))" % (k, k, k)
     k = "CAST(%s AS TIMESTAMP)" % kolon
+    if vt == "Spark":
+        return "(HOUR(%s) * 3600 + MINUTE(%s) * 60 + SECOND(%s))" % (k, k, k)
     return "(EXTRACT(HOUR FROM %s) * 3600 + EXTRACT(MINUTE FROM %s) * 60 + FLOOR(EXTRACT(SECOND FROM %s)))" % (k, k, k)
 
 

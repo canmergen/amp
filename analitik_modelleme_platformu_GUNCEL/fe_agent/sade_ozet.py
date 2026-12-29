@@ -28,12 +28,20 @@ import time
 
 from fe_agent import adim_birlestirme as B
 from fe_agent import adim_donusum as donusum
-from fe_agent import baz_oneri, kimlik_profil
+from fe_agent import baz_oneri, degisken_uretim, kimlik_profil
 from fe_agent import kaynak_sayfa as ks
 from fe_agent.akis_durum import AdimHatasi
 
 BOLME_SATIR = 1000000            # ozetleme isinde karistirma bolmesi basina dusmesi istenen satir sayisi
 BOLME_EN_COK = 4000
+# COK DEGISKEN: tek sorguda en cok bu kadar degisken uretilir. Fazlasi parcalara bolunur, her parca ayri toplanir ve
+# sonuclar anahtarda birlestirilir (ornek_spark.ozet_calistir). Iki neden (yerel Spark olcumleri, 3 milyon satir):
+# - HIZ: 3.400 degiskenli tek sorgu 955 sn, ayni is 1.200'luk uc parcada 473 sn surdu (700 degiskenli sorguda parcalamanin
+#   yarari yok: 88 sn / 90 sn). Sorgu buyudukce degisken basina sure artiyor.
+# - BELLEK: yaklasik 11.000 degiskenli tek sorgu 3 GB bellekle gorev sirasinda dustu.
+PARCA_EN_COK = 1200
+SABITLE_ESIK = 4000             # toplam degisken bundan coksa parcalar hesaplaninca sabitlenir (bkz. ornek_spark.ozet_calistir)
+PARCA_KARAKTER = 700000         # parca basina yaklasik ifade uzunlugu (degisken sayisi tek basina agirligi gostermez)
 GORUNUM = "AMP_SADE_GIRDI"       # ozetleme sorgusunun okudugu gorunum: yeni kolonlari eklenmis, suzulmus, kolonlari secilmis tablo
 NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
@@ -83,7 +91,7 @@ def kayitli(t):
 
 
 def is_ayari(veri, tablo):
-    """Sade tablo isine giden ozetleme ayari: {"sorgu": Spark SQL, "gorunum", "kimlik": anahtar kolonlar, "adim": govde
+    """Sade tablo isine giden ozetleme ayari: {"sorgu": Spark SQL (cok degiskende bos; o zaman "sorgular": parca sorgulari), "gorunum", "kimlik": anahtar kolonlar, "adim": govde
     (is okumaz; is bitince degisken aciklamalari bundan yazilir)} | None (ozetleme yok). Tablo degismis ve adim artik dogrulanmiyorsa AdimHatasi (nedeni kullaniciya gider)."""
     k = kayitli(ks._tablo(veri, tablo))
     if not k:
@@ -93,8 +101,15 @@ def is_ayari(veri, tablo):
     # bolme: karistirmanin bolme sayisi icin oneri (kolon ozetindeki satir sayisindan; bolme basina yaklasik BOLME_SATIR satir).
     # Is, kumenin ayari bundan KUCUKSE yukseltir (buyuk tabloda bolme basina dusen satir ve bellek azalir).
     satir = int(((ks._tablo(veri, tablo).get("ozet") or {}).get("satir")) or 0)
-    return {"sorgu": B.adim_sql(tek, a, 0, "Spark"), "gorunum": GORUNUM, "kimlik": list(a["anahtar"]), "adim": copy.deepcopy(k["adim"]),
-            "bolme": min(BOLME_EN_COK, satir // BOLME_SATIR)}
+    cikti = {"gorunum": GORUNUM, "kimlik": list(a["anahtar"]), "adim": copy.deepcopy(k["adim"]), "bolme": min(BOLME_EN_COK, satir // BOLME_SATIR)}
+    sinirlar = degisken_uretim.parca_sinirlari(a, "Spark", PARCA_EN_COK, PARCA_KARAKTER) if a.get("tarif") else [(0, 0)]
+    if len(sinirlar) > 1:
+        cikti["sorgu"], cikti["sorgular"] = "", [B.adim_sql(tek, dict(a, _parca=list(s_)), 0, "Spark") for s_ in sinirlar]
+        cikti["sabitle"] = sinirlar[-1][1] > SABITLE_ESIK
+    else:
+        cikti["sorgu"] = B.adim_sql(tek, a, 0, "Spark")
+    return cikti
+
 
 
 def degiskenler(veri, tablo, govde=None):

@@ -416,7 +416,7 @@ def kur(klasor, veri, tablo):
             s.update(metin="Değişken üretilmez", neden="Kolon tümüyle boş")
         elif x["sinif"] == "sabit":
             kisisel = o.get("metin_turu") == "kisisel"
-            s.update(degisir=True, metin="Anahtara eklenir: sade tabloda olduğu gibi taşınır" + (". Pencerelerin referans tarihi" if ad == ref_kolon else ""))
+            s.update(degisir=True, metin="Anahtara eklenir: Sade tabloda olduğu gibi taşınır" + (". Pencerelerin referans tarihi" if ad == ref_kolon else ""))
             if ad in alinan:
                 s["durum"] = "alindi"
             elif ad in istenen:
@@ -626,7 +626,7 @@ def hesapla(durum, tablo):
     kayit = baz_oneri.isle(klasor, tek, {"adimlar": [ham]}, [], GEREKCE)["adimlar"][0]
     kayit["gerekce"] = GEREKCE
     if kayit.get("gecerli") and int(kayit.get("degisken") or 0) > COK_DEGISKEN:        # (ayri alan: "uyari" hedef sizintisi icindir)
-        kayit["agir"] = ("%s değişken üretilecek: Sorgu ağırlaşır ve tablo çok geniş olur. Büyük tabloda önce Temel ya da Geniş kapsamla deneyin."
+        kayit["agir"] = ("%s değişken üretilecek: Tablo çok geniş olur ve özetleme uzun sürer. Büyük tabloda önce Temel ya da Geniş kapsamla deneyin."
                          % _tr_sayi(int(kayit["degisken"])))
     if kayit.get("gecerli"):
         try:
