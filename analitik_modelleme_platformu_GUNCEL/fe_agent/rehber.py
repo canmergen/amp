@@ -662,7 +662,7 @@ SAYFA_BILGISI = (
      "Seti, 6.3 Örneklemin Kolon Özeti. Sade veri seti ve örneklem dışında hiçbir bölüm yeni veri yazmaz; tanımlar "
      "saklanır. Tek tabloyla çalışılıyorsa sade tablonun sekmesindeki «Baz Tabloya Git» ile «Birleştirme» sekmesine "
      "geçilir ve «Baz Tabloyu Oluştur» sade tabloyu baz tablo olarak yazar. Birden çok tablo «Birleştirme» sekmesinde "
-     "adım adım birleştirilir. Her tablonun başında, «Aşamalar» satırının altında «Sıradaki adım» satırı durur: "
+     "adım adım birleştirilir. Her tablonun başında, numaralı adım çizgisinin altında «Sıradaki adım» satırı durur: "
      "Tablonun o anki durumuna göre ne yapılacağını tek cümleyle söyler, yanındaki düğme o bölüme ya da onay "
      "çubuğuna götürür. Satırı izleyen kullanıcı baz tabloya kadar başka yere bakmadan ilerler.", "calisma"),
     ("Başka tablodan kolon: eşleşmeyen satır, ne zaman uygulanır, yön önerisi; Birleştirme tabloyu hazırlanmış haliyle okur",
@@ -757,12 +757,12 @@ SAYFA_BILGISI = (
     ("Kaynak Tablolar'da neredeyim, neye basacağım: Aşamalar, Sırada, Onayla, Onayı Geri Al",
      "neye basacagim nasil onaylayacagim nerede kaldim hangi asamadayim asamalar sirada onaylandi grilesti gri blok onayi geri al yeniden bakmak tekrar bak simdilik gec kapali blok ui karisik ne yapmam lazim",
      "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Dil Modelinin Yorumu, 4 Tanımlar, 5 Düzenleme, 6 Örneklem. Tablonun "
-     "en üstündeki «Aşamalar» satırı her bloğu durumuyla gösterir; çipe basınca o bloğa gidilir. Sarı «Sırada»: şimdi o bloktasınız; "
-     "başlığında da sarı «Sırada» yazar ve sonundaki «Onayla» düğmesi dolu renklidir, basılacak düğme odur. «Onayla»ya basınca blok "
+     "en üstündeki adım çizgisi her bloğu numaralı bir yuvarlakla gösterir; adıma basınca o bloğa gidilir. Yuvarlağın rengi durumdur: yeşil onaylandı, sarı sizde, gri kapalı. Sarı ve kalın yazılı adım: şimdi o bloktasınız; "
+     "bloğun başlığında sarı «Sırada» yazar ve sonundaki «Onayla» düğmesi dolu renklidir, basılacak düğme odur. «Onayla»ya basınca blok "
      "bitti sayılır: başlığı koyu gri olur, içi solar, başlığında yeşil «Onaylandı» yazar ve sıradaki blok açılır. Onaylanan blok "
      "fare üzerine gelince de gri kalır; içindekiler yine okunur ve tıklanır. Onayı geri almak için bloğun sonundaki «Onayı "
      "Geri Al»a basın: blok yeniden «Sırada» olur, sonraki bloklar kapanır. «Şimdilik Geç» onay değildir: sonraki bloğu açar ama blok "
-     "grileşmez ve «Aşamalar»da sarı «Geçildi» görünür; dönüp onaylamanız gerekir. Gri «Kapalı»: önceki blok onaylanınca açılır. "
+     "grileşmez ve adım çizgisinde sarı kalır (ipucunda «Geçildi» yazar); dönüp onaylamanız gerekir. Gri adım: önceki blok onaylanınca açılır. "
      "Yapılandırma onaylandıktan sonra tekil kimlik, hedef, dönem ya da segment seçimi değişirse onay düşer. Sonraki bloklar kapanmaz, "
      "hesaplanan kolon özeti görünür kalır. Başlıkta ve onay çubuğunda sarı «Roller değişti: Yeniden onaylayın» yazar. Seçimi gözden "
      "geçirip «Onayla»ya basın.", "calisma"),

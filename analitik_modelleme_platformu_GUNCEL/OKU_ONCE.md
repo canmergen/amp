@@ -8134,4 +8134,4 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Adım çizgisi** (`app.js blokOnayCiz`, `style.css .kts-asama`). «Aşamalar» satırı numaralı yuvarlaklar ve aşama adlarından oluşan tek çizgidir. Renk durumu söyler: Yeşil onaylandı, sarı sizde, gri kapalı. Durumun sözü ipucundadır ve ekran okuyucu için gizli yazıda durur. Aşamaya tıklayınca o bloğa gidilir.
 - **Sınama.** Ekran sınamaları yerel sunucuda çalıştırıldı (aday, sade, soy, zincir, sıradaki adım, form, akış, geniş tablo). Sayfada 45 karakterden uzun görünen sabit açıklama sayısı 23'ten 3'e indi, kalan üçü hesaplanan durum satırıdır.
 - **Canlıda denenmedi.**
-- **Kod.** `webapp/app.js`, `webapp/style.css`, `fe_agent/kaynak_sayfa.py`.
+- **Kod.** `webapp/app.js`, `webapp/style.css`, `fe_agent/kaynak_sayfa.py`, `fe_agent/rehber.py` (asistanın sayfa anlatımı).

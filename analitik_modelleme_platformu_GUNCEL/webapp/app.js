@@ -28876,7 +28876,7 @@ function kaynakSayfasiAc(alan, kart) {
        Onay bilgisi göndermeyen sunucuda (blok_onay yok) çubuklar görünmez ve bloklar kapatılmaz. */
     /* NEREDEYİM: onaylanan blok «bitti» diye GRİLEŞİR (başlığı koyu gri, içi soluk ve renksiz; fare üzerine gelince de açılmaz)
        ve başlığında yeşil «Onaylandı» yazar. Sırası gelen ilk blok «Sırada»dır: başlığında sarı
-       çip, «Onayla» düğmesi dolu renkle. Tablonun üstündeki «Aşamalar» satırı bütün blokları durumuyla gösterir; çipe basınca
+       çip, «Onayla» düğmesi dolu renkle. Tablonun üstündeki adım çizgisi bütün blokları durumuyla (renk) gösterir; adıma basınca
        o bloğa gidilir. Onaylanan bloğun düğmesi «Onayı Geri Al» yazar (onay geri alınınca blok yeniden açılır). */
     const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], degisti: ["Roller Değişti", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
     const blokOnayCiz = (t, k) => {
