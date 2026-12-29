@@ -28877,6 +28877,7 @@ function kaynakSayfasiAc(alan, kart) {
     const BLOK_DURUM = { onay: ["Onaylandı", "yesil"], sirada: ["Sırada", "sari"], gec: ["Geçildi", "sari"], degisti: ["Roller Değişti", "sari"], kapali: ["Kapalı", "gri"], acik: ["Açık", "mavi"] };
     const blokOnayCiz = (t, k) => {
         const bo = t.blok_onay;
+        const ozetli_ = !!(t.sade_kaynak && (t.sade_kaynak.ozet_kimlik || []).length);
         let acik = true, onceki = "", siradaVar = false;
         const asamalar = [];
         k.blokSira.forEach((x, i) => {
@@ -28973,7 +28974,9 @@ function kaynakSayfasiAc(alan, kart) {
                     }
                 }
             }
-            if (bo && !blok.hidden && bar && bo[kod] !== "onay" && bo[kod] !== "gec" && bo[kod] !== "degisti") acik = false;
+            /* (KİMLİK BAŞINA ÖZETLENMİŞ sade tabloda bloklar KİLİTLENMEZ: aşamaları isteğe bağlıdır, «Sıradaki adım» eksik
+               açıklamayı gösterirken Tanımlar kapalı kalmasın. Hiçbir onay kendiliğinden verilmez.) */
+            if (!ozetli_ && bo && !blok.hidden && bar && bo[kod] !== "onay" && bo[kod] !== "gec" && bo[kod] !== "degisti") acik = false;
         });
         /* AŞAMALAR: tablonun üstünde, her blok durumuyla tek çip (tıklayınca o bloğa gidilir) */
         if (k.asama) {
@@ -29009,6 +29012,13 @@ function kaynakSayfasiAc(alan, kart) {
         if (h.tur === "sekme") sekmeSec(h.ad);
         else if (h.tur === "birlestirme") sekmeSec(BIR);
         else if (h.tur === "eksik") eksikGoster(ad);
+        else if (h.tur === "geri") istek("kenara_al", { tablo: ad, kenarda: 0 });
+        else if (h.tur === "kenara") {
+            /* öteki tabloları kenara alır (sırayla; her biri «Geri Getir» ile döner). Bitince «Sıradaki adım» yenilenir. */
+            const sira_ = (h.adlar || []).slice();
+            const ilerle_ = () => { const a_ = sira_.shift(); if (!a_) return; const s_ = istek("kenara_al", { tablo: a_, kenarda: 1 }); if (s_ && s_.then) s_.then(ilerle_, ilerle_); else setTimeout(ilerle_, 400); };
+            ilerle_();
+        }
         else if (h.tur === "onay") kaydir(k.onayBar[h.blok]);
         else if (h.tur === "bolum") {
             const no = bolumNo(t, h.bolum), e_ = Array.from(k.kok.querySelectorAll(".kts-bolum-no")).find(x => x.textContent === no && x.getClientRects().length);
@@ -29681,12 +29691,12 @@ function kaynakSayfasiAc(alan, kart) {
                 }
             }
             { /* kenar satırı: bu tablo sade tabloysa kaynağı; kaynak tabloysa kenarda mı (düğmeyle değişir) */
-                const sk_ = t.sade_kaynak, sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : ""]);
+                const sk_ = t.sade_kaynak, sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : "", t.kenar_yerine || ""]);
                 if (k.kenarImza !== kImza) {
                     k.kenarImza = kImza;
                     k.kenar.textContent = "";
                     k.kenar.hidden = !sk_ && !sv_ && !t.kenarda;
-                    if (sk_) {
+                    if (sk_ && !t.kenarda) {
                         k.kenar.append(elYap("b", "", "Sade tablo"), elYap("span", "kts-cip mavi kts-kenar-kaynak", "Kaynağı: " + sk_.tablo));
                         if (sk_.filtre_metin) { const c_ = elYap("span", "kts-cip gri", "Ön filtre: " + sk_.filtre_metin); c_.title = sk_.filtre_metin; k.kenar.appendChild(c_); }
                         if ((sk_.turet || []).length) k.kenar.appendChild(elYap("span", "kts-cip gri", "Türetilen: " + sk_.turet.join(", ")));
@@ -29694,7 +29704,7 @@ function kaynakSayfasiAc(alan, kart) {
                         /* (baz tabloya geçiş düğmesi alttaki «Sıradaki adım» satırındadır: aynı düğme iki kez durmaz) */
                     } else {
                         k.kenar.appendChild(elYap("b", "", "Sonraki adımlar"));
-                        const c_ = elYap("span", "kts-cip " + (t.kenarda ? "gri" : "yesil") + " kts-kenar-durum", t.kenarda ? "Kenarda" + (sv_ ? ": yerine " + sv_.ad + " kullanılıyor" : "") : "Bu tablo kullanılıyor");
+                        const c_ = elYap("span", "kts-cip " + (t.kenarda ? "gri" : "yesil") + " kts-kenar-durum", t.kenarda ? "Kenarda" + (sv_ ? ": yerine " + sv_.ad + " kullanılıyor" : t.kenar_yerine ? ": kolonları " + t.kenar_yerine + " tablosuna alındı" : "") : "Bu tablo kullanılıyor");
                         c_.title = t.kenarda ? "Bu tablo birleştirme ve baz tablo adımlarına önerilmez; sekmesi ve tanımları durur" : "Bu tablo birleştirme ve baz tablo adımlarında kullanılabilir";
                         const b_ = elYap("button", "dg-toplu-btn kts-kenar-btn", t.kenarda ? "Geri Getir" : "Kenara Al");
                         b_.type = "button";
@@ -29798,13 +29808,14 @@ function kaynakSayfasiAc(alan, kart) {
                 cik.title = "Tabloyu ve açıklamalarını sayfadan çıkar";
                 cik.onclick = () => { cik.disabled = true; istek("tablo_cikar", { tablo: t.ad }); };
                 const tdG = elYap("td", "kts-bir-dugme"); tdG.append(git, cik);
-                /* SATIR: tablonun TAMAMINDAN hesaplanan kolon özetinden; özet yokken «-» (nedeni ipucunda) */
+                /* SATIR: tablonun TAMAMINDAN hesaplanan kolon özetinden; özet yokken «Yok» (nedeni ipucunda) */
                 const tamOz = t.ozet && t.ozet.tam;
-                const tdS = elYap("td", tamOz ? "kts-bir-satir" : "kts-bir-satir kts-ozet-yok", tamOz ? ftBinlik(t.ozet.satir) : "-");
+                const tdS = elYap("td", tamOz ? "kts-bir-satir" : "kts-bir-satir kts-ozet-yok", tamOz ? ftBinlik(t.ozet.satir) : "Yok");
                 tdS.title = tamOz ? "Tablonun tamamından hesaplandı" : t.ozet_is && t.ozet_is.durum === "calisiyor" ? "Satır sayısı hesaplanıyor" : "Satır sayısı henüz hesaplanmadı (kolon özeti hesaplanınca yazılır)";
                 tr_.append(elYap("td", "gl-dg-kolon", gorunenAd(t)), elYap("td", "", t.yer ? "Veritabanı sunucusu" : "Dataiku veri seti"), tdS, elYap("td", "", ftBinlik(t.kolon)), elYap("td", "", ftBinlik(t.aciklamali) + " / " + ftBinlik(t.kolon)));
-                const tdK_ = elYap("td", kullanan[t.ad] ? "kts-bir-kullanan" : "kts-bir-kullanan kts-ozet-yok", kullanan[t.ad] ? kullanan[t.ad].join(", ") : "-");
-                if (!kullanan[t.ad]) tdK_.title = "Henüz hiçbir adımda kullanılmıyor";
+                const tdK_ = elYap("td", kullanan[t.ad] ? "kts-bir-kullanan" : "kts-bir-kullanan kts-ozet-yok", kullanan[t.ad] ? kullanan[t.ad].join(", ") : t.kenarda ? "Kenarda" : "Yok");
+                /* (kenardaki tablo adımlara ve baz tabloya girmez: nedeni burada görünür) */
+                if (!kullanan[t.ad]) tdK_.title = t.kenarda ? "Bu tablo kenarda: Birleştirme adımlarına ve baz tabloya girmez. Sekmesindeki «Geri Getir» ile döner" : "Henüz hiçbir adımda kullanılmıyor";
                 tr_.append(tdK_, tdG);
                 gv.appendChild(tr_);
             });
@@ -41072,5 +41083,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, featureTabloCiz: typeof featureTabloCiz, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfUyeKontroller: typeof pfUyeKontroller, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, eskiKararKartlariniAyikla: typeof eskiKararKartlariniAyikla, ntIstek: typeof ntIstek, ntBtSurukleBasla: typeof ntBtSurukleBasla, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, featureTabloCiz: typeof featureTabloCiz, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, adEksikCipi: typeof adEksikCipi, sfaKartiEkle: typeof sfaKartiEkle, pfUyeKontroller: typeof pfUyeKontroller, pfEsikSayi: typeof pfEsikSayi, secimAlaniEkle: typeof secimAlaniEkle, reddedilenFormlariAyikla: typeof reddedilenFormlariAyikla, ntIstek: typeof ntIstek, ntBtSurukleBasla: typeof ntBtSurukleBasla, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

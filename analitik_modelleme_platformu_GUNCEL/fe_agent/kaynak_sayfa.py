@@ -592,8 +592,9 @@ def aciklama_ortak_getir(durum, tablo):
 SONRAKI_BOLUM = {"rol": 4, "ozet": 6, "yorum": 16, "profil": 9, "ozetleme": 11, "sade": 12}
 
 
-def sonraki_adim(x, sayfadakiler=()):
-    """x: sayfaya giden tablo kaydi (kaynak_sayfa.sayfa). Doner: {"metin", "dugme", "hedef", "bekle": is suruyor mu}."""
+def sonraki_adim(x, sayfadakiler=(), digerleri=(), adim_var=False):
+    """x: sayfaya giden tablo kaydi (kaynak_sayfa.sayfa). digerleri: sayfada KULLANILAN (kenarda olmayan) OTEKI tablolarin
+    adlari; adim_var: Birlestirme sekmesinde kurulmus adim var mi. Doner: {"metin", "dugme", "hedef", "bekle": is suruyor mu}."""
     def c(metin, dugme="", bekle=False, **hedef):
         return {"metin": metin, "dugme": dugme, "hedef": hedef or None, "bekle": bool(bekle)}
 
@@ -616,6 +617,12 @@ def sonraki_adim(x, sayfadakiler=()):
     def baz():      # kimlik basina tek satirlik tablo: aciklamalar tamamsa baz tabloya
         if eksik:
             return c("%d kolonun açıklaması eksik: Baz tablo, açıklaması eksik kolonla oluşturulmaz. Eksikleri tamamlayın." % eksik, "Eksik Kolonları Göster", tur="eksik")
+        if x.get("kenarda"):
+            return c("Bu tablo kenarda: Baz tabloya girmez. Baz tabloyu bundan kuracaksanız «Geri Getir»e basın.", "Geri Getir", tur="geri")
+        if digerleri and not adim_var:  # (adim yokken baz tablo TEK tablodan kurulur: adim_birlestirme.sonuc_ref)
+            adlar = ", ".join("«%s»" % gorunen_ad(d) for d in list(digerleri)[:3]) + (" ve %d tablo daha" % (len(digerleri) - 3) if len(digerleri) > 3 else "")
+            return c("Baz tablo tek tablodan kurulur. Sayfada kullanılan başka tablo var: %s. Kullanmayacaksanız kenara alın. Birleştirecekseniz «Birleştirme» sekmesinde adım kurun." % adlar,
+                     "Öteki Tabloları Kenara Al", tur="kenara", adlar=list(digerleri))
         return c("Bu tablo baz tablo olmaya hazır: «Baz Tabloya Git»e, açılan sekmede «Baz Tabloyu Oluştur»a basın. Başka tabloyla birleştirecekseniz adımı aynı sekmede kurarsınız.",
                  "Baz Tabloya Git", tur="birlestirme")
     # ---- kimlik basina ozetlenmis sade tablo ----
@@ -624,6 +631,14 @@ def sonraki_adim(x, sayfadakiler=()):
     # ---- kenardaki kaynak tablo: is sade tabloda surer ----
     if x.get("kenarda") and son and son.get("ad") in sayfadakiler and sade.get("guncel") is not False:
         return c("Bu tablo kenarda: Sonraki adımlar «%s» tablosunda sürer." % gorunen_ad(son["ad"]), "«%s» Sekmesine Git" % gorunen_ad(son["ad"]), tur="sekme", ad=son["ad"])
+    # ---- kolonlari bir sade tabloya alindigi icin kenara alinmis tablo ----
+    if x.get("kenarda") and x.get("kenar_yerine") in sayfadakiler:
+        return c("Bu tablo kenarda: Kolonları «%s» tablosuna alındı, sonraki adımlar o tabloda sürer." % gorunen_ad(x["kenar_yerine"]),
+                 "«%s» Sekmesine Git" % gorunen_ad(x["kenar_yerine"]), tur="sekme", ad=x["kenar_yerine"])
+    # ---- elle kenara alinmis tablo (ya da yerine gecen tablo sayfadan cikmis). Sade tablosu OLAN kaynak buraya girmez:
+    #      sade tablo eskidiyse / sayfadan ciktiysa is bu tabloda surer (asagidaki bloklar) ----
+    if x.get("kenarda") and not son:
+        return c("Bu tablo kenarda: Birleştirme adımlarına ve baz tabloya girmez. Kullanacaksanız «Geri Getir»e basın.", "Geri Getir", tur="geri")
     # ---- bloklar sirayla ----
     if bo.get("yapi") not in ("onay", "gec"):
         if not kimlik:
@@ -3268,6 +3283,28 @@ def calisilan_tablolar(veri):
     return [ad for ad in veri.get("tablolar") or [] if not ((veri.get("tablo") or {}).get(ad) or {}).get("kenarda")]
 
 
+def kolonu_alinan_tablolar(veri, ad):
+    """«ad» sade tablosuna KOLONU ALINMIS tablolar (zincir boyunca: kaynagi da bir sade tabloysa onunkiler de). Bu tablolarin
+    kolonlari sade tablonun icindedir; sade tablo sayfaya eklenince kaynakla birlikte kenara alinirlar (bkz. _sade_tabloyu_ekle)."""
+    cikti, gorulen, sira = [], set(), [ad]
+    while sira:
+        simdi = sira.pop(0)
+        if simdi in gorulen:
+            continue
+        gorulen.add(simdi)
+        sk = ((veri.get("tablo") or {}).get(simdi) or {}).get("sade_kaynak")
+        if not isinstance(sk, dict):
+            continue
+        adlar = [str(e.get("tablo") or "") for e in (sk.get("ekle") or []) if isinstance(e, dict)]
+        adlar += [str(a.get("tablo") or "") for a in (sk.get("adimlar") or []) if isinstance(a, dict) and a.get("tur") == "ekle"]
+        for t_ in adlar:
+            if t_ and t_ != ad and t_ not in cikti:
+                cikti.append(t_)
+        if sk.get("tablo"):
+            sira.append(str(sk["tablo"]))
+    return cikti
+
+
 def kenara_al(durum, tablo, kenarda):
     """Tabloyu kenara alir / geri getirir (sekmesi durur; sonraki adimlara onerilmez)."""
     klasor = _klasor(durum)
@@ -3278,6 +3315,7 @@ def kenara_al(durum, tablo, kenarda):
             t["kenarda"] = True
         else:
             t.pop("kenarda", None)
+        t.pop("kenar_yerine", None)     # (elle degisti: «kolonlari su tabloya alindi» notu kalkar)
     _guncelle(klasor, islev)
 
 
@@ -3493,6 +3531,12 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
                     ("; her satırı bir %s (kimlik başına özetlendi)" % " + ".join(kayit.get("ozet_kimlik") or [])) if kayit.get("ozet") else "")
                 ts["tablo_aciklama"], ts["tablo_onay"] = (str(kaynak["tablo_aciklama"]).rstrip() + ek)[:TABLO_ACIKLAMA_EN_UZUN], False
             kaynak["kenarda"] = True       # kaynak tablo kenara: sonraki adimlar sade tabloyla yurur (geri alinabilir)
+            # KOLONU ALINAN TABLOLAR da kenara (zincir boyunca): kolonlari artik sade tablonun icinde. Sayfada «kullanılıyor»
+            # kalirlarsa baz tablo «birden çok tablo var» diye OLUSTURULAMAZ. Geri alinabilir («Geri Getir»).
+            for diger in kolonu_alinan_tablolar(veri, ad):
+                dt = (veri.get("tablo") or {}).get(diger)
+                if isinstance(dt, dict) and diger in (veri.get("tablolar") or []) and not dt.get("kenarda"):
+                    dt["kenarda"], dt["kenar_yerine"] = True, ad
         if he_ and he_.get("ad") in var:    # baska tablodan alinan kolon sade tablonun HEDEF roludur (kullanici baska kolon secmediyse)
             rl_ = roller(ts)
             if not rl_["hedef"]["kolonlar"]:
@@ -4847,7 +4891,7 @@ def alan(durum):
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or []),
                                            "ozet_kimlik": list(t["sade_kaynak"].get("ozet_kimlik") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
-                          "kenarda": bool(t.get("kenarda")),
+                          "kenarda": bool(t.get("kenarda")), "kenar_yerine": str(t.get("kenar_yerine") or ""),
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)
                           "profil": profil_alani(klasor, ad, t),
                           # HEDEF BASKA TABLODAN (left join; sade tablo yazilirken eklenir): tanim, gecerliligi ve formun secenekleri
@@ -4874,9 +4918,10 @@ def alan(durum):
     except Exception:                   # pylint: disable=broad-except
         pass
     sayfadakiler = set(x["ad"] for x in tablolar_)
+    kullanilan_ = [x["ad"] for x in tablolar_ if not x.get("kenarda")]
     for x in tablolar_:                 # SIRADAKI ADIM: tablonun basinda tek cumle + tek dugme (sonraki_adim)
         try:
-            x["sonraki"] = sonraki_adim(x, sayfadakiler)
+            x["sonraki"] = sonraki_adim(x, sayfadakiler, [a_ for a_ in kullanilan_ if a_ != x["ad"]], bool(veri.get("adimlar")))
         except Exception:               # pylint: disable=broad-except
             x["sonraki"] = None         # (yalniz yonlendirme satiri: hesaplanamazsa sayfa onsuz acilir)
     return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
