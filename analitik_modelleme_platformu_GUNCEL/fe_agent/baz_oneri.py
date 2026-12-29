@@ -309,6 +309,13 @@ def bant_araliklari(gunler, yontem):
     return []
 
 
+def _tur_islev(ham):
+    """{"turler": [...], "islevler": [...]} (metin listeleri; icerigini degisken_uretim.dogrula suzer) ya da None."""
+    if not isinstance(ham, dict):
+        return None
+    return {"turler": [str(i) for i in _liste(ham.get("turler"))][:10], "islevler": [str(i) for i in _liste(ham.get("islevler"))][:20]}
+
+
 def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
     """Dil modelinin yazdigi suzgecler / bantlar / on ek -> genis tarif govdesi (yoksa None). Kodlari kod yazar."""
     from fe_agent import degisken_uretim as U
@@ -388,7 +395,15 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             "capraz": int(birlikte) if birlikte in ("1", "2", "3") else BIRLIKTE_VARSAYILAN,
             "araliklar": bant_araliklari(gunler, yontem), "karsi": karsi,
             # (yalniz genel hesaplanan olcu islevleri: dilimlerle carpilmaz; degisken_uretim.dogrula suzer)
-            "genel": [str(i) for i in _liste(x.get("genel"))][:40]}
+            "genel": [str(i) for i in _liste(x.get("genel"))][:40],
+            # (yon boyutunda her olcu; yon x oteki boyut ikili dilimleri: degisken_uretim.dogrula suzer)
+            "yon_tam": bool(x.get("yon_tam")),
+            "yon_capraz": {"turler": [str(i) for i in _liste((x.get("yon_capraz") or {}).get("turler"))][:10],
+                           "islevler": [str(i) for i in _liste((x.get("yon_capraz") or {}).get("islevler"))][:20],
+                           "uzun": _tur_islev((x.get("yon_capraz") or {}).get("uzun"))}
+            if isinstance(x.get("yon_capraz"), dict) else None,
+            # (gun araligi pencerelerinde hesaplanan olculer ve dilim turleri)
+            "aralik": _tur_islev(x.get("aralik"))}
 
 
 def referans_tarihi(o):

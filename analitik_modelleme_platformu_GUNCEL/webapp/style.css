@@ -9008,8 +9008,6 @@ button.kts-eksik-cip:hover, button.kts-eksik-cip:focus-visible { background: col
 .kts-blok.kts-blok-sirada > .kts-blok-onay .kts-onay-evet:not(.secili):not(:disabled) { color: #fff; background: var(--kirmizi); border-color: var(--kirmizi); }
 .kts-blok-onay .kts-onay-evet.secili { color: var(--metin); background: var(--yuzey); border-color: var(--kenar-guclu); }      /* («Onayı Geri Al»: yeşil «Onaylandı» çipi yanında durur) */
 .kts-blok-onay > .kts-blok-onay-tamam { flex: none; }
-.kts-asama > .kts-asama-cip { cursor: pointer; font: inherit; font-size: var(--fs-kucuk, inherit); }
-.kts-asama > .kts-asama-cip[aria-current="step"] { font-weight: var(--fw-kalin); }
 .kts-tablo-bas > .kts-asama { flex: 0 0 100%; }
 .kts-tablo-bas > .kts-asama[hidden], .kts-asama[hidden] { display: none; }
 /* ÖZET KARŞILAŞTIRMASI: «Ne Değişti» hücresinde her değişen ölçü AYRI satırda, düz sözle */
@@ -9123,5 +9121,21 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-sonraki > .kts-sonraki-metin { flex: 1 1 auto; min-width: 0; }
 .kts-sonraki > .kts-sonraki-git { flex: 0 0 auto; }
 .kts-sonraki-vurgu { outline: 2px solid var(--kirmizi); outline-offset: 3px; transition: outline-color .3s; }
+/* ADIM ÇİZGİSİ (tablo kartı): numaralı yuvarlak + aşamanın adı, aralarında ince çizgi. Renk durumdur: yeşil onaylandı, sarı sizde, gri kapalı. */
+.kts-asama { display: flex; flex-wrap: wrap; align-items: center; row-gap: var(--b-2); }
+.kts-asama > .kts-asama-cip { display: inline-flex; align-items: center; gap: var(--b-2); padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: var(--fs-kucuk, inherit); color: var(--metin); }
+.kts-asama > .kts-asama-cip + .kts-asama-cip::before { content: ""; flex: none; width: 1.75rem; height: 1px; margin-left: var(--b-2); background: var(--kenar-guclu); }
+.kts-asama-no { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--kenar-guclu);
+  border-radius: 50%; background: var(--yuzey); font-weight: var(--fw-kalin); line-height: 1; }
+.kts-asama-ad { white-space: nowrap; }
+.kts-asama-durum { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.kts-asama-renk-yesil > .kts-asama-no { color: #fff; background: var(--yesil); border-color: var(--yesil); }
+.kts-asama-renk-sari > .kts-asama-no { background: var(--amber-acik); border-color: var(--amber); }
+.kts-asama-renk-mavi > .kts-asama-no { background: var(--mavi-acik); border-color: var(--mavi); }
+.kts-asama-renk-gri > .kts-asama-no, .kts-asama-renk-gri > .kts-asama-ad { opacity: .55; }
+.kts-asama > .kts-asama-cip[aria-current="step"] > .kts-asama-ad { font-weight: var(--fw-kalin); }
+.kts-asama > .kts-asama-cip:hover > .kts-asama-ad { text-decoration: underline; }
+.kts-asama > .kts-asama-cip:focus-visible { outline: 2px solid var(--kirmizi); outline-offset: 2px; border-radius: 999px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sa18611267e; }
+:root { --amp-stil-surum: s4325a9f7a7; }

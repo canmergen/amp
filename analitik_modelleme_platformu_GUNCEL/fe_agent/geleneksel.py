@@ -559,8 +559,9 @@ _PENCERE = re.compile(r"^(?:L|N|P|LST|LAST|SON)?(\d+)(D|G|W|M|A|Q|Y)$")
 _GUN = {"D": 1, "G": 1, "W": 7, "M": 30, "A": 30, "Q": 91, "Y": 365}
 _YON_CIFT = [({"IN", "INC", "INCOMING", "GELEN", "CR", "ALACAK"},
               {"OUT", "OUTGOING", "GIDEN", "DR", "BORC"})]
-_ADET = {"CNT", "COUNT", "ADET", "NUM", "SAY", "SAYI", "NB"}
-_TUTAR = {"AMT", "AMOUNT", "TUTAR", "SUM", "VOL", "HACIM"}
+# ("AD" ve "TOP": platformun baz tablosunda adet ve toplam olcusunun addaki kodu; bkz. degisken_uretim.ISLEV_KODU)
+_ADET = {"CNT", "COUNT", "ADET", "NUM", "SAY", "SAYI", "NB", "AD"}
+_TUTAR = {"AMT", "AMOUNT", "TUTAR", "SUM", "VOL", "HACIM", "TOP"}
 _TOPLAM = {"TOT", "TOTAL", "TOPLAM", "ALL", "TUM"}
 _ORT = {"AVG", "ORT", "MEAN", "ORTALAMA", "MED", "MEDIAN"}
 _MAKS = {"MAX", "MAKS"}

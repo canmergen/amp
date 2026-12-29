@@ -4790,6 +4790,15 @@ def alan(durum):
     klasor = _klasor(durum)
     veri = _oku(klasor)
     tablolar_ = []
+    # NASIL OLUSTU (uretilen tablonun kartinda): baska tablodan alinan kolonlar tablo tablo, kalan yeni kolonlar ayri
+    soy = {}
+    try:
+        for s_ in tablo_soyu(veri):
+            soy[s_["ad"]] = {"ekler": [{"tablo": e_["gorunen"], "kolonlar": list(e_.get("kolonlar") or [])} for e_ in s_["ekler"]],
+                             "yeni": list(s_["yeni_kolonlar"])}
+    except Exception:           # pylint: disable=broad-except
+        soy = {}
+    bos_soy = {"ekler": [], "yeni": None}
     for ad in veri.get("tablolar") or []:
         t = veri["tablo"].get(ad) or {}
         acik = t.get("aciklama") or {}
@@ -4890,6 +4899,8 @@ def alan(durum):
                                                                            and (t.get("sade_veri") or {}).get("ad") == sade_adi(ad, t))},
                           "sade_kaynak": ({"tablo": gorunen_ad(t["sade_kaynak"].get("tablo") or ""), "filtre_metin": t["sade_kaynak"].get("filtre_metin") or "",
                                            "turet": list(t["sade_kaynak"].get("turet") or []),
+                                           # (NASIL OLUSTU: baska tablodan alinan kolonlar tablo tablo, kalan yeni kolonlar ayri)
+                                           "ekler": soy.get(ad, bos_soy)["ekler"], "yeni": soy.get(ad, bos_soy)["yeni"],
                                            "ozet_kimlik": list(t["sade_kaynak"].get("ozet_kimlik") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")), "kenar_yerine": str(t.get("kenar_yerine") or ""),
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)

@@ -24,8 +24,19 @@ TARIF (adimin "tarif" alani; yoksa adim eski haliyle calisir, adlari degismez)
                 saat      : zaman damgasinin saati su aralikta (or. 0 - 6: 00:00 - 05:59)
                 haftasonu : olay tarihi cumartesi ya da pazar
   capraz    : bir degiskende en cok kac boyut BIRLIKTE suzulur (1: her boyut tek basina; verilmezse hepsi).
+  genel     : YALNIZ GENEL hesaplanan olcu islevleri (dilimlerle carpilmaz: degisken sayisini tutmak icin).
+  yon_tam   : True ise YON boyutunun dilimlerinde (giden, gelen, kendi) «genel» kisitlamasi uygulanmaz: her olcu yon
+              bazinda da hesaplanir (islem verisinde her sey once yone gore ayrilir).
+  yon_capraz: {"turler": [boyut turleri], "islevler": [olcu islevleri]}. capraz 1 iken, GIDEN ve GELEN dilimleri bu
+              turlerdeki boyutlarin dilimleriyle IKILI olarak da suzulur (or. giden + hafta sonu, gelen + gece, giden +
+              <kategori degeri>); ikili dilimlerde yalniz "islevler" hesaplanir. "uzun": {"turler", "islevler"} verilirse
+              bu turlerdeki boyutlarla kurulan ikili dilimlerde bu olculer de hesaplanir, ama YALNIZ EN UZUN pencerede (or.
+              giden + <kategori degeri> icin standart sapma, ilk / son islemin kac gun once oldugu, islem yapilan ay sayisi).
   araliklar : GUN ARALIGI pencereleri: [bas, bit] = referanstan bas ile bit gun once (ikisi de DAHIL). «Son 3 gun» 1 - 3
               gunleridir; ondan onceki uc gun [4, 6] diye yazilir (cakismaz). [0, 0] referans gunudur.
+  aralik    : {"islevler": [...], "turler": [...]}. Verilirse gun araligi pencerelerinde YALNIZ bu olculer hesaplanir ve
+              yalniz dilimsiz ya da bu turlerdeki boyutlarin dilimleriyle (or. onceki donemde adet ve toplam: genel, yone
+              ve kategoriye gore). Verilmezse gun araliklari oteki pencereler gibi her olcu ve her dilimle uretilir.
 
 OLCULER (adim_donusum.ISLEVLER'e eklenenler; gun iceren olay tarihi ister)
   gun           : islem yapilan FARKLI GUN sayisi.
@@ -37,7 +48,8 @@ ADLAR
   parca (dilim kodu, olcu kolonunun kodu, on ek) adim adim kisaltilir (once sesli harfler duser: KRIPTO -> KRPT; sonra
   sondan kirpilir). Kisaltma tarifin TAMAMINDA aynidir (bir kod her adda ayni yazilir) ve kayda islenir
   ("kisaltilan": hangi kod neye dondu); form kisaltilmis kodlari gosterir.
-  Pencere kodu: «son N gun» -> NG, aralik -> G<bas>_<bit>, «son N ay» -> NA.
+  Pencere kodu: «son N gun» -> NG, «son N ay» -> NA, aralik -> G<bas>_<bit>. Araligin ozel hali ONCEKI DONEM (son N gunun
+  hemen oncesindeki N gun: [N + 1, 2N]) -> ONG (or. 8 - 14 gun once: O7G).
 
 SQL ve PANDAS AYNI SONUCU VERIR (testte sqlite ve yerel Spark ile karsilastirilir). Yardimci kolonlar ic sorguda BIR KEZ
 hesaplanir: AMP_GUN_FARK (referans - olay, gun), AMP_GUN_NO (olay gununun sira numarasi), AMP_SAAT (olay saati),
@@ -111,6 +123,8 @@ KOLONLU_YENI = ("std", "sonuncu", "gn_top")
 #               0'a yakin = cok karsi tarafa esit dagilmis). Karsi tarafi belli islem yoksa bos.
 #   kt_ent    : ayni dagilimin DAGINIKLIGI (entropi; 0 = hepsi tek karsi tarafla). Karsi tarafi belli islem yoksa bos.
 #   kt_hhit   : <kolon> toplaminin karsi taraflara dagiliminin yogunlasmasi (toplam 0 ya da eksi ise bos)
+#   kt_entt   : <kolon> toplaminin karsi taraflara dagiliminin DAGINIKLIGI (entropi; 0 = hepsi tek karsi tarafla; toplam 0
+#               ya da eksi ise bos; toplami arti olmayan karsi taraf paya girmez)
 #   Bu ucu baz tablodan SONRADAN turetilemez (karsi taraf basina ayrinti gerekir); o yuzden burada uretilir.
 # Karsi tarafi BILINMEYEN (bos ya da YER TUTUCU degerli) ve kimligin KENDISI olan satirlar karsi taraf sayilmaz.
 # KARSI TARAFIN DEGERI gonderen / alici kolonundan baska bir cift kolondan alinabilir ("gonderen_anahtar", "alici_anahtar":
@@ -124,12 +138,13 @@ KT_ISLEVLER = {"kt_say": ("KTS", "işlem yapılan farklı karşı taraf sayısı
                "kt_hhi": ("KTHH", "işlemlerin karşı taraflara dağılımının yoğunlaşması (1 = hepsi tek karşı tarafla)"),
                "kt_ent": ("KTEN", "işlemlerin karşı taraflara dağılımının dağınıklığı (0 = hepsi tek karşı tarafla)"),
                "kt_hhit": ("KTHT", "toplamının karşı taraflara dağılımının yoğunlaşması (1 = hepsi tek karşı tarafla)"),
+               "kt_entt": ("KTET", "toplamının karşı taraflara dağılımının dağınıklığı (0 = hepsi tek karşı tarafla)"),
                "kt_yeni": ("KTYN", "ilk kez bu pencerede işlem yapılan (yeni) karşı taraf sayısı")}
 #   kt_yeni   : kimligin o karsi tarafla (referanstan onceki) ILK islemi pencerenin icinde olan karsi taraf sayisi. Yalniz
 #               «son N gun» pencerelerinde uretilir (butun gecmiste her karsi taraf yenidir: kt_say ile ayni olurdu).
-KT_ARA = {"kt_enb": "A", "kt_tekrar": "A", "kt_hhi": "A", "kt_ent": "A", "kt_top": "P", "kt_hhit": "P", "kt_karsi": "K", "kt_yeni": "Y"}
-KT_TOPLAMLI = ("kt_top", "kt_hhit")                 # kimlik x karsi taraf duzeyinde <kolon> TOPLAMI isteyenler
-KT_ORAN = ("kt_hhi", "kt_ent", "kt_hhit")           # iki toplamdan hesaplananlar
+KT_ARA = {"kt_enb": "A", "kt_tekrar": "A", "kt_hhi": "A", "kt_ent": "A", "kt_top": "P", "kt_hhit": "P", "kt_entt": "P", "kt_karsi": "K", "kt_yeni": "Y"}
+KT_TOPLAMLI = ("kt_top", "kt_hhit", "kt_entt")      # kimlik x karsi taraf duzeyinde <kolon> TOPLAMI isteyenler
+KT_ORAN = ("kt_hhi", "kt_ent", "kt_hhit", "kt_entt")     # iki toplamdan hesaplananlar
 KT_YONLU = ("kt_karsi",)                            # gonderen / alici (yon) bilinmeden hesaplanamayanlar
 YENI_ISLEVLER.update(KT_ISLEVLER)
 # GUNLUK YOGUNLUK olculeri (IKI ASAMALI: once kimlik x gun, sonra kimlik). Baz tablodan sonradan turetilemez (gun basina
@@ -398,6 +413,25 @@ def dogrula(ham, kolonlar, adim, ad=""):
     genel = [i for i in dict.fromkeys(str(x) for x in (ham.get("genel") or [])) if any(o["islev"] == i for o in adim["olculer"])]
     if genel and boyutlar:
         tarif["genel"] = genel
+    # YON: yon boyutunda her olcu (yon_tam) ve yon x oteki boyut ikili dilimleri (yon_capraz); bkz. modul aciklamasi
+    if any(b["tur"] == "yon" for b in boyutlar):
+        if str(ham.get("yon_tam")).strip().lower() in ("true", "1", "evet"):
+            tarif["yon_tam"] = True
+        yc = ham.get("yon_capraz") if isinstance(ham.get("yon_capraz"), dict) else {}
+        turler = [t_ for t_ in dict.fromkeys(str(x) for x in (yc.get("turler") or [])) if t_ in DILIM_TURLERI and t_ != "yon" and any(b["tur"] == t_ for b in boyutlar)]
+        islevler = [i for i in dict.fromkeys(str(x) for x in (yc.get("islevler") or [])) if any(o["islev"] == i for o in adim["olculer"])]
+        if turler and islevler and capraz == 1:
+            tarif["yon_capraz"] = {"turler": turler, "islevler": islevler}
+            uz = yc.get("uzun") if isinstance(yc.get("uzun"), dict) else {}
+            uz_tur = [t_ for t_ in dict.fromkeys(str(x) for x in (uz.get("turler") or [])) if t_ in turler]
+            uz_islev = [i for i in dict.fromkeys(str(x) for x in (uz.get("islevler") or [])) if i not in islevler and any(o["islev"] == i for o in adim["olculer"])]
+            if uz_tur and uz_islev:
+                tarif["yon_capraz"]["uzun"] = {"turler": uz_tur, "islevler": uz_islev}
+    # GUN ARALIGI pencerelerinde hesaplanan olculer ve dilim turleri (verilmediyse kisit yok)
+    ar = ham.get("aralik") if isinstance(ham.get("aralik"), dict) else {}
+    ar_islev = [i for i in dict.fromkeys(str(x) for x in (ar.get("islevler") or [])) if any(o["islev"] == i for o in adim["olculer"])]
+    if araliklar and ar_islev:
+        tarif["aralik"] = {"islevler": ar_islev, "turler": [t_ for t_ in dict.fromkeys(str(x) for x in (ar.get("turler") or [])) if t_ in DILIM_TURLERI]}
     return tarif
 
 
@@ -486,7 +520,7 @@ def ISLEV_ADI(islev):
                                       "kt_enb": "En yoğun karşı tarafla işlem sayısı", "kt_tekrar": "Tekrar işlem yapılan karşı taraf sayısı",
                                       "kt_karsi": "Karşılıklı işlem yapılan karşı taraf sayısı", "kt_top": "Karşı taraf başına toplamın en büyüğü",
                                       "kt_hhi": "Karşı taraf yoğunlaşması (işlem sayısıyla)", "kt_ent": "Karşı taraf dağınıklığı (işlem sayısıyla)",
-                                      "kt_hhit": "Karşı taraf yoğunlaşması (toplamla)",
+                                      "kt_hhit": "Karşı taraf yoğunlaşması (toplamla)", "kt_entt": "Karşı taraf dağınıklığı (toplamla)",
                                       "gn_enb": "Bir günde en çok işlem sayısı", "gn_top": "En yüksek günlük toplam"}[islev]
 
 
@@ -532,7 +566,10 @@ def _pencereler(adim):
             continue
         metin = ("Referans gününde" if bit == 0 else "Referans günü dahil son %d günde" % (bit + 1)) if bas == 0 \
             else ("%d gün önce" % bas if bas == bit else "%d - %d gün önce" % (bas, bit))
-        cikti.append({"birim": "gun", "bas": bas, "bit": bit, "kod": "G%d_%d" % (bas, bit), "metin": metin})
+        kod = "G%d_%d" % (bas, bit)
+        if bas >= 2 and bit == 2 * (bas - 1):       # ONCEKI DONEM: son N gunun hemen oncesindeki N gun
+            kod, metin = "O%dG" % (bas - 1), "Son %d günden önceki %d günde (%d - %d gün önce)" % (bas - 1, bas - 1, bas, bit)
+        cikti.append({"birim": "gun", "bas": bas, "bit": bit, "kod": kod, "metin": metin, "aralik": True})
     return cikti or [None]
 
 
@@ -581,11 +618,34 @@ def _birlesim_sayisi(adim):
     return carpan * sum(e[:max(0, derece) + 1]) if derece >= 0 else 0
 
 
-def _pencere_uygun(islev, p, secim=()):
+def _en_uzun_kod(pencereler):
+    """En uzun gun penceresinin kodu (gun araliklari haric; «butun gecmis» varsa odur). Yoksa ""."""
+    gun = [p for p in pencereler if p and p["birim"] == "gun" and not p.get("aralik")]
+    return max(gun, key=lambda p: p["bit"])["kod"] if gun else ""
+
+
+def _ikili_uzun(tarif, islev, secim):
+    """YON x oteki boyut ikili diliminde, yalniz EN UZUN pencerede hesaplanan olcu mu (yon_capraz "uzun")."""
+    yc = tarif.get("yon_capraz")
+    if not (yc and yc.get("uzun") and len(secim) == 2 and tarif.get("capraz") == 1 and any(b["tur"] == "yon" for b, _d in secim)):
+        return False
+    return islev not in yc["islevler"] and islev in yc["uzun"]["islevler"] and all(b["tur"] == "yon" or b["tur"] in yc["uzun"]["turler"] for b, _d in secim)
+
+
+def _pencere_uygun(islev, p, secim=(), tarif=None, en_uzun=""):
     """Olcu, bu dilim seciminde, bu pencerede uretilir mi.
       - «Yeni karsi taraf» yalniz «son N gun» pencerelerinde anlamlidir.
       - "pencere_en_az" tasiyan boyutun dilimleri (or. tatil, bayram) daha kisa gun pencerelerinde uretilmez: kisa pencerede
-        hemen hep 0 olurdu."""
+        hemen hep 0 olurdu.
+      - GUN ARALIGI penceresinde (tarif "aralik" verildiyse) yalniz sayilan olculer, dilimsiz ya da sayilan turlerdeki
+        boyutlarin dilimleriyle uretilir.
+      - YON x oteki boyut ikili diliminin «uzun» olculeri yalniz en uzun pencerede uretilir."""
+    if tarif and p and p.get("aralik") and tarif.get("aralik"):
+        a = tarif["aralik"]
+        if islev not in a["islevler"] or any(not b.get("zorunlu") and b["tur"] not in a["turler"] for b, _d in secim):
+            return False
+    if tarif and _ikili_uzun(tarif, islev, secim) and not (p and p["kod"] == en_uzun):
+        return False
     if islev == "kt_yeni" and not (p and p["birim"] == "gun" and p["bit"] < GECMIS_SINIR):
         return False
     if islev in GN_ISLEVLER and p and p["birim"] == "saat":
@@ -597,17 +657,36 @@ def _pencere_uygun(islev, p, secim=()):
     return True
 
 
+def _olcu_uygun(tarif, islev, secim):
+    """Olcu bu dilim seciminde uretilir mi (pencereden bagimsiz kurallar; sayi ve ozellikler AYNI kurali kullanir).
+      - KARSILIKLI karsi taraf (kt_karsi) tek yonun diliminde hep 0 olurdu: yon dilimiyle uretilmez.
+      - Kisinin KENDI hesaplari arasi islemde karsi taraf yoktur: «kendi» diliminde karsi taraf olcusu uretilmez.
+      - YON x oteki boyut ikili diliminde (yon_capraz) yalniz tarifte sayilan islevler hesaplanir.
+      - «Yalniz genel» olcu, zorunlu olmayan dilimle carpilmaz; yon_tam ise YON boyutu bunun disindadir."""
+    yon = [d for b, d in secim if b["tur"] == "yon"]
+    if yon and islev in KT_YONLU:
+        return False
+    if islev in KT_ISLEVLER and any(d["yon"] == "kendi" for d in yon):
+        return False
+    yc = tarif.get("yon_capraz")
+    if yc and yon and len(secim) == 2 and tarif.get("capraz") == 1:
+        return islev in yc["islevler"] or _ikili_uzun(tarif, islev, secim)
+    if islev in (tarif.get("genel") or ()):
+        return not any(not b.get("zorunlu") and not (b["tur"] == "yon" and tarif.get("yon_tam")) for b, _d in secim)
+    return True
+
+
 def sayi(adim):
     """Uretilecek degisken sayisi (listeyi kurmadan)."""
-    genel = set(adim["tarif"].get("genel") or [])
+    tarif = adim["tarif"]
     pencereler = _pencereler(adim)
-    ps = lambda o, secim=(): len([p for p in pencereler if _pencere_uygun(o["islev"], p, secim)])        # noqa: E731
-    if not genel and not any(b.get("pencere_en_az") for b in adim["tarif"]["boyutlar"]):
+    en_uzun = _en_uzun_kod(pencereler)
+    ps = lambda o, secim=(): len([p for p in pencereler if _pencere_uygun(o["islev"], p, secim, tarif, en_uzun)])        # noqa: E731
+    if not tarif.get("genel") and not tarif.get("aralik") and not any(b.get("pencere_en_az") or b["tur"] == "yon" for b in tarif["boyutlar"]):
         return _birlesim_sayisi(adim) * sum(ps(o) for o in _olculer(adim))
-    # yalniz genel hesaplanan olculer dilimlerle carpilmaz; pencere kisitli boyut kisa pencerede uretilmez (ozellikler ile AYNI kural)
+    # dilime bagli kurallar varken birlesimler sayilir (ozellikler ile AYNI kural: _olcu_uygun, _pencere_uygun)
     hepsi = _birlesimler(adim)
-    return sum(ps(o, secim) for o in _olculer(adim) for secim in hepsi
-               if not (o["islev"] in genel and any(not b.get("zorunlu") for b, _d in secim)))
+    return sum(ps(o, secim) for o in _olculer(adim) for secim in hepsi if _olcu_uygun(tarif, o["islev"], secim))
 
 
 def _birlesimler(adim):
@@ -623,6 +702,13 @@ def _birlesimler(adim):
             if len(secim) < capraz:
                 yeni += [secim + [(b, d)] for d in b["dilimler"]]
         cikti = yeni
+    yc = t.get("yon_capraz")
+    if yc and capraz == 1:      # YON x oteki boyut: giden / gelen dilimi ile o boyutun dilimi BIRLIKTE (boyut sirasinda)
+        sira = dict((id(b), i) for i, b in enumerate(t["boyutlar"]))
+        for yb in [b for b in t["boyutlar"] if b["tur"] == "yon"][:1]:
+            for b in t["boyutlar"]:
+                if b["tur"] in yc["turler"]:
+                    cikti += [sorted([(yb, dy), (b, d)], key=lambda x: sira[id(x[0])]) for dy in yb["dilimler"] if dy["yon"] != "kendi" for d in b["dilimler"]]
     zorunlu = [b for b in t["boyutlar"] if b.get("zorunlu")]
     if zorunlu:
         cikti = [secim for secim in cikti if all(any(b is z for b, _d in secim) for z in zorunlu)]
@@ -661,8 +747,8 @@ def _olcu_metni(o):
         return "satır sayısı"
     if o["islev"] == "kt_top":
         return "karşı taraf başına %s toplamının en büyüğü" % o["kolon"]
-    if o["islev"] == "kt_hhit":
-        return "%s %s" % (o["kolon"], KT_ISLEVLER["kt_hhit"][1])
+    if o["islev"] in ("kt_hhit", "kt_entt"):
+        return "%s %s" % (o["kolon"], KT_ISLEVLER[o["islev"]][1])
     if o["islev"] == "sonuncu":
         return "en yeni işlemdeki %s değeri (aynı anda birden çok işlem varsa en büyüğü)" % o["kolon"]
     if o["islev"] in KOLONLU_YENI:
@@ -682,15 +768,15 @@ def ozellikler(adim):
     asil = dict((ne, dict((x["yeni"], x["eski"]) for x in tarif.get("kisaltilan") or [] if x["ne"] == ne)) for ne in ("dilim", "kolon", "on_ek"))
     on_ek_tam = asil["on_ek"].get(tarif["on_ek"], tarif["on_ek"])
     birlesimler, pencereler, cikti = _birlesimler(adim), _pencereler(adim), []
+    en_uzun = _en_uzun_kod(pencereler)
     karsi_k = _karsi_kolonlari(adim)
     ara = {}                    # (tur, suzgec kodlari, pencere kodu, kolon) -> kimlik x karsi taraf duzeyindeki ara degerin kolonu
-    genel = set(tarif.get("genel") or [])
     for o in _olculer(adim):
         islev, okod, okod_tam = o["islev"], _olcu_kodu(o, adim), _olcu_kodu(o, adim, asil["kolon"])
         ara_tur = "S" if islev == "sonuncu" else (KT_ARA.get(islev) or GN_ARA.get(islev))
         for secim in birlesimler:
-            if islev in genel and any(not b.get("zorunlu") for b, _d in secim):
-                continue                # yalniz genel olcu: zorunlu olmayan dilimle carpilmaz
+            if not _olcu_uygun(tarif, islev, secim):
+                continue                # (or. yalniz genel olcu dilimle carpilmaz; bkz. _olcu_uygun)
             kodlar = [d["kod"] for _b, d in secim]
             kodlar_tam = [asil["dilim"].get(x, x) for x in kodlar]
             kimde = " ve ".join(_dilim_metni(b, d) for b, d in secim)
@@ -698,7 +784,7 @@ def ozellikler(adim):
                 + [x for b, d in secim for x in (b.get("kolon"), d.get("kolon"), d.get("kolon2")) if x]
             hs = any(b["tur"] in ("haftasonu", "takvim") for b, _d in secim)
             for p in pencereler:
-                if not _pencere_uygun(islev, p, secim):
+                if not _pencere_uygun(islev, p, secim, tarif, en_uzun):
                     continue
                 parcalar = [tarif["on_ek"]] + kodlar + ([p["kod"]] if p else []) + [okod]
                 metin = " ".join(x for x in ((p["metin"] if p else ""), (kimde + " satırlarda") if kimde else "", _olcu_metni(o)) if x)
@@ -726,12 +812,30 @@ def ozellikler(adim):
 
 # ---- ADLARIN 30 KARAKTERE SIGDIRILMASI (tarif reddedilmez; kodlar kisaltilir) ----
 def _en_uzun_ad(adim):
-    """Uretilecek en uzun adin uzunlugu (listeyi kurmadan; ust sinir)."""
+    """Uretilecek en uzun adin uzunlugu (listeyi kurmadan; ust sinir). Uc ad kalibi ayri olculur: olagan dilimler, YON x
+    oteki boyut ikili dilimleri (yalniz o dilimlerin olculeri) ve gun araligi pencereleri (yalniz o pencerelerin olculeri)."""
     t = adim["tarif"]
+    olculer, pencereler = _olculer(adim), [p for p in _pencereler(adim) if p]
+    kod = lambda islevler=None: max([len(_olcu_kodu(o, adim)) for o in olculer if islevler is None or o["islev"] in islevler] or [0])       # noqa: E731
+    yc, ar = t.get("yon_capraz") if t.get("capraz") == 1 else None, t.get("aralik")
     boy = sorted((max(len(d["kod"]) for d in b["dilimler"]) for b in t["boyutlar"]), reverse=True)[:t.get("capraz") or len(t["boyutlar"])]
-    pen = max([len(p["kod"]) for p in _pencereler(adim) if p] or [0])
-    olc = max([len(_olcu_kodu(o, adim)) for o in _olculer(adim)] or [0])
-    return len(t["on_ek"]) + sum(1 + x for x in boy) + ((1 + pen) if pen else 0) + 1 + olc
+    yon = max([len(d["kod"]) for b in t["boyutlar"] if b["tur"] == "yon" for d in b["dilimler"] if d["yon"] != "kendi"] or [0])
+    oteki = lambda turler: max([len(d["kod"]) for b in t["boyutlar"] if b["tur"] in turler for d in b["dilimler"]] or [0])        # noqa: E731
+    olagan = [p for p in pencereler if not (ar and p.get("aralik"))]
+    pen = max([len(p["kod"]) for p in olagan] or [0])
+    aday = [(sum(1 + x for x in boy), pen, kod())]
+    if yc and yon and oteki(yc["turler"]):
+        aday.append((2 + yon + oteki(yc["turler"]), pen, kod(yc["islevler"])))
+        if yc.get("uzun") and oteki(yc["uzun"]["turler"]):
+            aday.append((2 + yon + oteki(yc["uzun"]["turler"]), len(_en_uzun_kod(pencereler)), kod(yc["uzun"]["islevler"])))
+    if ar and len(olagan) < len(pencereler):
+        pen_a = max(len(p["kod"]) for p in pencereler if p.get("aralik"))
+        tek = max([len(d["kod"]) for b in t["boyutlar"] if b["tur"] in ar["turler"] or b.get("zorunlu") for d in b["dilimler"]] or [0])
+        aday.append(((1 + tek) if tek else 0, pen_a, kod(ar["islevler"])))
+        ortak = [x for x in (yc["turler"] if yc else []) if x in ar["turler"]]
+        if yc and "yon" in ar["turler"] and yon and oteki(ortak):
+            aday.append((2 + yon + oteki(ortak), pen_a, kod([i for i in ar["islevler"] if i in yc["islevler"]])))
+    return max(len(t["on_ek"]) + dilim + ((1 + pn) if pn else 0) + 1 + olc for dilim, pn, olc in aday)
 
 
 def _kisalt(kod, dolu):
@@ -966,6 +1070,14 @@ def _kt_ifade(adim, o, vt, adet=""):
         c = "K.%s" % D._guvenli(o["kolon"])
         t = _ondalik("SUM(CASE WHEN %s THEN %s END)" % (kosul, c), vt)
         return "CASE WHEN %s > 0 THEN SUM(CASE WHEN %s THEN %s * %s END) / (%s * %s) END" % (t, kosul, _ondalik(c, vt), _ondalik("K.%s" % o["ara"], vt), t, t)
+    if islev == "kt_entt":
+        # T: toplam; ara: satirin karsi tarafinin toplami. Entropi = LN(T) - SUM(deger * LN(ara)) / T (her karsi tarafin
+        # ara * LN(ara) degeri, satirlarinin degerleri toplanarak elde edilir). Toplami arti olmayan karsi taraf girmez.
+        c = "K.%s" % D._guvenli(o["kolon"])
+        t = _ondalik("SUM(CASE WHEN %s THEN %s END)" % (kosul, c), vt)
+        ln = "LOG" if vt in D._UST else "LN"
+        return "CASE WHEN %s > 0 THEN %s(%s) - SUM(CASE WHEN %s AND K.%s > 0 THEN %s * %s(%s) END) / %s END" % (
+            t, ln, t, kosul, o["ara"], _ondalik(c, vt), ln, _ondalik("K.%s" % o["ara"], vt), t)
     return "COUNT(DISTINCT CASE WHEN %s AND K.%s %s THEN K.%s END)" % (kosul, o["ara"], ">= 2" if islev == "kt_tekrar" else "= 2", KARSI_KOLONU)
 
 
@@ -1064,7 +1176,7 @@ def yardimci_tanimlari(adim):
                     tanim[o["ara"]] = "%s = aynı kimlik ve aynı karşı tarafın referanstan önceki en eski işleminin %s değeri" % (o["ara"], D.GUN_FARK_KOLONU)
                     continue
                 tanim[o["ara"]] = "%s = aynı kimlik ve aynı karşı tarafın, %s %s" % (o["ara"], kapsam, {
-                    "kt_top": "%s toplamı" % o["kolon"], "kt_hhit": "%s toplamı" % o["kolon"],
+                    "kt_top": "%s toplamı" % o["kolon"], "kt_hhit": "%s toplamı" % o["kolon"], "kt_entt": "%s toplamı" % o["kolon"],
                     "kt_karsi": "yön sayısı (2: hem gönderilmiş hem alınmış)"}.get(o["islev"], "işlem sayısı"))
     for b in adim["tarif"]["boyutlar"]:
         if b["tur"] == "icerir":
@@ -1491,6 +1603,11 @@ def pandas(df, adim):
                     if kolon not in sayisal:
                         sayisal[kolon] = pd.to_numeric(df[kolon], errors="coerce")
                     gecici[ad + "#a"], gecici[ad + "#b"] = (sayisal[kolon] * ara[o["ara"]]).where(m), sayisal[kolon].where(m)
+                elif islev == "kt_entt":
+                    if kolon not in sayisal:
+                        sayisal[kolon] = pd.to_numeric(df[kolon], errors="coerce")
+                    arti = ara[o["ara"]] > 0
+                    gecici[ad + "#a"], gecici[ad + "#b"] = (sayisal[kolon] * np.log(ara[o["ara"]].where(arti))).where(m & arti), sayisal[kolon].where(m)
                 else:
                     gecici[ad + "#a"] = (ara[o["ara"]] if islev == "kt_hhi" else np.log(ara[o["ara"]].where(m))).where(m)
                     gecici[ad + "#b"] = m.astype("int64")
@@ -1544,7 +1661,7 @@ def pandas(df, adim):
         for ad, islev in oranlar:
             a, b = sonuc[ad + "#a"].astype(float), sonuc[ad + "#b"].astype(float)
             b = b.where(b > 0)
-            yeni[ad] = (np.log(b) - a / b) if islev == "kt_ent" else a / (b * b)
+            yeni[ad] = (np.log(b) - a / b) if islev in ("kt_ent", "kt_entt") else a / (b * b)
         sonuc = pd.concat([sonuc, pd.DataFrame(yeni, index=sonuc.index)], axis=1)[list(adim["anahtar"]) + [o["ad"] for o in liste]]
     return sonuc
 

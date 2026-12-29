@@ -79,9 +79,9 @@ AY_PENCERE = (3, 6, 12)                 # (baz_oneri.AY_SECENEK icinden; yalniz 
 OLCU_ISLEVLERI = ("toplam", "ortalama", "enk", "enb", "std")
 KARSI_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent")     # (kt_yeni: yalniz gun iceren olay tarihiyle)
 KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
-KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit")            # her tutar kolonu icin
+KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit", "kt_entt")         # her tutar kolonu icin
 SAAT_DILIMLERI = ("gece", "sabah", "ogle", "aksam")      # (baz_oneri.SAAT_DILIMLERI: 00-06, 06-12, 12-18, 18-24)
-ADAY_SURUM = 4                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
+ADAY_SURUM = 6                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
 # NUMARA / KOD KOLONU: sayi tipinde olsa da olcu degildir (toplami, ortalamasi anlamsiz); farkli deger sayisi alinir
 KOD_AD = re.compile(r"(^|_)(ID|NO|NUM|NUMARA|NUMARASI|KOD|KODU|CODE|KEY|TCKN|VKN|IBAN|REF|REFERANS)(_|$)", re.I)
 COK_SOZCUK = 1.5                        # ortalama sozcuk sayisi en az bu kadarsa metin «cok sozcuklu» (ad, aciklama); altinda numara / kod
@@ -94,17 +94,29 @@ ALICI_AD = re.compile(r"ALICI|ALAN|RECEIV|LEHDAR|LEHTAR", re.I)
 # islevleri (otekiler yalniz genel hesaplanir: pencere basina bir kez; None = hepsi carpilir). Temel ilk calistirma icindir.
 KAPSAMLAR = (("temel", "Temel"), ("genis", "Geniş"), ("tam", "Tam"))
 KAPSAM_VARSAYILAN = "temel"
-KAPSAM_AYAR = {"temel": {"gun": (3, 7, 30, 90), "dilim": ("adet", "toplam", "kt_say")},
-               "genis": {"gun": GUN_PENCERE, "dilim": ("adet", "toplam", "ortalama", "enb", "tekil", "kt_say")},
-               "tam": {"gun": GUN_PENCERE, "dilim": None}}
-KAPSAM_ACIKLAMA = {"temel": "Pencereler son 3, 7, 30, 90 gün ve bütün geçmiş. Dilimlerde adet, toplam ve farklı karşı taraf sayısı hesaplanır. Öteki ölçüler pencere başına bir kez hesaplanır",
-                   "genis": "Pencereler son 1, 3, 7, 14, 30, 60, 90, 180, 365 gün ve bütün geçmiş. Dilimlerde adet, toplam, ortalama, en büyük, farklı değer ve farklı karşı taraf sayısı",
+KAPSAM_AYAR = {"temel": {"gun": (3, 7, 30, 90), "dilim": ("adet", "toplam", "kt_say"), "yon_capraz": ("adet", "toplam")},
+               "genis": {"gun": GUN_PENCERE, "dilim": ("adet", "toplam", "ortalama", "enb", "tekil", "kt_say"), "yon_capraz": ("adet", "toplam")},
+               "tam": {"gun": GUN_PENCERE, "dilim": None, "yon_capraz": ("adet", "toplam", "ortalama", "enb", "son")}}
+# YON CAPRAZI (yon dilimi varken): giden / gelen islemler bu turlerdeki dilimlerle BIRLIKTE de sayilir (giden + hafta sonu,
+# gelen + gece, giden + <kategori degeri>, giden + <metin konusu>); hesaplanan olculer kapsamin "yon_capraz" listesidir.
+# Yon dilimlerinin kendisinde (giden, gelen, kendi) HER olcu hesaplanir (kapsamin "dilim" kisitlamasi yon icin gecmez).
+YON_CAPRAZ_TURLERI = ("haftasonu", "saat", "deger", "icerir")
+# Kod degeri ve metin konusuyla kurulan ikili dilimlerde (giden + <kategori>), YALNIZ en uzun pencerede (butun gecmis) ayrica
+# hesaplanan olculer: kategori bazinda dagilim ve «ne zamandir / en son ne zaman» bilgisi (her pencerede uretilmez).
+YON_CAPRAZ_UZUN = {"turler": ("deger", "icerir"), "islevler": ("std", "son", "ilk", "ay")}
+# ONCEKI DONEM: her «son N gun» penceresinin hemen oncesindeki N gun (N + 1 ile 2N gun once). Yalniz bu olculer, dilimsiz ya da
+# bu turlerdeki dilimlerle (yon, kod degeri, metin konusu ve yon ile ikilileri) hesaplanir.
+ONCEKI_ISLEVLER = ("adet", "toplam")
+ONCEKI_TURLER = ("yon", "deger", "icerir")
+YON_CAPRAZ_METIN = {"temel": "adet ve toplam", "genis": "adet ve toplam", "tam": "adet, toplam, ortalama, en büyük ve en yeni işlemin kaç gün önce olduğu"}
+KAPSAM_ACIKLAMA = {"temel": "Pencereler son 3, 7, 30, 90 gün ve bütün geçmiş. Dilimlerde adet, toplam ve farklı karşı taraf sayısı hesaplanır. Öteki ölçüler pencere başına bir kez, yön alındıysa ayrıca giden ve gelen için hesaplanır",
+                   "genis": "Pencereler son 1, 3, 7, 14, 30, 60, 90, 180, 365 gün ve bütün geçmiş. Dilimlerde adet, toplam, ortalama, en büyük, farklı değer ve farklı karşı taraf sayısı. Öteki ölçüler pencere başına bir kez, yön alındıysa ayrıca giden ve gelen için hesaplanır",
                    "tam": "Geniş pencereler. Her ölçü her dilimde ayrıca hesaplanır (en çok değişken)"}
 # KODUN EKLERI: tek kolona degil kolonlar arasi bulguya dayanan ogeler (aday tablosunun sonunda, ayni «Alınsın / Alınmasın»
 # secimiyle). Yalniz dayanagi varken listelenir.
 EK_SINIF_ADI = "Kodun eki"
 EKLER = collections.OrderedDict([
-    ("@referans", "Referans tarihi"), ("@yon", "Yön"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
+    ("@referans", "Referans tarihi"), ("@onceki", "Önceki dönem"), ("@yon", "Yön"), ("@yoncapraz", "Yöne göre kırılım"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
     ("@tatil", "Tatil ve bayram"), ("@aygunu", "Ayın günü"), ("@haftagunu", "Haftanın günü"), ("@gunluk", "Günlük yoğunluk"), ("@tutar", "Tutar dilimi"),
     ("@ayni", "İki tarafta aynı değer"), ("@soyad", "Aynı soyad")])
 # TAKVIM EKLERI (olay tarihinin gununden; degisken_uretim «takvim» boyutu). Dilimler yalniz TAKVIM_PENCERE_EN_AZ gun ve daha
@@ -445,7 +457,7 @@ def kur(klasor, veri, tablo):
                 s.update(degisir=True, metin="Değer başına ayrı değişkenler: %s%s" % (", ".join(degerler), (" (en sık %d değer; kolonda %d farklı değer var)" % (len(degerler), toplam)) if toplam > len(degerler) else ""))
                 if al(ad, ad not in kopya):
                     s["durum"] = "alindi"
-                    suzgecler.append({"tur": "deger", "kolon": ad, "ad": ad, "dilimler": [{"etiket": d, "degerler": [d]} for d in degerler]})
+                    suzgecler.append({"tur": "deger", "kolon": ad, "ad": ad, "dilimler": [{"degerler": [d]} for d in degerler]})     # (aciklamayi motor yazar: «<kolon> = <deger> olan»)
                 else:
                     s["durum"] = "alinmadi"
                     if ad in kopya and ad not in secim:
@@ -494,7 +506,7 @@ def kur(klasor, veri, tablo):
                     s["durum"] = "alindi"
                     olculer.append({"kolon": ad, "islev": "dolu"})          # aciklama yazilmis islem sayisi
                     suzgecler.append({"tur": "icerir", "kolon": ad, "ad": ad, "diger": True,
-                                      "dilimler": [{"etiket": str(m["ad"]), "sozcukler": list(m["sozcukler"])} for m in temalar]})
+                                      "dilimler": [{"etiket": "%s konulu" % str(m["ad"]).lower(), "sozcukler": list(m["sozcukler"])} for m in temalar]})
                 else:
                     s["durum"] = "alinmadi"
         else:       # kisisel
@@ -512,20 +524,26 @@ def kur(klasor, veri, tablo):
 
     if ref_aday:
         ek("@referans", "Pencereler her kimliğin kendi %s tarihinden geriye sayılır (o günün işlemleri sayılmaz). Alınmazsa tablonun son gününden sayılır: Her kimlik için aynı tarih" % ref_aday[0])
-    yon_var = False
+    gunlu_pencere = bool(z_kolon) and z_aday[z_kolon]["bicim"] in donusum.GUN_BICIMLERI and bool(z_aday[z_kolon]["gun"])
+    onceki = ek("@onceki", "Her gün penceresinin hemen öncesindeki aynı uzunluktaki dönem de sayılır (ör. son 7 gün için 8 - 14 gün önce). Bu dönemlerde adet ve toplam hesaplanır: "
+                "Genel, yöne, kod değerine ve metin konusuna göre", olur=gunlu_pencere, neden="" if gunlu_pencere else "Olay tarihi gün içermiyor") if z_kolon else False
+    yon_var = yon_capraz = False
     if cift:
         gerek = "" if tasinir else "«%s» kolonu anahtarda değil: Önce onu alın" % cift["kimlik"]
         kendi_metni = " ya da ".join(["%s hem gönderen hem alıcı" % cift["kimlik"]] + ["%s = %s" % c for c in numara_es])
-        if ek("@yon", "%s (%s = %s), %s (%s = %s) ve kendi hesapları arası (%s) işlemler için ayrı değişkenler"
+        if ek("@yon", "%s (%s = %s), %s (%s = %s) ve kendi hesapları arası (%s) işlemler için ayrı değişkenler. Bu dilimlerde bütün ölçüler hesaplanır"
               % (cift["etiket"][0], cift["kimlik"], cift["gonderen"], cift["etiket"][1], cift["kimlik"], cift["alici"], kendi_metni), olur=tasinir, neden=gerek):
             yon_var = True
             suzgecler.insert(0, {"tur": "yon", "ad": "YON", "dilimler": [{"yon": "giden"}, {"yon": "gelen"}, {"yon": "kendi"}]})
+        yon_capraz = ek("@yoncapraz", "%s ve %s işlemler hafta sonu, saat dilimi, kod değeri ve metin konusuyla birlikte de sayılır (ör. hafta sonu %s, gece %s). Bu ikili dilimlerde %s hesaplanır. Kod değeri ve metin konusunda bütün geçmiş için standart sapma, en yeni ve en eski işlemin kaç gün önce olduğu ve işlem yapılan ay sayısı da hesaplanır"
+                        % (cift["etiket"][0], cift["etiket"][1].lower(), cift["etiket"][0].lower(), cift["etiket"][1].lower(), YON_CAPRAZ_METIN[kapsam(t)]),
+                        olur=yon_var, neden="" if yon_var else "Önce «Yön» alınmalı")
         tutarlar = [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]
         yer_metni = "; ".join("%s kolonunda %s boş sayılır" % (k, ", ".join(yer[k]["degerler"])) for k in anahtar_cift if yer[k]["degerler"])
         kt_var = ek("@karsi", "Karşı taraf, öteki tarafın %s kolonundan sayılır (kimlik gönderense %s, alıcıysa %s)%s. Kendi hesapları arası işlem karşı taraf sayılmaz. "
                     "Farklı karşı taraf sayısı, ilk kez o pencerede işlem yapılan (yeni) karşı taraf sayısı, en çok işlem yapılan karşı tarafla işlem sayısı, tekrar eden ve karşılıklı işlem yapılan karşı taraf sayısı, dağılımın yoğunlaşması ve dağınıklığı%s"
                     % ("numara" if anahtar_cift != (cift["gonderen"], cift["alici"]) else "taraf", anahtar_cift[1], anahtar_cift[0], (". " + yer_metni[0].upper() + yer_metni[1:]) if yer_metni else "",
-                       (", karşı taraf başına en yüksek %s toplamı ve toplamın yoğunlaşması" % ", ".join(tutarlar)) if tutarlar else ""), olur=tasinir, neden=gerek)
+                       (", karşı taraf başına en yüksek %s toplamı, toplamın yoğunlaşması ve dağınıklığı" % ", ".join(tutarlar)) if tutarlar else ""), olur=tasinir, neden=gerek)
         if kt_var:
             olculer += [{"kolon": "", "islev": i} for i in KARSI_CIFT_ISLEVLERI] + [{"kolon": k, "islev": i} for k in tutarlar for i in KARSI_TUTAR_ISLEVLERI]
         if yon_var or kt_var:
@@ -611,6 +629,14 @@ def kur(klasor, veri, tablo):
     dilimde = KAPSAM_AYAR[kapsam(t)]["dilim"]
     if dilimde is not None and suzgecler:
         ham["genel"] = [i for i in dict.fromkeys(o_["islev"] for o_ in olculer) if i not in dilimde]
+    if yon_var:         # yon dilimlerinde her olcu; giden / gelen x (hafta sonu, saat, kod degeri, metin konusu) ikili dilimleri
+        ham["yon_tam"] = True
+        if yon_capraz:
+            ham["yon_capraz"] = {"turler": list(YON_CAPRAZ_TURLERI), "islevler": list(KAPSAM_AYAR[kapsam(t)]["yon_capraz"]),
+                                 "uzun": {"turler": list(YON_CAPRAZ_UZUN["turler"]), "islevler": list(YON_CAPRAZ_UZUN["islevler"])}}
+    if onceki:          # her gun penceresinin hemen oncesindeki ayni uzunlukta donem (baz_oneri.bant_araliklari "es")
+        ham["bantlar"] = "es"
+        ham["aralik"] = {"islevler": list(ONCEKI_ISLEVLER), "turler": list(ONCEKI_TURLER)}
     return satirlar_, ham
 
 
