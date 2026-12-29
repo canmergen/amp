@@ -35,6 +35,19 @@ TARIF (adimin "tarif" alani; yoksa adim eski haliyle calisir, adlari degismez)
               <kategori degeri>); ikili dilimlerde yalniz "islevler" hesaplanir. "uzun": {"turler", "islevler"} verilirse
               bu turlerdeki boyutlarla kurulan ikili dilimlerde bu olculer de hesaplanir, ama YALNIZ EN UZUN pencerede (or.
               giden + <kategori degeri> icin standart sapma, ilk / son islemin kac gun once oldugu, islem yapilan ay sayisi).
+  ana (boyutta) : «deger» boyutu "ana": True tasiyabilir (tek boyut): ANA KIRILIM. Yon rolunun herhangi bir kolona acilmis
+              halidir (yonu olmayan veride olay turu; yonu olan veride islem kodu gibi). Dilimlerinde «genel» kisitlamasi
+              uygulanmaz (her olcu her degerde hesaplanir); son N islem penceresi dilimleriyle de uretilir; gun araligi ve
+              seri tur listelerinde "ana" diye ayrica sayilabilir.
+  ana_capraz: yon_capraz ile AYNI yapi: capraz 1 iken ana kirilimin her dilimi bu turlerdeki boyutlarin dilimleriyle IKILI
+              olarak da suzulur (or. sepete atma + <kategori degeri>, sepete atma + hafta sonu). Yon ve tarafi belli boyut
+              haric (yon x ana kirilim ikilisi yon caprazindan gelir). Ikililer gun araligi pencerelerinde uretilmez.
+              "kolonlar": [...] verilirse kolonu olan boyutlardan (kod degeri, metin konusu) yalniz bu kolonlarinki ikililenir.
+  genel_kolon : bu kolonlarin olculeri dilimlerle carpilmaz: genelde, yon ve ana kirilim dilimlerinde hesaplanir (or. «sayi
+              olarak» alinan az degerli sayi kolonunun toplami).
+  ortak     : ana kirilimin ilk kac dilimi CIFTLENIR (en cok ORTAK_DILIM_EN_COK): vr_ortak olcusu her ciftte «iki dilimde de
+              gorulen farkli <kolon> degeri sayisi»ni verir (or. hem sepete atilan hem satin alinan urun sayisi).
+  varlik_tutar : varlik olculerinde (vr_top, vr_hhit) deger basina TOPLAMI alinan kolon; yazilmadiysa toplami alinan ilk olcu kolonu.
   araliklar : GUN ARALIGI pencereleri: [bas, bit] = referanstan bas ile bit gun once (ikisi de DAHIL). «Son 3 gun» 1 - 3
               gunleridir; ondan onceki uc gun [4, 6] diye yazilir (cakismaz). [0, 0] referans gunudur.
   aralik    : {"islevler": [...], "turler": [...]}. Verilirse gun araligi pencerelerinde YALNIZ bu olculer hesaplanir ve
@@ -170,7 +183,8 @@ MT_ARA = {"mt_tekil": "TM", "mt_tekrar": "TM"}      # kimlik x aciklama duzeyi: 
 MT_KOLONU, MT_RAKAM_KOLONU = "AMP_MT_", "AMP_MR_"   # ic sorguda: aciklamanin sade hali (Spark'ta ozeti), «rakam var» bayragi
 #   std     : <kolon> degerlerinin ORNEKLEM standart sapmasi (tek degerde bos)
 #   sonuncu : penceredeki EN YENI islemin <kolon> degeri (ayni anda birden cok islem varsa en buyugu)
-KOLONLU_YENI = ("std", "sonuncu", "gn_top", "medyan", "y25", "y75", "y90", "tk_enb", "tk_deger", "kt_yeni_top", "mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam")
+KOLONLU_YENI = ("std", "sonuncu", "gn_top", "medyan", "y25", "y75", "y90", "tk_enb", "tk_deger", "kt_yeni_top", "mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam",
+                "vr_say", "vr_tekrar", "vr_hhi", "vr_ent", "vr_yeni", "vr_top", "vr_hhit", "vr_ortak")
 # KARSI TARAF olculeri (IKI ASAMALI toplama: once kimlik x karsi taraf, sonra kimlik). Karsi taraf: tarifin "karsi" alani.
 #   kt_say    : islem yapilan farkli karsi taraf sayisi
 #   kt_enb    : EN COK islem yapilan karsi tarafla yapilan islem sayisi
@@ -224,6 +238,35 @@ GN_ISLEVLER = {"gn_enb": ("GNEB", "bir günde yapılan en çok işlem sayısı")
 GN_ARA = {"gn_enb": "GA", "gn_top": "GP", "gn_bos": "GB", "gn_kis": "GB", "gn_cift": "GC"}
 GN_BOS_OLUR = ("gn_bos", "gn_kis")       # (islem yoksa 0 degil BOS kalan gunluk olculer)
 TK_ARA = {"tk_enb": "TA", "tk_deger": "TA"}
+# VARLIK olculeri (IKI ASAMALI: once kimlik x <kolon> degeri, sonra kimlik). <kolon>: bir VARLIGI gosteren, cok degerli kolon
+# (urun, marka, uye isyeri, oturum, karsi banka ...). Karsi taraf olculerinin HERHANGI bir kolona acilmis halidir; baz tablodan
+# sonradan turetilemez (deger basina ayrinti gerekir). Bos deger sayilmaz.
+#   vr_say    : farkli deger sayisi («tekil» olcusuyle ayni sayi; ayri islev: yalniz genelde hesaplanabilsin diye)
+#   vr_tekrar : kosulu saglayan satirlarda BIRDEN COK kez gorulen farkli deger sayisi
+#   vr_hhi    : satirlarin degerlere dagiliminin YOGUNLASMASI (paylarin kareleri toplami; 1 = hepsi tek degerde). Deger yoksa bos.
+#   vr_ent    : ayni dagilimin DAGINIKLIGI (entropi; 0 = hepsi tek degerde). Deger yoksa bos.
+#   vr_yeni   : kimligin o degeri (referanstan onceki) ILK gorusu pencerenin icinde olan deger sayisi. Yalniz «son N gun»
+#               pencerelerinde uretilir (butun gecmiste her deger yenidir: farkli deger sayisiyla ayni olurdu).
+#   vr_top    : deger basina <tutar> toplaminin en buyugu (or. en cok harcanan urunde harcanan tutar). Satir yoksa 0.
+#   vr_hhit   : <tutar> toplaminin degerlere dagiliminin yogunlasmasi (toplam 0 ya da eksi ise bos).
+#   <tutar>   : tarifin "varlik_tutar" kolonu; yazilmadiysa TOPLAMI alinan ilk olcu kolonu.
+# «En cok tekrar eden degerin tekrar sayisi» ayni duzeydedir ve zaten vardir (tk_enb); farkli deger sayisi «tekil» olcusudur.
+#   vr_ortak  : ANA KIRILIMIN iki degerinde de (hem A hem B) gorulen farkli <kolon> degeri sayisi (or. hem sepete atilan hem
+#               satin alinan urun sayisi). Yalniz ana kirilimi olan tarifte, tarifin "ortak" alanindaki dilim ciftleri icin
+#               uretilir; dilimsiz ya da tek dilimle uretilmez. «A olup B olmayan» = A'daki farkli deger sayisi - ortak.
+VR_ISLEVLER = collections.OrderedDict([
+    ("vr_say", ("VRS", "farklı değer sayısı")),
+    ("vr_tekrar", ("VRTK", "birden çok kez görülen farklı değer sayısı")),
+    ("vr_hhi", ("VRHH", "satırların değerlere dağılımının yoğunlaşması (1 = hepsi tek değerde)")),
+    ("vr_ent", ("VREN", "satırların değerlere dağılımının dağınıklığı (0 = hepsi tek değerde)")),
+    ("vr_yeni", ("VRYN", "ilk kez bu pencerede görülen (yeni) farklı değer sayısı")),
+    ("vr_top", ("VRTP", "değer başına toplamın en büyüğü")),
+    ("vr_hhit", ("VRHT", "toplamın değerlere dağılımının yoğunlaşması (1 = hepsi tek değerde)")),
+    ("vr_ortak", ("ORT", "iki dilimde de görülen farklı değer sayısı"))])
+VR_ARA = {"vr_say": "TA", "vr_tekrar": "TA", "vr_hhi": "TA", "vr_ent": "TA", "vr_yeni": "VY", "vr_top": "VP", "vr_hhit": "VP", "vr_ortak": "VO"}
+VR_TUTARLI = ("vr_top", "vr_hhit")              # deger basina <tutar> TOPLAMI isteyenler
+VR_ORAN = ("vr_hhi", "vr_ent", "vr_hhit")       # iki toplamdan hesaplananlar
+ORTAK_DILIM_EN_COK = 6                          # «hem A hem B»: ana kirilimin en cok bu kadar dilimi ciftlenir (6 dilim = 15 cift)
 # SON N ISLEM PENCERESI (tarif "son_islem"): gun sayisiyla degil ISLEM SAYISIYLA pencere. Kimligin, suzgeci saglayan ve
 # referanstan onceki islemleri en yeniden eskiye siralanir (yardimci SIRA kolonu, ic sorguda); pencere ilk N siradir.
 # AYNI ANDA yapilmis islemler ayni sirayi alir: N. islemle ayni andaki islemler de pencereye girer (veri onlari siralayamaz).
@@ -235,17 +278,19 @@ SON_ISLEM_EN_COK, SON_ISLEM_ADET = 1000, 6          # en buyuk N ve en cok kac a
 SIRA_ON_EKI = "AMP_SR"
 ARA2_ON_EKI = "AMP_TB_"         # kimlik duzeyinde: en cok tekrar eden degerin tekrar sayisi («en cok tekrar eden deger» bununla secilir)
 YENI_ISLEVLER.update(GN_ISLEVLER)
+YENI_ISLEVLER.update(VR_ISLEVLER)
 KARSI_KOLONU = "AMP_KARSI"
 YON_KOLONU = "AMP_YON"
 KT_ON_EKI = {"A": "AMP_KA_", "P": "AMP_KP_", "K": "AMP_KK_",     # kimlik x karsi taraf duzeyindeki ara degerler (adet, toplam, karsilikli)
              "Y": "AMP_KY_",                                        # ayni duzeyde: o karsi tarafla en eski islemin gun farki («yeni»)
              "S": "AMP_SV_",
              "GA": "AMP_GA_", "GP": "AMP_GP_", "GB": "AMP_GB_", "GC": "AMP_GC_",
-             "TA": "AMP_TA_", "TM": "AMP_TM_"}                      # kimlik x gun duzeyinde: o gunun islem sayisi, toplami                                        # kimlik duzeyinde: kosulu saglayan en yeni islemin farki («sonuncu»)
+             "TA": "AMP_TA_", "TM": "AMP_TM_",
+             "VP": "AMP_VP_", "VY": "AMP_VY_", "VO": "AMP_VO_", "VN": "AMP_VN_"}                      # kimlik x gun duzeyinde: o gunun islem sayisi, toplami                                        # kimlik duzeyinde: kosulu saglayan en yeni islemin farki («sonuncu»)
 ISLEV_KODU = dict((k, v[0]) for k, v in D.ISLEVLER.items())
 ISLEV_KODU.update((k, v[0]) for k, v in YENI_ISLEVLER.items())
 KOLONSUZ = ("adet", "gun", "hafta", "ay", "son", "ilk", "kt_say", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent", "kt_yeni", "gn_enb", "gn_bos", "gn_kis", "gn_cift")     # olcu kolonu istemeyen islevler
-GUN_ISTEYEN = ("gun", "hafta", "son", "ilk", "sonuncu", "kt_yeni", "kt_yeni_top", "gn_enb", "gn_top", "gn_bos", "gn_kis", "gn_cift")     # olay tarihi GUN icermeli
+GUN_ISTEYEN = ("gun", "hafta", "son", "ilk", "sonuncu", "kt_yeni", "kt_yeni_top", "gn_enb", "gn_top", "gn_bos", "gn_kis", "gn_cift", "vr_yeni")     # olay tarihi GUN icermeli
 TARIH_ISTEYEN = GUN_ISTEYEN + ("ay",)              # olay tarihi kolonu gerekir («ay» YYYYAA donemle de olur)
 
 
@@ -361,6 +406,9 @@ def dogrula(ham, kolonlar, adim, ad=""):
             boyut["taraf"] = str(b["taraf"])        # kolon islemin O TARAFINI anlatir (or. alicinin firma turu); bkz. _birlesimler
         if tur == "deger":
             boyut["tip"] = "sayı" if b.get("tip") == "sayı" else "metin"
+        if tur == "deger" and str(b.get("ana")).strip().lower() in ("true", "1", "evet") and not boyut.get("zorunlu") and not boyut.get("taraf") \
+                and not any(x.get("ana") for x in boyutlar):
+            boyut["ana"] = True             # ANA KIRILIM (tek boyut): dilimlerinde her olcu; oteki boyutlarla ikili dilimler (bkz. modul aciklamasi)
         if tur == "takvim" and (not z or z["bicim"] not in D.GUN_BICIMLERI):
             raise AdimHatasi("Takvim süzgeci (tatil, bayram, ayın günü, haftanın günü) için gün içeren bir olay tarihi kolonu seçilmeli.")
         if tur == "haftasonu":
@@ -542,14 +590,52 @@ def dogrula(ham, kolonlar, adim, ad=""):
             uz_islev = [i for i in dict.fromkeys(str(x) for x in (uz.get("islevler") or [])) if i not in islevler and any(o["islev"] == i for o in adim["olculer"])]
             if uz_tur and uz_islev:
                 tarif["yon_capraz"]["uzun"] = {"turler": uz_tur, "islevler": uz_islev}
-    # GUN ARALIGI pencerelerinde hesaplanan olculer ve dilim turleri (verilmediyse kisit yok)
+    # ANA KIRILIM: ana boyut x oteki boyut ikili dilimleri (ana_capraz; yon_capraz ile ayni yapi) ve «hem A hem B» dilim
+    # ciftleri (ortak: ana boyutun ILK kac dilimi ciftlenir; vr_ortak olcusu icin)
+    ana_b = _ana_boyutu({"boyutlar": boyutlar})
+    if ana_b is not None:
+        ac = ham.get("ana_capraz") if isinstance(ham.get("ana_capraz"), dict) else {}
+        turler = [t_ for t_ in dict.fromkeys(str(x) for x in (ac.get("turler") or []))
+                  if t_ in DILIM_TURLERI and t_ != "yon" and any(b["tur"] == t_ and b is not ana_b and not b.get("taraf") for b in boyutlar)]
+        islevler = [i for i in dict.fromkeys(str(x) for x in (ac.get("islevler") or [])) if any(o["islev"] == i for o in adim["olculer"])]
+        if turler and islevler and capraz == 1:
+            tarif["ana_capraz"] = {"turler": turler, "islevler": islevler}
+            ac_kolon = [k for k in dict.fromkeys(str(x) for x in (ac.get("kolonlar") or [])) if any(b.get("kolon") == k for b in boyutlar)]
+            if ac_kolon:                # (verildiyse kolonu olan boyutlardan YALNIZ bunlar ikililenir; kolonsuz boyutlar, or. hafta sonu, hep)
+                tarif["ana_capraz"]["kolonlar"] = ac_kolon
+            uz = ac.get("uzun") if isinstance(ac.get("uzun"), dict) else {}
+            uz_tur = [t_ for t_ in dict.fromkeys(str(x) for x in (uz.get("turler") or [])) if t_ in turler]
+            uz_islev = [i for i in dict.fromkeys(str(x) for x in (uz.get("islevler") or [])) if i not in islevler and any(o["islev"] == i for o in adim["olculer"])]
+            if uz_tur and uz_islev:
+                tarif["ana_capraz"]["uzun"] = {"turler": uz_tur, "islevler": uz_islev}
+        try:
+            ortak = int(ham.get("ortak") or 0)
+        except (TypeError, ValueError):
+            ortak = 0
+        ortak = min(ortak, len(ana_b["dilimler"]), ORTAK_DILIM_EN_COK)
+        if ortak >= 2 and any(o["islev"] == "vr_ortak" for o in adim["olculer"]) and not any(b.get("zorunlu") for b in boyutlar):
+            tarif["ortak"] = ortak
+    # YALNIZ GENEL kolonlar: bu kolonlarin olculeri dilimlerle carpilmaz (genelde, yon ve ana kirilim dilimlerinde hesaplanir)
+    gk = [k for k in dict.fromkeys(str(x) for x in (ham.get("genel_kolon") or [])) if any(o.get("kolon") == k for o in adim["olculer"])]
+    if gk and boyutlar:
+        tarif["genel_kolon"] = gk
+    # VARLIK olculerinde deger basina TOPLAMI alinan kolon: yazilmadiysa toplami alinan ilk olcu kolonu
+    if any(o["islev"] in VR_TUTARLI for o in adim["olculer"]):
+        vtutar = str(ham.get("varlik_tutar") or "") or ([o["kolon"] for o in adim["olculer"] if o["islev"] == "toplam"] or [""])[0]
+        if not vtutar:
+            raise AdimHatasi("«%s» ölçüsü için toplamı alınacak kolon gerekir: Ölçülere bir kolonun toplamını da ekleyin."
+                             % ISLEV_ADI([o["islev"] for o in adim["olculer"] if o["islev"] in VR_TUTARLI][0]))
+        tarif["varlik_tutar"] = D._kolon_iste(vtutar, kolonlar, "Değer başına toplamı alınan kolon")
+    # GUN ARALIGI pencerelerinde hesaplanan olculer ve dilim turleri (verilmediyse kisit yok). Tur listesinde "ana": ana
+    # kirilim boyutu (turu «deger» olsa da ayrica sayilabilir: or. seride yalniz yon ve ana kirilim).
+    tur_olur = lambda t_: t_ in DILIM_TURLERI or t_ == "ana"            # noqa: E731
     ar = ham.get("aralik") if isinstance(ham.get("aralik"), dict) else {}
     ar_islev = [i for i in dict.fromkeys(str(x) for x in (ar.get("islevler") or [])) if any(o["islev"] == i for o in adim["olculer"])]
     if araliklar and ar_islev:
-        tarif["aralik"] = {"islevler": ar_islev, "turler": [t_ for t_ in dict.fromkeys(str(x) for x in (ar.get("turler") or [])) if t_ in DILIM_TURLERI]}
+        tarif["aralik"] = {"islevler": ar_islev, "turler": [t_ for t_ in dict.fromkeys(str(x) for x in (ar.get("turler") or [])) if tur_olur(t_)]}
     sr_islev = [i for i in dict.fromkeys(str(x) for x in (sr.get("islevler") or [])) if any(o["islev"] == i for o in adim["olculer"])]
     if seri_ar and sr_islev:
-        seri = {"araliklar": seri_ar, "islevler": sr_islev, "turler": [t_ for t_ in dict.fromkeys(str(x) for x in (sr.get("turler") or [])) if t_ in DILIM_TURLERI]}
+        seri = {"araliklar": seri_ar, "islevler": sr_islev, "turler": [t_ for t_ in dict.fromkeys(str(x) for x in (sr.get("turler") or [])) if tur_olur(t_)]}
         if tarif.get("aralik"):         # (seri, onceki donemin olcu ve dilim turlerinin DISINA cikmaz: ad uzunlugu hesabi ust sinir kalir)
             seri["islevler"] = [i for i in seri["islevler"] if i in tarif["aralik"]["islevler"]]
             seri["turler"] = [t_ for t_ in seri["turler"] if t_ in tarif["aralik"]["turler"]]
@@ -653,7 +739,11 @@ def ISLEV_ADI(islev):
                                       "kt_yeni_top": "Yeni karşı taraflarla toplam", "medyan": "Ortanca (medyan)", "y25": "%25'lik değer",
                                       "y75": "%75'lik değer", "y90": "%90'lık değer", "tk_enb": "En çok tekrar eden değerin tekrar sayısı",
                                       "tk_deger": "En çok tekrar eden değer", "mt_dolu": "Yazılmış açıklama sayısı", "mt_tekil": "Farklı açıklama sayısı",
-                                      "mt_tekrar": "En çok tekrar eden açıklamanın tekrar sayısı", "mt_rakam": "Rakam içeren açıklama sayısı"}[islev]
+                                      "mt_tekrar": "En çok tekrar eden açıklamanın tekrar sayısı", "mt_rakam": "Rakam içeren açıklama sayısı",
+                                      "vr_say": "Farklı değer sayısı (varlık)", "vr_tekrar": "Birden çok kez görülen değer sayısı", "vr_hhi": "Değer yoğunlaşması (satır sayısıyla)",
+                                      "vr_ent": "Değer dağınıklığı (satır sayısıyla)", "vr_yeni": "Yeni değer sayısı",
+                                      "vr_top": "Değer başına toplamın en büyüğü", "vr_hhit": "Değer yoğunlaşması (toplamla)",
+                                      "vr_ortak": "Ana kırılımın iki değerinde de görülen değer sayısı"}[islev]
 
 
 def kullanilan(adim):
@@ -664,7 +754,48 @@ def kullanilan(adim):
             cikti.append(b["kolon"])
         for d in b["dilimler"]:
             cikti += [d[x] for x in ("kolon", "kolon2") if d.get(x)]
-    return cikti + _karsi_kolonlari(adim)
+    return cikti + _karsi_kolonlari(adim) + ([adim["tarif"]["varlik_tutar"]] if adim["tarif"].get("varlik_tutar") else [])
+
+
+def _ana_boyutu(tarif):
+    """ANA KIRILIM boyutu (yoksa None)."""
+    for b in tarif["boyutlar"]:
+        if b.get("ana"):
+            return b
+    return None
+
+
+def _ana_ikililenir(ac, b):
+    """Boyut ana kirilimla ikililenir mi: ana_capraz "kolonlar" verildiyse kolonu olan boyutlardan yalniz onlar."""
+    return not ac.get("kolonlar") or not b.get("kolon") or b["kolon"] in ac["kolonlar"] or b["tur"] not in ("deger", "icerir")
+
+
+def _tur_uyar(b, turler):
+    """Boyut, tur listesine giriyor mu ("ana": ana kirilim boyutu)."""
+    return b["tur"] in turler or (bool(b.get("ana")) and "ana" in turler)
+
+
+def _ana_ikili(secim):
+    """Secim, ANA KIRILIM x oteki boyut ikili dilimi mi (yon dilimi tasimayan, iki FARKLI boyutun dilimi)."""
+    return len(secim) == 2 and secim[0][0] is not secim[1][0] and any(b.get("ana") for b, _d in secim) and not any(b["tur"] == "yon" for b, _d in secim)
+
+
+def _ortak_ciftleri(adim):
+    """«Hem A hem B» dilim ciftleri (vr_ortak): ana kirilimin ilk tarif["ortak"] diliminin ikilileri."""
+    t = adim["tarif"]
+    ab, n = _ana_boyutu(t), int(t.get("ortak") or 0)
+    if ab is None or n < 2:
+        return []
+    d = ab["dilimler"][:n]
+    return [[(ab, d[i]), (ab, d[j])] for i in range(len(d)) for j in range(i + 1, len(d))]
+
+
+def _secimler(adim, o, birlesimler):
+    """Olcunun (o: {"islev", "kolon"}) uretildigi dilim secimleri: «hem A hem B» olcusu yalniz ortak ciftlerde, otekiler
+    boyut birlesimlerinde."""
+    if o["islev"] == "vr_ortak":
+        return _ortak_ciftleri(adim)
+    return [secim for secim in birlesimler if _olcu_uygun(adim["tarif"], o["islev"], secim, o.get("kolon") or "")]
 
 
 # ===========================================================================
@@ -774,11 +905,16 @@ def _en_uzun_kod(pencereler):
 
 
 def _ikili_uzun(tarif, islev, secim):
-    """YON x oteki boyut ikili diliminde, yalniz EN UZUN pencerede hesaplanan olcu mu (yon_capraz "uzun")."""
-    yc = tarif.get("yon_capraz")
-    if not (yc and yc.get("uzun") and len(secim) == 2 and tarif.get("capraz") == 1 and any(b["tur"] == "yon" for b, _d in secim)):
+    """YON (ya da ANA KIRILIM) x oteki boyut ikili diliminde, yalniz EN UZUN pencerede hesaplanan olcu mu (yon_capraz /
+    ana_capraz "uzun")."""
+    if len(secim) != 2 or tarif.get("capraz") != 1:
         return False
-    return islev not in yc["islevler"] and islev in yc["uzun"]["islevler"] and all(b["tur"] == "yon" or b["tur"] in yc["uzun"]["turler"] for b, _d in secim)
+    yonlu = any(b["tur"] == "yon" for b, _d in secim)
+    c = tarif.get("yon_capraz") if yonlu else (tarif.get("ana_capraz") if _ana_ikili(secim) else None)
+    if not (c and c.get("uzun")):
+        return False
+    bas = (lambda b: b["tur"] == "yon") if yonlu else (lambda b: bool(b.get("ana")))
+    return islev not in c["islevler"] and islev in c["uzun"]["islevler"] and all(bas(b) or b["tur"] in c["uzun"]["turler"] for b, _d in secim)
 
 
 def _pencere_uygun(islev, p, secim=(), tarif=None, en_uzun=""):
@@ -789,16 +925,19 @@ def _pencere_uygun(islev, p, secim=(), tarif=None, en_uzun=""):
       - GUN ARALIGI penceresinde (tarif "aralik" verildiyse) yalniz sayilan olculer, dilimsiz ya da sayilan turlerdeki
         boyutlarin dilimleriyle uretilir.
       - YON x oteki boyut ikili diliminin «uzun» olculeri yalniz en uzun pencerede uretilir."""
-    if p and p["birim"] == "islem":       # SON N ISLEM: yalniz sayilan olculer, dilimsiz ya da YON dilimiyle
+    if p and p["birim"] == "islem":       # SON N ISLEM: yalniz sayilan olculer, dilimsiz ya da TEK bir YON / ANA KIRILIM dilimiyle
         si = (tarif or {}).get("son_islem") or {}
-        return islev in (si.get("islevler") or ()) and not any(not b.get("zorunlu") and b["tur"] != "yon" for b, _d in secim)
+        serbest = [b for b, _d in secim if not b.get("zorunlu")]
+        return islev in (si.get("islevler") or ()) and len(serbest) <= 1 and not any(b["tur"] != "yon" and not b.get("ana") for b in serbest)
     if tarif and p and p.get("aralik") and tarif.get("aralik"):
         a = tarif["seri"] if p.get("seri") and tarif.get("seri") else tarif["aralik"]
-        if islev not in a["islevler"] or any(not b.get("zorunlu") and b["tur"] not in a["turler"] for b, _d in secim):
+        if islev not in a["islevler"] or any(not b.get("zorunlu") and not _tur_uyar(b, a["turler"]) for b, _d in secim):
+            return False
+        if _ana_ikili(secim):           # (ana kirilim x oteki boyut ikilileri gun araligi pencerelerinde uretilmez: sayi katlanirdi)
             return False
     if tarif and _ikili_uzun(tarif, islev, secim) and not (p and p["kod"] == en_uzun):
         return False
-    if islev in KT_YENI and not (p and p["birim"] == "gun" and p["bit"] < GECMIS_SINIR):
+    if (islev in KT_YENI or islev == "vr_yeni") and not (p and p["birim"] == "gun" and p["bit"] < GECMIS_SINIR):
         return False
     if islev in GN_ISLEVLER and p and p["birim"] == "saat":
         return False
@@ -811,13 +950,15 @@ def _pencere_uygun(islev, p, secim=(), tarif=None, en_uzun=""):
     return True
 
 
-def _olcu_uygun(tarif, islev, secim):
+def _olcu_uygun(tarif, islev, secim, kolon=""):
     """Olcu bu dilim seciminde uretilir mi (pencereden bagimsiz kurallar; sayi ve ozellikler AYNI kurali kullanir).
       - KARSILIKLI karsi taraf (kt_karsi) tek yonun diliminde hep 0 olurdu: yon dilimiyle uretilmez.
       - Kisinin KENDI hesaplari arasi islemde karsi taraf yoktur: «kendi» diliminde karsi taraf olcusu uretilmez.
       - YON x oteki boyut ikili diliminde (yon_capraz) yalniz tarifte sayilan islevler hesaplanir.
       - «Yalniz genel» olcu, zorunlu olmayan dilimle carpilmaz; yon_tam ise YON boyutu bunun disindadir.
       - "islevler" tasiyan boyutun dilimlerinde yalniz o listedeki olculer uretilir."""
+    if islev == "vr_ortak":             # («hem A hem B»: yalniz ortak dilim ciftlerinde; bkz. _secimler)
+        return False
     if any(b.get("islevler") and islev not in b["islevler"] for b, _d in secim):
         return False
     yon = [d for b, d in secim if b["tur"] == "yon"]
@@ -826,10 +967,14 @@ def _olcu_uygun(tarif, islev, secim):
     if islev in KT_ISLEVLER and any(d["yon"] == "kendi" for d in yon):
         return False
     yc = tarif.get("yon_capraz")
+    dar = bool(kolon) and kolon in (tarif.get("genel_kolon") or ())     # (bu kolonun olculeri: yalniz genel, yon ve ana kirilim)
     if yc and yon and len(secim) == 2 and tarif.get("capraz") == 1:
-        return islev in yc["islevler"] or _ikili_uzun(tarif, islev, secim)
-    if islev in (tarif.get("genel") or ()):
-        return not any(not b.get("zorunlu") and not (b["tur"] == "yon" and tarif.get("yon_tam")) for b, _d in secim)
+        return not dar and (islev in yc["islevler"] or _ikili_uzun(tarif, islev, secim))
+    ac = tarif.get("ana_capraz")
+    if ac and tarif.get("capraz") == 1 and _ana_ikili(secim):       # ANA KIRILIM x oteki boyut: yalniz tarifte sayilan islevler
+        return not dar and (islev in ac["islevler"] or _ikili_uzun(tarif, islev, secim))
+    if dar or islev in (tarif.get("genel") or ()):  # (ana kirilimin dilimlerinde, yon_tam ise yon dilimlerinde HER olcu hesaplanir)
+        return not any(not b.get("zorunlu") and not (b["tur"] == "yon" and tarif.get("yon_tam")) and not b.get("ana") for b, _d in secim)
     return True
 
 
@@ -839,11 +984,12 @@ def sayi(adim):
     pencereler = _pencereler(adim)
     en_uzun = _en_uzun_kod(pencereler)
     ps = lambda o, secim=(): len([p for p in pencereler if _pencere_uygun(o["islev"], p, secim, tarif, en_uzun)])        # noqa: E731
-    if not tarif.get("genel") and not tarif.get("aralik") and not tarif.get("son_islem") and not any(b.get("pencere_en_az") or b.get("islevler") or b["tur"] == "yon" for b in tarif["boyutlar"]):
+    if not tarif.get("genel") and not tarif.get("aralik") and not tarif.get("son_islem") and not any(b.get("pencere_en_az") or b.get("islevler") or b["tur"] == "yon" or b.get("ana") for b in tarif["boyutlar"]) \
+            and not any(o["islev"] == "vr_ortak" for o in _olculer(adim)) and not tarif.get("genel_kolon"):
         return _birlesim_sayisi(adim) * sum(ps(o) for o in _olculer(adim))
-    # dilime bagli kurallar varken birlesimler sayilir (ozellikler ile AYNI kural: _olcu_uygun, _pencere_uygun)
+    # dilime bagli kurallar varken birlesimler sayilir (ozellikler ile AYNI kural: _secimler, _pencere_uygun)
     hepsi = _birlesimler(adim)
-    return sum(ps(o, secim) for o in _olculer(adim) for secim in hepsi if _olcu_uygun(tarif, o["islev"], secim))
+    return sum(ps(o, secim) for o in _olculer(adim) for secim in _secimler(adim, o, hepsi))
 
 
 def _birlesimler(adim):
@@ -865,13 +1011,20 @@ def _birlesimler(adim):
             if len(secim) < capraz and not tarafli(b):
                 yeni += [secim + [(b, d)] for d in b["dilimler"]]
         cikti = yeni
+    sira = dict((id(b), i) for i, b in enumerate(t["boyutlar"]))
     if yonlu:                   # YON x oteki boyut: giden / gelen dilimi ile o boyutun dilimi BIRLIKTE (boyut sirasinda)
-        sira = dict((id(b), i) for i, b in enumerate(t["boyutlar"]))
         for yb in [b for b in t["boyutlar"] if b["tur"] == "yon"][:1]:
             for b in t["boyutlar"]:
                 if b["tur"] in yc["turler"]:
                     cikti += [sorted([(yb, dy), (b, d)], key=lambda x: sira[id(x[0])]) for dy in yb["dilimler"]
                               if dy["yon"] != "kendi" and (not tarafli(b) or TARAF_YONU[b["taraf"]] == dy["yon"]) for d in b["dilimler"]]
+    # ANA KIRILIM x oteki boyut: ana boyutun her dilimi ile o boyutun dilimi BIRLIKTE (yon ve tarafi belli boyut haric:
+    # yon x ana kirilim ikilisi yon caprazindan gelir)
+    ac, ab = t.get("ana_capraz"), _ana_boyutu(t)
+    if ac and ab is not None and capraz == 1:
+        for b in t["boyutlar"]:
+            if b is not ab and b["tur"] != "yon" and b["tur"] in ac["turler"] and not b.get("taraf") and _ana_ikililenir(ac, b):
+                cikti += [sorted([(ab, da), (b, d)], key=lambda x: sira[id(x[0])]) for da in ab["dilimler"] for d in b["dilimler"]]
     zorunlu = [b for b in t["boyutlar"] if b.get("zorunlu")]
     if zorunlu:
         cikti = [secim for secim in cikti if all(any(b is z for b, _d in secim) for z in zorunlu)]
@@ -905,9 +1058,17 @@ def _sigdir(parcalar, dolu):
     return ad
 
 
-def _olcu_metni(o):
+def _olcu_metni(o, tarif=None):
     if o["islev"] == "adet":
         return "satır sayısı"
+    if o["islev"] in VR_ISLEVLER:
+        tutar = (tarif or {}).get("varlik_tutar") or ""
+        return {"vr_say": "%s kolonundaki farklı değer sayısı", "vr_tekrar": "%s kolonunda birden çok kez görülen farklı değer sayısı", "vr_yeni": "%s kolonunda ilk kez bu pencerede görülen (yeni) farklı değer sayısı",
+                "vr_hhi": "satırların %s değerlerine dağılımının yoğunlaşması (1 = hepsi tek değerde)",
+                "vr_ent": "satırların %s değerlerine dağılımının dağınıklığı (0 = hepsi tek değerde)",
+                "vr_top": "%%s değeri başına %s toplamının en büyüğü" % tutar,
+                "vr_hhit": "%s toplamının %%s değerlerine dağılımının yoğunlaşması (1 = hepsi tek değerde)" % tutar,
+                "vr_ortak": "görülen farklı %s değeri sayısı"}[o["islev"]] % o["kolon"]
     if o["islev"] == "kt_top":
         return "karşı taraf başına %s toplamının en büyüğü" % o["kolon"]
     if o["islev"] in ("kt_hhit", "kt_entt"):
@@ -939,23 +1100,24 @@ def ozellikler(adim):
     ara2 = {}                   # ayni imza -> ara degerin kimlik duzeyindeki en buyugu («en cok tekrar eden deger»)
     for o in _olculer(adim):
         islev, okod, okod_tam = o["islev"], _olcu_kodu(o, adim), _olcu_kodu(o, adim, asil["kolon"])
-        ara_tur = "S" if islev == "sonuncu" else (KT_ARA.get(islev) or GN_ARA.get(islev) or TK_ARA.get(islev) or MT_ARA.get(islev))
-        for secim in birlesimler:
-            if not _olcu_uygun(tarif, islev, secim):
-                continue                # (or. yalniz genel olcu dilimle carpilmaz; bkz. _olcu_uygun)
+        ara_tur = "S" if islev == "sonuncu" else (KT_ARA.get(islev) or GN_ARA.get(islev) or TK_ARA.get(islev) or MT_ARA.get(islev) or VR_ARA.get(islev))
+        for secim in _secimler(adim, o, birlesimler):       # (or. yalniz genel olcu dilimle carpilmaz; bkz. _olcu_uygun)
             kodlar = [d["kod"] for _b, d in secim]
             kodlar_tam = [asil["dilim"].get(x, x) for x in kodlar]
             kimde = " ve ".join(_dilim_metni(b, d) for b, d in secim)
+            if islev == "vr_ortak":     # (iki dilim «ve» ile degil «hem ... hem ...» ile: ayni DEGERIN iki dilimde de gorulmesi)
+                kimde = "hem %s hem %s" % tuple(_dilim_metni(b, d) for b, d in secim)
             kaynak_on = ([o["kolon"]] if o.get("kolon") else []) + (karsi_k if islev in KT_ISLEVLER or any(b["tur"] == "yon" for b, _d in secim) else []) \
+                + ([tarif["varlik_tutar"]] if islev in VR_TUTARLI else []) \
                 + [x for b, d in secim for x in (b.get("kolon"), d.get("kolon"), d.get("kolon2")) if x]
             hs = any(b["tur"] in ("haftasonu", "takvim") for b, _d in secim)
             for p in pencereler:
                 if not _pencere_uygun(islev, p, secim, tarif, en_uzun):
                     continue
                 parcalar = [tarif["on_ek"]] + kodlar + ([p["kod"]] if p else []) + [okod]
-                metin = " ".join(x for x in ((p["metin"] if p else ""), (kimde + " satırlarda") if kimde else "", _olcu_metni(o)) if x)
+                metin = " ".join(x for x in ((p["metin"] if p else ""), (kimde + " satırlarda") if kimde else "", _olcu_metni(o, tarif)) if x)
                 if p and p["birim"] == "islem" and kimde:       # (son N islem SUZGECI saglayan satirlar icinden secilir)
-                    metin = "%s satırlardan %s%s %s" % (kimde, p["metin"][0].lower(), p["metin"][1:], _olcu_metni(o))
+                    metin = "%s satırlardan %s%s %s" % (kimde, p["metin"][0].lower(), p["metin"][1:], _olcu_metni(o, tarif))
                 kaynaklar = []
                 sira_k = [(tarif.get("son_islem") or {}).get("saat_kolon")] if p and p["birim"] == "islem" and (tarif.get("son_islem") or {}).get("saat_kolon") else []
                 for k in kaynak_on + (zaman_kolonlari if (p or islev in TARIH_ISTEYEN or hs) else []) + sira_k:
@@ -968,9 +1130,11 @@ def ozellikler(adim):
                               "dilimler": secim, "p": p, "kaynaklar": kaynaklar,
                               "tam_ad": "_".join([on_ek_tam] + kodlar_tam + ([p["kod"]] if p else []) + [okod_tam])})
                 if ara_tur:     # ayni ara deger (ayni suzgec, pencere, kolon) bir kez hesaplanir
-                    imza = (ara_tur, tuple(kodlar), p["kod"] if p else "", o.get("kolon") if ara_tur in ("P", "S", "TA", "TM") else "")
+                    imza = (ara_tur, tuple(kodlar), p["kod"] if p else "", o.get("kolon") if ara_tur in ("P", "S", "TA", "TM", "VP", "VO") else "")
                     if ara_tur == "Y":      # (o karsi tarafla en eski islem: suzgecten ve pencereden bagimsiz, tek kolon)
                         imza = ("Y",)
+                    if ara_tur == "VY":     # (o degerin en eski gorulusu: suzgecten ve pencereden bagimsiz, kolon basina tek)
+                        imza = ("VY", o["kolon"])
                     if islev in GN_ISLEVLER:     # (gunun sayisi / toplami / onceki gune uzakligi PENCEREDEN bagimsiz: bir gun pencerenin ya icinde ya disindadir)
                         imza = (ara_tur, tuple(kodlar), "", o.get("kolon") if ara_tur == "GP" else "")
                     if imza not in ara:
@@ -1008,6 +1172,18 @@ def _en_uzun_ad(adim):
         ortak = [x for x in (yc["turler"] if yc else []) if x in ar["turler"]]
         if yc and "yon" in ar["turler"] and yon and oteki(ortak):
             aday.append((2 + yon + oteki(ortak), pen_a, kod([i for i in ar["islevler"] if i in yc["islevler"]])))
+    # ANA KIRILIM x oteki boyut ikilileri ve «hem A hem B» dilim ciftleri
+    ac, ab = t.get("ana_capraz") if t.get("capraz") == 1 else None, _ana_boyutu(t)
+    if ab is not None:
+        ana = max(len(d["kod"]) for d in ab["dilimler"])
+        oteki_a = lambda turler: max([len(d["kod"]) for b in t["boyutlar"] if b is not ab and b["tur"] != "yon" and b["tur"] in turler and not b.get("taraf") and (not ac or _ana_ikililenir(ac, b)) for d in b["dilimler"]] or [0])        # noqa: E731
+        if ac and oteki_a(ac["turler"]):
+            aday.append((2 + ana + oteki_a(ac["turler"]), pen, kod(ac["islevler"])))
+            if ac.get("uzun") and oteki_a(ac["uzun"]["turler"]):
+                aday.append((2 + ana + oteki_a(ac["uzun"]["turler"]), len(_en_uzun_kod(pencereler)), kod(ac["uzun"]["islevler"])))
+        cift = _ortak_ciftleri(adim)
+        if cift and kod(["vr_ortak"]):
+            aday.append((2 + max(len(x[0][1]["kod"]) + len(x[1][1]["kod"]) for x in cift), max([len(p["kod"]) for p in olagan if p["birim"] != "islem"] or [0]), kod(["vr_ortak"])))
     return max(len(t["on_ek"]) + dilim + ((1 + pn) if pn else 0) + 1 + olc for dilim, pn, olc in aday)
 
 
@@ -1243,7 +1419,14 @@ def _ara_sql(adim, o, vt):
         return "SUM(CASE WHEN %s THEN 1 ELSE 0 END) %s" % (kosul, bolme)
     if o["islev"] in MT_ARA:            # kimlik x ACIKLAMA duzeyi: o aciklamanin (kosulu saglayan satirlarda) kac kez gectigi
         return "SUM(CASE WHEN %s THEN 1 ELSE 0 END) OVER (PARTITION BY %s, K.%s)" % (_mt_kosul(adim, o, vt), ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]), _mt_adi(adim, o["kolon"]))
-    if o["islev"] in TK_ISLEVLER:       # kimlik x <kolon> DEGERI duzeyi: o degerin (kosulu saglayan satirlarda) kac kez gectigi
+    if o["islev"] in VR_ISLEVLER and VR_ARA[o["islev"]] != "TA":       # VARLIK olculeri: kimlik x <kolon> DEGERI duzeyi
+        bolme = "OVER (PARTITION BY %s, K.%s)" % (", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]), D._guvenli(o["kolon"]))
+        if o["islev"] == "vr_yeni":     # o degerin referanstan onceki EN ESKI gorulusunun gun farki (suzgec ve pencere yok)
+            return "MAX(CASE WHEN K.%s IS NOT NULL AND K.%s >= %d THEN K.%s END) %s" % (D._guvenli(o["kolon"]), D.GUN_FARK_KOLONU, _gun_bas(adim), D.GUN_FARK_KOLONU, bolme)
+        if o["islev"] == "vr_ortak":    # o deger iki dilimin KACINDA goruluyor (2 = ikisinde de)
+            return "(%s)" % " + ".join("MAX(CASE WHEN %s THEN 1 ELSE 0 END) %s" % (k_, bolme) for k_ in _ortak_kosullari(adim, o, vt))
+        return "COALESCE(SUM(CASE WHEN %s THEN K.%s END) %s, 0)" % (_tk_kosul(adim, o, vt), D._guvenli(adim["tarif"]["varlik_tutar"]), bolme)
+    if o["islev"] in TK_ISLEVLER or o["islev"] in VR_ISLEVLER:       # kimlik x <kolon> DEGERI duzeyi: o degerin (kosulu saglayan satirlarda) kac kez gectigi
         return "SUM(CASE WHEN %s THEN 1 ELSE 0 END) OVER (PARTITION BY %s, K.%s)" % (_tk_kosul(adim, o, vt), ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]), D._guvenli(o["kolon"]))
     kosul = " AND ".join(x for x in (_kosul_sql(adim, o["dilimler"], o["p"], vt), "K.%s IS NOT NULL" % KARSI_KOLONU) if x)
     bolme = "OVER (PARTITION BY %s, K.%s)" % (", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]), KARSI_KOLONU)
@@ -1259,6 +1442,59 @@ def _ara_sql(adim, o, vt):
 def _tk_kosul(adim, o, vt):
     """Tekrar olculerinin satir kosulu: suzgec + pencere + <kolon> dolu."""
     return " AND ".join(x for x in (_kosul_sql(adim, o["dilimler"], o["p"], vt), "K.%s IS NOT NULL" % D._guvenli(o["kolon"])) if x)
+
+
+def _ortak_kosullari(adim, o, vt):
+    """«Hem A hem B» olcusunun iki dilimi icin satir kosullari: pencere + dilim + <kolon> dolu."""
+    dolu = "K.%s IS NOT NULL" % D._guvenli(o["kolon"])
+    pen = _pencere_sql(adim, o["p"], vt) if o["p"] else ""
+    return [" AND ".join(x for x in (pen, _dilim_sql(adim, b, d, vt), dolu) if x) for b, d in o["dilimler"]]
+
+
+def _ortak_kosul(adim, o, vt):
+    """«Hem A hem B» olcusunun sayilan satirlari: pencere + (A ya da B) + <kolon> dolu."""
+    dolu = "K.%s IS NOT NULL" % D._guvenli(o["kolon"])
+    pen = _pencere_sql(adim, o["p"], vt) if o["p"] else ""
+    return " AND ".join(x for x in (pen, "(%s)" % " OR ".join("(%s)" % _dilim_sql(adim, b, d, vt) for b, d in o["dilimler"]), dolu) if x)
+
+
+def _adet_arasi(adim, o, vt):
+    """Spark'ta FARKLI DEGER SAYAN olculerin kullandigi «bu satirin degeri, bu kosulda kac satirda geciyor» ara ifadesi
+    (neden: _kt_sayim_sql). Gerekmiyorsa ""."""
+    if o["islev"] in KT_SAYIM:
+        return _kt_adet_arasi(adim, o, vt)
+    if o["islev"] == "vr_yeni":
+        return _ara_sql(adim, dict(o, islev="vr_tekrar"), vt)
+    if o["islev"] == "vr_ortak":
+        return "SUM(CASE WHEN %s THEN 1 ELSE 0 END) OVER (PARTITION BY %s, K.%s)" % (
+            _ortak_kosul(adim, o, vt), ", ".join("K.%s" % D._guvenli(k) for k in adim["anahtar"]), D._guvenli(o["kolon"]))
+    return ""
+
+
+def _vr_ifade(adim, o, vt, adet=""):
+    """Varlik olcusunun ikinci asama (kimlik basina) ifadesi. adet: Spark'ta farkli deger sayimi icin ara kolonun adi."""
+    islev, c = o["islev"], "K.%s" % D._guvenli(o["kolon"])
+    say = lambda kosul_, adet_: _kt_sayim_sql(kosul_, "K.%s" % adet_) if adet_ else "COUNT(DISTINCT CASE WHEN %s THEN %s END)" % (kosul_, c)       # noqa: E731
+    if islev == "vr_ortak":
+        return say("%s AND K.%s = 2" % (_ortak_kosul(adim, o, vt), o["ara"]), adet)
+    kosul = _tk_kosul(adim, o, vt)
+    if islev == "vr_say":               # (ara: satirin degerinin bu kosuldaki satir sayisi; Spark'ta sayimin adedi de odur)
+        return say(kosul, o["ara"] if vt == "Spark" else "")
+    if islev == "vr_tekrar":
+        return say("%s AND K.%s >= 2" % (kosul, o["ara"]), o["ara"] if vt == "Spark" else "")
+    if islev == "vr_yeni":              # ilk gorulusu pencerenin icinde: en eski gorulusun farki pencerenin ust sinirini asmiyor
+        return say("%s AND K.%s <= %d" % (kosul, o["ara"], o["p"]["bit"]), adet)
+    if islev == "vr_top":
+        return "COALESCE(MAX(CASE WHEN %s THEN K.%s END), 0)" % (kosul, o["ara"])
+    if islev in ("vr_hhi", "vr_ent"):   # (karsi taraf yogunlasmasi ile ayni hesap: bkz. _kt_ifade)
+        n = _ondalik("SUM(CASE WHEN %s THEN 1 ELSE 0 END)" % kosul, vt)
+        if islev == "vr_hhi":
+            return "CASE WHEN %s > 0 THEN %s / (%s * %s) END" % (n, _ondalik("SUM(CASE WHEN %s THEN K.%s END)" % (kosul, o["ara"]), vt), n, n)
+        ln = "LOG" if vt in D._UST else "LN"
+        return "CASE WHEN %s > 0 THEN %s(%s) - SUM(CASE WHEN %s THEN %s(K.%s) END) / %s END" % (n, ln, n, kosul, ln, o["ara"], n)
+    tutar = "K.%s" % D._guvenli(adim["tarif"]["varlik_tutar"])         # vr_hhit
+    t = _ondalik("SUM(CASE WHEN %s THEN %s END)" % (kosul, tutar), vt)
+    return "CASE WHEN %s > 0 THEN SUM(CASE WHEN %s THEN %s * %s END) / (%s * %s) END" % (t, kosul, _ondalik(tutar, vt), _ondalik("K.%s" % o["ara"], vt), t, t)
 
 
 def _mt_kosul(adim, o, vt):
@@ -1468,7 +1704,17 @@ def yardimci_tanimlari(adim):
         if o["islev"] in MT_ARA and o["ara"] not in tanim:
             kapsam = " ".join(x for x in ((o["p"]["metin"].lower() if o["p"] else ""), (kimde + " satırlarda") if kimde else "") if x) or "bütün satırlarda"
             tanim[o["ara"]] = "%s = aynı kimliğin, %s %s açıklaması bu satırdakiyle aynı olan işlem sayısı" % (o["ara"], kapsam, o["kolon"])
-        if o["islev"] in TK_ISLEVLER:
+        if o["islev"] in VR_ISLEVLER and VR_ARA[o["islev"]] != "TA" and o["ara"] not in tanim:
+            kapsam = " ".join(x for x in ((o["p"]["metin"].lower() if o["p"] else ""), (kimde + " satırlarda") if kimde else "") if x) or "bütün satırlarda"
+            if o["islev"] == "vr_yeni":
+                tanim[o["ara"]] = "%s = aynı kimliğin, %s değeri bu satırdakiyle aynı olan %s en eski işleminin %s değeri" % (
+                    o["ara"], o["kolon"], "referans günü dahil" if not _gun_bas(adim) else "referanstan önceki", D.GUN_FARK_KOLONU)
+            elif o["islev"] == "vr_ortak":
+                tanim[o["ara"]] = "%s = aynı kimliğin, %s%s değeri bu satırdakiyle aynı olan satırlarının %s diliminden kaçında görüldüğü (2: ikisinde de)" % (
+                    o["ara"], (o["p"]["metin"].lower() + " ") if o["p"] else "", o["kolon"], " ve ".join("«%s»" % _dilim_metni(b, d) for b, d in o["dilimler"]))
+            else:
+                tanim[o["ara"]] = "%s = aynı kimliğin, %s %s değeri bu satırdakiyle aynı olan işlemlerinin %s toplamı" % (o["ara"], kapsam, o["kolon"], adim["tarif"]["varlik_tutar"])
+        if o["islev"] in TK_ISLEVLER or VR_ARA.get(o["islev"]) == "TA":
             kapsam = " ".join(x for x in ((o["p"]["metin"].lower() if o["p"] else ""), (kimde + " satırlarda") if kimde else "") if x) or "bütün satırlarda"
             if o["ara"] not in tanim:
                 tanim[o["ara"]] = "%s = aynı kimliğin, %s %s değeri bu satırdakiyle aynı olan işlem sayısı" % (o["ara"], kapsam, o["kolon"])
@@ -1492,7 +1738,8 @@ def yardimci_tanimlari(adim):
                 tanim[YON_KOLONU] += "; %s ise 3 (kendi hesapları arası, karşı taraf sayılmaz)" % " ya da ".join(
                     ["kimlik hem gönderen hem alıcı"] + ["%s = %s" % (x, y) for x, y in kr["kendi"]])
         for o in ozellikler(adim):
-            if o.get("ara") and o["ara"] not in tanim and o["islev"] != "sonuncu" and o["islev"] not in GN_ISLEVLER and o["islev"] not in TK_ISLEVLER and o["islev"] not in MT_ARA:
+            if o.get("ara") and o["ara"] not in tanim and o["islev"] != "sonuncu" and o["islev"] not in GN_ISLEVLER and o["islev"] not in TK_ISLEVLER and o["islev"] not in MT_ARA \
+                    and o["islev"] not in VR_ISLEVLER:
                 kimde = " ve ".join(_dilim_metni(b, d) for b, d in o["dilimler"])
                 kapsam = " ".join(x for x in ((o["p"]["metin"].lower() if o["p"] else ""), (kimde + " satırlarda") if kimde else "") if x) or "bütün satırlarda"
                 if o["islev"] in KT_YENI:
@@ -1620,6 +1867,8 @@ def ifade(adim, o, vt, adet=""):
     """Degiskenin SQL ifadesi (AS'siz)."""
     if o["islev"] in KT_ISLEVLER:
         return _kt_ifade(adim, o, vt, adet)
+    if o["islev"] in VR_ISLEVLER:
+        return _vr_ifade(adim, o, vt, adet)
     if o["islev"] in GN_ISLEVLER:       # gunluk degerlerin (ara kolon) penceredeki en buyugu; islem yoksa 0
         kosul = " AND ".join(x for x in (_kosul_sql(adim, o["dilimler"], o["p"], vt), "K.%s IS NOT NULL" % GUN_NO_KOLONU) if x)
         if o["islev"] == "gn_cift":     # hem giden hem gelen islem olan (ara = 2) farkli gun sayisi
@@ -1664,8 +1913,8 @@ def sql(adim, kaynak_sql, vt, girinti=0):
         if o["p"] and o["p"]["birim"] == "islem":
             sira.setdefault(_sira_adi(o["dilimler"]), _sira_sql(adim, o["dilimler"], vt))
         adet = ""
-        if vt == "Spark" and o["islev"] in KT_SAYIM:     # (ayni kosulun adet arasi bir kez hesaplanir; varsa mevcut ara kolon kullanilir)
-            ifade_ = _kt_adet_arasi(adim, o, vt)
+        ifade_ = _adet_arasi(adim, o, vt) if vt == "Spark" else ""
+        if ifade_:                      # (ayni kosulun adet arasi bir kez hesaplanir; varsa mevcut ara kolon kullanilir)
             if ifade_ not in adetler:
                 mevcut = [k for k, v in ara.items() if v == ifade_]
                 adetler[ifade_] = mevcut[0] if mevcut else "%s%d" % (KT_ADET_ON_EKI, len(adetler) + 1)
@@ -1704,8 +1953,8 @@ def parca_sinirlari(adim, vt, en_cok_degisken, en_cok_karakter):
             ekler.append((o["ara2"], 2))
         if o["p"] and o["p"]["birim"] == "islem":
             ekler.append((_sira_adi(o["dilimler"]), 3))
-        if vt == "Spark" and o["islev"] in KT_SAYIM:
-            ekler.append((_kt_adet_arasi(adim, o, vt), True))
+        if vt == "Spark" and _adet_arasi(adim, o, vt):
+            ekler.append((_adet_arasi(adim, o, vt), True))
         boyu = lambda a_, h_: len(a_ if h_ is True else _ara2_sql(adim, o, vt) if h_ == 2 else _sira_sql(adim, o["dilimler"], vt) if h_ == 3 else _ara_sql(adim, o, vt)) + 16        # noqa: E731
         for anahtar, hazir in ekler:
             if anahtar not in ara:
@@ -2003,8 +2252,37 @@ def pandas(df, adim):
     for o in liste:
         if len(gecici) >= PANDAS_PARCA:
             topla()
-        islev, kolon, ad, m = o["islev"], o["kolon"], o["ad"], h.kosul(o["dilimler"], o["p"])
-        if islev in KT_ISLEVLER:
+        islev, kolon, ad = o["islev"], o["kolon"], o["ad"]
+        if islev == "vr_ortak":         # hem A hem B diliminde gorulen (ara = 2) farkli deger sayisi
+            ikisi = h.dilim(*o["dilimler"][0]) | h.dilim(*o["dilimler"][1])
+            m = (ikisi & h.pencere(o["p"])) if o["p"] else ikisi
+            gecici[ad], islevler[ad] = df[kolon].where(m & df[kolon].notna() & (ara[o["ara"]] == 2)), "nunique"
+            continue
+        m = h.kosul(o["dilimler"], o["p"])
+        if islev in VR_ISLEVLER:
+            m2 = m & df[kolon].notna()
+            if islev == "vr_say":
+                gecici[ad], islevler[ad] = df[kolon].where(m2), "nunique"
+            elif islev == "vr_tekrar":
+                gecici[ad], islevler[ad] = df[kolon].where(m2 & (ara[o["ara"]] >= 2)), "nunique"
+            elif islev == "vr_yeni":
+                gecici[ad], islevler[ad] = df[kolon].where(m2 & (ara[o["ara"]] <= o["p"]["bit"])), "nunique"
+            elif islev == "vr_top":
+                gecici[ad], islevler[ad] = ara[o["ara"]].where(m2), "max"
+                sifirla.append(ad)
+            else:                       # yogunlasma / daginiklik: iki toplamdan (toplamadan SONRA): pay (#a) ve payda (#b)
+                import numpy as np
+                if islev == "vr_hhit":
+                    tk_ = adim["tarif"]["varlik_tutar"]
+                    if tk_ not in sayisal:
+                        sayisal[tk_] = pd.to_numeric(df[tk_], errors="coerce")
+                    gecici[ad + "#a"], gecici[ad + "#b"] = (sayisal[tk_] * ara[o["ara"]]).where(m2), sayisal[tk_].where(m2)
+                else:
+                    gecici[ad + "#a"] = (ara[o["ara"]] if islev == "vr_hhi" else np.log(ara[o["ara"]].where(m2))).where(m2)
+                    gecici[ad + "#b"] = m2.astype("int64")
+                islevler[ad + "#a"], islevler[ad + "#b"] = "sum", "sum"
+                oranlar.append((ad, islev))
+        elif islev in KT_ISLEVLER:
             karsi = h.karsi()[0]
             m = m & karsi.notna()
             if islev == "kt_say":
@@ -2107,7 +2385,7 @@ def pandas(df, adim):
         for ad, islev in oranlar:
             a, b = sonuc[ad + "#a"].astype(float), sonuc[ad + "#b"].astype(float)
             b = b.where(b > 0)
-            yeni[ad] = (np.log(b) - a / b) if islev in ("kt_ent", "kt_entt") else a / (b * b)
+            yeni[ad] = (np.log(b) - a / b) if islev in ("kt_ent", "kt_entt", "vr_ent") else a / (b * b)
         sonuc = pd.concat([sonuc, pd.DataFrame(yeni, index=sonuc.index)], axis=1)[list(adim["anahtar"]) + [o["ad"] for o in liste]]
     return sonuc
 
@@ -2159,7 +2437,7 @@ def _ara_pandas(df, adim, h, liste, sayisal):
             t = pd.DataFrame(gt, index=df.index).groupby(gkod, sort=False).transform("sum")
             cikti0.update((ad, t[ad]) for ad in gt)
     # kimlik x <kolon> DEGERI duzeyi (tekrar olculeri): o degerin kosulu saglayan satirlarda kac kez gectigi; ikinci ara: en buyugu
-    tekrar = dict((o["ara"], o) for o in reversed(liste) if o.get("ara") and o["islev"] in TK_ISLEVLER)
+    tekrar = dict((o["ara"], o) for o in reversed(liste) if o.get("ara") and (o["islev"] in TK_ISLEVLER or VR_ARA.get(o["islev"]) == "TA"))
     if tekrar:
         kkod = [pd.Series(pd.factorize(df[k])[0], index=df.index) for k in adim["anahtar"]]
         for kolon in dict.fromkeys(o["kolon"] for o in tekrar.values()):
@@ -2172,6 +2450,34 @@ def _ara_pandas(df, adim, h, liste, sayisal):
             t = pd.DataFrame(dict((ad2, cikti0[o["ara"]].where(h.kosul(o["dilimler"], o["p"]) & df[o["kolon"]].notna())) for ad2, o in ikinci.items()),
                              index=df.index).groupby(kkod, sort=False).transform("max")
             cikti0.update((ad2, t[ad2]) for ad2 in ikinci)
+    # VARLIK olculeri (kimlik x <kolon> DEGERI duzeyi): deger basina tutar toplami, en eski gorulus, iki dilimin kacinda goruldugu
+    varlik = dict((o["ara"], o) for o in reversed(liste) if o.get("ara") and o["islev"] in VR_ISLEVLER and VR_ARA[o["islev"]] != "TA")
+    if varlik:
+        kkod = [pd.Series(pd.factorize(df[k])[0], index=df.index) for k in adim["anahtar"]]
+        for kolon in dict.fromkeys(o["kolon"] for o in varlik.values()):
+            dolu_ = df[kolon].notna()
+            dkod = kkod + [pd.Series(pd.factorize(df[kolon])[0], index=df.index)]
+            topla_, enb_ = {}, {}
+            for ad, o in varlik.items():
+                if o["kolon"] != kolon:
+                    continue
+                if o["islev"] == "vr_yeni":
+                    enb_[ad] = h.fark_gun.where(dolu_ & (h.fark_gun >= _gun_bas(adim)))
+                elif o["islev"] == "vr_ortak":
+                    pen_ = h.pencere(o["p"]) if o["p"] else pd.Series(True, index=df.index)
+                    enb_[ad + "#1"], enb_[ad + "#2"] = [(pen_ & h.dilim(b, d) & dolu_).astype("int64") for b, d in o["dilimler"]]
+                else:
+                    tk_ = adim["tarif"]["varlik_tutar"]
+                    if tk_ not in sayisal:
+                        sayisal[tk_] = pd.to_numeric(df[tk_], errors="coerce")
+                    topla_[ad] = sayisal[tk_].where(h.kosul(o["dilimler"], o["p"]) & dolu_)
+            if topla_:
+                t = pd.DataFrame(topla_, index=df.index).groupby(dkod, sort=False).transform("sum")
+                cikti0.update((ad, t[ad]) for ad in topla_)
+            if enb_:
+                t = pd.DataFrame(enb_, index=df.index).groupby(dkod, sort=False).transform("max")
+                cikti0.update((ad, t[ad + "#1"] + t[ad + "#2"]) for ad in varlik if ad + "#1" in enb_)
+                cikti0.update((ad, t[ad]) for ad in varlik if ad in enb_)
     # kimlik x ACIKLAMA duzeyi (metin olculeri): o aciklamanin kosulu saglayan satirlarda kac kez gectigi
     mtekrar = dict((o["ara"], o) for o in reversed(liste) if o.get("ara") and o["islev"] in MT_ARA)
     if mtekrar:
@@ -2182,7 +2488,7 @@ def _ara_pandas(df, adim, h, liste, sayisal):
             t = pd.DataFrame(sayim, index=df.index).groupby(kkod + [pd.Series(pd.factorize(deger)[0], index=df.index)], sort=False).transform("sum")
             cikti0.update((ad, t[ad]) for ad in sayim)
     gereken = dict((o["ara"], o) for o in reversed(liste) if o.get("ara") and o["islev"] != "sonuncu" and o["islev"] not in GN_ISLEVLER and o["islev"] not in TK_ISLEVLER
-                   and o["islev"] not in MT_ARA)
+                   and o["islev"] not in MT_ARA and o["islev"] not in VR_ISLEVLER)
     if not gereken:
         return cikti0
     karsi, yon = h.karsi()

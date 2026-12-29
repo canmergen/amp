@@ -33,7 +33,8 @@ OKUNAN_SATIR = 50000            # buyuk tabloda degisken testleri icin okunan en
 OKUNAN_HUCRE = 10000000         # ... ve en cok hucre (satir x kolon): cok kolonlu tabloda daha az satir okunur (webapp bellegi)
 OKUNAN_EN_AZ = 1000
 AD_EN_COK = 12                  # sonucta adiyla tutulan en cok degisken / kural (sayilar tamdir)
-SAYAC = ("adet", "dolu", "gun", "hafta", "ay", "tekil", "kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "gn_enb", "gn_cift", "tk_enb", "mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam")        # satir kumesi BUYUDUKCE azalmayan olculer
+SAYAC = ("adet", "dolu", "gun", "hafta", "ay", "tekil", "kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "gn_enb", "gn_cift", "tk_enb", "mt_dolu", "mt_tekil", "mt_tekrar", "mt_rakam",
+         "vr_say", "vr_tekrar", "vr_yeni", "vr_ortak")        # satir kumesi BUYUDUKCE azalmayan olculer
 TOPLANAN = ("adet", "dolu", "toplam", "gun")            # AYRIK gun pencerelerinde toplanabilen olculer
 YAKINLIK = 1e-6
 

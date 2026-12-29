@@ -9106,6 +9106,7 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-ozetleme-oneri-kutu[hidden] { display: none; }
 .kts-aday-konu { display: flex; align-items: center; justify-content: center; gap: var(--b-2); flex-wrap: wrap; margin-top: var(--b-1); }
 .kts-aday-konu .kts-aday-hata { flex: 1 1 100%; text-align: center; }
+.kts-aday-secenek { display: flex; align-items: center; justify-content: center; gap: var(--b-1); flex-wrap: wrap; margin-top: var(--b-1); }
 .kts-profil-bas { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
 .kts-yorum-bas .kts-bolum-no { flex: 0 0 auto; }
 /* SIRADAKİ ADIM: tablonun başında tek cümle + tek düğme (aşamalar satırının altında, tam genişlik) */
@@ -9161,4 +9162,4 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-konu-tablo .kts-konu-cip.kts-konu-kok:disabled { opacity: 1; }
 .dg-tablo.kts-konu-tablo.kts-konu-eski td.kts-konu-sayi { color: var(--metin-soluk); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s7473e9332e; }
+:root { --amp-stil-surum: s93124877e3; }

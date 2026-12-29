@@ -574,11 +574,14 @@ def islem_satirlari(t, ozet, kolonlar):
     if sayi:
         s.append("  sayı kolonları (%s): her biri için %s." % (", ".join(sayi[:40]), ", ".join(
             adim_donusum.ISLEV_ADI[a].lower() for a in ("toplam", "ortalama", "enk", "enb", "dolu", "tekil")) + ", " + ", ".join(
-            degisken_uretim.YENI_ISLEVLER[a][1] for a in degisken_uretim.KOLONLU_YENI if a not in degisken_uretim.MT_ISLEVLER)))
+            degisken_uretim.YENI_ISLEVLER[a][1] for a in degisken_uretim.KOLONLU_YENI if a not in degisken_uretim.MT_ISLEVLER and a not in degisken_uretim.VR_ISLEVLER)))
     if kat:
         s.append("  değer kırılımı yapılabilecek kolonlar (farklı değer sayısıyla): %s. Bir kolonun HER DEĞERİ için ayrı satır sayısı ve sayı "
                  "kolonlarının ayrı toplamı / ortalaması üretilebilir; kolonun farklı değer sayısı da ölçülür." % ", ".join("%s (%s)" % (k, _binlik(n)) for k, n in kat[:40]))
     s.append("  her kimlik için ayrıca: satır sayısı, %s." % ", ".join(degisken_uretim.YENI_ISLEVLER[a][1] for a in ("gun", "ay", "son", "ilk")))
+    s.append("  çok değerli kod / ad kolonları (ürün, marka, işyeri, banka gibi) için ayrıca: %s. Bir kolon «ana kırılım» seçilirse her değerinde bütün "
+             "ölçüler hesaplanır ve iki değerinde de görülen farklı değer sayısı üretilebilir (ör. hem sepete atılan hem satın alınan ürün)."
+             % ", ".join(degisken_uretim.YENI_ISLEVLER[a][1] for a in degisken_uretim.VR_ISLEVLER if a != "vr_ortak"))
     s.append("  serbest metin (açıklama) kolonları için ayrıca: %s. Metnin kendisi baz tabloya yazılmaz." % ", ".join(v[1] for v in degisken_uretim.MT_ISLEVLER.values()))
     s.append("  süzgeç boyutları (birbiriyle çarpılabilir): iki kolonun aynı olması (ör. işlemin yönü), kolonun belirli değerleri, metin kolonunda "
              "belirli sözcükler, işlemin saat dilimi (gece, sabah, öğle, akşam), hafta sonu.")

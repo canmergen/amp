@@ -363,6 +363,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             b["islevler"] = [str(i) for i in _liste(s.get("islevler"))][:40]      # bu boyutun dilimlerinde yalniz bu olculer
         if tur == "deger" and s.get("taraf") in U.TARAF_YONU:
             b["taraf"] = s["taraf"]             # kolon islemin o tarafini anlatir (alicinin / gonderenin ozelligi)
+        if tur == "deger" and s.get("ana") is True:
+            b["ana"] = True                     # ANA KIRILIM: dilimlerinde her olcu, oteki boyutlarla ikili dilimler (degisken_uretim.dogrula suzer)
         o = None
         if tur not in ("esit", "soyad", "yon", "takvim"):
             b["kolon"] = str(s.get("kolon") or "")
@@ -427,6 +429,15 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
                            "islevler": [str(i) for i in _liste((x.get("yon_capraz") or {}).get("islevler"))][:20],
                            "uzun": _tur_islev((x.get("yon_capraz") or {}).get("uzun"))}
             if isinstance(x.get("yon_capraz"), dict) else None,
+            # (ana kirilim x oteki boyut ikili dilimleri, «hem A hem B» dilim ciftleri, varlik olculerinin tutar kolonu)
+            "genel_kolon": [str(i) for i in _liste(x.get("genel_kolon"))][:20],
+            "ana_capraz": {"turler": [str(i) for i in _liste((x.get("ana_capraz") or {}).get("turler"))][:10],
+                           "kolonlar": [str(i) for i in _liste((x.get("ana_capraz") or {}).get("kolonlar"))][:20],
+                           "islevler": [str(i) for i in _liste((x.get("ana_capraz") or {}).get("islevler"))][:20],
+                           "uzun": _tur_islev((x.get("ana_capraz") or {}).get("uzun"))}
+            if isinstance(x.get("ana_capraz"), dict) else None,
+            "ortak": int(x.get("ortak")) if str(x.get("ortak") or "").isdigit() else 0,
+            "varlik_tutar": str(x.get("varlik_tutar") or ""),
             # (gun araligi pencerelerinde hesaplanan olculer ve dilim turleri)
             "aralik": _tur_islev(x.get("aralik")),
             # (ardisik esit dilim serisi: son 360 gun 30'ar gunluk 12 dilim gibi; yalniz sayilan olculer ve dilim turleri)

@@ -1643,6 +1643,14 @@ GİRDİ
                ve noktalama ayrılmaz, boş açıklama sayılmaz): "mt_dolu" (yazılmış açıklama sayısı), "mt_tekil" (farklı
                açıklama sayısı), "mt_tekrar" (en çok tekrar eden açıklamanın kaç kez geçtiği), "mt_rakam" (içinde rakam
                geçen açıklama sayısı).
+               DEĞER DAĞILIMI ölçüleri (kolon: çok değerli bir kod / ad kolonu: ürün, marka, işyeri, banka gibi; karşı taraf
+               gerekmez; değerin kendisi baz tabloya yazılmaz): "vr_tekrar" (birden çok kez görülen değer sayısı), "vr_yeni"
+               (ilk kez o pencerede görülen YENİ değer sayısı), "vr_hhi" (satırların değerlere dağılımının yoğunlaşması:
+               1'e yakınsa tek değere toplanmış), "vr_ent" (dağınıklığı), "vr_top" (değer başına tutar toplamının en
+               büyüğü), "vr_hhit" (tutarın değerlere dağılımının yoğunlaşması).
+      ANA KIRILIM: işlemin yönü yoksa ama satırın NE OLDUĞUNU söyleyen bir kolon varsa (olay türü, işlem türü, kanal, durum),
+               o kolonun "deger" süzgecine "ana": true yaz (yalnız BİR süzgeçte). Sistem o kolonun her değerinde bütün
+               ölçüleri hesaplar (yön dilimlerinde olduğu gibi).
       son_islem: gün sayısından bağımsız «son N işlem» penceresi istersen yaz (olay tarihi gün içermeli):
                {"adetler": [5, 10, 20], "islevler": ["toplam", "enb", "ilk", "kt_say"]}. Bu pencerede yalnız
                toplam, ortalama, enb, enk, std, ilk, gun, kt_say, medyan ve yüzdelikler hesaplanır; dilimsiz ve

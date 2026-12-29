@@ -86,6 +86,12 @@ KURAL_EN_COK = 20
 # URETIM SINIRI YOK: olcu, deger, pencere, boyut ve dilim sayisi sinirlanmaz. Asagidaki yalniz TEKNIK emniyettir: yanlis bir
 # carpim (cok boyut x cok dilim, hepsi birbiriyle) milyonlarca degiskenlik bir liste kurup sunucuyu kilitlemesin diye.
 OZELLIK_EN_COK = 20000
+SINIR_HATASI = re.compile(r"^Bu seçim \d+ değişken üretiyor")
+
+
+def sinir_asildi(hata):
+    """Hata, tek adimda uretim sinirinin (OZELLIK_EN_COK) asildigini mi soyluyor."""
+    return bool(SINIR_HATASI.search(str(hata or "")))
 ESKI_ISLEVLER = ("gunluk_adet", "gunluk_toplam", "pay_adet", "pay_toplam")     # artik uretilmeyen (turev) olculer: kayitta varsa atlanir
 ANAHTAR_EN_COK = 6
 # OZETLEME adiminin anahtari daha genis olabilir: kimlik icinde SABIT kolonlar (hedef, donem, segment, musteri no, referans
@@ -774,7 +780,7 @@ def ozetle_dogrula(govde, kolonlar):
         adet = ozellik_sayisi(adim)
     if not adet:
         raise AdimHatasi("Bu seçim hiç değişken üretmiyor; ölçüleri ve pencereleri kontrol edin.")
-    if adet > OZELLIK_EN_COK:
+    if adet > OZELLIK_EN_COK:           # (metnin basi SINIR_HATASI ile ayni kalmali: bkz. sinir_asildi)
         raise AdimHatasi("Bu seçim %d değişken üretiyor. Üretim sınırı yok; ancak tek adımda %d değişkenden fazlası sunucunun "
                          "belleğini zorlar. Birlikte süzülen boyut sayısını azaltın ya da tarifi iki özetleme adımına bölün."
                          % (adet, OZELLIK_EN_COK))

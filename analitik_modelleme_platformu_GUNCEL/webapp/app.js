@@ -25050,6 +25050,17 @@ function kaynakSayfasiAc(alan, kart) {
                     tdS.appendChild(elYap("span", "kts-cip " + (RENK_[x.sinif] || "gri"), x.sinif_adi));
                     if (x.neden) tdM.title = x.neden;
                     if (x.konu) tdM.appendChild(konuKutu(x));
+                    /* ANA KIRILIM: hangi kolon olacağı çiple seçilir (tıklanınca hemen uygulanır; ek de alınır) */
+                    if (x.secenekler && x.secenekler.length) {
+                        const sg_ = elYap("div", "gl-cipler kts-aday-secenek"); sg_.setAttribute("role", "group"); sg_.setAttribute("aria-label", (x.etiket || x.ad) + " kolonu");
+                        x.secenekler.forEach(sn_ => {
+                            const b_ = elYap("button", "gl-cip gl-cip-tik" + (sn_.secili ? " secili" : ""), sn_.kolon);
+                            b_.type = "button"; b_.disabled = !!mesgul; b_.setAttribute("aria-pressed", sn_.secili ? "true" : "false");
+                            b_.onclick = () => { if (!sn_.secili || x.durum !== "alindi") iste("ozetleme_aday_sec", { kolon: x.ad + ":" + sn_.kolon, al: 1 }); };
+                            sg_.appendChild(b_);
+                        });
+                        tdM.appendChild(sg_);
+                    }
                     if (x.degisir) {
                         const gr_ = elYap("div", "gl-cipler kts-aday-cipler"); gr_.setAttribute("role", "group"); gr_.setAttribute("aria-label", (x.etiket || x.ad) + " adaya alınsın mı");
                         [[true, "Alınsın"], [false, "Alınmasın"]].forEach(sc_ => {
@@ -27815,13 +27826,13 @@ function kaynakSayfasiAc(alan, kart) {
                               pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", "),
                               saatPencereler: ((z || {}).saat_pencereler || []).join(", "), refSonu: !!r_.sonu, gecmis: !!(z || {}).gecmis, gunDahil: !!(z || {}).gun_dahil },
                      tarif: !a.tarif ? tarifBos() : { acik: true, onEk: a.tarif.on_ek || "",
-                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, pencereEnAz: b.pencere_en_az || 0, islevler: (b.islevler || []).slice(), taraf: b.taraf || "", diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
+                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, pencereEnAz: b.pencere_en_az || 0, islevler: (b.islevler || []).slice(), taraf: b.taraf || "", ana: !!b.ana, diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
                              deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit),
                              ayni: d.ayni === false ? "0" : "1", alt: d.alt === null || d.alt === undefined ? "" : String(d.alt), ust: d.ust === null || d.ust === undefined ? "" : String(d.ust), kat: d.kat === null || d.kat === undefined ? "" : String(d.kat), islem: d.islem || ">", ad: d.ad || "", yon: d.yon || "", haric: (d.haric || []).slice() })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
                          kisaltilan: (a.tarif.kisaltilan || []).slice(), kapsam: a.tarif.kapsam || "",
-                         genel: (a.tarif.genel || []).slice(), yonTam: !!a.tarif.yon_tam, yonCapraz: a.tarif.yon_capraz || null, aralik: a.tarif.aralik || null, seri: a.tarif.seri || null, sonIslem: a.tarif.son_islem || null,
+                         genel: (a.tarif.genel || []).slice(), yonTam: !!a.tarif.yon_tam, yonCapraz: a.tarif.yon_capraz || null, anaCapraz: a.tarif.ana_capraz || null, ortak: a.tarif.ortak || 0, varlikTutar: a.tarif.varlik_tutar || "", genelKolon: (a.tarif.genel_kolon || []).slice(), aralik: a.tarif.aralik || null, seri: a.tarif.seri || null, sonIslem: a.tarif.son_islem || null,
                          karsi: (k_ => !k_ ? karsiBos() : k_.kolon ? Object.assign(karsiBos(), { kip: "kolon", kolon: k_.kolon }) : Object.assign(karsiBos(), { kip: "yon", gonderen: k_.gonderen || "", alici: k_.alici || "", kimlik: (a.anahtar || []).length > 1 ? (k_.kimlik || "") : "" }))(a.tarif.karsi) } };
         }
         return { tip: "birlestir", ad: a.ad, sol: refKod(a.sol), sag: refKod(a.sag), tur: a.tur, anahtar: a.anahtar.map(p_ => p_.slice()),
@@ -27873,7 +27884,7 @@ function kaynakSayfasiAc(alan, kart) {
                         b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "kiyas" ? { kolon: d.kolon, kolon2: d.kolon2, islem: d.islem || ">" }
                         : b.tur === "takvim" ? { ad: d.ad } : b.tur === "yon" ? { yon: d.yon }
                         : b.tur === "aralik" ? (String(d.kat).trim() !== "" ? { kat: String(d.kat).trim().replace(",", ".") } : { alt: String(d.alt).trim().replace(",", "."), ust: String(d.ust).trim().replace(",", ".") }) : b.tur === "soyad" ? { kolon: d.kolon, kolon2: d.kolon2, ayni: d.ayni !== "0" } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : Object.assign({ sozcukler: String(d.deger) }, (d.haric || []).length ? { haric: d.haric } : {}))) },
-                    kolonsuzBoyut(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.pencereEnAz ? { pencere_en_az: b.pencereEnAz } : {}, (b.islevler || []).length ? { islevler: b.islevler.slice() } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" && b.taraf ? { taraf: b.taraf } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
+                    kolonsuzBoyut(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.pencereEnAz ? { pencere_en_az: b.pencereEnAz } : {}, (b.islevler || []).length ? { islevler: b.islevler.slice() } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" && b.taraf ? { taraf: b.taraf } : {}, b.tur === "deger" && b.ana ? { ana: true } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
                 araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
             if (t.kapsam) og.tarif.kapsam = t.kapsam;       /* (değişken açıklamalarına eklenen kapsam notu: form onu göstermez ama korur) */
@@ -27881,6 +27892,11 @@ function kaynakSayfasiAc(alan, kart) {
             if ((t.genel || []).length) og.tarif.genel = t.genel.slice();
             if (t.yonTam) og.tarif.yon_tam = true;
             if (t.yonCapraz) og.tarif.yon_capraz = t.yonCapraz;
+            /* (ana kırılımın ikili dilimleri, iki değerde de görülenler, değer başına toplamın kolonu, yalnız genel hesaplanan kolonlar: form göstermez ama korur) */
+            if (t.anaCapraz) og.tarif.ana_capraz = t.anaCapraz;
+            if (t.ortak) og.tarif.ortak = t.ortak;
+            if (t.varlikTutar) og.tarif.varlik_tutar = t.varlikTutar;
+            if ((t.genelKolon || []).length) og.tarif.genel_kolon = t.genelKolon.slice();
             if (t.aralik && og.tarif.araliklar.length) og.tarif.aralik = t.aralik;      /* (gün aralığı pencerelerinde hesaplanan ölçüler ve dilim türleri) */
             /* (ardışık dilim serisi ve son N işlem penceresi: form göstermez ama korur. Serinin dilimleri düz aralık listesinden çıkar, kendi ölçüleriyle gider) */
             const ayniAralik = (x, y) => x[0] === y[0] && x[1] === y[1];
@@ -33499,7 +33515,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s7473e9332e", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s93124877e3", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41343,5 +41359,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kartlariGeriAl: typeof kartlariGeriAl, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtGizle: typeof ntBtGizle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, gonderimSonucu: typeof gonderimSonucu, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtGizle: typeof ntBtGizle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });
