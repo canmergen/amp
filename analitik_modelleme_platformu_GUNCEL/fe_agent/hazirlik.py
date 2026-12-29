@@ -12,6 +12,8 @@ her adim turu hic, bir kez ya da istendigi kadar kullanilir ve adimlar yukaridan
                                                                     degerleri (left join; satir sayisi degismez; duzenleme «ekle»).
                                                                     "yalniz_eslesen": True ise KARSILIGI OLMAYAN SATIRLAR CIKAR
                                                                     (inner join): filtre gibi satir azaltir.
+                                                                    "yedek": [[bu tablonun kolonu, oteki tablonun kolonu], ...]:
+                                                                    asil eslesme tutmayan satirda sirayla denenen kolon ciftleri.
 KURAL: bir adim yalniz KAYNAK kolonlara ve KENDINDEN ONCEKI adimlarin urettigi yeni kolonlara bakabilir. Yeni kolon artik
 onceki bir yeni kolondan da uretilebilir (zincir). Baska tablodan alinan kolon da yeni kolondur: sonraki adimlar ona bakabilir,
 rol (tekil kimlik, hedef, donem, segment) olarak secilebilir; eslesme kolonu onceki bir adimin urettigi kolon olabilir.
@@ -45,7 +47,7 @@ def _bakilan(adim):
         if adim.get("tur") == "filtre":
             return [str(k.get("kolon") or "") for k in adim.get("kosullar") or [] if isinstance(k, dict)]
         if adim.get("tur") == "ekle":
-            return [str(c[0]) for c in adim.get("anahtar") or [] if isinstance(c, (list, tuple)) and len(c) == 2]
+            return [str(c[0]) for c in list(adim.get("anahtar") or []) + list(adim.get("yedek") or []) if isinstance(c, (list, tuple)) and len(c) == 2]
         t = adim.get("tanim") or {}
         if duzenleme.tur(t) == "kural":
             return [str(k.get("kolon") or "") for kural in t.get("kurallar") or [] for k in (kural or {}).get("kosullar") or [] if isinstance(k, dict)]
@@ -98,19 +100,22 @@ def _ekle_dogrula(a, turler, var, tablolar):
         if ad.lower() in adlar_:
             raise ValueError("«%s» adı iki kez kullanılmış." % ad)
         adlar_.add(ad.lower())
-        temiz.append(duzenleme.dogrula([{"ad": ad, "tur": "ekle", "tablo": a.get("tablo"), "kolon": k.get("kolon"), "anahtar": a.get("anahtar")}],
+        temiz.append(duzenleme.dogrula([dict({"ad": ad, "tur": "ekle", "tablo": a.get("tablo"), "kolon": k.get("kolon"), "anahtar": a.get("anahtar"), "yedek": a.get("yedek")},
+                                             **({"yalniz_eslesen": True} if a.get("yalniz_eslesen") is True else {}))],
                                        turler, var, tablolar if isinstance(tablolar, dict) else {})[0])
     adim = {"tur": "ekle", "tablo": temiz[0]["tablo"], "anahtar": temiz[0]["anahtar"],
             "kolonlar": [{"kolon": t["kolon"], "ad": t["ad"], "tip": t["tip"]} for t in temiz]}
     if a.get("yalniz_eslesen") is True:         # (karsiligi olmayan satirlar cikar: adimin BUTUN kolonlari icin gecerli)
         adim["yalniz_eslesen"] = True
+    if temiz[0].get("yedek"):                   # (asil eslesme tutmazsa sirayla denenen kolon ciftleri: adimin BUTUN kolonlari icin)
+        adim["yedek"] = [list(c) for c in temiz[0]["yedek"]]
     return adim
 
 
 def ekle_tanimlari(adim):
     """«ekle» adiminin duzenleme tanimlari (kolon basina bir tanim; islerin «turet» listesine boyle girer)."""
     return [dict({"ad": k["ad"], "tur": "ekle", "tablo": adim["tablo"], "kolon": k["kolon"], "anahtar": [list(c) for c in adim["anahtar"]], "tip": k.get("tip") or "metin"},
-                 **({"yalniz_eslesen": True} if adim.get("yalniz_eslesen") else {}))
+                 **dict(({"yalniz_eslesen": True} if adim.get("yalniz_eslesen") else {}), **({"yedek": [list(c) for c in adim["yedek"]]} if adim.get("yedek") else {})))
             for k in adim.get("kolonlar") or []]
 
 
@@ -266,9 +271,9 @@ def metin(adim):
     if adim.get("tur") == "kolon":
         return "%s: %s" % (adim["tanim"]["ad"], duzenleme.aciklama(adim["tanim"]))
     if adim.get("tur") == "ekle":
-        return "%s tablosundan %s; eşleşme: %s%s" % (
+        return "%s tablosundan %s; eşleşme: %s%s%s" % (
             str(adim["tablo"]).split(".")[-1], ", ".join(k["ad"] if k["ad"] == k["kolon"] else "%s (%s adıyla)" % (k["kolon"], k["ad"]) for k in adim["kolonlar"]),
-            ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in adim["anahtar"]),
+            ", ".join(sol if sol == sag else "%s = %s" % (sol, sag) for sol, sag in adim["anahtar"]), duzenleme.yedek_metni(adim),
             "; karşılığı olmayan satırlar çıkarılır" if adim.get("yalniz_eslesen") else "")
     return on_filtre.metin(adim.get("kosullar") or [])
 

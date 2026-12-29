@@ -448,7 +448,22 @@ def kur(klasor, veri, tablo):
     es = _taraf_ciftleri(cift["gonderen"], cift["alici"], [k for k in sira if sinif.get(k) == "degisen"]) if cift else []
     numara_es = [c for c in es if numara(c[0]) and numara(c[1])]
     ad_es = [c for c in es if ad_kolonu(c[0]) and ad_kolonu(c[1])]
-    ozellik_es = [c for c in es if aile0.get(c[0]) == "kirilim" and aile0.get(c[1]) == "kirilim"]
+    # BASKA TABLODAN ALINAN, TARAFI BELLI KOLON (or. firma listesinden alicinin firma turu): eslesme kolonlarinin HEPSI islemin
+    # AYNI tarafinin kolonuysa (alici hesap numarasi, alici kimlik numarasi ...) kolon o tarafi anlatir. Degerleri karsi taraf o
+    # iken sayilir (alicinin degeri GIDEN islemde, gonderenin degeri GELEN islemde): bkz. degisken_uretim «taraf».
+    taraf_kolon = {}
+    if cift:
+        yan = {"gonderen": set([cift["gonderen"]] + [c[0] for c in es]), "alici": set([cift["alici"]] + [c[1] for c in es])}
+        for td in ks.sade_turetleri(t):         # (o tarafin kolonundan TURETILEN kolon da o taraftadir: or. ozel degeri bos sayilmis hali)
+            for y_ in ("gonderen", "alici"):
+                if td.get("tur") not in ("ekle", "kural") and td.get("kolon") in yan[y_] and not td.get("kolon2") and td.get("ad"):
+                    yan[y_].add(td["ad"])
+        for td in ks.sade_turetleri(t):
+            sol = [str(c[0]) for c in list(td.get("anahtar") or []) + list(td.get("yedek") or [])] if td.get("tur") == "ekle" else []
+            for y_ in ("gonderen", "alici"):
+                if sol and all(k in yan[y_] for k in sol):
+                    taraf_kolon[td["ad"]] = y_
+    ozellik_es = [c for c in es if aile0.get(c[0]) == "kirilim" and aile0.get(c[1]) == "kirilim" and c[0] not in taraf_kolon and c[1] not in taraf_kolon]
     numara_es_kolon = set(k for c in numara_es for k in c)
     ad_es_kolon = set(k for c in ad_es for k in c)
 
@@ -537,9 +552,12 @@ def kur(klasor, veri, tablo):
             else:
                 toplam = int(o.get("tekil") or len(degerler))
                 s.update(degisir=True, metin="Değer başına ayrı değişkenler: %s%s" % (", ".join(degerler), (" (en sık %d değer; kolonda %d farklı değer var)" % (len(degerler), toplam)) if toplam > len(degerler) else ""))
+                if ad in taraf_kolon:
+                    s["metin"] += ". %s değeri: Yön alınmışsa yalnız %s işlemde sayılır" % (("Alıcının", cift["etiket"][0].lower()) if taraf_kolon[ad] == "alici" else ("Gönderenin", cift["etiket"][1].lower()))
                 if al(ad, ad not in kopya):
                     s["durum"] = "alindi"
-                    suzgecler.append({"tur": "deger", "kolon": ad, "ad": ad, "dilimler": [{"degerler": [d]} for d in degerler]})     # (aciklamayi motor yazar: «<kolon> = <deger> olan»)
+                    suzgecler.append(dict({"tur": "deger", "kolon": ad, "ad": ad, "dilimler": [{"degerler": [d]} for d in degerler]},      # (aciklamayi motor yazar: «<kolon> = <deger> olan»)
+                                          **({"taraf": taraf_kolon[ad]} if ad in taraf_kolon else {})))
                 else:
                     s["durum"] = "alinmadi"
                     if ad in kopya and ad not in secim:

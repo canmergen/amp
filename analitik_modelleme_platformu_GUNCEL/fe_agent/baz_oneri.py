@@ -341,6 +341,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             b["diger"] = True           # «hicbir konuya girmeyen (dolu) aciklama» dilimi
         if str(s.get("pencere_en_az") or "").isdigit():
             b["pencere_en_az"] = int(s["pencere_en_az"])        # dilimler yalniz en az bu kadar gunluk pencerelerde uretilir
+        if tur == "deger" and s.get("taraf") in U.TARAF_YONU:
+            b["taraf"] = s["taraf"]             # kolon islemin o tarafini anlatir (alicinin / gonderenin ozelligi)
         o = None
         if tur not in ("esit", "soyad", "yon", "takvim"):
             b["kolon"] = str(s.get("kolon") or "")

@@ -23,6 +23,9 @@ TARIF (adimin "tarif" alani; yoksa adim eski haliyle calisir, adlari degismez)
                 icerir    : metin kolonu su sozcuklerden birini iceriyor (buyuk / kucuk ve Turkce harf ayirmadan)
                 saat      : zaman damgasinin saati su aralikta (or. 0 - 6: 00:00 - 05:59)
                 haftasonu : olay tarihi cumartesi ya da pazar
+              «deger» boyutu "taraf": "alici" | "gonderen" tasiyabilir: kolon islemin O TARAFINI anlatir (or. alicinin firma
+              turu). Yon caprazi varken bu boyut tek basina dilim acmaz; yalniz karsi taraf o iken yonle birlesir (alicinin
+              ozelligi GIDEN islemle, gonderenin ozelligi GELEN islemle).
   capraz    : bir degiskende en cok kac boyut BIRLIKTE suzulur (1: her boyut tek basina; verilmezse hepsi).
   genel     : YALNIZ GENEL hesaplanan olcu islevleri (dilimlerle carpilmaz: degisken sayisini tutmak icin).
   yon_tam   : True ise YON boyutunun dilimlerinde (giden, gelen, kendi) «genel» kisitlamasi uygulanmaz: her olcu yon
@@ -277,6 +280,8 @@ def dogrula(ham, kolonlar, adim, ad=""):
             boyut["pencere_en_az"] = int(b["pencere_en_az"])    # bu boyutun dilimleri yalniz en az bu kadar GUNLUK pencerelerde uretilir
         if tur in ("deger", "icerir", "saat", "aralik"):
             boyut["kolon"] = D._kolon_iste(b.get("kolon"), kolonlar, "Süzgeç kolonu")
+        if tur == "deger" and str(b.get("taraf") or "") in TARAF_YONU:
+            boyut["taraf"] = str(b["taraf"])        # kolon islemin O TARAFINI anlatir (or. alicinin firma turu); bkz. _birlesimler
         if tur == "deger":
             boyut["tip"] = "sayı" if b.get("tip") == "sayı" else "metin"
         if tur == "takvim" and (not z or z["bicim"] not in D.GUN_BICIMLERI):
@@ -704,21 +709,27 @@ def _birlesimler(adim):
     degiskende en cok kac boyut birlikte suzulur (verilmediyse hepsi). Carpim capraz sinirini asmadan kurulur."""
     t = adim["tarif"]
     capraz = t.get("capraz") or len(t["boyutlar"])
+    yc = t.get("yon_capraz")
+    yonlu = bool(yc) and capraz == 1 and any(b["tur"] == "yon" for b in t["boyutlar"])
+    # TARAFLI BOYUT (or. ALICININ firma turu): yon caprazi varken tek basina dilim acmaz, yalniz KARSI TARAF o iken yonle
+    # birlesir (alicinin ozelligi GIDEN islemle, gonderenin ozelligi GELEN islemle). Tek basina dilim, o yondeki dilimin
+    # neredeyse aynisi olurdu; ters yonle birlesim ise kimligin KENDI tarafini anlatirdi.
+    tarafli = lambda b: yonlu and bool(b.get("taraf")) and b["tur"] in yc["turler"]         # noqa: E731
     cikti = [[]]
     for b in t["boyutlar"]:
         yeni = []
         for secim in cikti:
             yeni.append(secim)
-            if len(secim) < capraz:
+            if len(secim) < capraz and not tarafli(b):
                 yeni += [secim + [(b, d)] for d in b["dilimler"]]
         cikti = yeni
-    yc = t.get("yon_capraz")
-    if yc and capraz == 1:      # YON x oteki boyut: giden / gelen dilimi ile o boyutun dilimi BIRLIKTE (boyut sirasinda)
+    if yonlu:                   # YON x oteki boyut: giden / gelen dilimi ile o boyutun dilimi BIRLIKTE (boyut sirasinda)
         sira = dict((id(b), i) for i, b in enumerate(t["boyutlar"]))
         for yb in [b for b in t["boyutlar"] if b["tur"] == "yon"][:1]:
             for b in t["boyutlar"]:
                 if b["tur"] in yc["turler"]:
-                    cikti += [sorted([(yb, dy), (b, d)], key=lambda x: sira[id(x[0])]) for dy in yb["dilimler"] if dy["yon"] != "kendi" for d in b["dilimler"]]
+                    cikti += [sorted([(yb, dy), (b, d)], key=lambda x: sira[id(x[0])]) for dy in yb["dilimler"]
+                              if dy["yon"] != "kendi" and (not tarafli(b) or TARAF_YONU[b["taraf"]] == dy["yon"]) for d in b["dilimler"]]
     zorunlu = [b for b in t["boyutlar"] if b.get("zorunlu")]
     if zorunlu:
         cikti = [secim for secim in cikti if all(any(b is z for b, _d in secim) for z in zorunlu)]
@@ -957,6 +968,7 @@ def _metin_sql(kolon, vt):
 
 
 HARIC_EN_COK = 60
+TARAF_YONU = {"alici": "giden", "gonderen": "gelen"}       # boyutun anlattigi taraf -> o tarafin KARSI TARAF oldugu yon
 
 
 def _haric_metni(dilim):

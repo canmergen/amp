@@ -697,6 +697,19 @@ SAYFA_BILGISI = (
      "kaldırır; ne değiştiği mavi «Yön değişti» satırında yazar. Öneri yalnız ölçüm varken çıkar; düğmeye basılmadan hiçbir şey "
      "değişmez. Böyle kurulan düzende baz tablonun satırlarını hedefin tablosu belirler, olay tablosu Birleştirme'de kimlik "
      "başına özetlenip ona eklenir.", "calisma"),
+    ("Firma listesiyle işaretleme: karşı tarafın türü (ödeme, kripto, şans oyunu) ve yedek eşleşme",
+     "firma listesi isaretleme odeme kripto sans oyunu bahis karsi taraf turu firma turu yedek esleme hesap numarasi vergi numarasi musteri numarasi liste tablosu ayni firma birden cok satir giden gelen",
+     "Karşı tarafın bir listede olup olmadığına göre değişken üretmek için (ör. firma listesi: ödeme, kripto, şans oyunu) liste "
+     "tablosu sayfaya eklenir ve işlem tablosuna «Başka tablodan kolon» adımı konur: Eşleşme kolonu alıcının numarası, alınacak "
+     "kolon listedeki tür kolonu. Gönderen tarafı için ikinci bir adım eklenir. «Yedek eşleşme» satırı asıl eşleşmeyle karşılığı "
+     "bulunamayan satırda sırayla başka kolonlarla aramayı sağlar (ör. önce hesap numarası, olmazsa vergi numarası, olmazsa müşteri "
+     "numarası); ilk bulunan değer yazılır. Yedek eşleşme yalnız «Boş Kalsın» seçiliyken kullanılır. Listede aynı numara birden çok "
+     "satırdaysa ve alınan değer o satırlarda aynıysa tek satır sayılır; değerler farklıysa iş nedenini yazıp durur. Eşleşme "
+     "kolonlarının hepsi işlemin aynı tarafına aitse kolon o tarafın özelliği sayılır: Özetleme adayında alıcının değeri yalnız giden "
+     "işlemde, gönderenin değeri yalnız gelen işlemde sayılır (ör. kripto firmasına giden işlem adedi ve tutarı, ödeme firmasından "
+     "gelen tutar; her pencere için). Yer tutucu değer (ör. müşteri olmayan taraf için 0 ya da -999) hem işlem tablosunda hem "
+     "listede varsa yanlış eşleşir: Önce «Eşleşmeyi Denetle» ile eşleşen satır sayısına bakın, gerekiyorsa o değeri «Özel değeri boş "
+     "say» adımıyla boşaltıp eşleşmeyi yeni kolonla kurun.", "calisma"),
     ("Hazırlık adımlarını hemen uygulamak: Adımları Uygula, süzülmüş tabloyla devam",
      "adimlari uygula filtre hemen calissin filtre uygulanmiyor onay tusu yok suzulmus tabloyla devam et filtrelenmis tablo yeni veri seti sade veri seti kenara alindi geri getir eksik adim kaydedilmedi hazirlik adimlari",
      "Hazırlık adımı (yeni kolon, başka tablodan kolon, filtre) tamamlandığı anda kendiliğinden KAYDEDİLİR; ayrı bir kaydet düğmesi "

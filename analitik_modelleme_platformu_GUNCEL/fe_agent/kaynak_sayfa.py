@@ -2015,8 +2015,8 @@ def hedef_esleme_yorumu(kayit, kimlik, oteki_ad="hedefin tablosu"):
     elif satirlar_:
         # tek satira EN YAKIN birlesim: oteki tablodaki anahtarlarinin en kucuk PAYI birden cok satirli olan
         en_az = sorted(satirlar_, key=lambda x: (float(x["oteki_coklu"]) / max(1, int(x["oteki_anahtar"])), -len(x["kolonlar"])))[0]
-        notlar.append("%s tablosunda eşleşme kolonlarının hiçbir birleşiminde her anahtar tek satır değil (en iyisi %s: %d anahtar birden çok satırda). Bu haliyle eşleşme bu tablonun satırlarını çoğaltır ve iş durur. "
-                      "Çözüm: o tabloyu önce bu kolonlar başına tek satıra indirin ya da iki tabloda ayırt edici bir kolonu (ör. dönem) eşleşmeye ekleyin."
+        notlar.append("%s tablosunda eşleşme kolonlarının hiçbir birleşiminde her anahtar tek satır değil (en iyisi %s: %d anahtar birden çok satırda). Alınan kolonların değeri o satırlarda aynıysa tek satır sayılır; farklıysa iş durur. "
+                      "O durumda: o tabloyu önce bu kolonlar başına tek satıra indirin ya da iki tabloda ayırt edici bir kolonu (ör. dönem) eşleşmeye ekleyin."
                       % (oteki_ad, " + ".join(en_az["kolonlar"]), en_az["oteki_coklu"]))
     kim = [x for x in satirlar_ if kimlik and sorted(x["kolonlar"]) == sorted(kimlik)]
     if kimlik and kim and not kim[0]["tekil"]:
@@ -2299,7 +2299,8 @@ def hazirlik_adimlari(t):
             # («yalniz_eslesen»: karsiligi olmayan satirlar CIKAR; sayfaya da gitmeli, yoksa ekran «boş kalsın» gosterir ve
             #  adim yeniden kaydedilince secim sessizce kaybolur)
             ekle(dict({"tur": "ekle", "tablo": a["tablo"], "anahtar": [[str(c[0]), str(c[1])] for c in a.get("anahtar") or []],
-                       "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, **({"yalniz_eslesen": True} if a.get("yalniz_eslesen") is True else {})), a)
+                       "kolonlar": [dict(k) for k in a["kolonlar"] if isinstance(k, dict)]}, **dict(({"yalniz_eslesen": True} if a.get("yalniz_eslesen") is True else {}),
+                                                                                                    **({"yedek": [[str(c[0]), str(c[1])] for c in a["yedek"]]} if a.get("yedek") else {}))), a)
     return hazirlik.bolumle(cikti)
 
 
@@ -2479,7 +2480,7 @@ def hazirlik_alani(tablo, t, veri=None):
     return {"adimlar": [zengin(i, a) for i, a in enumerate(adimlar)], "sonra": bak[-1],
             "kolon_olur": olur, "hata": hata,
             "sinir": {"adim": hazirlik.EN_COK_ADIM, "kolon": duzenleme.EN_COK_TURET, "kural": duzenleme.EN_COK_KURAL, "kosul": on_filtre.EN_COK_KOSUL,
-                      "ekle": duzenleme.EN_COK_EKLE, "anahtar": duzenleme.EN_COK_ANAHTAR}}
+                      "ekle": duzenleme.EN_COK_EKLE, "anahtar": duzenleme.EN_COK_ANAHTAR, "yedek": duzenleme.EN_COK_YEDEK}}
 
 
 # ===========================================================================
