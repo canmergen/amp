@@ -48,6 +48,8 @@ BIRLIKTE_VARSAYILAN = 2
 SIZINTI_UYARISI = ("Referans tek bir sabit tarih ve sayfada hedef kolonu tanımlı: hedefin gözlendiği tarihten SONRAKİ işlemler de "
                    "sayılabilir (hedef sızıntısı). Her satırın kendi referans / gözlem tarihini taşıyan kolonu kullanın ya da işlem "
                    "tablosunu önce o tarihi taşıyan tabloyla birleştirin.")
+REF_GUNU_UYARISI = ("Referans gününün işlemleri de sayılıyor ve sayfada hedef kolonu tanımlı: O gün hedef olaydan sonra yapılan işlem "
+                    "varsa hedef sızar.")
 AY_SECENEK = (1, 2, 3, 6, 12)                # ay pencereleri
 NOT_EN_COK = 12
 NOT_EN_UZUN = 4000
@@ -312,9 +314,9 @@ def bant_araliklari(gunler, yontem):
     return []
 
 
-def seri_araliklari(ham):
+def seri_araliklari(ham, gun_dahil=False):
     """ARDISIK ESIT DILIM SERISI: {"gun": G, "adet": N} -> [[1, G], [G + 1, 2G], ...] (N dilim; kodla, dil modeli sayi yazmaz).
-    Gecersizse []."""
+    gun_dahil: ilk dilim referans gununu de kapsar ([0, G]; «son G gun» penceresiyle ayni kalsin diye). Gecersizse []."""
     if not isinstance(ham, dict):
         return []
     try:
@@ -323,7 +325,7 @@ def seri_araliklari(ham):
         return []
     if not (1 <= g <= SERI_GUN_EN_COK and 1 <= n <= SERI_ADET_EN_COK):
         return []
-    return [[1 + g * i, g * (i + 1)] for i in range(n)]
+    return [[(0 if gun_dahil and i == 0 else 1 + g * i), g * (i + 1)] for i in range(n)]
 
 
 def _tur_islev(ham):
@@ -428,7 +430,8 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             # (gun araligi pencerelerinde hesaplanan olculer ve dilim turleri)
             "aralik": _tur_islev(x.get("aralik")),
             # (ardisik esit dilim serisi: son 360 gun 30'ar gunluk 12 dilim gibi; yalniz sayilan olculer ve dilim turleri)
-            "seri": dict(_tur_islev(x.get("seri")), araliklar=seri_araliklari(x.get("seri"))) if seri_araliklari(x.get("seri")) else None,
+            "seri": dict(_tur_islev(x.get("seri")), araliklar=seri_araliklari(x.get("seri"), bool((govde.get("zaman") or {}).get("gun_dahil"))))
+            if seri_araliklari(x.get("seri")) else None,
             # (son N islem penceresi: islem sayilari, olculer ve gun ici sirayi veren saat kolonu; degisken_uretim.dogrula suzer)
             "son_islem": {"adetler": [n for n in _liste((x.get("son_islem") or {}).get("adetler"))][:12],
                           "islevler": [str(i) for i in _liste((x.get("son_islem") or {}).get("islevler"))][:20],
@@ -449,7 +452,7 @@ def referans_tarihi(o):
     return son + datetime.timedelta(days=1)
 
 
-def _govde(veri, x, onerilen, gorulen, notlar_metni):
+def _govde(veri, x, onerilen, gorulen, notlar_metni, gun_dahil=False):
     """Dil modelinin yazdigi adim -> sayfadaki adim formunun govdesi (adim_dogrula'ya gider) ve ek bilgi."""
     tip = str(x.get("tip") or "")
     if tip not in B.TIPLER:
@@ -528,6 +531,10 @@ def _govde(veri, x, onerilen, gorulen, notlar_metni):
             govde["zaman"]["saat_pencereler"] = saat
         if z.get("gecmis") is True:         # BUTUN GECMIS penceresi (referanstan onceki butun satirlar)
             govde["zaman"]["gecmis"] = True
+        # REFERANS GUNU DAHIL: yalniz CAGIRANIN parametresiyle (kullanicinin adaydaki secimi). Dil modelinin yazdigi adimda
+        # okunmaz: sizinti riski tasiyan bu karari dil modeli veremez.
+        if gun_dahil and bicim in donusum.GUN_BICIMLERI and not referans.get("sonu"):
+            govde["zaman"]["gun_dahil"] = True
     tarif = _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni)
     if tarif:
         govde["tarif"] = tarif
@@ -590,7 +597,7 @@ def ne_yapar(veri, adim, ek=None):
         parca.append("Değer kırılımı: %s (%s)." % (kr["kolon"], ", ".join(str(d) for d in kr["degerler"])))
     if z:
         pen = (["bütün geçmiş"] if z.get("gecmis") else []) + (["son %s saat" % ", ".join(str(p) for p in z["saat_pencereler"])] if z.get("saat_pencereler") else []) \
-            + (["son %s gün" % ", ".join(str(p) for p in z["gun_pencereler"])] if z.get("gun_pencereler") else []) \
+            + (["son %s gün%s" % (", ".join(str(p) for p in z["gun_pencereler"]), " (referans günü dahil)" if z.get("gun_dahil") else "")] if z.get("gun_pencereler") else []) \
             + (["son %s ay" % ", ".join(str(p) for p in z["pencereler"])] if z.get("pencereler") else [])
         r = z["referans"]
         ref_metni = ("referans: %s kolonu%s" % (r["kolon"], " (dönemin bitimi; dönem dahil)" if r.get("sonu") else "")) if r["tur"] == "kolon" else \
@@ -600,8 +607,9 @@ def ne_yapar(veri, adim, ek=None):
     return " ".join(parca)
 
 
-def isle(klasor, veri, ham, notlar, kaynak):
-    """Dil modelinin ham onerisi -> dogrulanmis oneri kaydi. kaynak: dil modeline verilen metnin tamami (sayi denetimi)."""
+def isle(klasor, veri, ham, notlar, kaynak, gun_dahil=False):
+    """Dil modelinin ham onerisi -> dogrulanmis oneri kaydi. kaynak: dil modeline verilen metnin tamami (sayi denetimi).
+    gun_dahil: gun pencereleri referans gununu de saysin (yalniz kodun adayindan, kullanicinin secimiyle gelir)."""
     notlar_metni = "\n".join(notlar or [])
     gorulen = _degerler(klasor, veri)
     kopya = copy.deepcopy({k: v for k, v in veri.items() if k != "baz_oneri"})
@@ -611,7 +619,7 @@ def isle(klasor, veri, ham, notlar, kaynak):
                  "gerekce": _temiz(x.get("gerekce"), kaynak, GEREKCE_EN_UZUN), "gecerli": False, "hata": "", "uyari": "", "metin": "", "degisken": 0,
                  "govde": None, "eklenen": ""}
         try:
-            govde, ek = _govde(kopya, x, onerilen, gorulen, notlar_metni)
+            govde, ek = _govde(kopya, x, onerilen, gorulen, notlar_metni, gun_dahil)
             adim = B.adim_dogrula(kopya, govde)
             adim["id"] = "o%d" % (i + 1)
             B.cikti_kolonlari(kopya, adim)                       # ciktisi kurulabiliyor mu (ad carpismasi vb.)
@@ -620,6 +628,8 @@ def isle(klasor, veri, ham, notlar, kaynak):
             rt_ = ((adim.get("zaman") or {}).get("referans") or {}).get("tur") if B._tip(adim) == "ozetle" else ""
             if rt_ == "sabit" and B.hedef_tanimli(kopya):
                 kayit["uyari"] = SIZINTI_UYARISI
+            if B._tip(adim) == "ozetle" and (adim.get("zaman") or {}).get("gun_dahil") and B.hedef_tanimli(kopya):
+                kayit["uyari"] = " ".join(x for x in (kayit["uyari"], REF_GUNU_UYARISI) if x)
             kayit.update({"gecerli": True, "ad": adim["ad"], "tip": B._tip(adim), "metin": ne_yapar(kopya, adim, ek), "govde": govde,
                           "kaynak": " + ".join(B.ref_adi(kopya, g) for g in B._girdiler(adim)),
                           "degisken": donusum.ozellik_sayisi(adim) if B._tip(adim) == "ozetle" else 0})

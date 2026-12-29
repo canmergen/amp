@@ -757,6 +757,15 @@ def ozetle_dogrula(govde, kolonlar):
             if referans["tur"] == "son_olay":
                 raise AdimHatasi("«Bütün geçmiş» penceresi «kimliğin son işlem tarihi» dayanağıyla kullanılmaz.")
             zaman["gecmis"] = True
+        # REFERANS GUNU DAHIL: gun pencereleri, butun gecmis ve son N islem referans GUNUNUN islemlerini de sayar («son 3
+        # gun» = referans gunu ve onceki 3 gun: gun farki 0 - 3). Onceki donem (4 - 6 gun once) degismez. Yalniz kullanicinin
+        # acik secimiyle (aday satiri / adim formu): referans gunundeki islem hedef olaydan SONRA yapilmis olabilir.
+        if str(z.get("gun_dahil")).strip().lower() in ("true", "1", "evet"):
+            if not tarif_ham or bicim not in GUN_BICIMLERI:
+                raise AdimHatasi("«Referans günü dahil» seçeneği için gün içeren bir olay tarihi seçilmeli (tarih ya da YYYYAAGG).")
+            if referans.get("sonu"):
+                raise AdimHatasi("«Referans günü dahil» seçeneği «dönemin bitimi» ile birlikte kullanılmaz: Dönemin bitimi dönemin son gününü zaten kapsar.")
+            zaman["gun_dahil"] = True
     adim = {"anahtar": anahtar, "olculer": olculer, "kirilim": kirilim, "zaman": zaman}
     if tarif_ham:
         adim["tarif"] = degisken_uretim.dogrula(tarif_ham, kolonlar, adim, govde.get("ad") or "")

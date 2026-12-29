@@ -8286,3 +8286,16 @@ Kullanıcının gerçek tablolarıyla (olay düzeyinde çok büyük bir işlem t
 - **Yapılmayanlar.** Açıklama uzunluğu ve sözcük sayısı (istenmedi). Rakamın ne olduğu ayrılmaz: Tutar, tarih, fatura numarası aynı sayılır.
 - **Canlıda denenmedi.**
 
+## Baz tablo: «Referans günü dahil» seçeneği
+
+- **Ne yapar** (`adim_donusum` `zaman["gun_dahil"]`, `degisken_uretim._gun_bas`). Gün pencereleri, bütün geçmiş ve son N işlem referans gününün işlemlerini de sayar. «Son 3 gün» referans günü ve önceki 3 gündür (gün farkı 0 - 3). Seçilmezse eskisi gibi gün farkı 1 - 3.
+- **Önceki dönem değişmez.** Son 3 günden önceki 3 gün yine 4 - 6 gün öncesidir. Seri dilimlerinin ilki referans gününü kapsar (0 - 30), ötekiler aynı kalır.
+- **Değişken eklemez.** Değişken sayısı ve adları aynıdır. Açıklamalar değişir: «Referans gününde ve önceki 7 günde», «Referans günü dahil bütün geçmişte», «Referans günü dahil son 5 işlemde».
+- **Nereden açılır.** Kodun adayında «Referans günü» satırı (`ozet_aday` `@refgunu`). Hiçbir kapsamda kendiliğinden alınmaz. Adım formunda «Pencereler (gün)» satırındaki «Referans günü dahil» kutusu (geniş tarif açıkken).
+- **Sızıntı.** Referans günündeki işlem hedef olaydan sonra yapılmış olabilir. Sayfada hedef kolonu tanımlıyken seçilirse adımda uyarı yazar (`baz_oneri.REF_GUNU_UYARISI`).
+- **Dil modeli açamaz.** Dil modelinin yazdığı adımda bu alan okunmaz. Yalnız kullanıcının adaydaki ya da formdaki seçimiyle açılır (`baz_oneri.isle(..., gun_dahil=)`).
+- **«Dönemin bitimi» ile birlikte kullanılmaz.** O seçenek dönemin son gününü zaten kapsar.
+- **Ay ve saat pencereleri değişmez.**
+- **Sınama** (uydurma veri, yerel Spark, katı kip açık). Aynı veride iki üretim: Seçenek kapalı ve açık. Aradaki fark her kimlikte tam olarak referans günündeki işlemlerdir. Önceki dönem iki üretimde aynı. 1.956 değişkenin hepsinde Spark SQL = pandas yolu (52 denetim). İkinci turda günlük yoğunluk, tutar dağılımı, açıklama metni ve saat dilimleri açıkken 2.212 değişkenin hepsinde aynı (53 denetim). Ekranda aday satırı ve form kutusu 13 denetim (`refgunu_test.py`, `refgunu_ui.js`, depoda değil).
+- **Canlıda denenmedi.**
+

@@ -27813,7 +27813,7 @@ function kaynakSayfasiAc(alan, kart) {
                      kirilim: { acik: !!kr, kolon: (kr || {}).kolon || "", tip: (kr || {}).tip || "metin", degerler: ((kr || {}).degerler || []).map(String) },
                      zaman: { acik: !!z, kolon: (z || {}).kolon || "", bicim: (z || {}).bicim || "", refTur: r_.tur || "sabit", refTarih: r_.tarih || "", refKolon: r_.kolon || "", refBicim: r_.bicim || "",
                               pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", "),
-                              saatPencereler: ((z || {}).saat_pencereler || []).join(", "), refSonu: !!r_.sonu, gecmis: !!(z || {}).gecmis },
+                              saatPencereler: ((z || {}).saat_pencereler || []).join(", "), refSonu: !!r_.sonu, gecmis: !!(z || {}).gecmis, gunDahil: !!(z || {}).gun_dahil },
                      tarif: !a.tarif ? tarifBos() : { acik: true, onEk: a.tarif.on_ek || "",
                          boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, pencereEnAz: b.pencere_en_az || 0, islevler: (b.islevler || []).slice(), taraf: b.taraf || "", diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
                              deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit),
@@ -27866,7 +27866,7 @@ function kaynakSayfasiAc(alan, kart) {
                 kirilim: !t.acik && kr.acik && kr.kolon ? { kolon: kr.kolon, tip: kr.tip, degerler: kr.degerler.slice() } : null,
                 /* (saat penceresi yoksa gövdeye girmez: eski adımların gövdesi olduğu gibi kalır) */
                 zaman: z.acik && z.kolon ? Object.assign({ kolon: z.kolon, bicim: z.bicim, referans: z.refTur === "kolon" ? Object.assign({ tur: "kolon", kolon: z.refKolon, bicim: z.refBicim }, z.refSonu ? { sonu: true } : {}) : z.refTur === "son_olay" ? { tur: "son_olay" } : { tur: "sabit", tarih: z.refTarih },
-                                             pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) }, pencereListe(z.saatPencereler).length ? { saat_pencereler: pencereListe(z.saatPencereler) } : {}, z.gecmis ? { gecmis: true } : {}) : null });
+                                             pencereler: pencereListe(z.pencereler), gun_pencereler: pencereListe(z.gunPencereler) }, pencereListe(z.saatPencereler).length ? { saat_pencereler: pencereListe(z.saatPencereler) } : {}, z.gecmis ? { gecmis: true } : {}, z.gunDahil && t.acik ? { gun_dahil: true } : {}) : null });
             /* geniş tarif KAPALIYKEN gövdeye girmez (eski adımlar olduğu gibi kalır) */
             if (t.acik) og.tarif = { on_ek: kodYaz(t.onEk),
                 boyutlar: t.boyutlar.map(b => b.tur === "haftasonu" ? { tur: b.tur } : Object.assign({ tur: b.tur, dilimler: b.dilimler.map(d => Object.assign({ kod: kodYaz(d.kod), etiket: d.etiket.trim() },
@@ -27971,7 +27971,7 @@ function kaynakSayfasiAc(alan, kart) {
             const kaynak = bos_.length ? bos_[0] : son ? "a:" + son : veri.tablolar.length ? "t:" + veri.tablolar[0].ad : "";
             if (tip === "duzelt") return { tip: tip, ad: "", kaynak: kaynak, suz: [], doldur: [], tekil: { acik: false, anahtar: [], sirala: "", yon: "son" }, hepsi: true, kolonlar: new Set(), adlar: [], ara: "", turet: [] };
             const f_ = { tip: tip, ad: "", kaynak: kaynak, anahtar: [], olculer: [{ islev: "adet", kolon: "" }], kirilim: { acik: false, kolon: "", tip: "metin", degerler: [] },
-                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "", saatPencereler: "", refSonu: false, gecmis: false }, tarif: tarifBos() };
+                         zaman: { acik: false, kolon: "", bicim: "", refTur: "sabit", refTarih: "", refKolon: "", refBicim: "", pencereler: "", gunPencereler: "", saatPencereler: "", refSonu: false, gecmis: false, gunDahil: false }, tarif: tarifBos() };
             ozetAnahtarOner(f_);
             return f_;
         }
@@ -28478,11 +28478,13 @@ function kaynakSayfasiAc(alan, kart) {
             g3.setAttribute("aria-label", "Pencereler (gün)");
             g3.onchange = () => { if (t.acik) ciz(); };       /* bant düğmelerinin durumu yenilensin */
             const st4 = donSatir(); st4.append(etiket("Pencereler (gün)"), g3);
+            /* REFERANS GÜNÜ DAHİL: gün pencereleri referans gününün işlemlerini de sayar (yalnız geniş tarifte; sunucu doğrular) */
+            if (t.acik) st4.appendChild(isaretKutu("Referans günü dahil", !!z.gunDahil, v => { z.gunDahil = v; ciz(); }, "kts-oz-gun-dahil"));
             /* SAAT PENCERELERİ: «son N saat», referans anından önceki N saat. Olay tarihi saat taşımalı. */
             const g4 = metinGiris(z.saatPencereler || "", "Saat sayıları: 1, 6, 24", v => { z.saatPencereler = v; yan2(); }, "kts-don-deger kts-oz-saat-pencere");
             g4.setAttribute("aria-label", "Pencereler (saat)");
             const st5 = donSatir(); st5.append(etiket("Pencereler (saat)"), g4, isaretKutu("Bütün geçmiş (referanstan önceki bütün olaylar)", !!z.gecmis, v => { z.gecmis = v; ciz(); }, "kts-oz-gecmis"));
-            zm.append(st1, st2, st3, st4, st5, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez: "
+            zm.append(st1, st2, st3, st4, st5, donNot("Ay penceresi takvim ayıdır ve referans ayı girmez: «son 3 ay», referans ayından önceki 3 aydır. Gün penceresi referans gününden önceki günlerdir ve referans günü girmez («Referans günü dahil» seçilirse girer): "
                 + "«son 7 gün», referanstan önceki 7 gündür; olay tarihi gün içermelidir. Saat penceresi referans anından önceki saatlerdir; olay tarihi saat taşımalıdır. «Dönemin bitimi» seçilirse pencereler dönemin kendisini de kapsar. Referans bir kolonsa her satır kendi referansına göre hesaplanır "
                 + "(ör. işlemler önce gözlem tablosuyla birleştirilir, sonra gözlem tarihine göre özetlenir). Pencere seçilince ölçüler yalnız pencereli halleriyle üretilir."));
         }

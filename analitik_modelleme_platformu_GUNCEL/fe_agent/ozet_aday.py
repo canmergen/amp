@@ -82,7 +82,7 @@ KARSI_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent
 KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
 KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit", "kt_entt", "kt_yeni_top")         # her tutar kolonu icin (kt_yeni_top: yalniz gun iceren olay tarihiyle)
 SAAT_DILIMLERI = ("gece", "sabah", "ogle", "aksam", "mesai")      # (baz_oneri.SAAT_DILIMLERI: 00-06, 06-12, 12-18, 18-24; mesai 09-18)
-ADAY_SURUM = 9                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
+ADAY_SURUM = 10                         # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
 # NUMARA / KOD KOLONU: sayi tipinde olsa da olcu degildir (toplami, ortalamasi anlamsiz); farkli deger sayisi alinir
 KOD_AD = re.compile(r"(^|_)(ID|NO|NUM|NUMARA|NUMARASI|KOD|KODU|CODE|KEY|TCKN|VKN|IBAN|REF|REFERANS)(_|$)", re.I)
 COK_SOZCUK = 1.5                        # ortalama sozcuk sayisi en az bu kadarsa metin «cok sozcuklu» (ad, aciklama); altinda numara / kod
@@ -148,7 +148,7 @@ KAPSAM_ACIKLAMA = {"temel": "Pencereler son 3, 7, 30, 90 gün ve bütün geçmi�
 # secimiyle). Yalniz dayanagi varken listelenir.
 EK_SINIF_ADI = "Kodun eki"
 EKLER = collections.OrderedDict([
-    ("@referans", "Referans tarihi"), ("@onceki", "Önceki dönem"), ("@seri", "30 günlük seri"), ("@yon", "Yön"), ("@yoncapraz", "Yöne göre kırılım"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
+    ("@referans", "Referans tarihi"), ("@refgunu", "Referans günü"), ("@onceki", "Önceki dönem"), ("@seri", "30 günlük seri"), ("@yon", "Yön"), ("@yoncapraz", "Yöne göre kırılım"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
     ("@tatil", "Tatil ve bayram"), ("@isdisi", "Bayram çevresi ve iş günü"), ("@aygunu", "Ayın günü"), ("@haftagunu", "Haftanın günü"),
     ("@okul", "Okul tatili"), ("@indirim", "İndirim ve alışveriş dönemi"), ("@yurtdisi", "Yurt dışı tatilleri"), ("@mevsim", "Mevsim"), ("@gunluk", "Günlük yoğunluk"), ("@dagilim", "Tutar dağılımı"), ("@sonislem", "Son işlemler"), ("@metin", "Açıklama metni"), ("@tutar", "Tutar dilimi"),
     ("@ayni", "İki tarafta aynı değer"), ("@soyad", "Aynı soyad")])
@@ -679,8 +679,12 @@ def kur(klasor, veri, tablo):
         return alindi
 
     if ref_aday:
-        ek("@referans", "Pencereler her kimliğin kendi %s tarihinden geriye sayılır (o günün işlemleri sayılmaz). Alınmazsa tablonun son gününden sayılır: Her kimlik için aynı tarih" % ref_aday[0])
+        ek("@referans", "Pencereler her kimliğin kendi %s tarihinden geriye sayılır. Alınmazsa tablonun son gününden sayılır: Her kimlik için aynı tarih" % ref_aday[0])
     gunlu_pencere = bool(z_kolon) and z_aday[z_kolon]["bicim"] in donusum.GUN_BICIMLERI and bool(z_aday[z_kolon]["gun"])
+    # REFERANS GUNU: gun pencereleri referans gununun islemlerini de saysin mi (gun farki 0). Hicbir kapsamda kendiliginden
+    # alinmaz: o gunku islem hedef olaydan sonra yapilmis olabilir (kullanicinin acik secimi).
+    gun_dahil = ek("@refgunu", "Referans gününün işlemleri de sayılır (ör. son 3 gün: Referans günü ve önceki 3 gün). Alınmazsa sayılmaz. "
+                   "O gün hedef olaydan sonra yapılan işlem varsa hedef sızar", olur=gunlu_pencere, neden="Gün içeren bir olay tarihi yok", varsayilan=False)
     onceki = ek("@onceki", "Her gün penceresinin hemen öncesindeki aynı uzunluktaki dönem de sayılır (ör. son 7 gün için 8 - 14 gün önce). Bu dönemlerde %s hesaplanır: "
                 "Genel, yöne, kod değerine ve metin konusuna göre" % ONCEKI_METIN[kapsam(t)], olur=gunlu_pencere, neden="" if gunlu_pencere else "Olay tarihi gün içermiyor") if z_kolon else False
     # (30 gunluk seri: Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
@@ -823,6 +827,8 @@ def kur(klasor, veri, tablo):
         ham["suzgecler"] = suzgecler
     if z_kolon:
         ham["zaman"] = {"kolon": z_kolon, "referans_kolon": ref_kolon, "gun": z_aday[z_kolon]["gun"], "ay": z_aday[z_kolon]["ay"], "gecmis": True}
+        if gun_dahil:       # (dil modelinin yazamadigi alan: hesapla() bunu baz_oneri.isle'ye PARAMETRE olarak verir)
+            ham["zaman"]["gun_dahil"] = True
     if karsi:
         ham["karsi"] = karsi
     dilimde = KAPSAM_AYAR[kapsam(t)]["dilim"]
@@ -854,7 +860,7 @@ def hesapla(durum, tablo):
         raise AdimHatasi("Bu tablo zaten kimlik başına özetlenmiş; özetlemeyi üretildiği tabloda yapın.")
     satirlar_, ham = kur(klasor, veri, tablo)
     tek = sade_ozet.tek_veri(veri, tablo)
-    kayit = baz_oneri.isle(klasor, tek, {"adimlar": [ham]}, [], GEREKCE)["adimlar"][0]
+    kayit = baz_oneri.isle(klasor, tek, {"adimlar": [ham]}, [], GEREKCE, gun_dahil=bool((ham.get("zaman") or {}).get("gun_dahil")))["adimlar"][0]
     kayit["gerekce"] = GEREKCE
     if kayit.get("gecerli") and int(kayit.get("degisken") or 0) > COK_DEGISKEN:        # (ayri alan: "uyari" hedef sizintisi icindir)
         kayit["agir"] = ("%s değişken üretilecek: Tablo çok geniş olur ve özetleme uzun sürer. Büyük tabloda önce Temel ya da Geniş kapsamla deneyin."

@@ -685,6 +685,8 @@ SAYFA_BILGISI = (
      "hem giden hem gelen işlem olan gün sayısı, «Karşı taraf» ekinde yeni karşı taraflarla toplam da hesaplanır. "
      "«Tutar dağılımı» eki ortanca, %90'lık değer, en çok tekrar eden tutar ve tekrar sayısını yazar. «Son işlemler» "
      "eki kimliğin son 5, 10 ve 20 işlemini gün sayısına bakmadan özetler ve saat taşıyan bir tarih kolonu ister. "
+     "«Referans günü» eki alınırsa gün pencereleri referans gününün işlemlerini de sayar (son 3 gün: referans günü ve önceki "
+     "3 gün). Kendiliğinden alınmaz: O gün hedef olaydan sonra yapılan işlem varsa hedef sızar. "
      "«Açıklama metni» eki serbest metin kolonunda yazılmış açıklama sayısını, farklı açıklama sayısını, en çok tekrar eden "
      "açıklamanın tekrar sayısını ve rakam içeren açıklama sayısını yazar. Açıklamanın kendisi tabloya yazılmaz. "
      "Temel kapsamda bu yeni ekler kendiliğinden "
