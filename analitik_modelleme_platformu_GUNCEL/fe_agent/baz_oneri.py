@@ -428,7 +428,12 @@ def _tarif_govdesi(veri, ref, x, govde, gorulen, notlar_metni):
             # (gun araligi pencerelerinde hesaplanan olculer ve dilim turleri)
             "aralik": _tur_islev(x.get("aralik")),
             # (ardisik esit dilim serisi: son 360 gun 30'ar gunluk 12 dilim gibi; yalniz sayilan olculer ve dilim turleri)
-            "seri": dict(_tur_islev(x.get("seri")), araliklar=seri_araliklari(x.get("seri"))) if seri_araliklari(x.get("seri")) else None}
+            "seri": dict(_tur_islev(x.get("seri")), araliklar=seri_araliklari(x.get("seri"))) if seri_araliklari(x.get("seri")) else None,
+            # (son N islem penceresi: islem sayilari, olculer ve gun ici sirayi veren saat kolonu; degisken_uretim.dogrula suzer)
+            "son_islem": {"adetler": [n for n in _liste((x.get("son_islem") or {}).get("adetler"))][:12],
+                          "islevler": [str(i) for i in _liste((x.get("son_islem") or {}).get("islevler"))][:20],
+                          "saat_kolon": str((x.get("son_islem") or {}).get("saat_kolon") or "")}
+            if isinstance(x.get("son_islem"), dict) else None}
 
 
 def referans_tarihi(o):

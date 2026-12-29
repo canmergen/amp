@@ -80,9 +80,9 @@ AY_PENCERE = (3, 6, 12)                 # (baz_oneri.AY_SECENEK icinden; yalniz 
 OLCU_ISLEVLERI = ("toplam", "ortalama", "enk", "enb", "std")
 KARSI_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_hhi", "kt_ent")     # (kt_yeni: yalniz gun iceren olay tarihiyle)
 KARSI_CIFT_ISLEVLERI = ("kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "kt_hhi", "kt_ent")     # gonderen + alici kolonu varken (yon bilinir)
-KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit", "kt_entt")         # her tutar kolonu icin
+KARSI_TUTAR_ISLEVLERI = ("kt_top", "kt_hhit", "kt_entt", "kt_yeni_top")         # her tutar kolonu icin (kt_yeni_top: yalniz gun iceren olay tarihiyle)
 SAAT_DILIMLERI = ("gece", "sabah", "ogle", "aksam", "mesai")      # (baz_oneri.SAAT_DILIMLERI: 00-06, 06-12, 12-18, 18-24; mesai 09-18)
-ADAY_SURUM = 7                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
+ADAY_SURUM = 8                          # kurallar degisince saklanan adaylar yeniden kurulur (imzaya girer)
 # NUMARA / KOD KOLONU: sayi tipinde olsa da olcu degildir (toplami, ortalamasi anlamsiz); farkli deger sayisi alinir
 KOD_AD = re.compile(r"(^|_)(ID|NO|NUM|NUMARA|NUMARASI|KOD|KODU|CODE|KEY|TCKN|VKN|IBAN|REF|REFERANS)(_|$)", re.I)
 COK_SOZCUK = 1.5                        # ortalama sozcuk sayisi en az bu kadarsa metin «cok sozcuklu» (ad, aciklama); altinda numara / kod
@@ -120,7 +120,17 @@ ONCEKI_METIN = {"temel": "adet ve toplam", "genis": "adet, toplam, en büyük, f
 #     oteki dilimlerle carpilmaz.
 TAKVIM_SAYILI = ("@isdisi", "@okul", "@indirim", "@yurtdisi", "@mevsim")
 TAKVIM_SAYILI_ISLEVLER = ("adet", "toplam", "kt_say")
-YALNIZ_GENEL = ("gn_bos", "hafta")
+#   - yeni karsi taraflarla toplam, en kisa bosluk, ayni gun hem giden hem gelen gun sayisi, ortanca / yuzdelik ve en cok
+#     tekrar eden deger de ayni sekilde yalniz genelde ve yon dilimlerinde hesaplanir.
+YALNIZ_GENEL = ("gn_bos", "hafta", "gn_kis", "gn_cift", "kt_yeni_top", "medyan", "y25", "y75", "y90", "tk_enb", "tk_deger")
+# TUTAR DAGILIMI: toplamlardan sonradan bulunamayan dagilim olculeri. Genis kapsamda ortanca, %90'lik deger, en cok tekrar
+# eden deger ve tekrar sayisi; Tam kapsamda alt ve ust ceyrek de. Tekrar olculeri, tutar katsayiyla duzeltildiyse HAM tutardan
+# hesaplanir (duzeltilmis tutarda ayni tutar ay ay farkli degere doner, tekrar gorunmez).
+DAGILIM_ISLEVLERI = {"temel": ("medyan", "y90"), "genis": ("medyan", "y90"), "tam": ("medyan", "y25", "y75", "y90")}
+TEKRAR_ISLEVLERI = ("tk_enb", "tk_deger")
+# SON N ISLEM: gun sayisindan bagimsiz, kimligin en yeni N islemi (ayni gunun islemlerini siralayan SAAT gerekir)
+SON_ISLEM_ADETLERI = (5, 10, 20)
+SON_ISLEM_ISLEVLERI = ("toplam", "enb", "ilk", "kt_say")
 ONCEKI_TURLER = ("yon", "deger", "icerir")
 # SERI: son SERI_GUN x SERI_ADET gun, SERI_GUN'luk ardisik dilimlere bolunur (30 x 12 = son 360 gun, 12 dilim). Her dilimde
 # yalniz bu olculer, dilimsiz ya da yon dilimiyle. Egilim ve oynaklik model akisinda bu seriden turetilir.
@@ -137,7 +147,7 @@ EK_SINIF_ADI = "Kodun eki"
 EKLER = collections.OrderedDict([
     ("@referans", "Referans tarihi"), ("@onceki", "Önceki dönem"), ("@seri", "30 günlük seri"), ("@yon", "Yön"), ("@yoncapraz", "Yöne göre kırılım"), ("@karsi", "Karşı taraf"), ("@saat", "Günün saati"), ("@haftasonu", "Hafta sonu"),
     ("@tatil", "Tatil ve bayram"), ("@isdisi", "Bayram çevresi ve iş günü"), ("@aygunu", "Ayın günü"), ("@haftagunu", "Haftanın günü"),
-    ("@okul", "Okul tatili"), ("@indirim", "İndirim ve alışveriş dönemi"), ("@yurtdisi", "Yurt dışı tatilleri"), ("@mevsim", "Mevsim"), ("@gunluk", "Günlük yoğunluk"), ("@tutar", "Tutar dilimi"),
+    ("@okul", "Okul tatili"), ("@indirim", "İndirim ve alışveriş dönemi"), ("@yurtdisi", "Yurt dışı tatilleri"), ("@mevsim", "Mevsim"), ("@gunluk", "Günlük yoğunluk"), ("@dagilim", "Tutar dağılımı"), ("@sonislem", "Son işlemler"), ("@tutar", "Tutar dilimi"),
     ("@ayni", "İki tarafta aynı değer"), ("@soyad", "Aynı soyad")])
 # TAKVIM EKLERI (olay tarihinin gununden; degisken_uretim «takvim» boyutu). Dilimler yalniz TAKVIM_PENCERE_EN_AZ gun ve daha
 # uzun pencerelerde uretilir: 3 ya da 7 gunluk pencerede «bayramda yapilan islem» hemen her kimlikte 0 olurdu.
@@ -686,7 +696,7 @@ def kur(klasor, veri, tablo):
         kt_var = ek("@karsi", "Karşı taraf, öteki tarafın %s kolonundan sayılır (kimlik gönderense %s, alıcıysa %s)%s. Kendi hesapları arası işlem karşı taraf sayılmaz. "
                     "Farklı karşı taraf sayısı, ilk kez o pencerede işlem yapılan (yeni) karşı taraf sayısı, en çok işlem yapılan karşı tarafla işlem sayısı, tekrar eden ve karşılıklı işlem yapılan karşı taraf sayısı, dağılımın yoğunlaşması ve dağınıklığı%s"
                     % ("numara" if anahtar_cift != (cift["gonderen"], cift["alici"]) else "taraf", anahtar_cift[1], anahtar_cift[0], (". " + yer_metni[0].upper() + yer_metni[1:]) if yer_metni else "",
-                       (", karşı taraf başına en yüksek %s toplamı, toplamın yoğunlaşması ve dağınıklığı" % ", ".join(tutarlar)) if tutarlar else ""), olur=tasinir, neden=gerek)
+                       (", karşı taraf başına en yüksek %s toplamı, toplamın yoğunlaşması ve dağınıklığı, yeni karşı taraflarla toplam" % ", ".join(tutarlar)) if tutarlar else ""), olur=tasinir, neden=gerek)
         if kt_var:
             olculer += [{"kolon": "", "islev": i} for i in KARSI_CIFT_ISLEVLERI] + [{"kolon": k, "islev": i} for k in tutarlar for i in KARSI_TUTAR_ISLEVLERI]
         if yon_var or kt_var:
@@ -736,11 +746,33 @@ def kur(klasor, veri, tablo):
         # GUNLUK YOGUNLUK: bir gunde en cok islem sayisi ve en yuksek gunluk toplam (kimlik x gun duzeyinde ikinci bir siralama
         # ister: Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
         gunluk_tutar = [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]
-        if ek("@gunluk", "Bir günde yapılan en çok işlem sayısı%s ve işlem yapılan günler arasındaki en uzun boşluk (%s kolonundaki güne göre)" % (
-                (", en yüksek günlük %s toplamı" % ", ".join(gunluk_tutar)) if gunluk_tutar else "", z_kolon), varsayilan=kapsam(t) != "temel"):
-            olculer += [{"kolon": "", "islev": "gn_enb"}] + [{"kolon": k, "islev": "gn_top"} for k in gunluk_tutar] + [{"kolon": "", "islev": "gn_bos"}]
+        yon_bilinir = bool(karsi) and bool(karsi.get("gonderen"))      # (ayni gun hem giden hem gelen: islemin yonu bilinmeli)
+        if ek("@gunluk", "Bir günde yapılan en çok işlem sayısı%s, işlem yapılan günler arasındaki en uzun ve en kısa boşluk%s (%s kolonundaki güne göre)" % (
+                (", en yüksek günlük %s toplamı" % ", ".join(gunluk_tutar)) if gunluk_tutar else "",
+                ", aynı gün hem giden hem gelen işlem olan gün sayısı" if yon_bilinir else "", z_kolon), varsayilan=kapsam(t) != "temel"):
+            olculer += [{"kolon": "", "islev": "gn_enb"}] + [{"kolon": k, "islev": "gn_top"} for k in gunluk_tutar] + [{"kolon": "", "islev": i} for i in ("gn_bos", "gn_kis")]
+            if yon_bilinir:
+                olculer.append({"kolon": "", "islev": "gn_cift"})
     else:               # «yeni karsi taraf» gun iceren olay tarihi ister
-        olculer[:] = [o_ for o_ in olculer if o_["islev"] != "kt_yeni"]
+        olculer[:] = [o_ for o_ in olculer if o_["islev"] not in ("kt_yeni", "kt_yeni_top")]
+    # TUTAR DAGILIMI: ortanca, yuzdelik, en cok tekrar eden deger (Temel kapsamda kendiliginden alinmaz, kullanici alabilir)
+    dagilim_tutar = [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]
+    if dagilim_tutar:
+        ham_tutar = dict((v_, k_) for k_, v_ in duzeltilen.items())       # duzeltilmis tutar -> ham tutar
+        tekrar_tutar = list(dict.fromkeys(ham_tutar.get(k, k) for k in dagilim_tutar))
+        ceyrek = ", alt ve üst çeyrek" if kapsam(t) == "tam" else ""
+        if tekrar_tutar == dagilim_tutar:
+            dagilim_metni = "%s için ortanca%s, %%90'lık değer, en çok tekrar eden değer ve tekrar sayısı" % (", ".join(dagilim_tutar), ceyrek)
+        else:           # (tutar katsayiyla duzeltildiyse tekrar HAM tutardan sayilir: duzeltilmis tutarda ayni tutar ay ay farkli degere doner)
+            dagilim_metni = "%s için ortanca%s ve %%90'lık değer. %s için en çok tekrar eden değer ve tekrar sayısı" % (", ".join(dagilim_tutar), ceyrek, ", ".join(tekrar_tutar))
+        if ek("@dagilim", dagilim_metni + ". Genelde ve yön dilimlerinde hesaplanır", varsayilan=kapsam(t) != "temel"):
+            olculer += [{"kolon": k, "islev": i} for k in dagilim_tutar for i in DAGILIM_ISLEVLERI[kapsam(t)]] + [{"kolon": k, "islev": i} for k in tekrar_tutar for i in TEKRAR_ISLEVLERI]
+    # SON N ISLEM: gun sayisindan bagimsiz pencere (ayni gunun islemlerini siralamak icin saat tasiyan tarih gerekir)
+    son_islem = False
+    if gunlu_olay:
+        son_islem = ek("@sonislem", "Kimliğin son %s işlemi (gün sayısına bakılmaz): Toplam, en büyük, en eski işlemin kaç gün önce olduğu ve farklı karşı taraf sayısı. Genelde ve yön dilimlerinde hesaplanır%s" % (
+            ", ".join(str(n) for n in SON_ISLEM_ADETLERI), (" (sıra %s kolonunun saatine göre)" % saat_kolon) if saat_kolon else ""),
+            olur=bool(saat_kolon), neden="" if saat_kolon else "Saat taşıyan tarih kolonu yok: Aynı günün işlemleri sıralanamaz", varsayilan=kapsam(t) != "temel")
     # TUTAR DILIMI: dusuk / orta / yuksek (kolon ozetindeki ortanca ve %95'lik deger) ve yuvarlak tutar
     tutar_dilim = []
     for k in [o_["kolon"] for o_ in olculer if o_["islev"] == "toplam"]:
@@ -793,6 +825,8 @@ def kur(klasor, veri, tablo):
     if onceki:          # her gun penceresinin hemen oncesindeki ayni uzunlukta donem (baz_oneri.bant_araliklari "es")
         ham["bantlar"] = "es"
         ham["aralik"] = {"islevler": list(ONCEKI_ISLEVLER_KAPSAM[kapsam(t)]), "turler": list(ONCEKI_TURLER)}
+    if son_islem:       # son 5, 10, 20 islem (degisken_uretim «son_islem»)
+        ham["son_islem"] = dict({"adetler": list(SON_ISLEM_ADETLERI), "islevler": list(SON_ISLEM_ISLEVLERI)}, **({"saat_kolon": saat_kolon} if saat_kolon != z_kolon else {}))
     if seri:            # son 360 gun, 30'ar gunluk 12 dilim (baz_oneri.seri_araliklari)
         ham["seri"] = {"gun": SERI_GUN, "adet": SERI_ADET, "islevler": list(SERI_ISLEVLER), "turler": list(SERI_TURLER)}
     return satirlar_, ham

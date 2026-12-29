@@ -27815,13 +27815,13 @@ function kaynakSayfasiAc(alan, kart) {
                               pencereler: ((z || {}).pencereler || []).join(", "), gunPencereler: ((z || {}).gun_pencereler || []).join(", "),
                               saatPencereler: ((z || {}).saat_pencereler || []).join(", "), refSonu: !!r_.sonu, gecmis: !!(z || {}).gecmis },
                      tarif: !a.tarif ? tarifBos() : { acik: true, onEk: a.tarif.on_ek || "",
-                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, pencereEnAz: b.pencere_en_az || 0, taraf: b.taraf || "", diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
+                         boyutlar: (a.tarif.boyutlar || []).map(b => ({ tur: b.tur, kolon: b.kolon || "", zorunlu: !!b.zorunlu, pencereEnAz: b.pencere_en_az || 0, islevler: (b.islevler || []).slice(), taraf: b.taraf || "", diger: !!b.diger || (b.dilimler || []).some(d => d.diger), dilimler: b.tur === "haftasonu" ? [] : (b.dilimler || []).filter(d => !d.diger).map(d => ({ kod: d.kod || "", etiket: d.etiket || "", kolon: d.kolon || "", kolon2: d.kolon2 || "",
                              deger: (d.degerler || d.sozcukler || []).join(", "), bas: d.bas === undefined ? "" : String(d.bas), bit: d.bit === undefined ? "" : String(d.bit),
                              ayni: d.ayni === false ? "0" : "1", alt: d.alt === null || d.alt === undefined ? "" : String(d.alt), ust: d.ust === null || d.ust === undefined ? "" : String(d.ust), kat: d.kat === null || d.kat === undefined ? "" : String(d.kat), islem: d.islem || ">", ad: d.ad || "", yon: d.yon || "", haric: (d.haric || []).slice() })) })),
                          capraz: a.tarif.capraz && a.tarif.capraz < (a.tarif.boyutlar || []).length ? String(a.tarif.capraz) : "",
                          araliklar: (a.tarif.araliklar || []).map(x => x[0] + "-" + x[1]).join(", "),
                          kisaltilan: (a.tarif.kisaltilan || []).slice(), kapsam: a.tarif.kapsam || "",
-                         genel: (a.tarif.genel || []).slice(), yonTam: !!a.tarif.yon_tam, yonCapraz: a.tarif.yon_capraz || null, aralik: a.tarif.aralik || null,
+                         genel: (a.tarif.genel || []).slice(), yonTam: !!a.tarif.yon_tam, yonCapraz: a.tarif.yon_capraz || null, aralik: a.tarif.aralik || null, seri: a.tarif.seri || null, sonIslem: a.tarif.son_islem || null,
                          karsi: (k_ => !k_ ? karsiBos() : k_.kolon ? Object.assign(karsiBos(), { kip: "kolon", kolon: k_.kolon }) : Object.assign(karsiBos(), { kip: "yon", gonderen: k_.gonderen || "", alici: k_.alici || "", kimlik: (a.anahtar || []).length > 1 ? (k_.kimlik || "") : "" }))(a.tarif.karsi) } };
         }
         return { tip: "birlestir", ad: a.ad, sol: refKod(a.sol), sag: refKod(a.sag), tur: a.tur, anahtar: a.anahtar.map(p_ => p_.slice()),
@@ -27873,7 +27873,7 @@ function kaynakSayfasiAc(alan, kart) {
                         b.tur === "esit" ? { kolon: d.kolon, kolon2: d.kolon2 } : b.tur === "kiyas" ? { kolon: d.kolon, kolon2: d.kolon2, islem: d.islem || ">" }
                         : b.tur === "takvim" ? { ad: d.ad } : b.tur === "yon" ? { yon: d.yon }
                         : b.tur === "aralik" ? (String(d.kat).trim() !== "" ? { kat: String(d.kat).trim().replace(",", ".") } : { alt: String(d.alt).trim().replace(",", "."), ust: String(d.ust).trim().replace(",", ".") }) : b.tur === "soyad" ? { kolon: d.kolon, kolon2: d.kolon2, ayni: d.ayni !== "0" } : b.tur === "saat" ? { bas: Number(d.bas), bit: Number(d.bit) } : b.tur === "deger" ? { degerler: String(d.deger) } : Object.assign({ sozcukler: String(d.deger) }, (d.haric || []).length ? { haric: d.haric } : {}))) },
-                    kolonsuzBoyut(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.pencereEnAz ? { pencere_en_az: b.pencereEnAz } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" && b.taraf ? { taraf: b.taraf } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
+                    kolonsuzBoyut(b.tur) ? {} : { kolon: b.kolon }, b.zorunlu ? { zorunlu: true } : {}, b.pencereEnAz ? { pencere_en_az: b.pencereEnAz } : {}, (b.islevler || []).length ? { islevler: b.islevler.slice() } : {}, b.tur === "icerir" && b.diger ? { diger: true } : {}, b.tur === "deger" && b.taraf ? { taraf: b.taraf } : {}, b.tur === "deger" ? { tip: degerTipi(f.kaynak, b.kolon) === "sayı" ? "sayı" : "metin" } : {})),
                 capraz: t.capraz && t.boyutlar.length > 1 ? Number(t.capraz) : null,
                 araliklar: z.acik && z.kolon ? aralikOku(t.araliklar).liste : [] };
             if (t.kapsam) og.tarif.kapsam = t.kapsam;       /* (değişken açıklamalarına eklenen kapsam notu: form onu göstermez ama korur) */
@@ -27882,6 +27882,14 @@ function kaynakSayfasiAc(alan, kart) {
             if (t.yonTam) og.tarif.yon_tam = true;
             if (t.yonCapraz) og.tarif.yon_capraz = t.yonCapraz;
             if (t.aralik && og.tarif.araliklar.length) og.tarif.aralik = t.aralik;      /* (gün aralığı pencerelerinde hesaplanan ölçüler ve dilim türleri) */
+            /* (ardışık dilim serisi ve son N işlem penceresi: form göstermez ama korur. Serinin dilimleri düz aralık listesinden çıkar, kendi ölçüleriyle gider) */
+            const ayniAralik = (x, y) => x[0] === y[0] && x[1] === y[1];
+            const seriAr = ((t.seri || {}).araliklar || []).filter(x => og.tarif.araliklar.some(y => ayniAralik(x, y)));
+            if (seriAr.length) {
+                og.tarif.araliklar = og.tarif.araliklar.filter(y => !seriAr.some(x => ayniAralik(x, y)));
+                og.tarif.seri = { araliklar: seriAr, islevler: (t.seri.islevler || []).slice(), turler: (t.seri.turler || []).slice() };
+            }
+            if (t.sonIslem && z.acik && z.kolon) og.tarif.son_islem = t.sonIslem;
             /* karşı taraf tanımı yalnız karşı taraf ölçüsü seçiliyken gider (sunucu da öyle saklar) */
             const kr_ = t.karsi || karsiBos();
             if (karsiOlcuVar(f) && kr_.kip) og.tarif.karsi = kr_.kip === "kolon" ? { kolon: kr_.kolon } : Object.assign({ gonderen: kr_.gonderen, alici: kr_.alici }, f.anahtar.length > 1 && kr_.kimlik ? { kimlik: kr_.kimlik } : {});

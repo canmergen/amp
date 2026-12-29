@@ -33,7 +33,7 @@ OKUNAN_SATIR = 50000            # buyuk tabloda degisken testleri icin okunan en
 OKUNAN_HUCRE = 10000000         # ... ve en cok hucre (satir x kolon): cok kolonlu tabloda daha az satir okunur (webapp bellegi)
 OKUNAN_EN_AZ = 1000
 AD_EN_COK = 12                  # sonucta adiyla tutulan en cok degisken / kural (sayilar tamdir)
-SAYAC = ("adet", "dolu", "gun", "hafta", "ay", "tekil", "kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "gn_enb")        # satir kumesi BUYUDUKCE azalmayan olculer
+SAYAC = ("adet", "dolu", "gun", "hafta", "ay", "tekil", "kt_say", "kt_yeni", "kt_enb", "kt_tekrar", "kt_karsi", "gn_enb", "gn_cift", "tk_enb")        # satir kumesi BUYUDUKCE azalmayan olculer
 TOPLANAN = ("adet", "dolu", "toplam", "gun")            # AYRIK gun pencerelerinde toplanabilen olculer
 YAKINLIK = 1e-6
 
@@ -149,7 +149,7 @@ def kurallar(bilgi):
         yon = "<=" if islev in SAYAC or islev == "enb" else ">=" if islev == "enk" else None
         pencereler = sorted(set(p for _d, p in g if p))
         for (dilim, p), ad in g.items():
-            if yon:
+            if yon and not (p and p[0] == "islem"):             # (son N islemde gecmez: son 5 GIDEN islem, son 5 islemin alt kumesi degildir)
                 for oge in dilim:                               # SUZGEC: bir suzgeci kaldirinca kume buyur
                     ust = g.get((dilim - frozenset([oge]), p))
                     if ust:

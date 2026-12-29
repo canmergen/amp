@@ -1628,11 +1628,21 @@ GİRDİ
                tarafla yapılan işlem sayısı: tek bir kişiye yoğunlaşma), "kt_tekrar" (birden çok kez
                işlem yapılan karşı taraf sayısı), "kt_karsi" (hem para gönderilen hem para alınan,
                KARŞILIKLI karşı taraf sayısı; yalnız gönderen / alıcı biçiminde), "kt_top" (kolon:
-               tutar; karşı taraf başına toplamın en büyüğü). Karşı tarafı boş olan ve kimliğin kendisi
+               tutar; karşı taraf başına toplamın en büyüğü), "kt_yeni" (kolon "": ilk kez o pencerede
+               işlem yapılan YENİ karşı taraf sayısı), "kt_yeni_top" (kolon: tutar; o yeni karşı taraflarla
+               toplam: giden diliminde yeni kişilere gönderilen tutar). Karşı tarafı boş olan ve kimliğin kendisi
                olan satırları sistem dışarıda tutar. Kimlik kolonlarının DEĞERLERİ sana verilmez.
                GÜNLÜK YOĞUNLUK ölçüleri (olay tarihi gün içeriyorsa; karşı taraf gerekmez): "gn_enb" (kolon "":
                bir günde yapılan en çok işlem sayısı), "gn_top" (kolon: tutar; bir günlük toplamın en büyüğü), "gn_bos"
-               (kolon "": işlem yapılan günler arasındaki en uzun boşluk, gün).
+               (kolon "": işlem yapılan günler arasındaki en uzun boşluk, gün), "gn_kis" (kolon "": en kısa
+               boşluk, gün), "gn_cift" (kolon "": aynı gün hem para gönderilen hem para alınan gün sayısı;
+               karsi gönderen / alıcı biçiminde yazılmış olmalı).
+               DAĞILIM ölçüleri (kolon: tutar): "medyan" (ortanca), "y25", "y75", "y90" (yüzdelik değerler),
+               "tk_enb" (en çok tekrar eden tutarın kaç kez geçtiği), "tk_deger" (o tutarın kendisi).
+      son_islem: gün sayısından bağımsız «son N işlem» penceresi istersen yaz (olay tarihi gün içermeli):
+               {"adetler": [5, 10, 20], "islevler": ["toplam", "enb", "ilk", "kt_say"]}. Bu pencerede yalnız
+               toplam, ortalama, enb, enk, std, ilk, gun, kt_say, medyan ve yüzdelikler hesaplanır; dilimsiz ve
+               yön dilimiyle üretilir (son 5 giden işlem gibi).
       Her ölçü x her süzgeç birleşimi x her pencere bir değişkendir. Değişken sayısında sınır yok;
       adları sistem yazar ve gerekirse kısaltır.
   "birlestir": iki kaynağı anahtarla birleştirir.
