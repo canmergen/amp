@@ -1304,23 +1304,33 @@ YAZACAKLARIN
                 değerli kolonlar, boş oranı yüksek kolonlar, özel değerler (ör. -999 gibi «bilinmiyor»
                 kodu), uç değerler (en büyük değer 99. yüzdelikten çok uzaktaysa), beklenmedik doluluk,
                 tür uyumsuzluğu; kopya satırlar için yalnız GENEL'de yazan. Sorun yoksa boş liste.
-  uretilebilir: MODELE GİRECEK VERİ İÇİN SOMUT DEĞİŞKEN FİKİRLERİ; en az 8 madde (veri elveriyorsa daha
-                çok). Her madde TÜRKÇE bir cümle: hangi kolon(lar)dan, nasıl (toplam, ortalama, adet, farklı
-                değer sayısı, oran, en son değer, iki tarih arası gün, bayrak, pencere karşılaştırması ...),
-                hangi pencerede (yalnız PENCERE SEÇENEKLERİ'nden) ve NEDEN işe yarayabileceği. Fikirleri
-                YAPILABİLECEK İŞLEMLER'e göre kur: orada olmayan bir işlemi önerme; «ÜRETİLMEYEN» türevleri
-                (oran, pay, fark) hangi ham toplamalardan çıkacağını söyleyerek yaz. KIRILIMLAR varsa
-                gerekçeyi oradaki sayılarla ver (ör. hedef oranı hangi segmentte, hangi dönemde farklı).
-                Segment kolonu seçildiyse fikirlerin en az yarısını SEGMENT DEĞERİ BAŞINA kur (ör. her
-                segment değeri için ayrı adet ve ayrı tutar toplamı; son gün, son üç gün, hafta sonu gibi
-                pencere ve süzgeçlerle). İÇ İÇE iki segment kolonunda ayrımı alt kırılım kolonuyla kur.
-                Değişkene ad verme. Gözlemi tanımlayan anahtar ve referans tarihi olarak hangi kolonların
-                uygun göründüğünü de söyle. «Bugün», «bugünkü» DEME: süreler ve pencereler bugüne göre değil
-                gözlemin referans tarihine göre hesaplanır.
+  uretilebilir: MODELE GİRECEK VERİ İÇİN DEĞİŞKEN FİKİRLERİ; en az 8 KAYIT (veri elveriyorsa daha çok).
+                CÜMLE YAZMA: her fikir bir kayıttır, cümleyi kod yazar. Kaydın alanları:
+                olcu         : toplam | ortalama | en_buyuk | en_kucuk | adet | farkli | en_cok | son_gun | ilk_gun
+                               (adet: satır sayısı. farkli: kolonun farklı değer sayısı. en_cok: kolonun en çok
+                               görülen değeri. son_gun / ilk_gun: en yeni / en eski satırın referans tarihinden
+                               kaç gün önce olduğu.)
+                kolon        : ölçünün kolonu. toplam, ortalama, en_buyuk, en_kucuk için YAPILABİLECEK
+                               İŞLEMLER'deki SAYI kolonlarından biri. farkli ve en_cok için herhangi bir
+                               kolon (ör. karşı taraf, banka, ürün). adet, son_gun, ilk_gun için "".
+                kosul_kolon,
+                kosul_deger  : isteğe bağlı süzgeç: değer kırılımı yapılabilecek bir kolon ve o kolonun KOLON
+                               ÖZETİ'nde yazan BİR değeri (ör. işlemin yönü, kanalı, segmenti). Yoksa ikisi de "".
+                pencere_gun  : gün sayısı. Ay penceresi için pencere_ay. Bütün geçmiş için ikisi de 0.
+                               Süreyi PENCERE SEÇENEKLERİ'nden seç. Seçeneklerde OLMAYAN bir süre ancak bir
+                               NEDENİ varsa yazılır: nedenini pencere_neden'e yaz (verinin ya da işin bir
+                               özelliği; ör. «maaş dönemi 30 günden uzun»). Nedeni olmayan süre en yakın
+                               seçeneğe çevrilir. Seçeneklerden seçtiysen pencere_neden "".
+                neden        : BİR cümle: bu değişken neden işe yarayabilir. KIRILIMLAR varsa oradaki sayılarla.
+                HEDEF kolonunu kolon ya da kosul_kolon olarak KULLANMA. Aynı kaydı iki kez yazma. Kayıtlar
+                birbirinden farklı olsun: farklı ölçüler, farklı pencereler, farklı koşullar. Segment kolonu
+                seçildiyse kayıtların en az yarısında kosul_kolon o segment kolonu olsun (İÇ İÇE iki segment
+                kolonunda alt kırılım kolonu). REFERANS TARİHİ yazıyorsa en az bir kayıt son_gun olsun.
 
 ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
 {"ozet": "...", "kolonlar": [{"ad": "KOLON_ADI", "yorum": "..."}], "iliskiler": ["..."], "hassas": ["..."],
- "kalite": ["..."], "uretilebilir": ["..."]}""" + SINIRLAYICI_KURALI
+ "kalite": ["..."], "uretilebilir": [{"olcu": "toplam", "kolon": "KOLON_ADI", "kosul_kolon": "", "kosul_deger": "",
+ "pencere_gun": 30, "pencere_ay": 0, "pencere_neden": "", "neden": "..."}]}""" + SINIRLAYICI_KURALI
 
 TABLO_YORUM_MODELLER = ("qwen_thinking", "llama", "qwen_flash")     # dusunen model once; cevap veremezse siradaki
 TABLO_YORUM_BUTCE = 60000

@@ -345,6 +345,163 @@ def kod_yorumu(ad, o, aciklama=""):
     return " ".join(s) or "Kolon özeti henüz hesaplanmadı."
 
 
+# ===========================================================================
+# DEGISKEN FIKIRLERI: dil modeli SECER, cumleyi KOD yazar
+# ===========================================================================
+# Dil modeli «Üretilebilecekler»de cumle yazmaz; her fikri bir KAYIT olarak verir: {"olcu", "kolon", "kosul_kolon", "kosul_deger",
+# "pencere_gun", "pencere_ay", "pencere_neden", "neden"}. Kod kaydi denetler (olcu taninan biri mi, kolon o olcuye uygun mu,
+# kosulun degeri kolonda var mi, hedef kullanilmis mi, pencere gecerli mi) ve cumleyi KENDISI kurar: her satir ayni duzende
+# okunur, platformun uretemeyecegi fikir ekrana cikmaz. PENCERE: secenek listesindeki sureler dogrudan kabul edilir. Listede
+# OLMAYAN bir sure ancak nedeni yazilmissa ve verinin gecmisine sigiyorsa kabul edilir (nedeni cumlenin sonunda yazar); degilse
+# en yakin secenege cevrilir.
+FIKIR_OLCU = {"toplam": "sayi", "ortalama": "sayi", "en_buyuk": "sayi", "en_kucuk": "sayi", "adet": "", "farkli": "kolon",
+              "en_cok": "deger", "son_gun": "", "ilk_gun": ""}
+_FIKIR_ES = {"sum": "toplam", "topla": "toplam", "avg": "ortalama", "mean": "ortalama", "max": "en_buyuk", "enb": "en_buyuk",
+             "min": "en_kucuk", "enk": "en_kucuk", "count": "adet", "sayi": "adet", "say": "adet", "tekil": "farkli",
+             "distinct": "farkli", "mod": "en_cok", "son": "son_gun", "ilk": "ilk_gun"}
+FIKIR_NEDEN_EN_AZ = 15          # (liste disi pencerenin nedeni en az bu kadar karakter olmali)
+
+
+def fikir_baglami(t, ozet, kolonlar, iliski=None, degerler=None, hedefler=()):
+    """Fikir kayitlarinin denetlenecegi bilgiler (hepsi kodun bildikleri): sayi kolonlari, degeri yazilamayan (kisisel / kimlik)
+    kolonlar, kosul kurulabilecek kolonlarin degerleri, olay tarihi, referans tarihi ve verinin gun olarak gecmisi.
+    degerler: kolon_degerleri ciktisi."""
+    from datetime import date
+    from fe_agent import baz_oneri, ozet_aday
+    kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
+    var = [k for k in kolonlar if isinstance(kol.get(k), dict)]
+    gizli = set(k for k in var if kol[k].get("kimlik") or kol[k].get("saklanmaz") or kol[k].get("metin_turu") in ("kisisel", "kimlik"))
+    gizli |= set(k for k, d in (degerler or {}).items() if isinstance(d, dict) and d.get("gizli"))
+    kodlar = set(k for k in var if ozet_aday.kod_sayi_mu(k, kol[k]))
+    tarih = [k for k in var if kol[k].get("tur") == "tarih"]
+    ref, onceki = referans_bul(iliski, tarih, [k for k in tarih if (kol[k].get("takvim") or {}).get("saatli")])
+    olay = onceki[0] if onceki else (tarih[0] if tarih and tarih[0] != ref else "")
+    gecmis = 0
+    tk = (kol.get(olay) or {}).get("takvim") or {}
+    try:
+        gecmis = (date.fromisoformat(str(tk.get("son"))[:10]) - date.fromisoformat(str(tk.get("ilk"))[:10])).days + 1
+    except Exception:           # pylint: disable=broad-except
+        gecmis = 0
+    return {"kolonlar": list(kolonlar), "hedef": set(hedefler or ()), "gizli": gizli,
+            "sayi": [k for k in var if kol[k].get("tur") == "sayısal" and k not in gizli and k not in kodlar],
+            "deger": dict((k, [str(x[0]) for x in d.get("degerler") or []]) for k, d in (degerler or {}).items()
+                          if isinstance(d, dict) and not d.get("gizli") and d.get("degerler")),
+            "olay": olay, "ref": ref, "gecmis": gecmis, "zaman": bool(tarih),
+            "gun": tuple(baz_oneri.GUN_SECENEK), "ay": tuple(baz_oneri.AY_SECENEK)}
+
+
+def _fikir_sayi(x):
+    try:
+        return int(float(str(x).strip().replace(",", ".")))
+    except Exception:           # pylint: disable=broad-except
+        return 0
+
+
+def _buyuk_bas(m):
+    m = str(m or "").strip()
+    return m[:1].upper() + m[1:] if m else ""
+
+
+def fikir_kur(ham, b, neden_suz=None):
+    """Dil modelinin fikir KAYITLARINDAN ekrana cikacak cumleler. ham: "uretilebilir" listesi. b: fikir_baglami.
+    neden_suz: nedeni denetleyen islev (metin -> temiz metin; dayanaksiz cumle atilir). Doner: (cumleler, [reddedilenin
+    nedeni ...], hedefi kullanan kayit sayisi, kayit bicimiyle gelen oge sayisi)."""
+    cumleler, red, sizinti, kayit = [], [], 0, 0
+    gorulen = set()
+    for oge in (ham if isinstance(ham, list) else [])[:MADDE_EN_COK]:
+        if not isinstance(oge, dict):
+            continue
+        kayit += 1
+        olcu = str(oge.get("olcu") or "").strip().lower().replace(" ", "_").replace(u"ü", "u").replace(u"ç", "c").replace(u"ı", "i")
+        olcu = _FIKIR_ES.get(olcu, olcu)
+        kolon, kk, kd = (str(oge.get(a) or "").strip() for a in ("kolon", "kosul_kolon", "kosul_deger"))
+        if olcu not in FIKIR_OLCU:
+            red.append("«%s» diye bir ölçü yok" % (olcu or "boş"))
+            continue
+        if kolon in b["hedef"] or kk in b["hedef"]:
+            sizinti += 1
+            continue
+        tur = FIKIR_OLCU[olcu]
+        if not tur:
+            kolon = ""
+        elif kolon not in b["kolonlar"]:
+            red.append("%s: «%s» kolonu tabloda yok" % (olcu, kolon or "boş"))
+            continue
+        elif tur == "sayi" and kolon not in b["sayi"]:
+            red.append("%s: %s sayı kolonu değil (toplanmaz, ortalaması alınmaz)" % (olcu, kolon))
+            continue
+        elif tur == "deger" and kolon in b["gizli"]:
+            red.append("en_cok: %s kişisel veri / kimlik kolonu (değeri yazılamaz)" % kolon)
+            continue
+        if olcu in ("son_gun", "ilk_gun") and not b["zaman"]:
+            red.append("%s: tabloda tarih kolonu yok" % olcu)
+            continue
+        if kk or kd:
+            if kk not in b["deger"]:
+                red.append("koşul: %s değer kırılımı yapılabilecek bir kolon değil" % (kk or "boş"))
+                continue
+            es = [d for d in b["deger"][kk] if d == kd] or [d for d in b["deger"][kk] if d.casefold() == kd.casefold()]
+            if not es:
+                red.append("koşul: %s kolonunda «%s» diye bir değer yok" % (kk, kd[:30]))
+                continue
+            kd = es[0]
+        # PENCERE
+        gun, ay, p_neden = _fikir_sayi(oge.get("pencere_gun")), _fikir_sayi(oge.get("pencere_ay")), ""
+        if not b["zaman"] or olcu in ("son_gun", "ilk_gun"):
+            gun = ay = 0
+        elif gun > 0:
+            ay = 0
+            if gun not in b["gun"]:
+                neden_ = _duzelt(oge.get("pencere_neden"), 200)
+                sigar = not b["gecmis"] or gun <= b["gecmis"]
+                if len(neden_) >= FIKIR_NEDEN_EN_AZ and sigar and gun <= 3660:
+                    p_neden = neden_
+                else:           # (nedeni yok ya da verinin gecmisine sigmiyor: en yakin secenek; gecmisi asan secenek de olmaz)
+                    uygun = [g for g in b["gun"] if not b["gecmis"] or g <= b["gecmis"]] or list(b["gun"])
+                    gun = min(uygun, key=lambda g: (abs(g - gun), g))
+        elif ay > 0 and ay not in b["ay"]:
+            ay = min(b["ay"], key=lambda a: (abs(a - ay), a))
+        imza = (olcu, kolon, kk, kd, gun, ay)
+        if imza in gorulen:
+            continue
+        gorulen.add(imza)
+        # CUMLE
+        kosul = ("%s kolonu «%s» olan " % (kk, kd)) if kk else ""
+        if olcu in ("son_gun", "ilk_gun"):
+            fark = (" (%s - %s, gün)" % (b["ref"], b["olay"])) if b["ref"] and b["olay"] else ""
+            govde = "%s%s satırın referans tarihinden kaç gün önce olduğu%s" % (_buyuk_bas(kosul), "en yeni" if olcu == "son_gun" else "en eski", fark)
+            govde = _buyuk_bas(govde)
+        else:
+            pencere = ("Son %d günde" % gun) if gun else ("Son %d ayda" % ay) if ay else ("Bütün geçmişte" if b["zaman"] else "Tablonun tamamında")
+            ad_ = {"toplam": "%s toplamı", "ortalama": "%s ortalaması", "en_buyuk": "en büyük %s değeri", "en_kucuk": "en küçük %s değeri",
+                   "farkli": "farklı %s sayısı", "en_cok": "en çok görülen %s değeri", "adet": "%s"}[olcu] % kolon
+            if olcu == "adet":
+                olcum = ("%ssatırların sayısı" % kosul) if kosul else "satır sayısı"
+            elif not kosul:
+                olcum = ad_
+            else:
+                olcum = kosul + ("satırlarda " if olcu in ("farkli", "en_cok") else "satırların ") + ad_
+            govde = "%s %s" % (pencere, olcum)
+        neden = _duzelt(oge.get("neden"), 240)
+        if neden and neden_suz:
+            neden = neden_suz(neden)
+        cumle = govde + "."
+        if p_neden:
+            cumle += " Pencere: %s." % _buyuk_bas(p_neden).rstrip(".")
+        if neden:
+            cumle += " Neden: %s." % _buyuk_bas(neden).rstrip(".")
+        cumleler.append(cumle)
+    return cumleler, red, sizinti, kayit
+
+
+def kod_fikirleri(b):
+    """Dil modeli gecerli TEK fikir yazamadiysa bolum bos kalmaz: kodun kesin uretebildigi temel fikirler."""
+    ham = [{"olcu": "adet", "pencere_gun": 30}, {"olcu": "son_gun"}]
+    if b["sayi"]:
+        ham += [{"olcu": "toplam", "kolon": b["sayi"][0], "pencere_gun": 30}, {"olcu": "ortalama", "kolon": b["sayi"][0], "pencere_gun": 90}]
+    return fikir_kur(ham, b)[0]
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -797,7 +954,7 @@ def islem_satirlari(t, ozet, kolonlar, iliski=None):
             s.append("  REFERANS TARİHİ: %s (kod buldu: %s her satırda bu tarihten önce ya da aynı gün). Tablo kimlik başına özetlenirken "
                      "YALNIZ referans tarihinden önceki satırlar sayılır ve pencereler bu tarihten GERİYE sayılır. İki tarihin gün farkı "
                      "(%s - %s) üretilebilir: En yeni ve en eski işlemin referans tarihinden kaç gün önce olduğu. Değişken fikirlerinde en "
-                     "az biri bu gün farkı olsun; fikirlerde sabit bir dönem değeri koşulu YAZMA." % (ref, ", ".join(onceki), ref, onceki[0]))
+                     "az bir kayıt son_gun ölçüsü olsun." % (ref, ", ".join(onceki), ref, onceki[0]))
         else:
             s.append("  REFERANS TARİHİ: kolonlarda bulunamadı. Pencereler tablodaki en son günün ertesinden geriye sayılır (her kimlik için "
                      "aynı tarih); en yeni ve en eski işlemin o tarihten kaç gün önce olduğu üretilebilir.")
@@ -1076,6 +1233,12 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
             ad = "%s: «%s» denmiş" % (", ".join(kol[:3]), iddia[0][0])
             if not destek:
                 return neden(ad + ", KOLONLAR ARASI BULGULAR'da bu ilişki yok")
+            # KARISIK CUMLE («birebir eşleşir ve ... belirler»): her iddia AYRI denetlenir. Bulgu yalniz «belirler» diyorsa
+            # «birebir» sozu dayanaksizdir (birebir: iki yonde de belirler). «eşleşir» tek basina baska anlamda da kullanilir:
+            # yalniz acikca «birebir» yazilmissa aranir.
+            if len(iddia) > 1 and re.search(r"bire[ -]?bir", k_):
+                if not any(tur(b) & set(_l) for b in destek for i_, _l in iddia if i_ == "birebir"):
+                    return neden("%s: «birebir» denmiş, bulgu yalnız tek yönlü (biri ötekini belirliyor)" % ", ".join(kol[:3]))
             # «aynı değer»: iki kolonun «aynı» bulgusu varsa ve satirlarin bir kisminda tutmuyorsa kesin yazilamaz. (Ayni cifti
             # baska turde bir bulgu, or. «belirler», desteklese de deger ayniligi soylenmis sayilmaz.)
             if any(i_ == "aynı" for i_, _l in iddia) and not _KISMI.search(k_):
@@ -1650,6 +1813,14 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         hukum, cok = dict((k, v["kod"]) for k, v in hukumler.items()), cok_degerliler(hukumler)
         bos_oran = bos_oranlari(ozet, kolonlar)
         yorum, hata, uyari = None, None, ""
+        # DEGISKEN FIKIRLERI: dil modeli kayit yazar, kod denetler ve cumleyi kurar (bkz. fikir_kur)
+        fb = fikir_baglami(t, ozet, kolonlar, iliski, kolon_degerleri(ozet, kolonlar, dagilim, set(bulgu["kisisel"])), hedefler)
+        kaynak_sayi = sayi_kumesi(kaynak)
+
+        def neden_suz(m):               # (fikrin nedeni dil modelinin cumlesidir: oteki cumlelerle ayni denetimlerden gecer)
+            y_, _c = hukum_suz({"ozet": _sayi_suz(m, kaynak_sayi), "kolonlar": []}, hukum, cok, bos_oran)
+            y_, _k = kanit_suz(y_, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
+            return y_.get("ozet") or ""
         for _deneme in range(2):
             ham, hata = llm_mod.tablo_yorumla(veri_metni + uyari, zaman_asimi=ZAMAN_ASIMI)
             if ham is None:
@@ -1666,7 +1837,12 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             # KOLON YORUMUNDAKI DEGER DOKUMU ekrana cikmaz (sayilari kod yaninda gosterir). Yalniz dokumden olusan kolon
             # yorumu silinir: o kolon asagida «eksik» sayilir ve ANLAMI icin yeniden sorulur.
             dokum = dokum_suz(yorum)
-            if not fazla and not celiski and not kanitsiz and not kisa and not sizinti and not bos_mu(yorum):
+            fikirler, fikir_red, f_siz, f_kayit = fikir_kur(ham.get("uretilebilir"), fb, neden_suz)
+            bicim_yanlis = not f_kayit and bool(yorum.get("uretilebilir"))      # (kayit yerine cumle yazdi)
+            yorum["uretilebilir"] = fikirler
+            sizinti = list(sizinti) + ["hedef"] * f_siz
+            fikir_az = len(fikirler) < 5 and bool(fikir_red or bicim_yanlis)
+            if not fazla and not celiski and not kanitsiz and not kisa and not sizinti and not fikir_az and not bos_mu(yorum):
                 break
             # (verilmeyen sayi, ozetle celisen hukum ya da dayanaksiz cumle yazdi: bir kez daha, uyarilarak; yine yazarsa
             #  o cumleler atilmis haliyle kalir)
@@ -1681,6 +1857,11 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             if dokum:
                 uyari += ("\nUYARI: önceki denemende kolon yorumlarında değerleri, payları ve ortalamaları sayıp döktün (%s). Kolon yorumunda "
                           "kolonun NE olduğunu yaz; sayıları kod ekranda ayrıca gösterir." % ", ".join(str(x) for x in dokum[:8]))
+            if bicim_yanlis:
+                uyari += ("\nUYARI: önceki denemende \"uretilebilir\" içine CÜMLE yazdın. Cümle YAZMA: her fikir bir KAYIT olsun "
+                          "(olcu, kolon, kosul_kolon, kosul_deger, pencere_gun, pencere_ay, pencere_neden, neden).")
+            if fikir_red:
+                uyari += "\nUYARI: önceki denemende şu fikir kayıtları geçersizdi: %s. Kuralına uygun yaz." % "; ".join(fikir_red[:8])
             if sizinti:
                 uyari += ("\nUYARI: önceki denemende değişken fikirlerinde HEDEF kolonunu kullandın (%d fikir). Hedeften üretilen değişken modele "
                           "cevabı verir. Değişken fikirlerinde hedef kolonunu ve hedef oranını KULLANMA." % len(sizinti))
@@ -1728,6 +1909,8 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             if yedek_:
                 sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
                 yorum["kolonlar"] = sorted(yorum["kolonlar"] + yedek_, key=lambda o_: sira0_[o_["ad"]])
+        if yorum is not None and not yorum.get("uretilebilir"):
+            yorum["uretilebilir"] = kod_fikirleri(fb)      # (dil modeli gecerli tek fikir yazamadi: bolum bos kalmaz)
         if yorum is not None:
             cikan_suz(yorum, gecmis)    # (kullanicinin cikardigi madde ayni metinle yeniden yazildiysa ekrana cikmaz)
         ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
