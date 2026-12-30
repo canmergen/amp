@@ -727,6 +727,147 @@ def _pii_turu(neden):
     return m.group(1), next((ad for ad, liste in _PII_TUR if anahtar in liste), b)
 
 
+# ===========================================================================
+# KOLON YORUMLARI: bilinenleri KOD yazar, dil modelinden yalniz ANLAM TAHMINI alinir
+# ===========================================================================
+# Kolonun rolu, nereden alindigi, doluluğu, dagiliminin sekli ve oteki kolonlarla iliskisi KODUN BILDIGI seylerdir; dil modeli
+# bunlari yanlis yaziyordu (bos orani binde bir olan kolona «yüksek boşluk», ust grup / alt kirilim ters). Kodun BILEMEDIGI tek
+# sey kolonun ANLAMIDIR (kisaltma bir ad neyi tutuyor): o, 03'teki aciklamadan (kullanici / sozluk) alinir; yoksa dil modelinin
+# TEK cumlelik tahmini «Dil modelinin tahmini:» diye ayri yazilir; o da yoksa adin okunusu.
+_OLGU = re.compile(r"bo[şs]|dolu|y[üu]zde|%|ortalama|medyan|[çc]arp[ıi]k|farkl[ıi] de[ğg]er|benzersiz|tekrar ed|kullan[ıi]l|segmentasyon"
+                   r"|model i[çc]in|modele|modelin|de[ğg]i[şs]ken [üu]ret|a[ğg][ıi]rl[ıi]kta|yo[ğg]un|ili[şs]ki|belirl|birebir|e[şs]le[şs]|t[üu]ret"
+                   r"|referans|pencere|temel al|hesaplama|sat[ıi]r|tablonun tamam")
+KOLON_BASKIN = 0.60             # kategorik kolonda en sik deger en az bu paydaysa «tek bir değer ağırlıkta»
+KOLON_CARPIK = 3.0              # ortalama medyanin en az bu kadar katiysa «sağa çarpık»
+KOLON_BOS = 0.001               # bos orani en az bu kadarsa yazilir (binde bir)
+
+
+def _gecen_kolon_var(metin):
+    return bool(_ALT_CIZGILI.search(metin))
+
+
+def anlam_cumlesi(metin):
+    """Dil modelinin kolon yorumundan yalniz ANLAMI anlatan cumleler (en cok iki). Doluluk, dagilim, iliski, kullanim onerisi
+    tasiyan cumle atilir: onlari kod yazar."""
+    kalan = []
+    for c in re.split(r"(?<=[.!?])\s+|\s*;\s*", str(metin or "")):
+        c = c.strip()
+        if not c:
+            continue
+        if _OLGU.search(_kucuk(c)):
+            # «Müşteri kimliği, X ile ilişkilendirilir.»: virgulden onceki ad obegi anlamdir, kalani atilir
+            bas = c.split(",")[0].strip()
+            if bas == c or len(bas) < 6 or _OLGU.search(_kucuk(bas)) or _gecen_kolon_var(bas):
+                continue
+            c = bas
+        kalan.append(_buyuk_bas(c.rstrip(".")) + ".")
+    return " ".join(kalan[:2])
+
+
+def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None, kisisel=(), ref="", icinde=None):
+    """Kolon hakkinda KODUN BILDIKLERI (cumle listesi): rol, nereden alindi, kisisel veri, doluluk, dagilimin sekli, ozel
+    deger ve oteki kolonlarla (tablonun tamaminda sayilmis, hemen her satirda tutan) iliskisi."""
+    from fe_agent import ozet_aday
+    k = ((ozet.get("kolon") or {}).get(ad)) if isinstance(ozet.get("kolon"), dict) else None
+    s = []
+    rol = [ad_ for kod, ad_ in (("kimlik", "tekil kimlik"), ("hedef", "hedef"), ("donem", "dönem"), ("segment", "segment"))
+           if ad in (((roller or {}).get(kod) or {}).get("kolonlar") or [])]
+    if rol:
+        s.append("%s olarak seçildi." % _buyuk_bas(" ve ".join(rol)))
+    if ref and ad == ref:
+        s.append("Referans tarihi olarak kullanılabilir: Pencereler bu tarihten geriye sayılır.")
+    for a in alinan or []:
+        if ad in (a.get("kolonlar") or []) and a.get("anahtar"):
+            s.append("%s tablosundan alındı: Aynı %s değerini taşıyan satırların hepsinde aynı." % (a.get("tablo") or "Başka", ", ".join(a["anahtar"])))
+            break
+    ic = (icinde or {}).get(ad)
+    if ic:
+        s.append("Metninde başka kolonlardaki kişisel veriler geçiyor, değerleri paylaşılmaz.")
+    elif ad in set(kisisel or ()):
+        s.append("Kişisel veri, değerleri paylaşılmaz.")
+    if not isinstance(k, dict) or k.get("bekliyor") or k.get("bos") is None:
+        return s
+    bos = float(k.get("bos") or 0.0)
+    if bos >= 1.0:
+        return s + ["Bütün satırlarda boş."]
+    if bos >= KOLON_BOS:
+        s.append("Satırların yüzde %s kadarı boş." % _yuzde(bos))
+    gizli = ad in set(kisisel or ()) or bool(k.get("kimlik") or k.get("saklanmaz") or k.get("metin_turu") in ("kisisel", "kimlik"))
+    try:
+        if (ozet_hukumleri(ozet, [ad]).get(ad) or {}).get("kod") == "tek":
+            s.append("Tek değer taşıyor.")
+        elif gizli:
+            pass
+        elif k.get("tur") == "kategorik":
+            dag = ((dagilim or {}).get("kolon") or {}).get(ad) or []
+            pay = int(((dagilim or {}).get("payda") or {}).get(ad) or ozet.get("satir") or 0)
+            d = [x for x in dag if isinstance(x, (list, tuple)) and len(x) == 2]
+            if len(d) > 1 and pay and max(float(a) for _v, a in d) / pay >= KOLON_BASKIN:
+                s.append("Değerlerinden biri ağırlıkta.")
+            ozel = [str(v)[:20] for v, _a in d if _ozel_mi(v)] if len(d) > 1 else []
+            if ozel:
+                s.append("«%s» özel bir kod olabilir." % ozel[0])
+            if len(d) > 1 and any(not str(v).strip() for v, _a in d):
+                s.append("Adı boş bir değeri var.")
+        elif k.get("tur") == "sayısal":
+            if ozet_aday.kod_sayi_mu(ad, k):
+                s.append("Sayı olarak tutulan bir kod: Toplamı ve ortalaması anlam taşımaz.")
+            else:
+                ort, med = k.get("ort"), k.get("medyan")
+                if ort is not None and med is not None and float(med) > 0 and float(ort) >= KOLON_CARPIK * float(med):
+                    s.append("Sağa çarpık: Az sayıda çok büyük değer var.")
+                if any(x is not None and _ozel_mi(x) for x in (k.get("min"), k.get("max"))):
+                    s.append("Uçtaki değeri özel bir kod olabilir.")
+    except Exception:           # pylint: disable=broad-except
+        pass
+    # OTEKI KOLONLARLA ILISKISI: yalniz tablonun tamaminda sayilmis ve her satirda tutan bulgular (kalani «Kolonlar Arası
+    # İlişkiler»de sayilariyla yazar)
+    for b in (iliski or {}).get("bulgular") or []:
+        try:
+            kol = list(b.get("kolonlar") or [])
+            if ad not in kol or b.get("zayif") or not _ne_kadar(b, iliski)[1]:
+                continue
+            tur = b.get("tur")
+            if tur == "tarihten" and kol[0] == ad:
+                s.append("%s tarihinden türetilmiş." % kol[1])
+            elif tur == "tarihle_basliyor" and kol[0] == ad:
+                s.append("Değeri %s tarihiyle başlıyor." % kol[1])
+            elif tur == "ikisinden_biri" and len(kol) == 3 and kol[0] == ad:
+                s.append("Her satırda ya %s ya da %s kolonuna eşit: Kaydın sahibini gösterir." % (kol[1], kol[2]))
+            elif tur == "belirler":
+                s.append(("%s kolonunun alt kırılımı." % kol[1]) if kol[0] == ad else ("%s kolonunun üst grubu." % kol[0]))
+            elif tur == "birebir":
+                s.append("%s ile birebir eşleşiyor." % [x for x in kol if x != ad][0])
+            elif tur == "ayni" and len(kol) == 2:
+                s.append("%s ile her satırda aynı değeri taşıyor." % [x for x in kol if x != ad][0])
+        except Exception:       # pylint: disable=broad-except
+            continue
+    return s
+
+
+def kolon_yorumu_kur(ad, olgular, aciklama="", tahmin=""):
+    """Kolonun yorumu: anlam (03'teki aciklama) + kodun bildikleri + (aciklama yoksa) dil modelinin anlam tahmini ya da adin
+    okunusu. Doner: (metin, yalniz kod mu yazdi)."""
+    p = []
+    acik = re.sub(r"\s+", " ", str(aciklama or "")).strip()
+    if acik:
+        p.append(acik if acik[-1] in ".!?" else acik + ".")
+    p += list(olgular or [])
+    kod = True
+    if not acik:
+        t = anlam_cumlesi(tahmin)
+        if t:
+            p.append("Dil modelinin tahmini: %s" % _buyuk_bas(t))
+            kod = False
+        else:
+            okunus = ad_okunusu(ad)
+            if okunus:
+                p.insert(0, "Adına göre %s." % okunus)
+    if not p:
+        p.append("Hakkında bilinen bir şey yok. Anlamını «Düzenle» ile yazabilirsiniz.")
+    return " ".join(p), kod
+
+
 def kod_hassas(bulgu, kolonlar, icinde=None):
     """Hassas Bilgiler maddeleri («KOLON: ...»; ekran bastaki kolon adini ilk sutuna alir). icinde: kisisel_iceren'in ikinci
     ciktisi ({metin kolonu: [icinde degeri gecen kisisel kolonlar]})."""
@@ -2201,6 +2342,15 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 yorum["kalite"] = kod_kalite(ozet, kolonlar, dagilim, iliski, fb["gizli"])
                 yorum["iliskiler"] = kod_iliski(iliski, kolonlar, bulgu["kisisel"], fb["ref"])
                 yorum["hassas"] = kod_hassas(bulgu, kolonlar, _icinde)
+                # KOLON YORUMLARI: bilinenleri kod yazar; dil modelinin yazdigindan yalniz anlam tahmini kalir
+                tahmin_ = dict((o_["ad"], o_.get("yorum") or "") for o_ in yorum.get("kolonlar") or [] if not o_.get("kod"))
+                rol_ = ks.roller(t)
+                yeni_kolon = []
+                for k_ in kolonlar:
+                    olgu_ = kolon_olgulari(k_, ozet, dagilim, iliski, rol_, alinan_, bulgu["kisisel"], fb["ref"], _icinde)
+                    metin_, kod_ = kolon_yorumu_kur(k_, olgu_, kolon_aciklama.get(k_), tahmin_.get(k_))
+                    yeni_kolon.append(dict({"ad": k_, "yorum": metin_}, **({"kod": True} if kod_ else {})))
+                yorum["kolonlar"] = yeni_kolon
             except Exception:   # pylint: disable=broad-except
                 pass
         if yorum is not None and not yorum.get("uretilebilir"):

@@ -1281,18 +1281,14 @@ YAZACAKLARIN
                 eden bir kimlik kolonu, tablonun o kimlik başına birden çok satır tuttuğunu gösterir),
                 hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
                 çelişkiyi söyle.
-  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 3 cümle (14. kural).
-                İLK CÜMLE kolonun NE TUTTUĞUNU söyler (anlamı: adından, açıklamasından, örnek değerlerinin
-                şeklinden; emin değilsen «olası», «görünüyor» de).
-                SONRA, VARSA: kolonu kullanırken bilinmesi gereken özelliği (çoğu satırda boş, tek değer
-                ağırlıkta, birkaç değerli kod, sağa çarpık, «bilinmiyor» kodu taşıyor, başka tablodan
-                alındı ve satır düzeyinde değil) ve KOLONLAR ARASI BULGULAR'da bu kolonun bir bulgusu
-                varsa onun NE ANLAMA GELDİĞİ.
-                Kod kolonlarında değerlerin olası anlamını söyle («1 gelen, 2 giden» gibi; 11. kural).
+  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: TEK cümle: kolonun NE TUTTUĞU (anlamı: adından,
+                kullanıcının yazdığından, örnek değerlerinin şeklinden; emin değilsen «olası», «görünüyor» de).
+                Kod kolonlarında İKİNCİ cümle olarak değerlerin olası anlamını yazabilirsin («1 gelen, 2 giden»
+                gibi; 11. kural). BAŞKA HİÇBİR ŞEY YAZMA: doluluk, boş oranı, dağılım, sayı, pay, ilişki, rol,
+                kullanım önerisi ve hükümleri kod yazar; bunları yazan cümle atılır.
                 Kullanıcının yorum yazdığı kolonda kullanıcının yazdığını esas al.
-                YANLIŞ: «A değeri yüzde 60, B değeri yüzde 30, C değeri yüzde 10 paya sahiptir.»
-                YANLIŞ: «Ortalaması 2.400, medyanı 2.500, en büyük değeri 4.999'dur.»
-                DOĞRU : «İşlemin yapıldığı kanalı tutar. Tek bir kanal ağırlıktadır.»
+                YANLIŞ: «Kanal kodu, yüzde 60 ile yoğun; segmentasyonda kullanılır.»
+                DOĞRU : «İşlemin yapıldığı kanalı tutar.»
   iliskiler   : BOŞ LİSTE yaz: []. Kolonlar arası ilişkileri kod yazar.
   hassas      : BOŞ LİSTE yaz: []. Hassas kolonları ve nedenini kod yazar.
   kalite      : BOŞ LİSTE yaz: []. Veri kalitesi gözlemlerini kod yazar.
