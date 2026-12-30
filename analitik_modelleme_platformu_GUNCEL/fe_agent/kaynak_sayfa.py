@@ -4486,7 +4486,8 @@ def not_sil(durum, tablo, kolon):
 def kolonlar(durum, tablo):
     """Bir tablonun kolonlari: [{"ad", "tur", "metin", "kaynak", "onay", "sozluk", "sozluk_uyari", "notlar", "eksik", "eksik_neden", "ozet"}].
     sozluk: sozlukteki metin (aciklama baska olsa da HER ZAMAN doner); sozluk_uyari: o metin kolon aciklamasi
-    niteliginde degilse nedeni. tur: veri setinin semasindan; ozet: kolon ozeti hesaplandiysa."""
+    niteliginde degilse nedeni. tur: veri setinin semasindan; tip: {"basit", "detay"} (ozet_aday.kolon_tipi: yorum
+    tablosundaki iki tip sutunu); ozet: kolon ozeti hesaplandiysa."""
     klasor = _klasor(durum)
     t = _tablo(_oku(klasor), tablo)
     turler = t.get("tur") or {}
@@ -4520,7 +4521,7 @@ def kolonlar(durum, tablo):
             elif o_tur == "sayısal" and "tam" in o:
                 tur = "tam sayı" if o["tam"] else "ondalıklı"
         sm = (t.get("sozluk_metin") or {}).get(k) or ""
-        cikti.append({"ad": k, "tur": tur, "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
+        cikti.append({"ad": k, "tur": tur, "tip": ozet_aday.kolon_tipi(k, o, tur), "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
                       "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
                       "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
                       # eksik: kolon ACIKLANMIS sayilmiyorsa nedeni ("yok" | "gecersiz" | "onay"; bkz. aciklama_durumu);

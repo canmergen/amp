@@ -8368,3 +8368,10 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 - **Ne yapar.** Dil modeli yeni değişkenler önerir (ad, formül, açıklama). Kod her öneriyi denetler. Geçenler için üretim kodunu kod yazar (pandas ve Spark SQL).
 - **Ne yazar.** Aynı klasöre `<sözlük adı>_guncel.<uzantı>` (güncel sözlük) ve `<sözlük adı>_uretim_kodu.py`. Asıl sözlük dosyası değişmez.
 - **Ayarlar.** Dosyanın başındaki `KLASOR`, `DOSYA`, `HEDEF_KOLON`. `DOSYA` boşsa adında «sozluk» geçen dosya aranır. Sohbette `dosya: KLASOR/ad.xlsx` yazmak da yeter.
+
+## Dil Modelinin Yorumu: Kolon tipi (basit ve detaylı)
+
+- «Kolonlar» tablosunda kolon adının yanında iki sütun var: «Basit Tip» ve «Detaylı Tip». İkisini de kod belirler, kolon özetinden.
+- **Basit Tip.** Sayısal, Kategorik, Metin, Tarih ya da Kimlik.
+- **Detaylı Tip.** Nasıl saklandığı ve özelliği. Örnek: «Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli», «Serbest Metin».
+- Sayı tipindeki kod kolonu (şube kodu gibi) büyüklük olmadığı için «Kategorik» yazar. Eski yorumlarda da görünür, yeniden yorumlatmak gerekmez.

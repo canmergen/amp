@@ -412,6 +412,45 @@ def kod_sayi_mu(ad, o):
     return o.get("tur") == "sayısal" and not o.get("kimlik") and bool(KOD_AD.search(str(ad)))
 
 
+def kolon_tipi(ad, o, sema=""):
+    """KOLONUN TIPI, iki duzeyde: {"basit", "detay"}. KOD belirler (dil modeli degil), kolon ozetinden; ozet yoksa / bekliyorsa semadan.
+    basit: Sayısal | Kategorik | Metin | Tarih | Kimlik (kolon NASIL KULLANILIR; Kolon Özeti gruplariyla ayni ayrim. Sayi tipindeki
+           kod kolonu buyukluk olmadigi icin Kategorik, musteri numarasi gibi kolon Kimlik'tir).
+    detay: nasil saklandigi ve ozelligi («Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli»)."""
+    o = o if isinstance(o, dict) else {}
+    sema = str(sema or "")
+    if not o or o.get("bekliyor") or o.get("bos") == 1:
+        basit, detay = {"tam sayı": ("Sayısal", "Tam Sayı"), "ondalıklı": ("Sayısal", "Ondalıklı Sayı"), "mantıksal": ("Kategorik", "Evet / Hayır"),
+                        "tarih": ("Tarih", "Tarih"), "tarih (metin)": ("Tarih", "Metin Olarak Yazılmış Tarih")}.get(sema, ("Metin", "Metin"))
+        return {"basit": basit, "detay": "Tamamen Boş" if o.get("bos") == 1 else detay}
+    n = int(o.get("tekil") or 0)
+    # (yaklasik ya da «ve üzeri» sayim oldugu gibi soylenir)
+    farkli = "Tek Değerli" if n == 1 else "İki Değerli" if n == 2 else "%s%s Farklı Değer%s" % (
+        "Yaklaşık " if o.get("tekil_yaklasik") else "", "{:,}".format(n).replace(",", "."), " ve Üzeri" if o.get("tekil_alt") else "")
+    tur, tk = o.get("tur"), o.get("takvim") or {}
+    if tur == "kategorik":
+        sayi = o.get("kaynak_tur") == "sayısal"
+        if tk:
+            return {"basit": "Tarih", "detay": "%s Dönem, %s" % ("Aylık" if tk.get("duzey") == "ay" else "Günlük", farkli)}
+        return {"basit": "Kategorik", "detay": "%s, %s" % ("Evet / Hayır" if sema == "mantıksal" else "Sayı Kodu" if sayi and KOD_AD.search(str(ad))
+                                                            else "Sayı" if sayi else "Metin", farkli)}
+    if tur == "sayısal":
+        if o.get("kimlik"):
+            return {"basit": "Kimlik", "detay": "Sayı, " + farkli}
+        if kod_sayi_mu(ad, o):
+            return {"basit": "Kategorik", "detay": "Sayı Kodu, " + farkli}
+        return {"basit": "Sayısal", "detay": "Tam Sayı" if o.get("tam") else "Ondalıklı Sayı"}
+    if tur == "tarih":
+        detay = ("%s Tarih" % ("Aylık" if tk.get("duzey") == "ay" else "Günlük")) if tk else "Tarih"
+        if tk.get("saatli"):
+            detay += ", Saatli"
+        return {"basit": "Tarih", "detay": detay + (", Metin Olarak Yazılmış" if o.get("metin_tarih") else ", Sayı Olarak Yazılmış" if o.get("sayi_tarih") else "")}
+    mt = o.get("metin_turu")
+    if mt == "kimlik":
+        return {"basit": "Kimlik", "detay": "Metin, " + farkli}
+    return {"basit": "Metin", "detay": {"serbest": "Serbest Metin", "kisisel": "Kişisel Veri", "kisa": "Kısa Metin"}.get(mt, "Metin")}
+
+
 def _kod_kolonu(ad, o):
     """Sayi tipindeki kolon aslinda bir NUMARA / KOD mu: kolon ozeti kimlik benzeri diyorsa, adi oyle bitiyorsa ya da
     degerleri hep ayni basamak sayisinda, en az NUMARA_BASAMAK basamakli tam sayilarsa (kimlik, hesap, kart numarasi)."""

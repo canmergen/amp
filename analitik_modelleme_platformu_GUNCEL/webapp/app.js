@@ -24225,7 +24225,8 @@ function kaynakSayfasiAc(alan, kart) {
             den_ ? den_.zaman : 0, !!t.yorum_hazir, !!k.yorumDuzen, t.yorum_notlar || [], t.yorum_bekleyen || 0, ii.durum || "", ii.sure || 0, ii.asama || "", ii.hata || "", t.iliski_say || {},
             t.yorum_satir || {}, yorumSatirSayisi(t), ii.ne || "", ii.adet || 0, k.sayHata || "",
             (t.yorumlar || []).map(y => [(y.iliski && y.iliski.bulgular || []).map(b => [(b.tam || {}).durum, (b.tam || {}).bakilan, (b.tam || {}).uyan]), Object.keys(y.deger || {}).length, y.sayim_hata || ""]),
-            kr_ ? [kr_.durum, kr_.zaman, kr_.olur, kr_.engel, kr_.hata, kr_.tarif] : null]);
+            kr_ ? [kr_.durum, kr_.zaman, kr_.olur, kr_.engel, kr_.hata, kr_.tarif] : null,
+            (kol[t.ad] || []).map(r => r.tip ? r.tip.basit + "|" + r.tip.detay : "")]);
     };
     const yorumSade = (m, enUzun) => String(m || "").replace(/\s+/g, " ").trim().slice(0, enUzun);
     const YORUM_UZUN = { ozet: 3600, madde: 1400, not: 1500 };
@@ -24576,6 +24577,10 @@ function kaynakSayfasiAc(alan, kart) {
             const dg_ = y.deger || null, degerli = !!dg_ && Object.keys(dg_).length > 0;
             const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-kolon-yorum-tablo" + (degerli ? " kts-kolon-degerli" : "")), hr = elYap("tr");
             hr.appendChild(elYap("th", "", "Kolon"));
+            /* TİP iki sütundur (kod belirler, kolon özetinden; ozet_aday.kolon_tipi): basit = nasıl kullanılır, detaylı = nasıl saklanır */
+            const tip_ = {}; (kol[t.ad] || []).forEach(r => { tip_[r.ad] = r.tip || null; });
+            [["Basit Tip", "Kolonun nasıl kullanılacağı: Sayısal, Kategorik, Metin, Tarih ya da Kimlik. Kod belirler, kolon özetinden"],
+             ["Detaylı Tip", "Kolonun nasıl saklandığı ve özelliği. Kod belirler, kolon özetinden"]].forEach(x => { const h_ = elYap("th", "kts-tip-bas", x[0]); h_.title = x[1]; hr.appendChild(h_); });
             if (degerli) { const th_ = elYap("th", "", "Değerler"); th_.title = "Kod yazdı: kolon özetinden, tablonun tamamı. Kategorik kolonda bütün değerler satır sayısı ve payıyla"; hr.appendChild(th_); }
             hr.appendChild(elYap("th", "", "Yorum"));
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
@@ -24588,6 +24593,8 @@ function kaynakSayfasiAc(alan, kart) {
                 oge(td, "kolon", c.ad, c.yorum || "", YORUM_UZUN.madde, c.ad + " kolonunun yorumu", false);
                 td.hidden = false;
                 tr_.appendChild(elYap("td", "gl-dg-kolon", c.ad));
+                const tp_ = tip_[c.ad];
+                ["basit", "detay"].forEach(a => { const td_ = elYap("td", "kts-tip-" + a); td_.appendChild(tp_ && tp_[a] ? elYap("span", "", tp_[a]) : elYap("span", "kts-cip gri", kol[t.ad] ? "Yok" : "…")); tr_.appendChild(td_); });
                 if (degerli) tr_.appendChild(yorumDeger(dg_[c.ad]));
                 tr_.appendChild(td); gv.appendChild(tr_);
             });
@@ -33675,7 +33682,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s435c0565b3", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "sb5c3224888", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
