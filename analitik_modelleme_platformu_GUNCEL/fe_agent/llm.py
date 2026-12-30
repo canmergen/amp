@@ -1300,10 +1300,7 @@ YAZACAKLARIN
   hassas      : kişisel veri / kimlik kolonları: hangileri, neden hassas, modele doğrudan girmemeli;
                 yerine ne türetilebilir (ör. alıcı ile gönderenin aynı kişi olup olmadığı bayrağı,
                 karşı taraf sayısı). Hassas kolon yoksa boş liste.
-  kalite      : veri kalitesi gözlemleri (tablonun tamamı için, KOLON ÖZETİ'ne göre): tamamı boş / tek
-                değerli kolonlar, boş oranı yüksek kolonlar, özel değerler (ör. -999 gibi «bilinmiyor»
-                kodu), uç değerler (en büyük değer 99. yüzdelikten çok uzaktaysa), beklenmedik doluluk,
-                tür uyumsuzluğu; kopya satırlar için yalnız GENEL'de yazan. Sorun yoksa boş liste.
+  kalite      : BOŞ LİSTE yaz: []. Veri kalitesi gözlemlerini kod yazar.
   uretilebilir: MODELE GİRECEK VERİ İÇİN DEĞİŞKEN FİKİRLERİ; en az 8 KAYIT (veri elveriyorsa daha çok).
                 CÜMLE YAZMA: her fikir bir kayıttır, cümleyi kod yazar. Kaydın alanları:
                 olcu         : toplam | ortalama | en_buyuk | en_kucuk | adet | farkli | en_cok | son_gun | ilk_gun

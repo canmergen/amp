@@ -508,6 +508,95 @@ def kod_fikirleri(b):
     return fikir_kur(ham, b)[0]
 
 
+# ===========================================================================
+# VERI KALITESI: gozlemleri KOD yazar
+# ===========================================================================
+# Bu bolumdeki her gozlem bir SAYI KURALIDIR (bos orani, tek deger, ozel kod, uc deger, tutmayan kural). Dil modeli bunlari hem
+# atliyor hem yanlis yaziyordu (bos orani binde bir olan kolona «yüksek boşluk»). Kod hicbirini atlamaz; sayilar kolon ozetinden,
+# deger dagilimindan ve kolonlar arasi bulgularin tablonun tamamindaki sayimindan gelir.
+KALITE_BOS = 0.20               # bos orani en az bu kadarsa yazilir
+KALITE_UC_KAT = 10.0            # en buyuk deger 99. yuzdeligin en az bu kadar katiysa «uç değer»
+KALITE_KURAL = 0.99             # kolonlar arasi kural satirlarin en az bu kadarinda tutuyorsa, tutmayan satirlar yazilir
+KALITE_EN_COK = 24
+
+
+def _pay_soz(adet, toplam):
+    """«yüzde 4,2» / cok kucukse «yüzde 0,1'den az» (sifir gibi gorunmesin)."""
+    if not toplam:
+        return ""
+    o = float(adet) / float(toplam)
+    return "yüzde 0,1'den az" if 0 < o < 0.001 else "yüzde %s" % _yuzde(o)
+
+
+def kod_kalite(ozet, kolonlar, dagilim=None, iliski=None, gizli=()):
+    """Veri kalitesi gozlemleri (cumle listesi). gizli: degeri yazilamayan (kisisel / kimlik) kolonlar: bos orani yazilir,
+    degerleri yazilmaz."""
+    from fe_agent import kolon_iliski, ozet_aday
+    kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
+    satir = int(ozet.get("satir") or 0)
+    dag = (dagilim or {}).get("kolon") if isinstance((dagilim or {}).get("kolon"), dict) else {}
+    payda = (dagilim or {}).get("payda") if isinstance((dagilim or {}).get("payda"), dict) else {}
+    var = [k for k in kolonlar if isinstance(kol.get(k), dict) and not kol[k].get("bekliyor") and kol[k].get("bos") is not None]
+    hukum = ozet_hukumleri(ozet, kolonlar)
+    bos, tek, cok_bos, ozel, adsiz, uc, kural, tarih = [], [], [], [], [], [], [], []
+    for ad in var:
+        k = kol[ad]
+        o = float(k.get("bos") or 0.0)
+        kapsam = " (örneklemde)" if k.get("ornekten") else ""
+        if o >= 1.0 or (hukum.get(ad) or {}).get("kod") == "bos":
+            bos.append("%s kolonu bütün satırlarda boş." % ad)
+            continue
+        if (hukum.get(ad) or {}).get("kod") == "tek":
+            tek.append("%s kolonu tek değer taşıyor." % ad)
+        if o >= KALITE_BOS:
+            cok_bos.append((o, "%s kolonunda satırların yüzde %s kadarı boş%s." % (ad, _yuzde(o), kapsam)))
+        if ad in gizli or k.get("kimlik") or k.get("saklanmaz") or k.get("metin_turu") in ("kisisel", "kimlik"):
+            continue
+        try:
+            if k.get("tur") == "kategorik":
+                d = [x for x in (dag.get(ad) or []) if isinstance(x, (list, tuple)) and len(x) == 2]
+                pay = int(payda.get(ad) or satir or 0)
+                if len(d) > 1 and pay:
+                    for v, a in d:
+                        if _ozel_mi(v):
+                            ozel.append("%s kolonunda «%s» değeri var: %s satır (%s)%s. «Bilinmiyor» anlamında özel bir kod olabilir."
+                                        % (ad, str(v)[:20], _binlik(a), _pay_soz(a, pay), kapsam))
+                        elif not str(v).strip():
+                            adsiz.append("%s kolonunda adı boş bir değer var: %s satır (%s)%s." % (ad, _binlik(a), _pay_soz(a, pay), kapsam))
+            elif k.get("tur") == "sayısal":
+                for x, soz in ((k.get("min"), "en küçük"), (k.get("max"), "en büyük")):
+                    if x is not None and _ozel_mi(x):
+                        ozel.append("%s kolonunun %s değeri %s. Özel bir kod olabilir." % (ad, soz, _tr_sayi(x)))
+                p99, enb = k.get("p99"), k.get("max")
+                if not ozet_aday.kod_sayi_mu(ad, k) and p99 is not None and enb is not None and float(p99) > 0 \
+                        and float(enb) >= KALITE_UC_KAT * float(p99):
+                    uc.append("%s kolonunda en büyük değer %s, 99. yüzdelik %s. Uç değer var." % (ad, _tr_sayi(enb), _tr_sayi(p99)))
+            elif k.get("tur") == "tarih":
+                tk = k.get("takvim") if isinstance(k.get("takvim"), dict) else {}
+                if int(tk.get("gecersiz") or 0) > 0:
+                    tarih.append("%s kolonunda %s satırın tarihi okunamadı." % (ad, _binlik(tk["gecersiz"])))
+                if int(tk.get("eksik_ay") or 0) > 0:
+                    tarih.append("%s kolonunun aralığında %s ayda hiç satır yok." % (ad, _binlik(tk["eksik_ay"])))
+        except Exception:       # pylint: disable=broad-except
+            pass
+    # KOLONLAR ARASI KURAL neredeyse her satirda tutuyor ama birkac satirda tutmuyor: o satirlar bozuk olabilir
+    for b in (iliski or {}).get("bulgular") or []:
+        try:
+            if b.get("zayif") or not b.get("gosterim") or not all(x in var for x in b.get("kolonlar") or []):
+                continue
+            sy = kolon_iliski.tam_sayimi(b, iliski)
+            if sy.get("durum") != "sayildi" or not sy["bakilan"]:
+                continue
+            kalan = int(sy["bakilan"]) - int(sy["uyan"])
+            if kalan > 0 and float(sy["uyan"]) / float(sy["bakilan"]) >= KALITE_KURAL:
+                kural.append("«%s» kuralı %s satırda tutmuyor (sayılan %s satırın %s)."
+                             % (b["gosterim"], _binlik(kalan), _binlik(sy["bakilan"]), _pay_soz(kalan, sy["bakilan"]).replace("az", "azı")))
+        except Exception:       # pylint: disable=broad-except
+            pass
+    cok_bos.sort(key=lambda x: -x[0])
+    return (bos + tek + [m for _o, m in cok_bos] + ozel + adsiz + uc + kural + tarih)[:KALITE_EN_COK]
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -1948,6 +2037,12 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             if yedek_:
                 sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
                 yorum["kolonlar"] = sorted(yorum["kolonlar"] + yedek_, key=lambda o_: sira0_[o_["ad"]])
+        if yorum is not None:
+            # VERI KALITESI gozlemlerini KOD yazar (dil modelinin yazdigi kullanilmaz; bkz. kod_kalite)
+            try:
+                yorum["kalite"] = kod_kalite(ozet, kolonlar, dagilim, iliski, fb["gizli"])
+            except Exception:   # pylint: disable=broad-except
+                pass
         if yorum is not None and not yorum.get("uretilebilir"):
             yorum["uretilebilir"] = kod_fikirleri(fb)      # (dil modeli gecerli tek fikir yazamadi: bolum bos kalmaz)
         if yorum is not None:
