@@ -9164,5 +9164,9 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 /* «NASIL OLUŞTU»: kolon alınan öteki tablonun satırında sayım yokken iki hücre birleşir (çip + «Say» ya da «İptal», ortada) */
 .kts-nasil-say { display: flex; align-items: center; justify-content: center; gap: var(--b-2); flex-wrap: wrap; }
 .kts-nasil-say > .dg-toplu-btn { flex: none; }
+/* YORUM BLOĞUNDAKİ TABLOLARIN BOYU («Tablo Boyu» çipleri; app.js yorumBoySec). Orta: varsayılan (.kts-yorum-sar). */
+:root[data-yorum-boy="kisa"] .kts-yorum-sar { max-height: min(30vh, 260px); }
+:root[data-yorum-boy="uzun"] .kts-yorum-sar { max-height: min(85vh, 960px); }
+:root[data-yorum-boy="tumu"] .kts-yorum-sar { max-height: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s19b26e33fa; }
+:root { --amp-stil-surum: s639b4c804f; }

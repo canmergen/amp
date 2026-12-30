@@ -23845,6 +23845,21 @@ function kaynakSayfasiAc(alan, kart) {
     /* SÜRE: gün, saat, dakika, saniye; yalnız DOLU birimler yazılır («0 gün», «0 sa» yazılmaz). Saniyenin altı YAZILMAZ
        (en yakın saniyeye yuvarlanır; salise gösterilmez). 5257 → «1 sa 27 dk 37 sn»; 93784 → «1 gün 2 sa 3 dk 4 sn»;
        21,3 → «21 sn»; yarım saniyenin altı → «1 sn'den az». */
+    /* YORUM BLOĞUNDAKİ TABLOLARIN BOYU: «Dil Modelinin Yorumu» bloğundaki kaydırmalı tabloların (kolonlar, kolonlar arası bulgular,
+       kırılımlar) kaydırmasız görünen yüksekliği. Kullanıcının GÖRÜNÜM tercihidir (veriyi, işi etkilemez): tarayıcıda saklanır,
+       kök ögenin data-yorum-boy niteliğiyle uygulanır (style.css .kts-yorum-sar). Tablolar yeniden çizilse de seçim durur. */
+    const YORUM_BOY_ANAHTAR = "amp_yorum_boy";
+    const YORUM_BOYLAR = [["kisa", "Kısa", "Tablolar kısa görünür, kalanı kaydırılır"], ["orta", "Orta", "Tablolar orta boyda görünür, kalanı kaydırılır"],
+        ["uzun", "Uzun", "Tablolar ekranın çoğunu kaplar, kalanı kaydırılır"], ["tumu", "Tümü", "Tabloların bütün satırları kaydırmadan görünür"]];
+    let yorumBoy = "orta";
+    try { const b_ = localStorage.getItem(YORUM_BOY_ANAHTAR); if (YORUM_BOYLAR.some(x => x[0] === b_)) yorumBoy = b_; } catch (e) { /* depolama kapalı: yalnız bu oturum */ }
+    document.documentElement.dataset.yorumBoy = yorumBoy;
+    const yorumBoySec = kod => {
+        yorumBoy = kod; document.documentElement.dataset.yorumBoy = kod;
+        try { localStorage.setItem(YORUM_BOY_ANAHTAR, kod); } catch (e) { /* depolama kapalı: yalnız bu oturum */ }
+        /* (çipler yerinde güncellenir: blok yeniden çizilmez, tabloların kaydırma yeri bozulmaz) */
+        document.querySelectorAll(".kts-yorum-secim-boy .gp-suz-cip").forEach(c => { const s_ = c.dataset.boy === kod; c.classList.toggle("secili", s_); c.setAttribute("aria-pressed", s_ ? "true" : "false"); });
+    };
     const sureYaz = sn => {
         sn = Number(sn || 0);
         if (!(sn > 0)) return "0 sn";
@@ -24281,6 +24296,9 @@ function kaynakSayfasiAc(alan, kart) {
             satir_("Örnek Satırlar", "kts-yorum-secim-yontem", (ss.secenekler || []).map(o => ({ ad: o.ad, secili: o.kod === ss.yontem, engel: o.engel, ipucu: IPUCU[o.kod], sec: () => sec_(o.kod, nSecili) })));
             satir_("Satır Sayısı", "kts-yorum-secim-sayi", (ss.sayilar || []).map(n => ({ ad: ftBinlik(n), secili: ss.yontem !== "tamami" && n === nSecili,
                 engel: ss.yontem === "tamami" ? "Tablonun tamamında satır sayısı seçilmez" : "", sec: () => sec_(ss.yontem, n) })));
+            /* TABLO BOYU: bu bloktaki kaydırmalı tabloların görünen yüksekliği (görünüm tercihi; yorumu ve işi etkilemez) */
+            satir_("Tablo Boyu", "kts-yorum-secim-boy", YORUM_BOYLAR.map(b => ({ ad: b[1], secili: b[0] === yorumBoy, ipucu: b[2], sec: () => yorumBoySec(b[0]) })));
+            Array.from(kutu_.lastChild.children).forEach((c, i) => { c.dataset.boy = YORUM_BOYLAR[i][0]; });
             el.appendChild(kutu_);
         }
         if (calisiyor) el.appendChild(isSatiri("kts-yorum-is", "Dil modeli tabloyu yorumluyor" + (is_.asama && is_.asama !== "iptal ediliyor" ? ": " + is_.asama : "") + ". Geçen süre " + sureYaz(is_.sure) + ".", t.ad, "yorum", is_));
@@ -33555,7 +33573,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s19b26e33fa", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s639b4c804f", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41399,5 +41417,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtKur: typeof ntBtKur, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBlokUstHam: typeof ntBlokUstHam, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

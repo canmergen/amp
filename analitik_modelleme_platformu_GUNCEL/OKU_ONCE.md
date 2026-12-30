@@ -8335,3 +8335,10 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 - **Geçen süre.** «Sayılıyor» çipi geçen süreyi yazar («Sayılıyor: 2 dk 7 sn»). Süre çipin yazısı yerinde yenilenerek ilerler, satır yeniden kurulmaz. Sayfa yenilenince çip durur, süre sıfırlanmaz. Arka uç yeniden başladıysa süre işin başladığı andan sayılır.
 - **Sınama** (uydurma veri, yerel Spark). Sayılar düz Python ile bağımsız hesaplananla aynı: Tip farkı (sayı ve metin), iki kolonlu eşleşme, yinelenen ve boş eşleşme değeri, boş tablo, olmayan kolon. Uçtan uca: İstek, iş, kayıt, «Nasıl oluştu», «Say», hata, iptal.
 - **Canlıda denenmedi.**
+
+
+## Kaynak Tablolar: «Dil Modelinin Yorumu» bloğunda tablo boyu
+
+- **Ne.** Bloktaki kaydırmalı tablolar (kolonlar, kolonlar arası bulgular, kırılımlar) kısa ekranda üç satır kadar görünüyordu. «Örnek Satırlar» ve «Satır Sayısı» satırlarının altına «Tablo Boyu» satırı eklendi: «Kısa», «Orta» (varsayılan, eski boy), «Uzun», «Tümü». «Tümü» seçilince tabloların iç kaydırması kalkar, bütün satırlar görünür.
+- **Nasıl** (`app.js` `YORUM_BOYLAR`, `yorumBoySec`; `style.css` `:root[data-yorum-boy] .kts-yorum-sar`). Görünüm tercihidir: Yorumu ve işi etkilemez, sunucuya istek gitmez. Seçim tarayıcıda saklanır (`localStorage` `amp_yorum_boy`), sayfa yenilenince ve blok yeniden çizilince durur. Çipe basınca blok yeniden çizilmez, yalnız boy değişir.
+- **Sınama.** Ekran testi (kısa ekranda): Dört boy, kalıcılık, yeniden çizim, istek gitmediği.
