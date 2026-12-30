@@ -13,7 +13,8 @@ NASIL
     TEK toplama sorgusunda birlikte sayilir (tablo bir kez okunur; yalniz ilgili kolonlar).
   - Birebir / belirliyor bulgulari ikinci bir sorguda birlikte sayilir (deger ciftleri gruplanir).
   Sonuc bulguya yazilir: b["tam"] = {"durum": "sayildi", "bakilan", "uyan"} ya da {"durum": "sayilamadi", "neden"}.
-  Bir bulgu, kurali Spark'ta AYNI anlamla yazilamiyorsa (or. ondalikli sayinin metin yazimi) SAYILMAZ ve nedeni yazilir:
+  Metinle karsilastirilan sayi kolonu, tipi ne olursa olsun (float / double / decimal dahil) kendiliginden metne cevrilir.
+  Bir bulgu, kurali Spark'ta AYNI anlamla yazilamiyorsa (or. liste tipli kolon) SAYILMAZ ve nedeni yazilir:
   yanlis sayi vermektense «sayilamadi» demek yeglenir.
 
 KURALLAR (kolon_iliski.bul ile ayni anlam)
@@ -57,9 +58,21 @@ def _dolu(ad, tip):
     return c.isNotNull()
 
 
-def _metin(ad, tip, tam_sayi_yeter=False):
-    """Kolonun karsilastirma metni (kolon_iliski.hucre_metni ile ayni yazim). tam_sayi_yeter: karsi taraf hep TAM SAYI
-    yazimiysa ondalikli kolon da kullanilabilir (tam sayi degerli hucre «5» yazilir; ondalikli hucre zaten eslesmez)."""
+def _ondalik_metni(c):
+    """float / double hucrenin metni (kolon_iliski.hucre_metni ile ayni yazim): tam sayi degerli hucre «12345678901» yazilir
+    («1.2345678901E10» degil), kesirli hucre ustel gosterimsiz ve sondaki sifirlar olmadan."""
+    from pyspark.sql import functions as F
+    d = c.cast("double")
+    duz = F.regexp_replace(F.regexp_replace(d.cast("decimal(38,18)").cast("string"), "0+$", ""), r"\.$", "")
+    # (sira onemli: buyuk / NaN / sonsuz deger tam sayiya ya da decimal'e CEVRILMEZ; ANSI kipinde o cevrim isi durdurur)
+    return (F.when(F.isnan(d) | (F.abs(d) >= 9e18), d.cast("string"))
+            .when(d == F.floor(d), d.cast("bigint").cast("string"))
+            .when((F.abs(d) >= 1e-3) & (F.abs(d) < 1e7), d.cast("string"))
+            .otherwise(duz))
+
+
+def _metin(ad, tip):
+    """Kolonun karsilastirma metni (kolon_iliski.hucre_metni ile ayni yazim). Sayi kolonu hangi tipte olursa olsun cevrilir."""
     from pyspark.sql import functions as F
     c = _q(ad)
     if tip == "string":
@@ -73,8 +86,12 @@ def _metin(ad, tip, tam_sayi_yeter=False):
         kesir = F.date_format(c, "SSSSSS")
         return (F.when(F.date_format(c, "HH:mm:ss.SSSSSS") == "00:00:00.000000", F.date_format(c, "yyyy-MM-dd"))
                 .when(kesir == "000000", F.date_format(c, "yyyy-MM-dd HH:mm:ss")).otherwise(F.date_format(c, "yyyy-MM-dd HH:mm:ss.SSSSSS")))
-    if tip in ONDALIK and tam_sayi_yeter:
-        return F.when((c == F.floor(c)) & (F.abs(c) < 1e15), c.cast("bigint").cast("string"))
+    if tip in ONDALIK:
+        return _ondalik_metni(c)
+    if tip.startswith("decimal"):
+        return F.regexp_replace(F.regexp_replace(c.cast("string"), "0+$", ""), r"\.$", "")     # (kesir basamagi her zaman var)
+    if tip == "boolean":
+        return F.when(c, F.lit("True")).otherwise(F.lit("False"))
     raise Sayilamaz("%s kolonunun tipi (%s) metin olarak karşılaştırılamıyor" % (ad, tip))
 
 
@@ -156,7 +173,7 @@ def ifadeler(b, tipler):
             return bak, (F.length(_q(x)) > 8) & (F.substring(_q(x), 1, 8) == gun.cast("string"))
         bicim = _bicim(b)
         yazim = gun if bicim == "yil_ay_gun" else F.floor(gun / 100) if bicim == "yil_ay" else F.floor(gun / 10000)
-        return bak, _metin(x, t(x), tam_sayi_yeter=True) == yazim.cast("bigint").cast("string")
+        return bak, _metin(x, t(x)) == yazim.cast("bigint").cast("string")
     if tur == "tarih_sirasi":
         once, sonra = k
         go, gs = _gun(once, t(once)), _gun(sonra, t(sonra))

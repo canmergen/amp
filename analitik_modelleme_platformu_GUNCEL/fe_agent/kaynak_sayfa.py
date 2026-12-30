@@ -3236,6 +3236,15 @@ def yorum_satir_kayit_yaz(klasor, tablo, secim, kayit):
     return cikti
 
 
+_ESKI_TIP_NEDENI = re.compile(r"\((?:float|double|boolean|decimal\([^()]*\))\) metin olarak kar[şs][ıi]la[şs]t[ıi]r[ıi]lam[ıi]yor")
+
+
+def _yeniden_sayilir(tam):
+    """Onceki surumun «kolonun tipi (double) metin olarak karşılaştırılamıyor» diye sayamadigi bulgu: o tipler artik kendiliginden
+    metne cevrilir, bulgu yeniden sayilir. (Baska nedenle sayilamayan bulgu her yorumda yeniden denenmez: tablo bosuna taranirdi.)"""
+    return isinstance(tam, dict) and tam.get("durum") == "sayilamadi" and bool(_ESKI_TIP_NEDENI.search(str(tam.get("neden") or "")))
+
+
 def yorum_tam_say(klasor, tablo, iliski):
     """«Tablonun Tamamı»: verilen bulgulardan tablonun tamaminda SAYILMAMIS olanlari sayar (dil modeli yorumu isinin icinde).
     Doner: sayilan bulgu sayisi (0: hepsi zaten sayilmis ya da bulgu yok)."""
@@ -3244,7 +3253,8 @@ def yorum_tam_say(klasor, tablo, iliski):
         return 0
     t = _tablo(_oku(klasor), tablo)
     kayit = iliski_tam_kaydi(t)
-    eksik = [] if iliski.get("yontem") == "tamami" else [b for b in iliski.get("bulgular") or [] if kolon_iliski.tam_sayimi(b, iliski)["durum"] != "sayildi" and iliski_anahtari(b) not in kayit]
+    eksik = [] if iliski.get("yontem") == "tamami" else [b for b in iliski.get("bulgular") or [] if kolon_iliski.tam_sayimi(b, iliski)["durum"] != "sayildi"
+                                                                    and (iliski_anahtari(b) not in kayit or _yeniden_sayilir(kayit[iliski_anahtari(b)]))]
     # KIRILIM: hesaplanabiliyorsa ve gecerli kaydi yoksa ayni iste hesaplanir (tablo bir kez daha taranmasin)
     tarif = kirilim_tarifi(t) if not kirilim_engeli(t, tablo) and kirilim_kaydi(klasor, t, tablo) is None else None
     if not eksik and not tarif:
