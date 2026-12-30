@@ -1433,6 +1433,15 @@ def cikan_suz(yorum, gecmis):
     return n
 
 
+def kesin_aciklama(kayit):
+    """03'teki kolon aciklamasinin dil modeline KESIN diye verilecek metni. Dil modelinin yazdigi, onaylanmamis aciklama: ""."""
+    if not isinstance(kayit, dict):
+        return ""
+    if kayit.get("kaynak") == "dil modeli" and not kayit.get("onay"):
+        return ""
+    return str(kayit.get("metin") or "")
+
+
 def kullanici_bilgisi(t):
     """Dil modeline KESIN BILGI olarak giden, kullanicinin yazdiklari: kendi yorumlari (t["yorum_not"]), elle duzenledigi
     kolon yorumlari (t["kolon_yorum"], "elle") ve SON yorumda duzelttigi / cikardigi ozet ve maddeler. Doner: [satir]."""
@@ -1762,7 +1771,10 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         hedefler = [h for h in (ks.roller(t)["hedef"]["kolonlar"] or []) if h in kolonlar]
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
-        kolon_aciklama = dict((k, ((t.get("aciklama") or {}).get(k) or {}).get("metin") or "") for k in kolonlar)
+        # KOLON ACIKLAMALARI dil modeline «kullanıcının ya da sözlüğün verdiği» diye gider. Dil modelinin DAHA ONCE kendi yazdigi
+        # ve kullanicinin ONAYLAMADIGI aciklama gitmez: giderse onceki tahmin (yanlis da olsa) her yeniden yorumlatmada kesin
+        # bilgi gibi geri gelir ve yorum sifirdan yazilmis olmaz.
+        kolon_aciklama = dict((k, kesin_aciklama((t.get("aciklama") or {}).get(k))) for k in kolonlar)
         # ANALIZIN SAYILARI TABLONUN TAMAMINDAN: kolon ozeti + kategorik kolonlarin deger dagilimi (dosyasi yoksa yalniz ozet)
         try:
             dagilim = ks._dagilim_oku(klasor, tablo)
