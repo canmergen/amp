@@ -434,6 +434,9 @@ def ozet_hukumleri(ozet, kolonlar, ayrinti=None):
             kod, metin = "bos", "TAMAMI BOŞ"
         elif tekil == 1 and nitelik == "kesin":
             kod, metin = "tek", "TEK DEĞERLİ (dolu satırların hepsinde aynı değer)"
+        elif nitelik == "yaklaşık" and satir and tekil * 2 < satir:
+            # (yaklasik sayim satir sayisinin yarisina bile ulasmiyor: sayimin payi ne olursa olsun kolon tekrar ediyor)
+            kod, metin = "tekrar", "TEKRAR EDİYOR (benzersiz DEĞİL): %s satırda yaklaşık %s farklı değer" % (_binlik(satir), _binlik(tekil))
         elif nitelik != "kesin":
             kod, metin = "belirsiz", "her satırda farklı olup olmadığı KESİN DEĞİL (farklı değer sayısı %s)" % nitelik
         elif bos == 0.0 and tekil == satir:
@@ -678,6 +681,9 @@ _IDDIA = (
     ("benzersiz", re.compile(r"benzersiz|her sat[ıi]rda farkl[ıi]|e[şs]siz|\btekil\b|\bunique\b"),
      re.compile(r"de[ğg]il|tekrar|birden (çok|fazla)|olmayabilir|olup olmad|tekil (de[ğg]er )?say[ıi]s|farkl[ıi] de[ğg]er say[ıi]s|tekil kimlik (olarak )?se[çc]"),
      ("tekrar", "tek", "bos")),
+    # (farkli deger sayisi kesin olmayan kolona da «her satirda farkli» denemez; «tekil ... numarasi» gibi TANIM sozu serbesttir)
+    ("benzersiz", re.compile(r"benzersizdir|her sat[ıi]rda (farkl[ıi]|benzersiz)"),
+     re.compile(r"de[ğg]il|olabilir|olmayabilir|olup olmad|g[öo]r[üu]n[üu]yor|farkl[ıi] de[ğg]er say[ıi]s"), ("belirsiz",)),
     ("tek değerli", re.compile(r"tek de[ğg]erli|tek bir de[ğg]er|hep ayn[ıi] de[ğg]er|\bsabit(tir| bir| de[ğg]er| kolon)?\b"),
      re.compile(r"de[ğg]il|olmayabilir|olmayan"), ("farkli", "tekrar")),
     # (kod «bos» ancak bos orani 1 ise verilir: «belirsiz» hukumlu kolon da BOS DEGILDIR)

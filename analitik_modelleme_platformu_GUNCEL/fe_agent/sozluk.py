@@ -87,10 +87,12 @@ def _pii_ad_mi(kol):
     if not kol:
         return None
     duz = _normalize_ad(kol)
-    for parca in PII_AD_PARCALARI:
-        if parca in duz:
-            return parca
     tokenler = _tokenler(kol)
+    for parca in PII_AD_PARCALARI:
+        # IBAN tek sozcuktur: yalniz bir sozcugun ICINDE aranir. Yoksa ALICI_BANKA_KODU gibi adlarda iki sozcugun birlestigi
+        # yerde («...I» + «BAN...») de bulunur ve banka KODU kisisel veri sanilirdi.
+        if (any(parca in t for t in tokenler) if parca == "IBAN" else parca in duz):
+            return parca
     kume = set(tokenler)
     for t in tokenler:
         if t not in PII_TOKEN:
