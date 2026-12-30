@@ -13,11 +13,21 @@ NE YAPAR
      ASIL SOZLUK DOSYASI DEGISMEZ. Sonraki calistirmalar _guncel dosyasinin ustune ekler.
 
 KURULUM
-  Bu dosyanin tamamini Code Agent ekranindaki kod kutusuna yapistirin ve kaydedin. Baska bir sey gerekmez.
+  1. Bu dosyanin tamamini Code Agent ekranindaki kod kutusuna yapistirin ve kaydedin.
+  2. Sozluk Excel'ini (.xlsx) projedeki bir KLASORE yukleyin (Flow'da klasoru acip dosyayi surukleyin).
+     Sohbetteki «+» dugmesiyle eklenen dosya OKUNMAZ. Excel ek paket olmadan okunur ve yazilir.
   Sozluk dosyasi adinda «sozluk» gecen tek dosyaysa kendiliginden bulunur. Degilse asagidaki KLASOR / DOSYA
   ayarlarini doldurun ya da sohbette «dosya: KLASOR/ad.xlsx» yazin.
 
+SOZLUK DOSYASI
+  Uc kolon okunur (adlari buyuk / kucuk harf ve Turkce harf ayirmadan taninir):
+    degisken adi : DEGISKEN, KOLON ya da AD
+    aciklama     : ACIKLAMA ya da TANIM
+    tip          : TIP ya da TUR (istege bagli). Deger «sayısal» ise kolon formullerde kullanilir; «kategorik», «metin»,
+                   «tarih» gibi bir deger ise KULLANILMAZ. Tip kolonu yoksa butun kolonlar sayisal sayilir.
+
 SOHBETTE YAZILABILECEKLER
+  öner                                     (sozlukteki sayisal kolonlardan genel oneri)
   son 3 gun ile son 7 gun tutarlarinin oranlarini oner, 20 tane
   dosya: KLASOR/degisken_sozlugu.xlsx      (hangi sozluk; bir kez yazmak yeter)
   hedef: HEDEF_KOLONU                      (bu kolon formullerde kullanilmaz)
@@ -30,6 +40,9 @@ import io
 import json
 import keyword
 import re
+import zipfile
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 
 import dataiku
 import pandas as pd
@@ -46,7 +59,7 @@ except Exception:           # pylint: disable=broad-except
     pass
 
 KLASOR = ""                 # sozlugun durdugu klasorun adi. Bos: projedeki butun klasorlere bakilir
-DOSYA = ""                  # sozluk dosyasi (or. "degisken_sozlugu.xlsx"). Bos: adinda «sozluk» gecen dosya
+DOSYA = "degisken_sozlugu_deneme.xlsx"      # sozluk dosyasi. Bos: adinda «sozluk» gecen dosya aranir
 HEDEF_KOLON = ""            # hedef kolonu (formullerde kullanilmaz). Bos: adi HEDEF / TARGET olan kolonlar
 ADET = 15                   # istekte sayi yazmiyorsa onerilecek degisken sayisi
 ADET_EN_COK = 40
@@ -63,6 +76,15 @@ FORMUL_KOLONU, KAYNAK_KOLONU, ZAMAN_KOLONU = "FORMUL", "KAYNAK", "EKLENME"
 KAYNAK_METNI = "dil modeli önerisi"
 AD_ADAYLARI = ("DEGISKEN", "DEGISKENADI", "KOLON", "KOLONADI", "AD", "VARIABLE", "VARIABLENAME", "COLUMN", "COLUMNNAME", "FEATURE", "NAME")
 ACIKLAMA_ADAYLARI = ("ACIKLAMA", "ACIKLAMASI", "TANIM", "DESCRIPTION", "DESC", "LABEL")
+TIP_ADAYLARI = ("TIP", "TUR", "VERITIPI", "VERITURU", "KOLONTIPI", "DEGISKENTIPI", "DEGISKENTURU", "TYPE", "DATATYPE", "DTYPE",
+                "SAYISALMI", "SAYISAL", "NUMERIC", "ISNUMERIC")
+# TIP DEGERLERI (buyuk harf, Turkce harf ve bosluk ayirmadan; degerin BASINA bakilir: «DECIMAL(18,2)» sayisaldir)
+SAYISAL_TIPLER = ("SAYISAL", "SAYI", "NUMERIC", "NUMBER", "NUM", "INT", "BIGINT", "SMALLINT", "TINYINT", "LONG", "FLOAT", "DOUBLE",
+                  "DECIMAL", "ONDALIK", "TAMSAYI", "REAL", "TUTAR", "ADET", "ORAN")
+SAYISAL_OLMAYAN_TIPLER = ("KATEGORIK", "KATEGORI", "CATEGOR", "METIN", "STRING", "STR", "VARCHAR", "CHAR", "TEXT", "OBJECT", "TARIH",
+                          "DATE", "TIME", "ZAMAN", "BOOL", "KOD", "KIMLIK", "ID", "FLAG", "BAYRAK")
+EVET, HAYIR = ("EVET", "E", "YES", "Y", "TRUE", "1", "VAR"), ("HAYIR", "H", "NO", "N", "FALSE", "0", "YOK")
+GENEL_ISTEK = "Sözlükteki sayısal kolonlardan modele girebilecek en anlamlı yeni değişkenleri öner."
 
 _TR = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
 _SOZLUK_ADI = re.compile(r"SOZLUK|SOZLUG|DICTIONARY|DICT")
@@ -157,6 +179,85 @@ def _csv_oku(veri):
     return pd.read_csv(io.StringIO(metin), sep=ayrac, dtype=str, keep_default_na=False, na_values=[""]), ayrac
 
 
+_XLSX_AD = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+
+def _xlsx_oku(veri):
+    """.xlsx baytlari -> [DataFrame] (her sayfa; ilk dolu satir basliktir). Ek paket istemez: dosya bir zip, icindeki
+    sayfalar xml'dir. Butun hucreler METIN olarak okunur (sozluk icin yeterli)."""
+    t = lambda ad: "{%s}%s" % (_XLSX_AD, ad)        # noqa: E731
+    tablolar = []
+    with zipfile.ZipFile(io.BytesIO(veri)) as z:
+        adlar = z.namelist()
+        ortak = []
+        if "xl/sharedStrings.xml" in adlar:
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall(t("si")):
+                ortak.append("".join(x.text or "" for x in si.iter(t("t"))))
+        sayfalar = sorted((a for a in adlar if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", a)), key=lambda a: int(re.findall(r"\d+", a)[-1]))
+        for sayfa in sayfalar:
+            satirlar = []
+            for row in ET.fromstring(z.read(sayfa)).iter(t("row")):
+                hucreler, sira = {}, 0
+                for c in row.findall(t("c")):
+                    harf = re.match(r"[A-Z]+", c.get("r") or "")
+                    if harf:
+                        sira = 0
+                        for h in harf.group(0):
+                            sira = sira * 26 + ord(h) - 64
+                        sira -= 1
+                    v = c.find(t("v"))
+                    if c.get("t") == "s" and v is not None and v.text is not None:
+                        deger = ortak[int(v.text)] if int(v.text) < len(ortak) else None
+                    elif c.get("t") == "inlineStr":
+                        deger = "".join(x.text or "" for x in c.iter(t("t")))
+                    else:
+                        deger = v.text if v is not None else None
+                    if deger is not None and str(deger).strip() != "":
+                        hucreler[sira] = str(deger)
+                    sira += 1
+                if hucreler:
+                    satirlar.append(hucreler)
+            if len(satirlar) < 1:
+                continue
+            genislik = max(max(h) for h in satirlar) + 1
+            baslik = [satirlar[0].get(i) or "KOLON_%d" % (i + 1) for i in range(genislik)]
+            tablolar.append(pd.DataFrame([[h.get(i) for i in range(genislik)] for h in satirlar[1:]], columns=baslik))
+    return tablolar
+
+
+def _xlsx_yaz(df):
+    """DataFrame -> tek sayfalik .xlsx baytlari (ek paket istemez; butun hucreler metin)."""
+    def sutun(i):
+        ad = ""
+        i += 1
+        while i:
+            i, k = divmod(i - 1, 26)
+            ad = chr(65 + k) + ad
+        return ad
+
+    def hucre(i, j, v):
+        if v is None or (isinstance(v, float) and v != v) or str(v) == "":
+            return ""
+        metin = escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", str(v)))
+        return '<c r="%s%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (sutun(j), i, metin)
+    satirlar = [[str(k) for k in df.columns]] + df.values.tolist()
+    govde = "".join('<row r="%d">%s</row>' % (i, "".join(hucre(i, j, v) for j, v in enumerate(s))) for i, s in enumerate(satirlar, 1))
+    bas = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    paket = "http://schemas.openxmlformats.org/package/2006/"
+    belge = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    tur = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", bas + '<Types xmlns="%scontent-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                   '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="%ssheet.main+xml"/>'
+                   '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="%sworksheet+xml"/></Types>' % (paket, tur, tur))
+        z.writestr("_rels/.rels", bas + '<Relationships xmlns="%srelationships"><Relationship Id="rId1" Type="%s/officeDocument" Target="xl/workbook.xml"/></Relationships>' % (paket, belge))
+        z.writestr("xl/workbook.xml", bas + '<workbook xmlns="%s" xmlns:r="%s"><sheets><sheet name="Sozluk" sheetId="1" r:id="rId1"/></sheets></workbook>' % (_XLSX_AD, belge))
+        z.writestr("xl/_rels/workbook.xml.rels", bas + '<Relationships xmlns="%srelationships"><Relationship Id="rId1" Type="%s/worksheet" Target="worksheets/sheet1.xml"/></Relationships>' % (paket, belge))
+        z.writestr("xl/worksheets/sheet1.xml", bas + '<worksheet xmlns="%s"><sheetData>%s</sheetData></worksheet>' % (_XLSX_AD, govde))
+    return tampon.getvalue()
+
+
 def _tablo_oku(kimlik, yol):
     """Dosyayi tabloya cevirir. Doner: (DataFrame, csv ayraci | None)."""
     with dataiku.Folder(kimlik).get_download_stream(yol) as akis:
@@ -166,11 +267,10 @@ def _tablo_oku(kimlik, yol):
         return pd.read_parquet(io.BytesIO(veri)), None
     if kucuk.endswith(".csv"):
         return _csv_oku(veri)
-    try:                        # (platformun kendi okuyucusu: ek paket istemez)
-        from fe_agent import xlsx_oku
-        sayfalar = [df for _ad, df in xlsx_oku.xlsx_sayfalari(veri) if df is not None and len(df.columns)]
-    except ImportError:
-        sayfalar = list(pd.read_excel(io.BytesIO(veri), sheet_name=None, dtype=str).values())
+    try:
+        sayfalar = [df for df in _xlsx_oku(veri) if len(df.columns)]
+    except Exception as h:      # pylint: disable=broad-except
+        raise AjanHatasi("Excel dosyası okunamadı (%s). Dosyayı .xlsx olarak yeniden kaydedin ya da .csv olarak koyun." % str(h)[:120])
     if not sayfalar:
         raise AjanHatasi("Excel dosyasında okunabilecek sayfa yok.")
     # (birden cok sayfa varsa: degisken adi kolonu bulunan ilk sayfa)
@@ -186,14 +286,7 @@ def _tablo_yaz(kimlik, yol, df, ayrac=None):
     elif kucuk.endswith(".csv"):
         veri = df.to_csv(index=False, sep=ayrac or ";").encode("utf-8-sig")
     else:
-        bos = lambda v: None if (v is None or (isinstance(v, float) and v != v)) else v     # noqa: E731
-        try:
-            from fe_agent import xlsx_yaz
-            veri = xlsx_yaz.tablo_xlsx([str(k) for k in df.columns], [[bos(v) for v in s] for s in df.values.tolist()], "Sozluk")
-        except ImportError:
-            tampon = io.BytesIO()
-            df.to_excel(tampon, index=False)
-            veri = tampon.getvalue()
+        veri = _xlsx_yaz(df)
     dataiku.Folder(kimlik).upload_stream(yol, io.BytesIO(veri))
 
 
@@ -207,23 +300,47 @@ def _yan_yol(yol, ek):
     return govde + ek if "." in ek else "%s%s.%s" % (govde, ek, uzanti)
 
 
-def _kolon_bul(df, adaylar):
+def _kolon_bul(df, adaylar, kokler=(), haric=()):
+    """Basligi adaylardan biri olan kolon. Yoksa: basliginda kokler'den biri GECEN ilk kolon (haric'tekiler disinda)."""
     harita = {}
     for c in df.columns:
         harita.setdefault(_duz(c), c)
-    return next((harita[a] for a in adaylar if a in harita), None)
+    tam = next((harita[a] for a in adaylar if a in harita and harita[a] not in haric), None)
+    if tam is not None or not kokler:
+        return tam
+    tip_gibi = lambda d: "TIP" in d or "TYPE" in d or d.endswith(("TUR", "TURU"))       # noqa: E731
+    return next((c for d, c in harita.items() if c not in haric and any(k in d for k in kokler)
+                 and (not tip_gibi(d) or "TIP" in kokler)), None)
+
+
+def _tip_kolonu(df, haric):
+    """Tip kolonu: once basligindan, bulunamazsa DEGERLERINDEN (dolu degerlerinin cogu «sayısal», «kategorik» gibi
+    taninan bir tip olan kolon)."""
+    kol = _kolon_bul(df, TIP_ADAYLARI, ("TIP", "TYPE", "TURU", "SAYISAL", "NUMERIC"), haric)
+    if kol is None:
+        kol = next((c for c in df.columns if c not in haric and _duz(c).endswith("TUR")), None)
+    if kol is not None:
+        return kol
+    for c in df.columns:
+        if c in haric or c in (FORMUL_KOLONU, KAYNAK_KOLONU, ZAMAN_KOLONU):
+            continue
+        dolu = [v for v in df[c].tolist() if _dolu(v)]
+        if len(dolu) >= 2 and sum(1 for v in dolu if sayisal_mi(v) is not None) >= 0.8 * len(dolu):
+            return c
+    return None
 
 
 def sozluk_yukle(dosya):
     """Sozlugun GUNCEL halini okur (_guncel dosyasi varsa o, yoksa asil dosya).
-    Doner: {"df", "ad_kol", "ack_kol", "ayrac", "guncel_yol", "guncelden"}."""
+    Doner: {"df", "ad_kol", "ack_kol", "tip_kol" (yoksa None), "ayrac", "guncel_yol", "guncelden"}."""
     guncel_yol = _yan_yol(dosya["yol"], EK_GUNCEL)
     try:
         var = guncel_yol in [str(y) for y in dataiku.Folder(dosya["kimlik"]).list_paths_in_partition() or []]
     except Exception:           # pylint: disable=broad-except
         var = False
     df, ayrac = _tablo_oku(dosya["kimlik"], guncel_yol if var else dosya["yol"])
-    ad_kol, ack_kol = _kolon_bul(df, AD_ADAYLARI), _kolon_bul(df, ACIKLAMA_ADAYLARI)
+    ack_kol = _kolon_bul(df, ACIKLAMA_ADAYLARI, ("ACIKLAMA", "TANIM", "DESC"))
+    ad_kol = _kolon_bul(df, AD_ADAYLARI, ("DEGISKEN", "KOLON", "FEATURE", "VARIABLE", "COLUMN"), [ack_kol])
     if ad_kol is None:
         raise AjanHatasi("Sözlükte değişken adı kolonu bulunamadı. Kolonlar: %s. Beklenen adlardan biri: DEGISKEN, KOLON, AD."
                          % ", ".join(str(c) for c in df.columns[:12]))
@@ -233,7 +350,22 @@ def sozluk_yukle(dosya):
     for k in (FORMUL_KOLONU, KAYNAK_KOLONU, ZAMAN_KOLONU):
         if k not in df.columns:
             df[k] = None
-    return {"df": df, "ad_kol": ad_kol, "ack_kol": ack_kol, "ayrac": ayrac, "guncel_yol": guncel_yol, "guncelden": var}
+    return {"df": df, "ad_kol": ad_kol, "ack_kol": ack_kol, "tip_kol": _tip_kolonu(df, [ad_kol, ack_kol]), "ayrac": ayrac,
+            "guncel_yol": guncel_yol, "guncelden": var}
+
+
+def sayisal_mi(deger):
+    """Sozlukteki tip degeri: True (sayisal), False (sayisal degil), None (okunamadi / bos)."""
+    m = _duz(deger) if deger is not None and not (isinstance(deger, float) and deger != deger) else ""
+    if not m:
+        return None
+    if m in EVET:
+        return True
+    if m in HAYIR or "DEGIL" in m or m.startswith(("NON", "NOT")):
+        return False
+    if m.startswith(SAYISAL_OLMAYAN_TIPLER):
+        return False
+    return True if m.startswith(SAYISAL_TIPLER) else None
 
 
 def _dolu(v):
@@ -269,8 +401,10 @@ def _sabit(d):
     return None
 
 
-def formul_denetle(formul, kolonlar, yasak=()):
-    """Formulu ayristirir ve dugum dugum denetler. Doner: (agac, kullanilan kolonlar). Gecmezse FormulHatasi (nedeniyle)."""
+def formul_denetle(formul, kolonlar, yasak=None):
+    """Formulu ayristirir ve dugum dugum denetler. Doner: (agac, kullanilan kolonlar). Gecmezse FormulHatasi (nedeniyle).
+    yasak: {kolon: neden} (hedef kolonu, sayisal olmayan kolon): formulde kullanilamaz."""
+    yasak = yasak or {}
     m = str(formul or "").strip()
     if not m:
         raise FormulHatasi("formül boş")
@@ -293,7 +427,7 @@ def formul_denetle(formul, kolonlar, yasak=()):
             if d.id not in kolonlar:
                 raise FormulHatasi("«%s» sözlükte yok" % d.id)
             if d.id in yasak:
-                raise FormulHatasi("«%s» hedef kolonu, formülde kullanılamaz" % d.id)
+                raise FormulHatasi("«%s» %s, formülde kullanılamaz" % (d.id, yasak[d.id]))
             kullanilan.append(d.id)
         elif isinstance(d, ast.UnaryOp) and isinstance(d.op, (ast.USub, ast.UAdd)):
             gez(d.operand)
@@ -503,6 +637,12 @@ def _mesaj_metni(m):
     return " ".join(str(p.get("text") or "") for p in parcalar if isinstance(p, dict))
 
 
+def _ek_var(m):
+    """Mesajda metin OLMAYAN bir parca (sohbete eklenmis dosya / gorsel) var mi."""
+    parcalar = (m.get("parts") if isinstance(m, dict) else None) or (m.get("content") if isinstance(m, dict) and isinstance(m.get("content"), list) else [])
+    return any(isinstance(p, dict) and not p.get("text") for p in parcalar)
+
+
 def _veri(govde):
     return "<<<VERI>>>\n%s\n<<</VERI>>>" % str(govde or "").replace("<<<VERI>>>", "").replace("<<</VERI>>>", "")
 
@@ -570,7 +710,10 @@ def _ad_duzelt(ad):
 # ---------------------------------------------------------------------------
 YARDIM = """**Değişken önerisi ve kod yazma ajanı**
 
-Ne istediğinizi düz yazıyla yazın. Örnek: «Son 3 gün ile son 7 gün tutarlarının oranlarını öner, 20 tane».
+«öner» yazmanız yeter. Konu ve adet de yazabilirsiniz: «Son 3 gün ile son 7 gün tutarlarının oranlarını öner, 20 tane».
+
+Sözlükte üç kolon okunur: Değişken adı (DEGISKEN, KOLON ya da AD), açıklama (ACIKLAMA ya da TANIM) ve tip (TIP ya da TUR).
+Tipi «sayısal» olan kolonlar formüllerde kullanılır. «kategorik», «metin», «tarih» olanlar kullanılmaz.
 
 - Sözlük klasörden okunur. Dil modeli yeni değişkenler önerir, kod her öneriyi denetler.
 - Geçen değişkenler sözlüğün güncel haline eklenir ve üretim kodu yazılır. İkisi de aynı klasöre kaydedilir.
@@ -618,12 +761,13 @@ def calistir(mesajlar):
 
     dosya = _dosya_sec(dosya_adi)
     sz = sozluk_yukle(dosya)
-    df, ad_kol, ack_kol = sz["df"], sz["ad_kol"], sz["ack_kol"]
+    df, ad_kol, ack_kol, tip_kol = sz["df"], sz["ad_kol"], sz["ack_kol"], sz["tip_kol"]
     if not istek:
         return "Sözlük: **%s** (%d değişken). Ne tür değişkenler istediğinizi yazın." % (dosya["gorunen"], len(df))
 
     # SOZLUK SATIRLARI: asil kolonlar (formulde kullanilabilir) ve onceden onerilenler (kullanilamaz, yinelenmez)
-    asil, onceki, adlar = [], [], set()
+    # TIP: sozlugun tip kolonu «sayısal» demeyen kolon formule giremez (tip kolonu yoksa hepsi sayisal sayilir)
+    asil, onceki, adlar, yasak, tip_sayim, okunamayan, sayisal_yazimi = [], [], set(), {}, [0, 0, 0], [], {}
     for _i, r in df.iterrows():
         ad = str(r[ad_kol]).strip() if _dolu(r[ad_kol]) else ""
         if not ad:
@@ -633,14 +777,35 @@ def calistir(mesajlar):
             onceki.append((ad, str(r[FORMUL_KOLONU]).strip(), str(r[ack_kol]) if _dolu(r[ack_kol]) else ""))
         elif _AD_KALIP.fullmatch(ad) and not keyword.iskeyword(ad):
             asil.append((ad, r[ack_kol] if _dolu(r[ack_kol]) else ""))
-    if not asil:
-        raise AjanHatasi("Sözlükte formülde kullanılabilecek kolon bulunamadı.")
+            if tip_kol is None:
+                continue
+            tip = sayisal_mi(r[tip_kol])
+            tip_sayim[0 if tip else 1 if tip is False else 2] += 1
+            if tip:
+                sayisal_yazimi[str(r[tip_kol]).strip()] = sayisal_yazimi.get(str(r[tip_kol]).strip(), 0) + 1
+            elif tip is False:
+                yasak[ad] = "sayısal değil"
+            else:               # (tipi bos ya da taninmayan bir deger: guvenli taraf, formule girmez)
+                yasak[ad] = "tipi okunamadı"
+                if _dolu(r[tip_kol]) and str(r[tip_kol]).strip() not in okunamayan:
+                    okunamayan.append(str(r[tip_kol]).strip())
     hedef = str(hedef_yazilan or HEDEF_KOLON or "").strip()
-    yasak = set([hedef] if hedef else [ad for ad, _a in asil if _HEDEF_ADI.search(ad)])
+    hedefler = [hedef] if hedef else [ad for ad, _a in asil if _HEDEF_ADI.search(ad)]
+    yasak.update(dict((h, "hedef kolonu") for h in hedefler))
     kolonlar = set(ad for ad, _a in asil)
+    kullanilabilir = [x for x in asil if x[0] not in yasak]
+    tip_notu = ("Sözlükte tip kolonu bulunamadı (TIP ya da TUR): Bütün kolonlar sayısal sayıldı." if tip_kol is None
+                else "Tip kolonu: %s. Sayısal %d, sayısal olmayan %d%s." % (
+                    tip_kol, tip_sayim[0], tip_sayim[1],
+                    ", tipi okunamayan %d (%s)" % (tip_sayim[2], ", ".join("«%s»" % x for x in okunamayan[:6]) or "boş") if tip_sayim[2] else ""))
+    if not kullanilabilir:
+        raise AjanHatasi("Sözlükte formülde kullanılabilecek sayısal kolon bulunamadı. " + tip_notu)
     e = re.search(r"(\d+)\s*(tane|adet|de[ğg]i[şs]ken)", istek, re.I)
     adet = max(1, min(ADET_EN_COK, int(e.group(1)))) if e else ADET
-    katalog, verilen = _katalog([x for x in asil if x[0] not in yasak], istek)
+    # (yalniz «öner» yazildiysa: genel istek)
+    if len(re.sub(r"\b(bana|bize|l[üu]tfen|yeni|de[ğg]i[şs]ken\w*|[öo]ner\w*|\d+|tane|adet)\b", " ", istek, flags=re.I).strip(" .,!?")) < 3:
+        istek = GENEL_ISTEK
+    katalog, verilen = _katalog(kullanilabilir, istek)
 
     kabul, ret, formuller = [], [], set()
     for _a, f, _c in onceki:
@@ -655,8 +820,8 @@ def calistir(mesajlar):
         yapilan = ["%s = %s" % (a, f) for a, f, _c in onceki[-80:]] + ["%s = %s" % (x["ad"], x["formul"]) for x in kabul]
         if yapilan:
             govde += "\n\nÖNCEDEN ÖNERİLENLER (yeniden önerme, formülde kullanma):\n" + _veri("\n".join(yapilan))
-        if yasak:
-            govde += "\n\nFORMÜLDE KULLANILMAYACAK KOLONLAR: " + ", ".join(sorted(yasak))
+        if hedefler:
+            govde += "\n\nFORMÜLDE KULLANILMAYACAK KOLONLAR: " + ", ".join(sorted(hedefler))
         liste = cevabi_oku(_dil_modeli(govde + uyari))
         if liste is None:
             return False
@@ -690,7 +855,7 @@ def calistir(mesajlar):
             % ("şu öneriler alınmadı: " + nedenler if nedenler else "cevabın JSON olarak okunamadı"))
     bas = "**Sözlük:** %s (%d değişken%s). Dil modeline %d kolon verildi%s." % (
         dosya["gorunen"], len(df), ", güncel halinden okundu" if sz["guncelden"] else "", verilen,
-        "" if verilen == len(asil) - len(yasak & kolonlar) else " (isteğinizle en ilgili olanlar)")
+        "" if verilen == len(kullanilabilir) else " (isteğinizle en ilgili olanlar)") + " " + tip_notu
     if not kabul:
         return (bas + "\n\nDenetimden geçen öneri çıkmadı. Sözlük ve kod dosyası değişmedi."
                 + ("\n\n**Alınmayan öneriler**\n\n" + _tablo(["Öneri", "Formül", "Neden"], ret[:30]) if ret
@@ -700,6 +865,8 @@ def calistir(mesajlar):
     zaman = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     yeni = pd.DataFrame([{ad_kol: k["ad"], ack_kol: k["aciklama"], FORMUL_KOLONU: k["formul"], KAYNAK_KOLONU: KAYNAK_METNI,
                           ZAMAN_KOLONU: zaman} for k in kabul], columns=list(df.columns))
+    if tip_kol is not None:     # (yeni degiskenler sayisaldir: sozlukte en cok kullanilan yazimla)
+        yeni[tip_kol] = max(sayisal_yazimi, key=sayisal_yazimi.get) if sayisal_yazimi else "sayısal"
     guncel = pd.concat([df, yeni], ignore_index=True)
     _tablo_yaz(dosya["kimlik"], sz["guncel_yol"], guncel, sz["ayrac"])
 
@@ -732,7 +899,10 @@ class MyLLM(BaseLLM):
 
     def process(self, query, settings, trace):
         try:
-            metin = calistir(list(query.get("messages") or []))
+            mesajlar = list(query.get("messages") or [])
+            metin = calistir(mesajlar)
+            if any(_ek_var(m) for m in mesajlar[-1:]):
+                metin = ("Not: Sohbete eklenen dosya okunmaz. Sözlük Excel'ini proje klasörüne yükleyin, ajan oradan okur.\n\n" + metin)
         except AjanHatasi as h:
             metin = str(h)
         except Exception as h:      # pylint: disable=broad-except

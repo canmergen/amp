@@ -8363,6 +8363,8 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 ## Değişken önerisi ve kod yazma ajanı (Dataiku Code Agent)
 
 - **Dosya.** `deneme.py`. Tamamı Code Agent ekranındaki kod kutusuna yapıştırılır.
-- **Ne yapar.** Klasördeki değişken sözlüğünü okur. Sohbette yazılan isteğe göre dil modeli yeni değişkenler önerir (ad, formül, açıklama). Kod her öneriyi denetler. Geçenler için üretim kodunu kod yazar (pandas ve Spark SQL).
+- **Sözlük.** Proje klasöründeki Excel (.xlsx, .csv ya da .parquet). Üç kolon okunur: Değişken adı, açıklama, tip. Tipi «sayısal» olan kolonlar formüllere girer, «kategorik» / «metin» / «tarih» olanlar girmez. Tip kolonu yoksa bütün kolonlar sayısal sayılır. Excel ek paket olmadan okunur ve yazılır.
+- **Kullanım.** Sohbete «öner» yazılır. Konu ve adet de yazılabilir. Sohbete eklenen dosya okunmaz, sözlük klasörde durmalıdır.
+- **Ne yapar.** Dil modeli yeni değişkenler önerir (ad, formül, açıklama). Kod her öneriyi denetler. Geçenler için üretim kodunu kod yazar (pandas ve Spark SQL).
 - **Ne yazar.** Aynı klasöre `<sözlük adı>_guncel.<uzantı>` (güncel sözlük) ve `<sözlük adı>_uretim_kodu.py`. Asıl sözlük dosyası değişmez.
-- **Ayarlar.** Dosyanın başındaki `KLASOR`, `DOSYA`, `HEDEF_KOLON`. Boş bırakılırsa adında «sozluk» geçen dosya aranır. Sohbette `dosya: KLASOR/ad.xlsx` yazmak da yeter.
+- **Ayarlar.** Dosyanın başındaki `KLASOR`, `DOSYA`, `HEDEF_KOLON`. `DOSYA` boşsa adında «sozluk» geçen dosya aranır. Sohbette `dosya: KLASOR/ad.xlsx` yazmak da yeter.
