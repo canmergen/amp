@@ -703,6 +703,58 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
     return cikti[:MADDE_EN_COK]
 
 
+# ===========================================================================
+# HASSAS BILGILER: cumleleri KOD yazar
+# ===========================================================================
+# Hangi kolonun kisisel veri oldugunu ve nedenini KOD bulur (kolon adi, deger deseni, metnin icinde gecen kisisel deger). Dil
+# modeli bu kolonlarin degerini hic gormez; yazdigi cumle tahmindi. Kod her hassas kolon icin bir madde yazar.
+_PII_TUR = (("kimlik numarası", ("TCKN", "TCKIMLIK", "TCNO", "KIMLIKNO", "VATANDASLIKNO", "TC", "TCK", "KIMLIK", "TC KIMLIK NO")),
+            ("ad soyad", ("ADSOYAD", "SOYAD", "SOYADI", "AD", "ADI", "ISIM", "ISMI", "NAME", "SURNAME")),
+            ("unvan", ("UNVAN", "UNVANI")), ("adres", ("ADRES", "ADRESI", "ADDRESS")),
+            ("telefon numarası", ("TELEFON", "GSM", "CEPTEL", "TELNO", "TEL", "CEP", "PHONE")),
+            ("e-posta adresi", ("EPOSTA", "EMAIL", "MAILADRES", "MAIL", "E-POSTA")),
+            ("hesap numarası", ("IBAN", "HESAPNO")), ("kart numarası", ("KARTNO", "KREDIKARTI", "KART NUMARASI")))
+_PII_NEDEN = re.compile(r"\((kolon adı|değer deseni):\s*([^)]+)\)")
+
+
+def _pii_turu(neden):
+    """«kişisel veri (kolon adı: TCKN)» -> ("kolon adı", "kimlik numarası"). Taninmayan belirtec oldugu gibi kalir."""
+    m = _PII_NEDEN.search(str(neden or ""))
+    if not m:
+        return "", ""
+    b = m.group(2).strip()
+    anahtar = b.upper().replace("İ", "I").replace("Ş", "S").replace("Ö", "O").replace("Ü", "U").replace("Ç", "C").replace("Ğ", "G")
+    return m.group(1), next((ad for ad, liste in _PII_TUR if anahtar in liste), b)
+
+
+def kod_hassas(bulgu, kolonlar, icinde=None):
+    """Hassas Bilgiler maddeleri («KOLON: ...»; ekran bastaki kolon adini ilk sutuna alir). icinde: kisisel_iceren'in ikinci
+    ciktisi ({metin kolonu: [icinde degeri gecen kisisel kolonlar]})."""
+    neden = hassas_nedenleri(bulgu)
+    cikti = []
+    for k in kolonlar:
+        if k not in neden:
+            continue
+        ic = [x for x in (icinde or {}).get(k) or []]
+        if ic:
+            turler = []
+            for x in ic:
+                t_ = _pii_turu(neden.get(x))[1] or "kişisel veri"
+                if t_ not in turler:
+                    turler.append(t_)
+            m = "Metnin içinde başka kolonlardaki kişisel veriler geçiyor (%s). Metnin kendisi dil modeline gönderilmez." % ", ".join(turler)
+        else:
+            nasil, tur = _pii_turu(neden[k])
+            if nasil == "kolon adı":
+                m = "Kişisel veri. Kolon adı %s tuttuğunu gösteriyor. Değerleri dil modeline gönderilmez." % tur
+            elif nasil == "değer deseni":
+                m = "Kişisel veri. Değerleri %s biçiminde. Değerleri dil modeline gönderilmez." % tur
+            else:
+                m = "Kişisel veri. Değerleri dil modeline gönderilmez."
+        cikti.append("%s: %s Modele doğrudan girmemeli." % (k, m))
+    return cikti[:MADDE_EN_COK]
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -2144,10 +2196,11 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
                 yorum["kolonlar"] = sorted(yorum["kolonlar"] + yedek_, key=lambda o_: sira0_[o_["ad"]])
         if yorum is not None:
-            # VERI KALITESI gozlemlerini ve KOLONLAR ARASI ILISKILERI KOD yazar (dil modelinin yazdigi kullanilmaz)
+            # VERI KALITESI, KOLONLAR ARASI ILISKILER ve HASSAS BILGILER: cumleleri KOD yazar (dil modelinin yazdigi kullanilmaz)
             try:
                 yorum["kalite"] = kod_kalite(ozet, kolonlar, dagilim, iliski, fb["gizli"])
                 yorum["iliskiler"] = kod_iliski(iliski, kolonlar, bulgu["kisisel"], fb["ref"])
+                yorum["hassas"] = kod_hassas(bulgu, kolonlar, _icinde)
             except Exception:   # pylint: disable=broad-except
                 pass
         if yorum is not None and not yorum.get("uretilebilir"):

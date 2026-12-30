@@ -1294,9 +1294,7 @@ YAZACAKLARIN
                 YANLIŞ: «Ortalaması 2.400, medyanı 2.500, en büyük değeri 4.999'dur.»
                 DOĞRU : «İşlemin yapıldığı kanalı tutar. Tek bir kanal ağırlıktadır.»
   iliskiler   : BOŞ LİSTE yaz: []. Kolonlar arası ilişkileri kod yazar.
-  hassas      : kişisel veri / kimlik kolonları: hangileri, neden hassas, modele doğrudan girmemeli;
-                yerine ne türetilebilir (ör. alıcı ile gönderenin aynı kişi olup olmadığı bayrağı,
-                karşı taraf sayısı). Hassas kolon yoksa boş liste.
+  hassas      : BOŞ LİSTE yaz: []. Hassas kolonları ve nedenini kod yazar.
   kalite      : BOŞ LİSTE yaz: []. Veri kalitesi gözlemlerini kod yazar.
   uretilebilir: MODELE GİRECEK VERİ İÇİN DEĞİŞKEN FİKİRLERİ; en az 8 KAYIT (veri elveriyorsa daha çok).
                 CÜMLE YAZMA: her fikir bir kayıttır, cümleyi kod yazar. Kaydın alanları:
