@@ -597,6 +597,112 @@ def kod_kalite(ozet, kolonlar, dagilim=None, iliski=None, gizli=()):
     return (bos + tek + [m for _o, m in cok_bos] + ozel + adsiz + uc + kural + tarih)[:KALITE_EN_COK]
 
 
+# ===========================================================================
+# KOLONLAR ARASI ILISKILER: cumleleri KOD yazar
+# ===========================================================================
+# Bulgulari kod olcer ve tablonun tamaminda sayar; ne anlama geldigi de bulgunun TURUNDEN bellidir (tarihten turemis kolon
+# ayri bilgi tasimaz; biri otekini belirliyorsa belirlenen ust gruptur ...). Dil modeli bulgularin cogunu atliyor, bir kismini
+# ters yaziyordu (ust grup / alt kirilim, kayit sahibi / karsi taraf). Kod her bulguyu yazar; sayilar sayimdan gelir.
+KURAL_TAM = 0.999               # kural satirlarin en az bu kadarinda tutuyorsa «N satır dışında hepsinde» diye yazilir
+
+
+def _ne_kadar(b, iliski):
+    """Bulgunun ne kadar tuttugu: (soz, her satirda mi). Tablonun tamaminda sayildiysa oradaki sayilarla."""
+    from fe_agent import kolon_iliski
+    sy = kolon_iliski.tam_sayimi(b, iliski)
+    sayildi = sy.get("durum") == "sayildi" and bool(sy.get("bakilan"))
+    bak, uy = (int(sy["bakilan"]), int(sy["uyan"])) if sayildi else (int(b.get("bakilan") or 0), int(b.get("uyan") or 0))
+    if not bak:
+        return "", False
+    if not sayildi:
+        if uy >= bak:
+            return "bakılan %s satırın hepsinde (tablonun tamamı sayılmadı)" % _binlik(bak), False
+        return "bakılan satırların yüzde %s kadarında (tablonun tamamı sayılmadı)" % _yuzde(float(uy) / bak), False
+    if uy >= bak:
+        return "tablonun tamamında her satırda", True
+    if float(uy) / bak >= KURAL_TAM:
+        return "%s satır dışında hepsinde (tablonun tamamı sayıldı)" % _binlik(bak - uy), False
+    return "satırların yüzde %s kadarında (tablonun tamamı sayıldı)" % _yuzde(float(uy) / bak), False
+
+
+def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
+    """Kolonlar arasi bulgularin duz Turkce cumleleri (bulgu basina bir madde; ayni metnin icerdigi kolonlar tek maddede).
+    kisisel: kisisel veri kolonlari. ref: kodun buldugu referans tarihi kolonu (referans_bul)."""
+    var = set(kolonlar)
+    bulgular = [b for b in (iliski or {}).get("bulgular") or []
+                if isinstance(b, dict) and len(b.get("kolonlar") or []) >= 2 and all(k in var for k in b["kolonlar"])]
+    cikti, icerir, yutulan = [], {}, set()
+    # «m, a ya da b kolonuna eşit» varsa «m = a» ve «m = b» bulgulari o maddenin icinde yazilir
+    for b in bulgular:
+        if b.get("tur") == "ikisinden_biri" and len(b["kolonlar"]) == 3:
+            m, x, y = b["kolonlar"]
+            for i, o in enumerate(bulgular):
+                if o.get("tur") == "ayni" and set(o["kolonlar"]) in ({m, x}, {m, y}):
+                    yutulan.add(i)
+    for i, b in enumerate(bulgular):
+        try:
+            tur, kol = b.get("tur"), list(b["kolonlar"])
+            soz, tam = _ne_kadar(b, iliski)
+            if not soz:
+                continue
+            zayif = " Az satırda görüldü, kesin değil." if b.get("zayif") else ""
+            if tur == "icerir":
+                icerir.setdefault(kol[0], []).append((kol[1], soz.replace(" (tablonun tamamı sayıldı)", "").replace("tablonun tamamında ", "")))
+                continue
+            if tur == "ayni":
+                if i in yutulan:
+                    continue
+                a, c = kol
+                if tam:
+                    m = "%s ile %s %s aynı değeri taşıyor. Biri ötekinin kopyası." % (a, c, soz)
+                else:
+                    m = ("%s ile %s %s aynı değeri taşıyor, kalan satırlarda farklı. Aynı olduğu ve olmadığı satırlar iki ayrı "
+                         "durumu gösteriyor olabilir." % (a, c, soz))
+            elif tur == "ikisinden_biri" and len(kol) == 3:
+                a, x, y = kol
+                pay = []
+                for o in bulgular:
+                    if o.get("tur") == "ayni" and set(o["kolonlar"]) in ({a, x}, {a, y}):
+                        s2, _t = _ne_kadar(o, iliski)
+                        pay.append("%s kolonuna %s" % ([k for k in o["kolonlar"] if k != a][0], s2))
+                m = "%s %s ya %s ya da %s kolonuna eşit. Kayıt iki taraflı: %s hangisine eşitse o taraf kaydın sahibi, öteki karşı taraf." % (a, soz, x, y, a)
+                if pay:
+                    m += " %s %s eşit." % (a, ", ".join(pay))
+            elif tur == "tarihten":
+                x, d = kol
+                parca = re.search(r"\(([^)]+)\)\s*$", str(b.get("gosterim") or ""))
+                m = "%s, %s tarihinin %s değeri (%s). %s kolonundan türetilmiş: Aynı tarihin kısa yazımı." % (
+                    x, d, parca.group(1) if parca else "bir parçası", soz, d)
+            elif tur == "tarihle_basliyor":
+                x, d = kol
+                m = "%s değeri %s %s tarihiyle başlıyor. %s o tarihe göre üretilmiş bir numara görünüyor." % (x, soz, d, x)
+            elif tur == "tarih_sirasi":
+                once, sonra = kol
+                m = "%s %s %s tarihinden önce ya da aynı gün." % (once, soz, sonra)
+                if ref and sonra == ref and tam:
+                    m += " %s referans tarihi olarak kullanılabilir: Pencereler bu tarihten geriye sayılır." % sonra
+            elif tur == "birebir":
+                a, c = kol
+                m = "%s ile %s %s birebir eşleşiyor: Birinin her değerine ötekinin tek bir değeri karşılık geliyor. Aynı bilginin iki ayrı yazımı." % (a, c, soz)
+            elif tur == "belirler":
+                x, y = kol
+                m = "%s kolonu %s kolonunu %s belirliyor: %s bilinince %s de belli. %s üst grup, %s onun alt kırılımı." % (x, y, soz, x, y, y, x)
+            elif tur == "toplam":
+                m = "«%s» %s tutuyor. %s ötekilerden hesaplanmış." % (b.get("gosterim") or ", ".join(kol), soz, kol[0])
+            else:
+                m = "«%s» %s tutuyor." % (b.get("gosterim") or ", ".join(kol), soz)
+            cikti.append(m + zayif)
+        except Exception:       # pylint: disable=broad-except
+            continue
+    for a, liste in icerir.items():
+        kis = [k for k, _s in liste if k in set(kisisel or ())]
+        m = "%s metni şu kolonların değerini içeriyor: %s." % (a, ", ".join("%s (%s)" % (k, s_) for k, s_ in liste))
+        if kis:
+            m += " %s bu yüzden kişisel veri taşıyor." % a
+        cikti.append(m)
+    return cikti[:MADDE_EN_COK]
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -2038,9 +2144,10 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
                 yorum["kolonlar"] = sorted(yorum["kolonlar"] + yedek_, key=lambda o_: sira0_[o_["ad"]])
         if yorum is not None:
-            # VERI KALITESI gozlemlerini KOD yazar (dil modelinin yazdigi kullanilmaz; bkz. kod_kalite)
+            # VERI KALITESI gozlemlerini ve KOLONLAR ARASI ILISKILERI KOD yazar (dil modelinin yazdigi kullanilmaz)
             try:
                 yorum["kalite"] = kod_kalite(ozet, kolonlar, dagilim, iliski, fb["gizli"])
+                yorum["iliskiler"] = kod_iliski(iliski, kolonlar, bulgu["kisisel"], fb["ref"])
             except Exception:   # pylint: disable=broad-except
                 pass
         if yorum is not None and not yorum.get("uretilebilir"):

@@ -1260,7 +1260,7 @@ KURALLAR
      segmentler / dönemler arasında nasıl değiştiğini KIRILIMLAR'daki sayılarla, AYNEN yazarak söyle.
      Oradaki sayılardan yeni sayı (fark, kat, oran) HESAPLAMA; «daha yüksek», «daha düşük» de.
      «HESAPLANMADI» yazıyorsa segment / dönem / hedef değerine göre adet, oran, toplam YAZMA.
-     İki segment kolonunun İLİŞKİ satırını "iliskiler"de düz Türkçeyle söyle (hangisi üst grup, hangisi
+     İki segment kolonunun İLİŞKİ satırını o kolonların yorumunda düz Türkçeyle söyle (hangisi üst grup, hangisi
      alt kırılım; ya da ikisinin aynı ayrımı taşıdığı). Hangisinin kullanılacağına kullanıcı karar verir.
  13. BAŞKA TABLODAN ALINAN KOLONLAR SATIR DÜZEYİNDE DEĞİLDİR. GENEL'de «BAŞKA TABLODAN ALINAN KOLONLAR»
      yazıyorsa o kolonlar orada yazan eşleşme kolonunun düzeyindedir: aynı eşleşme değerini taşıyan
@@ -1293,10 +1293,7 @@ YAZACAKLARIN
                 YANLIŞ: «A değeri yüzde 60, B değeri yüzde 30, C değeri yüzde 10 paya sahiptir.»
                 YANLIŞ: «Ortalaması 2.400, medyanı 2.500, en büyük değeri 4.999'dur.»
                 DOĞRU : «İşlemin yapıldığı kanalı tutar. Tek bir kanal ağırlıktadır.»
-  iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir bulgu: hangi kolonlar, bulgu ne diyor
-                (dayanağıyla) ve bu ne anlama gelebilir (biri diğerinden türemiş, biri diğerinin başka bir
-                kodlaması, işlemin yönüne göre değişiyor, biri diğerlerinin toplamı ...). Bulgularda olmayan
-                ilişki EKLEME. Bulgu yoksa boş liste.
+  iliskiler   : BOŞ LİSTE yaz: []. Kolonlar arası ilişkileri kod yazar.
   hassas      : kişisel veri / kimlik kolonları: hangileri, neden hassas, modele doğrudan girmemeli;
                 yerine ne türetilebilir (ör. alıcı ile gönderenin aynı kişi olup olmadığı bayrağı,
                 karşı taraf sayısı). Hassas kolon yoksa boş liste.
