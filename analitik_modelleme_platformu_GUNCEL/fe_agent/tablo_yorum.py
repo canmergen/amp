@@ -268,6 +268,59 @@ def hedef_suz(yorum, hedefler, kolonlar):
     return dict(yorum, uretilebilir=kalan), atilan
 
 
+# KOLON ADININ OKUNUSU (kodun yazdigi yedek kolon yorumu icin): adin parcalari bilinen sozcuklerse Turkce okunur. Parcalardan
+# biri bilinmiyorsa ad OKUNMAZ (yarim okunus yanlis anlam verir).
+_AD_SOZ = {
+    "NO": "numarası", "NUM": "numarası", "NUMARA": "numarası", "NUMARASI": "numarası", "ID": "kimliği", "KOD": "kodu", "KODU": "kodu",
+    "CODE": "kodu", "TARIH": "tarihi", "TARIHI": "tarihi", "DATE": "tarihi", "TUTAR": "tutarı", "TUTARI": "tutarı", "AMOUNT": "tutarı",
+    "AD": "adı", "ADI": "adı", "NAME": "adı", "SOYAD": "soyadı", "SOYADI": "soyadı", "TIP": "tipi", "TIPI": "tipi", "TYPE": "tipi",
+    "TUR": "türü", "TURU": "türü", "FLAG": "bayrağı", "FLG": "bayrağı", "DURUM": "durumu", "DURUMU": "durumu", "STATUS": "durumu",
+    "SAYI": "sayısı", "SAYISI": "sayısı", "ADET": "adedi", "ADEDI": "adedi", "ORAN": "oranı", "ORANI": "oranı", "BASVURU": "başvuru",
+    "MUSTERI": "müşteri", "CUSTOMER": "müşteri", "ISLEM": "işlem", "HESAP": "hesap", "ACCOUNT": "hesap", "BANKA": "banka", "SUBE": "şube",
+    "ALICI": "alıcı", "GONDEREN": "gönderen", "KART": "kart", "KARTI": "kartı", "KREDI": "kredi", "URUN": "ürün", "ODEME": "ödeme",
+    "KANAL": "kanal", "SEGMENT": "segment", "DONEM": "dönem", "PERIOD": "dönem", "YIL": "yıl", "AY": "ay", "GUN": "gün", "SAAT": "saat",
+    "ZAMAN": "zaman", "TMSTMP": "zaman damgası", "TIMESTAMP": "zaman damgası", "BAKIYE": "bakiye", "LIMIT": "limit", "FAIZ": "faiz",
+    "VADE": "vade", "TAKSIT": "taksit", "MESAJ": "mesaj", "MESSAGE": "mesaj", "ACIKLAMA": "açıklama", "INFO": "bilgi", "BILGI": "bilgi",
+    "SEHIR": "şehir", "IL": "il", "ILCE": "ilçe", "ULKE": "ülke", "DOVIZ": "döviz", "ADRES": "adres", "TELEFON": "telefon", "SKOR": "skor",
+    "SCORE": "skor", "PUAN": "puan", "TARAF": "taraf", "PROJE": "proje", "KAYNAK": "kaynak", "SOURCE": "kaynak",
+    "TCKN": "TC kimlik numarası", "VKN": "vergi kimlik numarası", "IBAN": "IBAN", "REF": "referans", "REFERANS": "referans", "SIRA": "sıra",
+    "MAAS": "maaş", "GELIR": "gelir", "TOPLAM": "toplam", "ANAPARA": "anapara", "HEDEF": "hedef", "TARGET": "hedef", "KULLANICI": "kullanıcı",
+    "FIRMA": "firma", "SIRKET": "şirket", "SEKTOR": "sektör", "MESLEK": "meslek", "YAS": "yaş", "CINSIYET": "cinsiyet", "DOGUM": "doğum",
+    "UYGULAMA": "uygulama", "SIPARIS": "sipariş", "FATURA": "fatura", "SOZLESME": "sözleşme", "POLICE": "poliçe", "KAYIT": "kayıt",
+    "GRUP": "grup", "GRUBU": "grubu", "SINIF": "sınıf", "SINIFI": "sınıfı", "FIYAT": "fiyat", "FIYATI": "fiyatı", "MIKTAR": "miktar"}
+
+
+def ad_okunusu(ad):
+    """Kolon adinin Turkce okunusu («BASVURU_NO» -> «başvuru numarası»); parcalardan biri bilinmiyorsa ""."""
+    parca = [p for p in re.split(r"[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]+", str(ad).replace(u"İ", "I").upper()) if p]
+    parca = [p.replace(u"Ç", "C").replace(u"Ğ", "G").replace(u"Ö", "O").replace(u"Ş", "S").replace(u"Ü", "U") for p in parca]
+    if not parca or any(p not in _AD_SOZ for p in parca):
+        return ""
+    return " ".join(_AD_SOZ[p] for p in parca)
+
+
+def kod_yorumu(ad, o, aciklama=""):
+    """YEDEK KOLON YORUMU (kod yazar): dil modeli kolon icin yorum yazmadiysa (ya da yazdigi denetimden gecemediyse) kolon
+    «Yok» diye KALMAZ. Sirayla: kolon aciklamasi (kullanicinin / sozlugun verdigi) ya da adinin okunusu; kolon ozetinden tipi
+    ve dolulugu. Butun bilgiler kodun bildikleridir; kolonun anlami tahmin edilmez (adin okunusu «Adına göre» diye yazilir)."""
+    from fe_agent import ozet_aday
+    s = []
+    if str(aciklama or "").strip():
+        s.append(str(aciklama).strip()[:300].rstrip(".") + ".")
+    else:
+        okunus = ad_okunusu(ad)
+        if okunus:
+            s.append("Adına göre %s." % okunus)
+    o = o if isinstance(o, dict) else {}
+    tip = ozet_aday.kolon_tipi(ad, o)
+    if tip.get("detay"):
+        s.append("Tipi: %s." % tip["detay"])
+    if o and not o.get("bekliyor") and o.get("bos") is not None and o.get("bos") != 1:
+        bos = float(o.get("bos") or 0.0)
+        s.append("Bütün satırlarda dolu." if bos <= 0 else "Bütün satırlarda boş." if bos >= 1 else "Satırların yüzde %s kadarı boş." % _yuzde(bos))
+    return " ".join(s) or "Kolon özeti henüz hesaplanmadı."
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -1612,7 +1665,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                           "ve dayanağıyla yaz; bir kolonun gereksiz olduğuna hükmetme; girdide olmayan alt çizgili ad yazma." % "; ".join(kanitsiz[:8]))
         # EKSIK KOLON YORUMLARI: dil modeli her kolon icin kayit yazmak ZORUNDADIR ama zayif model bir bolumunu atlar (ya da
         # yazdigi cumleler denetimden gecemez). Atlananlar YALNIZ o kolonlar icin yeniden sorulur; gelenler ayni denetimlerden
-        # gecer ve yoruma eklenir. Yine yazilmayan kolon ekranda «Yok» diye durur (gizlenmez); kullanici kendisi yazabilir.
+        # gecer ve yoruma eklenir. Yine yazilmayan kolonun yorumunu KOD yazar (kod_yorumu): hicbir kolon «Yok» diye kalmaz.
         if yorum is not None and not bos_mu(yorum):
             secim_denetle()             # (secim degistiyse bu yorum zaten kaydedilmez: eksikler icin bosuna sorulmaz)
             for _ek in range(EKSIK_DENEME):
@@ -1644,6 +1697,13 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                     break
                 sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
                 yorum["kolonlar"] = sorted(yorum["kolonlar"] + yeni_, key=lambda o_: sira0_[o_["ad"]])
+            # YORUMU HALA OLMAYAN KOLON «Yok» diye kalmaz: kod, kendi bildikleriyle (aciklama / adin okunusu, tip, doluluk) yazar
+            yazilan = set(o["ad"] for o in yorum["kolonlar"])
+            yedek_ = [{"ad": k_, "yorum": kod_yorumu(k_, (ozet.get("kolon") or {}).get(k_), kolon_aciklama.get(k_)), "kod": True}
+                      for k_ in kolonlar if k_ not in yazilan]
+            if yedek_:
+                sira0_ = dict((k_, i_) for i_, k_ in enumerate(kolonlar))
+                yorum["kolonlar"] = sorted(yorum["kolonlar"] + yedek_, key=lambda o_: sira0_[o_["ad"]])
         if yorum is not None:
             cikan_suz(yorum, gecmis)    # (kullanicinin cikardigi madde ayni metinle yeniden yazildiysa ekrana cikmaz)
         ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
@@ -2133,6 +2193,7 @@ def excel_sayfalari(durum, tablo):
     yr, elle, deger = y["yorum"], y["elle"], y.get("deger") or {}
     tipler = dict((r["ad"], r.get("tip") or {}) for r in ks.kolonlar(durum, tablo))
     asil = dict((o["ad"], o.get("yorum") or "") for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad"))
+    kodlu = set(o["ad"] for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad") and o.get("kod"))
     kolonlar = list(y.get("kolon_tum") or []) or list(asil)
     duzelt = elle.get("kolon") if isinstance(elle.get("kolon"), dict) else {}
     s_kolon, s_deger = [], []
@@ -2151,7 +2212,7 @@ def excel_sayfalari(durum, tablo):
             metin = "Yok"
         yorum = duzelt.get(ad) or asil.get(ad) or ""
         s_kolon.append([ad, tip.get("basit") or "Yok", tip.get("detay") or "Yok", metin, yorum or "Yok",
-                        "Elle düzenlendi" if duzelt.get(ad) else "Dil modeli" if yorum else "Yok"])
+                        "Elle düzenlendi" if duzelt.get(ad) else "Kod" if ad in kodlu and yorum else "Dil modeli" if yorum else "Yok"])
 
     desen = [(ad, re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(ad))) for ad in kolonlar]
     s_yorum, anilan = [], set()
