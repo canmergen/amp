@@ -915,6 +915,95 @@ def spark_uygula(df, turet, digerler=None):
     return df
 
 
+# ===========================================================================
+# OTEKI TABLONUN KAPSAMI: kolon alinan (oteki) tablonun satirlarindan KACININ eslesme degeri bir tabloda (URETILEN tabloda)
+# GECIYOR. «Çıkan satır» ana tablonun satirlarini sayar; bu sayim TERS YONU sayar: oteki tablonun (or. hedef kitle) hangi
+# satirlari uretilen tabloda yer ALMADI (ana tabloda karsiligi yok ya da karsiligi olan satirlar filtreyle cikti).
+# Iki tablo da YALNIZ eslesme kolonlariyla okunur; uretilen tablo once farkli eslesme degerlerine indirilir. Eslesme kurali
+# kolon ekleyen birlestirmeyle AYNI (_spark_kosul). Yayinlama (broadcast) sayim boyunca KAPATILIR: surucu -> yurutucu
+# baglantisi olmayan ortamda yayin icin toplanan gorev sonucu cekilemez (bkz. on suzme aciklamasi). Sonuc tek satirdir.
+# ===========================================================================
+KAPSAM_EN_COK = 12              # (bir tabloda en cok bu kadar oteki tablo eslesmesi sayilir)
+_YAYIN_AYARI = "spark.sql.autoBroadcastJoinThreshold"
+
+
+def spark_kapsam(df, diger, ciftler):
+    """ciftler: [[df kolonu, diger kolonu], ...]. Doner: {"satir": diger'in satiri, "bulunan": eslesme degeri df'te GECEN satir,
+    "bulunmayan" (= satir - bulunan), "bos": eslesme kolonu bos oldugu icin eslesemeyen satir (bulunmayanin icinde),
+    "anahtar": diger'de farkli (dolu) eslesme degeri, "bulunan_anahtar"}. Kolon adlari buyuk / kucuk harf ayirmadan bulunur;
+    olmayan kolon nedeniyle RuntimeError."""
+    from pyspark.sql import functions as F
+    sol_ad, sag_ad = dict((str(c).lower(), c) for c in df.columns), dict((str(c).lower(), c) for c in diger.columns)
+    temiz = []
+    for cift in ciftler or []:
+        sol, sag = str(cift[0]), str(cift[1])
+        if sol.lower() not in sol_ad:
+            raise RuntimeError("eşleşme kolonu «%s» bu tabloda yok" % sol)
+        if sag.lower() not in sag_ad:
+            raise RuntimeError("eşleşme kolonu «%s» öteki tabloda yok" % sag)
+        temiz.append((sol_ad[sol.lower()], sag_ad[sag.lower()]))
+    if not temiz:
+        raise RuntimeError("eşleşme kolonu yazılmamış")
+    q = lambda ad: F.col("`%s`" % ad.replace("`", "``"))        # noqa: E731
+    gecici = ["AMP_EK_%d" % i for i in range(len(temiz))]
+    sag = diger.select(*[q(g).alias(a) for (_s, g), a in zip(temiz, gecici)])
+    tipler, dolu = dict(sag.dtypes), None
+    for a in gecici:                                    # (bir eslesme kolonu bos olan satir hicbir satirla eslesmez; NaN da bostur)
+        var = (F.col(a).isNotNull() & ~F.isnan(F.col(a))) if tipler[a] in ("float", "double") else F.col(a).isNotNull()
+        dolu = var if dolu is None else (dolu & var)
+    sag = sag.groupBy(*gecici).agg(F.count(F.lit(1)).alias("AMP_KP_N"))
+    sol_kolonlar = []
+    for s_, _g in temiz:
+        if s_ not in sol_kolonlar:
+            sol_kolonlar.append(s_)
+    sol = df.select(*[q(s_) for s_ in sol_kolonlar]).distinct()
+    oturum, eski, degisti = None, None, False
+    try:
+        oturum = df.sparkSession if hasattr(df, "sparkSession") else df.sql_ctx.sparkSession
+        eski = oturum.conf.get(_YAYIN_AYARI, None)
+        oturum.conf.set(_YAYIN_AYARI, "-1")
+        degisti = True
+    except Exception:           # pylint: disable=broad-except
+        pass                    # (ayar yazilamadi: sayim yine yapilir)
+    try:
+        t = sag.agg(F.sum("AMP_KP_N"), F.sum(F.when(dolu, F.col("AMP_KP_N")).otherwise(0)), F.sum(F.when(dolu, 1).otherwise(0))).collect()[0]
+        dolu_sag = sag.where(dolu)
+        kosul = _spark_kosul(sol, dolu_sag, temiz, gecici)[0]
+        b = dolu_sag.join(sol, kosul, "left_semi").agg(F.sum("AMP_KP_N"), F.count(F.lit(1))).collect()[0]
+    finally:
+        if degisti:
+            try:
+                if eski is None:
+                    oturum.conf.unset(_YAYIN_AYARI)
+                else:
+                    oturum.conf.set(_YAYIN_AYARI, eski)
+            except Exception:   # pylint: disable=broad-except
+                pass
+    satir, dolu_satir, bulunan = int(t[0] or 0), int(t[1] or 0), int(b[0] or 0)
+    return {"satir": satir, "bulunan": bulunan, "bulunmayan": satir - bulunan, "bos": satir - dolu_satir,
+            "anahtar": int(t[2] or 0), "bulunan_anahtar": int(b[1] or 0)}
+
+
+def kapsam_say(df, ekler, digerler):
+    """Isin cagirdigi tek islev; HATA VERMEZ. ekler: [{"tablo", "ciftler": [[df kolonu, oteki tablonun kolonu]]}].
+    Doner: {"satirlar": [{"tablo", "ciftler", + spark_kapsam'in sayilari | "neden"}], "sn"}."""
+    import time
+    bas, satirlar = time.time(), []
+    for e in (ekler or [])[:KAPSAM_EN_COK]:
+        if not isinstance(e, dict) or not e.get("tablo"):
+            continue
+        kayit = {"tablo": str(e["tablo"]), "ciftler": [[str(c[0]), str(c[1])] for c in (e.get("ciftler") or []) if isinstance(c, (list, tuple)) and len(c) == 2]}
+        try:
+            diger = digerler(kayit["tablo"]) if callable(digerler) else (digerler or {}).get(kayit["tablo"])
+            if diger is None:
+                raise RuntimeError("%s tablosu okunamadı (işin girdileri arasında yok)" % kayit["tablo"].split(".")[-1])
+            kayit.update(spark_kapsam(df, diger, kayit["ciftler"]))
+        except Exception as hata:       # pylint: disable=broad-except
+            kayit["neden"] = str(hata).split("\n")[0][:300]
+        satirlar.append(kayit)
+    return {"satirlar": satirlar, "sn": int(round(time.time() - bas))}
+
+
 def _metin_deger(v):
     """Spark'in sayiyi metne cevirmesiyle AYNI yazim (tam sayi degerli ondalik pandas'ta «5.0» gorunur)."""
     import pandas as pd

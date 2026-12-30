@@ -823,7 +823,15 @@ SAYFA_BILGISI = (
      "kırmızısıyla dolu kutu üretilen tablodur. Tablo adları satıra bölünmez. Adımlar uygulandığı sıradadır; dil modeli "
      "kullanılmaz. Her çalışmanın tek bir akış tahtası vardır: düğmeye her basışta aynı tahta yenilenir, önceki çizim tahtanın "
      "sürümlerinde kalır. Bu özellikten önce yazılmış tablolarda adımlar ve elenen kolonlar saklanmadığı için çizim kaynağın "
-     "şimdiki durumundan kurulur.", "calisma"),
+     "şimdiki durumundan kurulur. Üretilen tablonun kartındaki «Nasıl oluştu» tablosunda her kaynak tablo bir satırdır. Ana "
+     "tablonun satırında «Çıkan Satır» filtrelerle ve eşleşmeyle çıkan satırı, «Kalan Satır» üretilen tabloya geçen satırı "
+     "yazar. Kolonu alınan öteki tablonun satırında aynı iki hücre ters yönü söyler: o tablonun satırlarından kaçı üretilen "
+     "tabloda yok, kaçı var (eşleşme kolonundaki değeri üretilen tabloda geçiyor mu). Üretilen tablonun her satırı ana "
+     "tablonun bir satırıdır; öteki tablodan satır gelmez, yalnız kolon gelir, eşleşme satırı çoğaltmaz. Öteki tabloda olup "
+     "ana tabloda hiç satırı olmayan kimlik üretilen tabloda boş satır olarak değil, hiç yer almaz. Bu sayım tablo "
+     "oluşturulurken kendiliğinden yapılır; daha önce oluşturulmuş tabloda hücrede «Sayılmadı» ve «Say» düğmesi durur, «Say» "
+     "tabloyu yeniden yazmadan yalnız eşleşme kolonlarını okuyarak sayar. Tutar düzeltmenin katsayı tablosunda bu sayım "
+     "yoktur.", "calisma"),
     ("Kaynak Tablolar'da neredeyim, neye basacağım: Aşamalar, Sırada, Onayla, Onayı Geri Al",
      "neye basacagim nasil onaylayacagim nerede kaldim hangi asamadayim asamalar sirada onaylandi grilesti gri blok onayi geri al yeniden bakmak tekrar bak simdilik gec kapali blok ui karisik ne yapmam lazim",
      "Tablonun sekmesi yukarıdan aşağı bloklarla ilerler: 1 Yapılandırma, 2 Genel Bakış, 3 Dil Modelinin Yorumu, 4 Tanımlar, 5 Düzenleme, 6 Örneklem. Tablonun "

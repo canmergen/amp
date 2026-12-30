@@ -2513,7 +2513,7 @@ def profil_kaynagi(t, bolum=False):
 # OZET TARIFININ «MOD» ISLERI (kimlik ici profil, eslesme denetimi): SUREN ISIN KAYDI taslakta tutulur (tablonun "profil_kosu" /
 # "esleme_kosu" alani: {"kosu", "bas", "arg"}). Arka uc is surerken yeniden baslarsa (HTML / kod kaydedilince olur) sayfa
 # acilinca bu kayittan isin surdugu anlasilir ve ona YENIDEN BAGLANILIR (mod_isi_devam_dene); is o arada bittiyse sonucu alinir.
-MOD_ISI_ALANI = {"profil": "profil_kosu", "esleme": "esleme_kosu", "iliski": "iliski_kosu"}
+MOD_ISI_ALANI = {"profil": "profil_kosu", "esleme": "esleme_kosu", "iliski": "iliski_kosu", "kapsam": "kapsam_kosu"}
 MOD_BEKLEME_SN = 20.0       # suren kolon ozeti isinin bitmesi bu aralikla yoklanir
 
 
@@ -2611,6 +2611,8 @@ def mod_isi_devam_dene(klasor, tablo, t):
             hedef, argl = _profil_calistir, (klasor, tablo, arg.get("kaynak") or "tam", arg.get("girdi"), dict(arg.get("istek") or {}), dict(kosu))
         elif tur == "iliski":
             hedef, argl = _iliski_say_calistir, (klasor, tablo, dict(arg.get("istek") or {}), dict(kosu))
+        elif tur == "kapsam":
+            hedef, argl = _kapsam_calistir, (klasor, tablo, dict(arg.get("istek") or {}), dict(kosu))
         else:
             hedef, argl = _hedef_esleme_calistir, (klasor, tablo, arg.get("oteki") or "", arg.get("kaynak") or "tam", dict(arg.get("istek") or {}), dict(kosu))
         threading.Thread(target=hedef, args=argl, daemon=True).start()
@@ -3448,11 +3450,117 @@ def tablo_soyu(veri):
                       "adimlar": adimlar,
                       "filtre": str(sk.get("filtre_metin") or ""), "yeni_kolonlar": [k for k in (sk.get("turet") or []) if k not in alinan],
                       "ozet_kimlik": list(sk.get("ozet_kimlik") or []),
+                      # kapsam: kolon alinan oteki tablolarin satirlarindan kaci bu tabloda yer aldi (sayildiysa; kapsam_*)
+                      "kapsam": dict(sk["kapsam"]) if isinstance(sk.get("kapsam"), dict) else None,
                       # tekrar: birebir ayni satirlarin teki kaldi mi; tekrar_cikan: o yuzden cikan satir (sayildiysa)
                       "tekrar": tekrar, "tekrar_cikan": sayi(sayim.get("tekrar_cikan")) if tekrar else None,
                       "sayim_neden": str(sayim.get("neden") or ""),
                       "satir": satir, "zaman": sk.get("zaman")})
     return cikti
+
+
+# ---------------------------------------------------------------------------
+# OTEKI TABLOLARIN KAPSAMI (duzenleme.spark_kapsam): uretilen tabloya kolon alinan her oteki tablonun (or. hedef kitle)
+# satirlarindan KACI uretilen tabloda yer aldi, kaci almadi. «Çıkan satır» ana tablonun satirlarini sayar; bu sayim ters yonu
+# soyler («oteki tablodaki her kimlik bulundu mu?»). Sayi IKI yerden gelir: tablo olusturulurken ISIN ICINDE (kendiliginden)
+# ya da sonradan, tablo yeniden yazilmadan, «Say» dugmesiyle (ozet tarifinin «kapsam» modu). Kayit uretilen tablonun
+# sade_kaynak["kapsam"] alanindadir: {"satirlar": [{"tablo", "ciftler", "satir", "bulunan", ... | "neden"}], "zaman", "sure"}.
+# ---------------------------------------------------------------------------
+def kapsam_ekleri(turet):
+    """Kapsami sayilacak eslesmeler: «başka tablodan kolon» tanimlari, tablo + eslesme bazinda tekil
+    ([{"tablo", "ciftler": [[bu tablonun kolonu, oteki tablonun kolonu]]}]). Tutar duzeltme (katsayi tablosu) sayilmaz."""
+    cikti = []
+    for x in turet or []:
+        if not isinstance(x, dict) or duzenleme.tur(x) != "ekle" or not x.get("tablo") or duzenleme.duzelt(x):
+            continue
+        ciftler = [[str(a[0]), str(a[1])] for a in (x.get("anahtar") or []) if isinstance(a, (list, tuple)) and len(a) == 2]
+        if ciftler and not any(e["tablo"] == str(x["tablo"]) and e["ciftler"] == ciftler for e in cikti):
+            cikti.append({"tablo": str(x["tablo"]), "ciftler": ciftler})
+    return cikti[:duzenleme.KAPSAM_EN_COK]
+
+
+def _kapsam_soydan(s_):
+    """Uretilen tablonun soy kaydindan (tablo_soyu ogesi) sayilacak eslesmeler (kapsam_ekleri ile ayni bicim)."""
+    cikti = []
+    adimlar = [a for a in (s_.get("adimlar") or []) if isinstance(a, dict) and a.get("tur") == "ekle" and a.get("tablo")]
+    for a in adimlar or [e for e in (s_.get("ekler") or []) if isinstance(e, dict) and e.get("tablo")]:
+        if a.get("duzelt"):
+            continue
+        ciftler = [[str(c[0]), str(c[1])] for c in (a.get("anahtar") or []) if isinstance(c, (list, tuple)) and len(c) == 2]
+        if ciftler and not any(e["tablo"] == str(a["tablo"]) and e["ciftler"] == ciftler for e in cikti):
+            cikti.append({"tablo": str(a["tablo"]), "ciftler": ciftler})
+    return cikti[:duzenleme.KAPSAM_EN_COK]
+
+
+def _kapsam_kaydi(sonuc):
+    """Isin sonucundan ({"satirlar", "sn" | "gecen"}) kayda yazilacak hal; sayi tasimayan satir nedeniyle durur."""
+    if not isinstance(sonuc, dict) or not isinstance(sonuc.get("satirlar"), list):
+        return None
+    satirlar = []
+    for x in sonuc["satirlar"]:
+        if not isinstance(x, dict) or not x.get("tablo"):
+            continue
+        k = {"tablo": str(x["tablo"]), "ciftler": [list(c) for c in x.get("ciftler") or []]}
+        if all(isinstance(x.get(a), (int, float)) and not isinstance(x.get(a), bool) for a in ("satir", "bulunan")):
+            k.update(dict((a, int(x.get(a) or 0)) for a in ("satir", "bulunan", "bulunmayan", "bos", "anahtar", "bulunan_anahtar")))
+            k["bulunmayan"] = max(0, k["satir"] - k["bulunan"])
+        else:
+            k["neden"] = str(x.get("neden") or "sayılamadı")[:300]
+        satirlar.append(k)
+    sure = sonuc.get("gecen") if sonuc.get("gecen") is not None else sonuc.get("sn")
+    return {"satirlar": satirlar, "zaman": time.time(), "sure": sure}
+
+
+def _kapsam_calistir(klasor, tablo, istek, devam=None):
+    from fe_agent import ozet_spark
+    alindi = False
+    try:
+        _is_yaz(klasor, tablo, "kapsam", asama="sırada bekliyor")
+        _sira_al(klasor, tablo, "kapsam")
+        alindi = True
+        _is_yaz(klasor, tablo, "kapsam", asama="")
+        girdiler = [tablo] + [e["tablo"] for e in istek.get("ekler") or [] if e["tablo"] != tablo]
+        sonuc = _mod_isi_kos(klasor, tablo, "kapsam", list(dict.fromkeys(girdiler)), istek, ozet_spark.kapsam_yolu(tablo), {"istek": istek}, devam, "Eşleşme sayımı")
+        kayit = _kapsam_kaydi(sonuc)
+        if not kayit or not kayit["satirlar"]:
+            raise AdimHatasi("Eşleşme sayımı işi bitti ama sonucu okunamadı.")
+        iptal_denetle(klasor, tablo, "kapsam")
+
+        def islev(veri):
+            sk = _tablo(veri, tablo).get("sade_kaynak")
+            if isinstance(sk, dict):
+                sk["kapsam"] = kayit
+        _guncelle(klasor, islev)
+        _is_yaz(klasor, tablo, "kapsam", durum="bitti", bit=time.time())
+    except Exception as e:      # pylint: disable=broad-except
+        _is_yaz(klasor, tablo, "kapsam", durum="hata", hata=str(e).split("\n\n")[0][:600], bit=time.time())
+    finally:
+        if alindi:
+            _OZET_SIRA.release()
+
+
+def kapsam_baslat(durum, tablo, esli=False):
+    """URETILEN tablonun (tablo) kolon aldigi oteki tablolarin kapsamini arka planda sayar; tablo YENIDEN YAZILMAZ."""
+    klasor = _klasor(durum)
+    veri = _oku(klasor)
+    if sunucu_tablo.sunucu_mu(tablo):
+        raise AdimHatasi("Eşleşme sayımı yalnız Dataiku veri setleri için yapılır.")
+    soy = [s_ for s_ in tablo_soyu(veri) if s_["ad"] == tablo]
+    ekler = _kapsam_soydan(soy[0]) if soy else []
+    if not ekler:
+        raise AdimHatasi("Bu tabloda sayılacak eşleşme yok (başka tablodan kolon alınmamış).")
+    eksik = [e["tablo"] for e in ekler if sunucu_tablo.sunucu_mu(e["tablo"])]
+    if eksik:
+        raise AdimHatasi("%s sunucu tablosu; eşleşme sayımı yalnız Dataiku veri setleriyle yapılır." % gorunen_ad(eksik[0]))
+    with _KILIT:
+        if (_ISLER.get((klasor, tablo, "kapsam")) or {}).get("durum") == "calisiyor":
+            return
+        _ISLER[(klasor, tablo, "kapsam")] = {"durum": "calisiyor", "hata": "", "bas": time.time(), "bit": None}
+    istek = {"mod": "kapsam", "ekler": ekler}
+    if esli:
+        _kapsam_calistir(klasor, tablo, istek)
+    else:
+        threading.Thread(target=_kapsam_calistir, args=(klasor, tablo, istek), daemon=True).start()
 
 
 def nasil_olustu(s_, kayit=None):
@@ -3462,7 +3570,10 @@ def nasil_olustu(s_, kayit=None):
                      "alinan": {"ozet": True} | {"sayi", "toplam" (ana), "adlar" (ek: alinan kolonlar), "alinmayan" (ana)},
                      "filtre": [metin] (ana) | "esleme": [[bu tablonun kolonu, oteki tablonun kolonu]], "yalniz_eslesen" (ek),
                      "eslesme_cikan" (ana): [{"tablo", "cikan" | None}] karsiligi olmayan satirlari CIKARAN eslesmeler,
-                     "cikan" (YALNIZ ana): ana tablodan cikan satir = filtreler + bu eslesmeler (sayilmadiysa None)}],
+                     "cikan" (YALNIZ ana): ana tablodan cikan satir = filtreler + bu eslesmeler (sayilmadiysa None),
+                     "kapsam_olur" (ek): bu tablonun kapsami sayilabilir mi (eslesmesi var, tutar duzeltme degil),
+                     "kapsam" (ek): {"satir": oteki tablonun satiri, "bulunan": eslesme degeri URETILEN tabloda gecen satir,
+                                     "bulunmayan", "bos"} | {"neden"} | None (sayilmadi)}],
     SATIR YALNIZ ANA TABLODAN CIKAR: «karsiligi olmayan satirlar cikarilsin» eslesmesinde cikan satirlar ANA tablonun
     satirlaridir, o yuzden sayi ana tablonun satirinda yazar (oteki tablonun satirinda «cikan» yoktur: ondan yalniz kolon alinir).
        "yeni": kuralla olusturulan kolonlar, "ozet_kimlik", "tekrar", "tekrar_cikan", "toplam_cikan", "sayim_neden"}
@@ -3481,6 +3592,7 @@ def nasil_olustu(s_, kayit=None):
         return n if n is not None else toplam if cikaran == 1 else None
     kaynak = s_.get("kaynak") or {}
     elenen = s_.get("elenen")
+    sayilan = [x for x in ((s_.get("kapsam") or {}).get("satirlar") or []) if isinstance(x, dict)] if isinstance(s_.get("kapsam"), dict) else []
     filtreler = [a for a in adimlar if a.get("tur") == "filtre"]
     fc = [adim_cikan(a) for a in filtreler]
     ana = {"tablo": str(kaynak.get("gorunen") or kaynak.get("ad") or ""), "rol": "ana", "satir": sayi(kaynak.get("satir")), "kolon": sayi(kaynak.get("kolon")),
@@ -3514,9 +3626,21 @@ def nasil_olustu(s_, kayit=None):
         adlar = [str(k) for k in (a.get("kolonlar") or [])]
         satirlar.append({"tablo": str(a.get("gorunen") or gorunen_ad(a["tablo"])), "ad": str(a["tablo"]), "rol": "ek",
                          "satir": sayi((ek.get("ozet") or {}).get("satir")), "kolon": len(_tum_kolonlar(ek)) or None,
-                         "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz})
+                         "alinan": {"sayi": len(adlar), "adlar": adlar}, "esleme": esleme, "yalniz_eslesen": yalniz,
+                         "kapsam_olur": bool(esleme) and not dz, "kapsam": None})
         if dz:
             satirlar[-1]["duzelt"] = dz
+        else:
+            # OTEKI TABLONUN KAPSAMI: ayni tablo + ayni eslesme icin sayilan (is ya da «Say»); sayi yoksa nedeni
+            kp = next((x for x in sayilan if x.get("tablo") == a["tablo"] and [list(c) for c in x.get("ciftler") or []] == esleme), None)
+            if kp is not None:
+                if sayi(kp.get("satir")) is not None and sayi(kp.get("bulunan")) is not None:
+                    satirlar[-1]["kapsam"] = {"satir": sayi(kp["satir"]), "bulunan": sayi(kp["bulunan"]), "bulunmayan": max(0, sayi(kp["satir"]) - sayi(kp["bulunan"])),
+                                              "bos": sayi(kp.get("bos")) or 0}
+                    if satirlar[-1]["satir"] is None:
+                        satirlar[-1]["satir"] = sayi(kp["satir"])
+                else:
+                    satirlar[-1]["kapsam"] = {"neden": str(kp.get("neden") or "")}
     for x in satirlar:
         x.pop("ad", None)
     return {"satirlar": satirlar, "yeni": [str(k) for k in (s_.get("yeni_kolonlar") or [])], "ozet_kimlik": [str(k) for k in (s_.get("ozet_kimlik") or [])],
@@ -3582,6 +3706,8 @@ def _sade_tabloyu_ekle(durum, klasor, tablo, kayit):
                              # (kaynagin veri setindeki kolonlarindan URETILEN tabloya GECMEYENLER ve kaynagin kolon sayisi)
                              "elenen": [k for k in _tum_kolonlar(kaynak) if k not in set(ts.get("kolonlar") or [])], "kaynak_kolon": len(_tum_kolonlar(kaynak)),
                              "ozet_kimlik": list(kayit.get("ozet_kimlik") or []) if kayit.get("ozet") else []}
+        if isinstance(kayit.get("ek_kapsam"), dict):     # (kolon alinan oteki tablolarin bu tablodaki kapsami: isin saydigi)
+            ts["sade_kaynak"]["kapsam"] = dict(kayit["ek_kapsam"])
         acik = ts.setdefault("aciklama", {})
         for k, v in (kaynak.get("aciklama") or {}).items():          # ortak kolonlar: kaynagin aciklamasi (ustune yazilmaz)
             if k in var and k not in acik and isinstance(v, dict) and v.get("metin"):
@@ -3770,7 +3896,9 @@ def _sade_calistir(durum, klasor, tablo, ad, istek, imza, devam=None):
                  # sira: ise giden sirali adim listesi (yalniz adim basina sayim istendiyse); adim_sayim: isin saydigi
                  # ({"kaynak", "kalan", ("tekrar_cikan"), "sn"} ya da {"neden", "sn"}; fe_agent/adim_sayim.py)
                  "sira": istek.get("sira") if isinstance(istek.get("sira"), list) else None,
-                 "adim_sayim": sonuc.get("adim_sayim") if isinstance(sonuc.get("adim_sayim"), dict) else None}
+                 "adim_sayim": sonuc.get("adim_sayim") if isinstance(sonuc.get("adim_sayim"), dict) else None,
+                 # ek_kapsam: kolon alinan oteki tablolarin yazilan tablodaki kapsami (isin saydigi; _kapsam_kaydi)
+                 "ek_kapsam": _kapsam_kaydi(sonuc.get("ek_kapsam"))}
         _guncelle(klasor, lambda veri: _tablo(veri, tablo).update(sade_veri=kayit))
         try:
             _sade_tabloyu_ekle(durum, klasor, tablo, kayit)
@@ -3806,6 +3934,11 @@ def sade_olustur(durum, tablo, esli=False):
         if engel:
             raise AdimHatasi(engel)
     istek = dict({"filtre": filtre, "turet": turet, "kolonlar": kolonlar}, **ek)
+    # OTEKI TABLOLARIN KAPSAMI: kolon alinan tablo varsa is, tabloyu yazdiktan sonra onlarin satirlarindan kacinin yazilan
+    # tabloda yer aldigini da sayar (duzenleme.kapsam_say). Yoksa anahtar hic yazilmaz.
+    kapsam_ = kapsam_ekleri(turet)
+    if kapsam_:
+        istek["kapsam"] = kapsam_
     # ADIM BASINA CIKAN SATIR (fe_agent/adim_sayim.py): satir cikaran en az iki islem varsa adimlarin SIRALI listesi de gider
     # (is, tabloyu yazdiktan sonra adim basina sayar). Yoksa anahtar hic yazilmaz (istek eskisiyle ayni kalir).
     from fe_agent import adim_sayim
@@ -4392,8 +4525,8 @@ def _is_yaz(klasor, tablo, tur, **alanlar):
 # onceki sonuc durur. Dataiku'da calisan Spark isi de durdurulur (kumede bosuna calismasin); dil modeli islerinde cevap
 # beklenir ama SONUCU YAZILMAZ. Kolon ozetinin kendi durdurmasi vardir (ozet_durdur): ayni dugme onu cagirir.
 # ---------------------------------------------------------------------------
-IPTAL_TURLERI = ("ozet", "esleme", "profil", "iliski", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
-_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "iliski": "ozet", "yorum": "ozet", "tema": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
+IPTAL_TURLERI = ("ozet", "esleme", "profil", "iliski", "kapsam", "sade", "ornek", "oneri", "yorum", "tema", "denetim")       # (denetim: iskelet / birlestirme adimi; tablo yerine isin anahtari)
+_IPTAL_SPARK = {"esleme": "ozet", "profil": "ozet", "iliski": "ozet", "kapsam": "ozet", "yorum": "ozet", "tema": "ozet", "sade": "ornek", "ornek": "ornek"}       # is turu -> Dataiku isinin adi
 IPTAL_YOKLAMA_SN = 5.0
 IPTAL_YOKLAMA_EN_COK = 24      # (Dataiku isi henuz baslamadiysa: baslayinca durdurulsun diye bu kadar kez yoklanir)
 
@@ -4990,6 +5123,8 @@ def alan(durum):
                                            "ekler": soy.get(ad, bos_soy)["ekler"], "yeni": soy.get(ad, bos_soy)["yeni"],
                                            # (her kaynak tablo bir satir: ne alindi, nasil suzuldu, kac satir cikti; nasil_olustu)
                                            "nasil": soy.get(ad, bos_soy).get("nasil"),
+                                           # (kolon alinan oteki tablolarin kapsami: sayim isinin durumu; kapsam_baslat)
+                                           "kapsam_is": _is_durumu(klasor, ad, "kapsam"),
                                            "ozet_kimlik": list(t["sade_kaynak"].get("ozet_kimlik") or [])} if isinstance(t.get("sade_kaynak"), dict) else None),
                           "kenarda": bool(t.get("kenarda")), "kenar_yerine": str(t.get("kenar_yerine") or ""),
                           # KIMLIK ICI PROFIL: tekil kimlik icin sabit / degisen kolonlar ve kimlik basina satir (kimlik_profil.alan)
@@ -5033,7 +5168,8 @@ def alan(durum):
             "calisan": ((isk["is"] or {}).get("durum") == "calisiyor" or bir["calisan"]
                         or any((t[i] or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("oneri_is", "ozet_is", "yorum_is", "tema_is", "iliski_is")) or any(((t.get("ornek_veri") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
                         or any(((t.get(i) or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_ for i in ("sade", "profil"))
-                        or any((((t.get("hedef_ek") or {}).get("esleme") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_))}
+                        or any((((t.get("hedef_ek") or {}).get("esleme") or {}).get("is") or {}).get("durum") == "calisiyor" for t in tablolar_)
+                        or any((((t.get("sade_kaynak") or {}).get("kapsam_is")) or {}).get("durum") == "calisiyor" for t in tablolar_))}
 
 
 def islem(durum, ad, govde):
@@ -5173,6 +5309,9 @@ def islem(durum, ad, govde):
         hedef_ek_kaydet(durum, tablo, govde.get("hedef_ek"), govde.get("rol") or "hedef")      # (govde["tablo"] bu tablodur; tanim ayri alanda gelir; rol: hangi rolun kolonu)
     elif ad == "hedef_ek_sil":
         hedef_ek_sil(durum, tablo)
+    elif ad == "kapsam_say":
+        # OTEKI TABLOLARIN KAPSAMI: uretilen tabloya kolon alinan tablolarin satirlarindan kaci bu tabloda yer aldi (Spark isi)
+        kapsam_baslat(durum, tablo)
     elif ad == "hedef_esleme":
         # ESLESME DENETIMI: ortak kolonlarin her birlesimi icin oteki tabloda tekil mi, kac satir eslesiyor (Spark isi)
         hedef_esleme_baslat(durum, tablo, govde.get("oteki"), tam=("tam" not in govde) or bool(govde.get("tam")), ek=govde.get("ek"))     # (varsayilan: tablonun TAMAMI)

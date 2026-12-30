@@ -493,6 +493,11 @@ def recete_calistir():
                     kapali = False
                 sonuc["adim_sayim"] = adim_sayim.is_sayimi(kaynak_df, sira, digerler, turet, filtre, sonuc["satir"], bool(istek.get("tekrar")),
                                                            ozet_var(ozet), kapali)
+            kapsam = istek.get("kapsam") if isinstance(istek.get("kapsam"), list) else None
+            if kapsam:
+                # OTEKI TABLOLARIN KAPSAMI (duzenleme.kapsam_say): kolon alinan her tablonun satirlarindan kacinin eslesme degeri
+                # YAZILAN tabloda geciyor (tablo yazildiktan sonra, yalniz eslesme kolonlari okunur; hata vermez)
+                sonuc["ek_kapsam"] = duzenleme.kapsam_say(yazilan, kapsam, digerler)
         elif kimlikli:
             hedef_df = dkuspark.get_dataframe(sql, dataiku.Dataset(hedef_girdi[0])) if hedef_girdi else None
             ornek, rapor, onbellek = kimlik_ornegi(df, [str(k) for k in istek["kimlik"]], [str(t) for t in istek.get("taraflar") or []],

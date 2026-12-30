@@ -1739,6 +1739,36 @@ def _esleme_recetesi(sql, df, diger, istek, klasor, veri_ad, kosu, baslangic, t0
         raise RuntimeError(sonuc["hata"])
 
 
+# ===========================================================================
+# OTEKI TABLONUN KAPSAMI (kaynak_sayfa.kapsam_*; duzenleme.spark_kapsam): URETILEN tabloya kolon alinan her oteki tablonun
+# satirlarindan kacinin eslesme degeri uretilen tabloda geciyor. Tablo YENIDEN YAZILMAZ: yalniz eslesme kolonlari okunur.
+# ===========================================================================
+KAPSAM_DOSYA = "ek_kapsam.json"
+
+
+def kapsam_yolu(veri_seti):
+    return "/%s/%s" % (veri_seti, KAPSAM_DOSYA)
+
+
+def _kapsam_recetesi(df, istek, klasor, veri_ad, kosu, baslangic, t0, digerler=None):
+    """Recipe'in «kapsam» modu: ozet hesaplanmaz. istek["ekler"]: [{"tablo", "ciftler"}]; sonuc kapsam_yolu'na yazilir."""
+    from fe_agent import duzenleme
+    sonuc = {"kosu_id": kosu, "_baslangic": baslangic}
+    try:
+        ekler = [e for e in (istek.get("ekler") or []) if isinstance(e, dict) and e.get("tablo")]
+        if not ekler:
+            raise RuntimeError("Sayılacak eşleşme yok.")
+        sonuc.update(duzenleme.kapsam_say(df, ekler, digerler))
+    except Exception as e:      # pylint: disable=broad-except
+        import traceback
+        sonuc["hata"] = hata_metni(e)
+        sonuc["iz"] = traceback.format_exc()[-3000:]
+    sonuc.update({"gecen": round(time.time() - t0, 1), "_bitis": datetime.datetime.now().isoformat()})
+    klasor.upload_stream(kapsam_yolu(veri_ad), json.dumps(sonuc, ensure_ascii=False, default=str).encode("utf-8"))
+    if sonuc.get("hata"):
+        raise RuntimeError(sonuc["hata"])
+
+
 def recete_calistir():
     """PySpark recipe'inin tek satiri. Girdi: ozeti cikarilacak veri seti. Cikti: AMP_OZET klasoru
     (sonuc /<veri_seti>/ozet.json'a yazilir). istek["mod"] == "profil" ise ozet DEGIL kimlik ici profil hesaplanir."""
@@ -1783,6 +1813,10 @@ def recete_calistir():
                  or [g for g in girdiler if g != tam_ad])[0]
         _esleme_recetesi(sql_, dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), dkuspark.get_dataframe(sql_, dataiku.Dataset(oteki)), istek, klasor, veri_ad, kosu, baslangic, t0,
                          digerler)
+        return
+    if eslesir and istek.get("mod") == "kapsam":        # (oteki tablolarin uretilen tablodaki kapsami; ozete DOKUNULMAZ)
+        sql_ = SQLContext(SparkContext.getOrCreate())
+        _kapsam_recetesi(dkuspark.get_dataframe(sql_, dataiku.Dataset(tam_ad)), istek, klasor, veri_ad, kosu, baslangic, t0, digerler)
         return
     if eslesir and istek.get("mod") == "profil":        # (ozetin ilerleme / sonuc dosyalarina DOKUNULMAZ)
         sql_ = SQLContext(SparkContext.getOrCreate())

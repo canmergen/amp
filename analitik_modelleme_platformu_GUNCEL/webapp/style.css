@@ -9161,5 +9161,8 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-konu-tablo .kts-konu-cipler { margin: 0; justify-content: center; }
 .dg-tablo.kts-konu-tablo .kts-konu-cip.kts-konu-kok:disabled { opacity: 1; }
 .dg-tablo.kts-konu-tablo.kts-konu-eski td.kts-konu-sayi { color: var(--metin-soluk); }
+/* «NASIL OLUŞTU»: kolon alınan öteki tablonun satırında sayım yokken iki hücre birleşir (çip + «Say» ya da «İptal», ortada) */
+.kts-nasil-say { display: flex; align-items: center; justify-content: center; gap: var(--b-2); flex-wrap: wrap; }
+.kts-nasil-say > .dg-toplu-btn { flex: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s93124877e3; }
+:root { --amp-stil-surum: s19b26e33fa; }

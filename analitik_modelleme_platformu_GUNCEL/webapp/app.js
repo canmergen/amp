@@ -29912,7 +29912,9 @@ function kaynakSayfasiAc(alan, kart) {
                 }
             }
             { /* kenar satırı: bu tablo sade tabloysa kaynağı; kaynak tabloysa kenarda mı (düğmeyle değişir) */
-                const sk_ = t.sade_kaynak, sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : "", t.kenar_yerine || ""]);
+                /* (sk_ içinde kapsam_is de var: sayım işi başlayınca / bitince satır yeniden çizilir; süre yazılmadığı için iş sürerken çizim yinelenmez) */
+                const sk_ = t.sade_kaynak ? Object.assign({}, t.sade_kaynak, { kapsam_is: t.sade_kaynak.kapsam_is ? { durum: t.sade_kaynak.kapsam_is.durum, hata: t.sade_kaynak.kapsam_is.hata, asama: t.sade_kaynak.kapsam_is.asama } : null }) : t.sade_kaynak;
+                const sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : "", t.kenar_yerine || ""]);
                 if (k.kenarImza !== kImza) {
                     k.kenarImza = kImza;
                     k.kenar.textContent = "";
@@ -29924,7 +29926,9 @@ function kaynakSayfasiAc(alan, kart) {
                         if (ns_ && (ns_.satirlar || []).length) {
                             /* HER KAYNAK TABLO BİR SATIR: ondan ne alındı, satırlar nasıl süzüldü, kaç satır çıktı (kaynak_sayfa.nasil_olustu).
                                SATIR YALNIZ ANA TABLODAN ÇIKAR: «karşılığı olmayan satırlar çıkarılsın» eşleşmesinde çıkan satırlar ana tablonun
-                               satırlarıdır; sayı ana tablonun satırında yazar, öteki tablonun satırında gri «Uygulanmaz» durur. */
+                               satırlarıdır; sayı ana tablonun satırında yazar. ÖTEKİ tablonun satırında aynı iki kolon TERS YÖNÜ söyler: o
+                               tablonun satırlarından kaçı üretilen tabloda yok, kaçı var (x.kapsam; kaynak_sayfa.kapsam_*). */
+                            const kpIs_ = sk_.kapsam_is || null;
                             const anaAd_ = ((ns_.satirlar.find(x => x.rol === "ana") || {}).tablo) || "ana";
                             const sar_ = elYap("div", "kts-isk-sar kts-nasil-sar"), tb_ = elYap("table", "dg-tablo kts-oneri-tablo kts-nasil-tablo"), th_ = elYap("thead"), hr_ = elYap("tr"), gv_ = elYap("tbody");
                             ["Kaynak Tablo", "Alınan Kolonlar", "Filtre ve Eşleşme", "Çıkan Satır", "Kalan Satır"].forEach(b_ => hr_.appendChild(elYap("th", "", b_)));
@@ -29954,17 +29958,49 @@ function kaynakSayfasiAc(alan, kart) {
                                     if (x.duzelt) alt_(tdF, "Tutar katsayıyla " + (x.duzelt.islem === "carp" ? "çarpıldı" : "bölündü") + ". " + ({ ayni: "Katsayısı bulunamayan satırda tutar olduğu gibi", onceki: "Tarihin katsayısı yoksa en yakın önceki tarihin katsayısı" }[x.duzelt.yoksa] || "Katsayısı bulunamayan satırda yeni kolon boş"));
                                     else alt_(tdF, x.yalniz_eslesen ? "Karşılığı olmayan satırlar " + anaAd_ + " tablosundan çıkarıldı" : "Karşılığı olmayan satırda alınan kolonlar boş");
                                 }
-                                /* ÇIKAN ve KALAN: yalnız ana tablonun satırında (kalan = tablonun satırı − çıkan). Öteki tablodan satır çıkmaz. */
-                                const yok_ = (td_, sinif) => { const c_ = elYap("span", "kts-cip gri " + sinif, "Uygulanmaz"); c_.title = "Bu tablodan yalnız kolon alındı, satırı çıkmaz. Eşleşmeyle çıkan satırlar " + anaAd_ + " tablosunun satırlarıdır: Sayı onun satırında yazar"; td_.appendChild(c_); };
+                                /* ÇIKAN ve KALAN. ANA tablonun satırında: çıkan satır ve kalan (= tablonun satırı − çıkan).
+                                   ÖTEKİ tablonun satırında (ondan satır çıkmaz, yalnız kolon alınır): o tablonun satırlarından kaçı ÜRETİLEN
+                                   tabloda yok / var. Sayılmadıysa iki hücre birleşir: gri «Sayılmadı» + «Say» (tablo yeniden yazılmaz);
+                                   iş sürerken «Sayılıyor» + «İptal». Tutar düzeltmenin katsayı tablosunda sayım yoktur. */
                                 const sayilmadi_ = td_ => { const c_ = elYap("span", "kts-cip gri", "Sayılmadı"); c_.title = ns_.sayim_neden ? "Adım başına sayım yapılamadı: " + ns_.sayim_neden : "Bu işlemle çıkan satır ayrıca sayılmadı"; td_.appendChild(c_); };
-                                if (x.rol !== "ana") { yok_(tdC, "kts-nasil-uygulanmaz"); yok_(tdK, "kts-nasil-uygulanmaz"); }
-                                else {
+                                let tekHucre_ = false;
+                                if (x.rol !== "ana") {
+                                    const kp_ = x.kapsam || null;
+                                    if (kp_ && kp_.satir != null) {
+                                        tdC.textContent = kp_.bulunmayan ? ftBinlik(kp_.bulunmayan) : "Yok";
+                                        alt_(tdC, kp_.bulunmayan ? "Üretilen tabloda yok" + (kp_.satir ? ": " + ftOran(kp_.bulunmayan / kp_.satir) : "") : "Hepsi üretilen tabloda");
+                                        tdC.title = x.tablo + " tablosunun satırlarından, eşleşme kolonundaki değeri üretilen tabloda hiç geçmeyenler" + (kp_.bos ? ". " + ftBinlik(kp_.bos) + " satırda eşleşme kolonu boş" : "");
+                                        tdK.textContent = ftBinlik(kp_.bulunan);
+                                        alt_(tdK, "Üretilen tabloda var" + (kp_.satir ? ": " + ftOran(kp_.bulunan / kp_.satir) : ""));
+                                        tdK.title = x.tablo + " tablosunun satırlarından, eşleşme kolonundaki değeri üretilen tabloda geçenler";
+                                    } else {
+                                        tekHucre_ = true; tdC.colSpan = 2; tdC.classList.add("kts-nasil-kapsam");
+                                        const kutu_ = elYap("div", "kts-nasil-say");
+                                        if (!x.kapsam_olur) {
+                                            const c_ = elYap("span", "kts-cip gri kts-nasil-uygulanmaz", x.duzelt ? "Yalnız katsayı alındı" : "Yalnız kolon alındı");
+                                            c_.title = "Bu tablodan satır çıkmaz. Eşleşmeyle çıkan satırlar " + anaAd_ + " tablosunun satırlarıdır: Sayı onun satırında yazar";
+                                            kutu_.appendChild(c_);
+                                        } else if (kpIs_ && kpIs_.durum === "calisiyor") {
+                                            kutu_.append(elYap("span", "kts-cip mavi kts-nasil-sayiliyor", "Sayılıyor" + (kpIs_.asama && kpIs_.asama !== "iptal ediliyor" ? ": " + kpIs_.asama : "")), iptalDugme(t.ad, "kapsam", kpIs_));
+                                        } else {
+                                            const hata_ = kpIs_ && kpIs_.durum === "hata" ? kpIs_.hata : "", neden_ = (kp_ && kp_.neden) || "";
+                                            const c_ = elYap("span", "kts-cip gri kts-nasil-sayilmadi", hata_ || neden_ ? "Sayılamadı" : "Sayılmadı");
+                                            c_.title = hata_ || neden_ || (x.tablo + " tablosunun satırlarından kaçının üretilen tabloda yer aldığı sayılmadı");
+                                            const b_ = elYap("button", "dg-toplu-btn kts-nasil-say-btn", "Say"); b_.type = "button";
+                                            b_.title = x.tablo + " tablosunun satırlarından kaçı üretilen tabloda var, kaçı yok: Sayar. Tablo yeniden yazılmaz";
+                                            b_.onclick = () => { b_.disabled = true; istek("kapsam_say", { tablo: t.ad }); };
+                                            kutu_.append(c_, b_);
+                                        }
+                                        tdC.appendChild(kutu_);
+                                    }
+                                } else {
                                     if (x.cikan == null) sayilmadi_(tdC);
                                     else { tdC.textContent = x.cikan ? ftBinlik(x.cikan) : "Yok"; if (x.cikan && x.satir) alt_(tdC, ftOran(x.cikan / x.satir)); }
                                     if (x.cikan == null || x.satir == null) sayilmadi_(tdK);
                                     else { const kl_ = Math.max(0, x.satir - x.cikan); tdK.textContent = ftBinlik(kl_); if (x.cikan && x.satir) alt_(tdK, ftOran(kl_ / x.satir)); }
                                 }
-                                tr_.append(tdT, tdA, tdF, tdC, tdK); gv_.appendChild(tr_);
+                                if (tekHucre_) tr_.append(tdT, tdA, tdF, tdC); else tr_.append(tdT, tdA, tdF, tdC, tdK);
+                                gv_.appendChild(tr_);
                             });
                             th_.appendChild(hr_); tb_.append(th_, gv_); sar_.appendChild(tb_); k.kenar.appendChild(sar_);
                             if (yeni_.length) { const c_ = elYap("span", "kts-cip mavi kts-kenar-yeni", "Kuralla oluşturulan: " + adlar_(yeni_, 8)); c_.title = yeni_.join(", "); k.kenar.appendChild(c_); }
@@ -33515,7 +33551,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s93124877e3", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s19b26e33fa", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41359,5 +41395,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, gonderimSonucu: typeof gonderimSonucu, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtGizle: typeof ntBtGizle, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntBtKur: typeof ntBtKur, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

@@ -8319,3 +8319,18 @@ Amaç: Aday yalnız havale / EFT benzeri (yönü ve karşı tarafı olan) veriye
 - **Sınama** (uydurma veri, yerel Spark). Havale / EFT benzeri tabloda Geniş kapsamın 12.352 değişkeninin hepsinde, alışveriş tablosunda adaydan üretilen 1.948 değişkenin hepsinde Spark SQL = motorun pandas yolu. Yeni ölçüler ayrıca bağımsız hesapla karşılaştırıldı. Çok değişkende sorgu parçalara bölünür (Geniş kapsamda 11 parça), sınama işin kendi birleştirme yolundan yapıldı.
 - **Yapılmayanlar.** Olay türleri arasındaki süre (ör. sepete atmadan satın almaya kaç gün) ayrı değişken olarak üretilmez: Her değer için «en yeni işlem kaç gün önce» ve «en eski işlem kaç gün önce» üretilir, fark model akışında alınır. Oturum içi oranlar model akışının işidir. Ürün başına hedef için kimliğin üye + ürün olması gerekir, bu veri hazırlığıdır.
 - **Canlıda denenmedi.**
+
+
+## Kaynak Tablolar: «Nasıl oluştu»da kolon alınan tablonun kapsamı
+
+Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon alınan öteki tablonun (ör. hedef kitle) satırında iki hücrede gri «Uygulanmaz» yazıyordu ve ters yön hiç bilinmiyordu: O tablodaki her kimlik üretilen tabloda yer aldı mı.
+
+- **Ne sayılır** (`duzenleme.spark_kapsam`, `kapsam_say`). Kolon alınan tablonun satırlarından kaçının eşleşme değeri üretilen tabloda geçiyor, kaçınınki geçmiyor. Eşleşme kolonu boş olan satır «yok» sayılır, sayısı ipucunda ayrıca yazar. Karşılaştırma üretilen tabloyla yapılır: Ana tabloda karşılığı olup sonraki bir filtreyle çıkan kimlik de «yok» sayılır.
+- **Ekranda** (`kaynak_sayfa.nasil_olustu` `kapsam`, `kapsam_olur`; `app.js`). Öteki tablonun satırında «Çıkan Satır» hücresi üretilen tabloda olmayan satırı («Üretilen tabloda yok» ve oranı; hiç yoksa «Yok», «Hepsi üretilen tabloda»), «Kalan Satır» hücresi olan satırı («Üretilen tabloda var» ve oranı) yazar. «Uygulanmaz» yazısı kalktı.
+- **Ne zaman sayılır.** Tablo oluşturulurken işin içinde, tablo yazıldıktan sonra kendiliğinden (`ornek_spark`, istekteki `kapsam`; sonuç `ek_kapsam`). Daha önce oluşturulmuş tabloda iki hücre birleşir, gri «Sayılmadı» ve «Say» düğmesi durur. «Say» tabloyu yeniden yazmaz: Özet tarifinin «kapsam» modu (`ozet_spark._kapsam_recetesi`, `kaynak_sayfa.kapsam_baslat`) yalnız iki tablonun eşleşme kolonlarını okur. İş sürerken «Sayılıyor» ve «İptal»; hata olursa «Sayılamadı» (nedeni ipucunda) ve yine «Say».
+- **Kayıt.** Üretilen tablonun `sade_kaynak["kapsam"]` alanı: `{"satirlar": [{"tablo", "ciftler", "satir", "bulunan", "bulunmayan", "bos", "anahtar", "bulunan_anahtar"} | {"neden"}], "zaman", "sure"}`. Tablo yeniden oluşturulunca yenilenir.
+- **Sayılmayan durumlar.** Tutar düzeltmenin katsayı tablosu (gri «Yalnız katsayı alındı»). Eşleşme kolonu üretilen tabloya alınmadıysa (kolon seçimiyle çıkarıldıysa ya da tablo başka bir anahtarla özetlendiyse) sayılamaz, nedeni yazar.
+- **Spark.** Üretilen tablo önce farklı eşleşme değerlerine indirilir, öteki tablo eşleşme değeri başına satır sayısına. Eşleşme kuralı kolon ekleyen birleştirmeyle aynıdır (`_spark_kosul`). Sayım boyunca yayınlama kapatılır (`spark.sql.autoBroadcastJoinThreshold = -1`, sonra eski değerine döner): Sürücünün yürütücüye bağlanamadığı ortamda yayın için toplanan sonuç çekilemiyor. Sonuç tek satırdır. Python işlevi, `rdd` ve `toPandas` yok.
+- **İptal ve yeniden bağlanma.** İş türü `kapsam` (`IPTAL_TURLERI`, `MOD_ISI_ALANI` `kapsam_kosu`): Arka uç iş sürerken yeniden başlarsa işe yeniden bağlanılır.
+- **Sınama** (uydurma veri, yerel Spark). Sayılar düz Python ile bağımsız hesaplananla aynı: Tip farkı (sayı ve metin), iki kolonlu eşleşme, yinelenen ve boş eşleşme değeri, boş tablo, olmayan kolon. Uçtan uca: İstek, iş, kayıt, «Nasıl oluştu», «Say», hata, iptal.
+- **Canlıda denenmedi.**
