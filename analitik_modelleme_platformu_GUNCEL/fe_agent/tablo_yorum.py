@@ -800,6 +800,50 @@ _GEREKSIZ_DEGIL = re.compile(r"(gereksiz|yarars[ıi]z|faydas[ıi]z) de[ğg]il")
 _ALT_CIZGILI = re.compile(r"(?<![^\W_])[^\W_]+(?:_[^\W_]+)+(?![^\W_])", re.U)
 
 
+# KISMEN DOGRU ILISKI: «aynı değerleri taşır» denmis ama satirlarin bir kisminda tutmuyor. Cumle bunu kendisi soyluyorsa kalir.
+_KISMI = re.compile(r"k[ıi]sm[ıi]|[çc]o[ğg]u|baz[ıi]|y[üu]zde|%|genellikle|genelde|uymayan|hari[çc]|neredeyse|b[üu]y[üu]k oranda|d[ıi][şs][ıi]nda")
+_SIRA_DEGIL = re.compile(r"de[ğg]il|yok(tur)?\b|\w+m[ae]z\b|\w+m[ae]mal[ıi]|m[ıiuü]yor|olmad[ıi]|hata|kontrol|varsa|sorun|incele|[şs][üu]phe|tutars[ıi]z")
+_AYRILMA = r"(?:['’`]?n?[dt][ae]n|\s+\w+(?:[ıiuü]n?[dt][ae]n))\b"            # («X'den», «X tarihinden», «X kolonundan»)
+
+
+def _sira_tersi(cumle, siralar, adlar, ek_kolon=None):
+    """Cumle iki tarihin sirasini TERS yaziyorsa (once olan kolon, sonra olan kolon); degilse None. siralar: [(once, sonra)],
+    KOLONLAR ARASI BULGULAR'in «iki tarih» bulgulari (once <= sonra). ek_kolon: kolon yorumunda yorumun kolonu (adi cumlede
+    gecmese de cumlenin oznesidir)."""
+    gecen_c = _gecen_kolonlar(cumle, adlar)
+    for parca in re.split(r";", cumle):
+        gecen, metin = _gecen_kolonlar(parca, adlar), parca
+        for i, k in enumerate(gecen):           # (uzun ad once: kolon adlari simgeyle degisir, ekleri kalir)
+            metin = re.sub(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(k), "@%d@" % i, metin)
+        k_ = _kucuk(metin)
+        if _SIRA_DEGIL.search(k_):
+            continue
+        baska = re.match(r"\s*@(\d+)@(?:\s+(?:kolonu|tarihi|alan[ıi]))?\s*,", k_)          # («Z, ...»: ozne baska kolon)
+
+        def ozne(k):
+            if k in gecen:
+                return bool(re.search(r"@%d@(?!%s)" % (gecen.index(k), _AYRILMA), k_))
+            return k == ek_kolon and not baska
+
+        def yonlu(k, soz):                      # «k'den sonra» / «k tarihinden önce»
+            return k in gecen and bool(re.search(r"@%d@%s\s+(?:her zaman\s+|hep\s+|daha\s+)?%s(?:d[ıi]r)?\b" % (gecen.index(k), _AYRILMA, soz), k_))
+
+        def yalin(k, soz):                      # «k her zaman önce gelir» (karsilastirilan kolon yazilmamis)
+            fiil = r"\b%s\s+(?:gel|ger[çc]ekle[şs]|ol[uarm]|yap[ıi]l)" % soz
+            if k in gecen:
+                return bool(re.search(r"@%d@(?!%s)[^@]*%s" % (gecen.index(k), _AYRILMA, fiil), k_))
+            return k == ek_kolon and not gecen and bool(re.search(fiil, k_))
+        for once, sonra in siralar:
+            if (yonlu(sonra, "sonra") and ozne(once)) or (yonlu(once, "[öo]nce") and ozne(sonra)):
+                return once, sonra
+            digerleri = set(gecen_c) | ({ek_kolon} if ek_kolon else set())
+            if once in digerleri and yalin(sonra, "[öo]nce") and not any((sonra, x) in siralar for x in digerleri):
+                return once, sonra
+            if sonra in digerleri and yalin(once, "sonra") and not any((x, once) in siralar for x in digerleri):
+                return once, sonra
+    return None
+
+
 def _ad_sade(ad):
     """Ad karsilastirmasi icin: buyuk / kucuk harf ve Turkce i farki gozetilmez (ISLEM_NO = islem_no)."""
     return str(ad).replace(u"İ", "i").replace("I", "i").replace(u"ı", "i").lower()
@@ -815,6 +859,8 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
       a) ILISKI: cumle iki kolon arasinda iliski iddia ediyor (birebir, ayni, kopya, belirler, turetilmis, toplam) ama o
          kolon cifti KOLONLAR ARASI BULGULAR'da o turde yok; bulgu «az satir» (zayif) iken kesin yazilmis; ya da dayanak
          tablonun tamami degilken iliski «tablonun tamaminda / her satirda» diye yazilmis.
+         «Aynı değerleri taşır» denmis ama iki kolon satirlarin bir kisminda farkliysa (cumle bunu soylemiyorsa) atilir;
+         iki tarihin sirasini bulgunun TERSINE yazan cumle de atilir (_sira_tersi).
       b) HUKUM: kolon icin «gereksiz, ise yaramaz, atilabilir, kullanilamaz» denmis. Yalniz kolon ozetinde TEK DEGERLI /
          TAMAMI BOS olan ya da bir bulguda baska kolonla HEPSINDE ayni cikan (kopya) kolon icin soylenebilir; «kullanilamaz
          / kullanilmamali» kisisel veri kolonlari (hassas) icin de.
@@ -829,6 +875,13 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
     kopya = set(k for b in bulgular if _TAM in tur(b) and not b.get("zayif") for k in b["kolonlar"])
     karar_izinli = set(k for k, kod in hukum.items() if kod in ("tek", "bos")) | kopya
     bilinen = _alt_cizgili(girdi) | set(_ad_sade(k) for k in adlar)
+    siralar, sira_tam = [], set()
+    for b in bulgular:
+        if b.get("tur") == "tarih_sirasi" and len(b.get("kolonlar") or []) == 2 and not b.get("zayif"):
+            siralar.append(tuple(b["kolonlar"]))
+            x = kolon_iliski.tam_sayimi(b, iliski)
+            if (x["uyan"] == x["bakilan"]) if x.get("durum") == "sayildi" else b.get("uyan") == b.get("bakilan"):
+                sira_tam.add(tuple(b["kolonlar"]))
     nedenler = []
 
     def neden(metin):
@@ -851,6 +904,10 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
             izinli = karar_izinli if karar else karar_izinli | set(hassas)      # («kullanılmamalı» kisisel veri kolonuna denebilir)
             if not any(k in izinli for k in kol):
                 return neden("%s: kolonun gereksiz olduğuna hükmedilmiş" % (", ".join(kol[:3]) or "kolon adı yok"))
+        # a) tarih sirasi ters yazilmis (sira her satirda tutmuyorsa «bazı satırlarda» diyen cumle kalir)
+        ters = _sira_tersi(c, siralar, adlar, ek_kolon) if "a" in kurallar and siralar else None
+        if ters and (ters in sira_tam or not _KISMI.search(k_)):
+            return neden("%s, %s tarihinden sonra değildir: Önce ya da aynı gündür (tarih sırası ters yazılmış)" % ters)
         # a) iliski iddiasi
         iddia = [(ad, kabul) for ad, desen, kabul in _ILISKI_SOZ if desen.search(k_)] if "a" in kurallar else []
         if iddia and len(kol) >= 2 and not _ILISKI_DEGIL.search(k_):
@@ -859,6 +916,15 @@ def kanit_suz(yorum, kolonlar, iliski, hukum, hassas=(), girdi="", kurallar="abd
             ad = "%s: «%s» denmiş" % (", ".join(kol[:3]), iddia[0][0])
             if not destek:
                 return neden(ad + ", KOLONLAR ARASI BULGULAR'da bu ilişki yok")
+            # «aynı değer»: iki kolonun «aynı» bulgusu varsa ve satirlarin bir kisminda tutmuyorsa kesin yazilamaz. (Ayni cifti
+            # baska turde bir bulgu, or. «belirler», desteklese de deger ayniligi soylenmis sayilmaz.)
+            if any(i_ == "aynı" for i_, _l in iddia) and not _KISMI.search(k_):
+                ayni = [b for b in destek if tur(b) & {"ayni", "ikisinden_biri", "tarihten"}]
+                sayi = [(b, kolon_iliski.tam_sayimi(b, iliski)) for b in ayni if b.get("tur") == "ayni"]
+                sayi = [(b, x if x.get("durum") == "sayildi" else b) for b, x in sayi]
+                if sayi and len(sayi) == len(ayni) and all(x["uyan"] < x["bakilan"] for _b, x in sayi):
+                    return neden("%s: Aynı değer satırların yalnız bir kısmında (%s satırın %s satırında). Cümlede «bir kısmında» ya da «çoğunda» denmeli"
+                                 % (" ve ".join(sayi[0][0]["kolonlar"]), _binlik(sayi[0][1]["bakilan"]), _binlik(sayi[0][1]["uyan"])))
             if all(b.get("zayif") for b in destek) and not _YUMUSAK.search(k_):
                 return neden(ad + ", bulgu az satıra dayanıyor (kesin yazılamaz)")
             sayim = [kolon_iliski.tam_sayimi(b, iliski) for b in destek]

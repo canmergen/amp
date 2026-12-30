@@ -80,6 +80,14 @@ class Durduruldu(Exception):
 # ===========================================================================
 DIGER_SATIR_EN_COK = 2000000        # «Başka tablodan kolon»: webapp okuma yolunda oteki tablo en cok bu kadar satir
 
+def bos_metin(s):
+    """pandas kolonunda icinde hicbir sey yazmayan metin («» ya da yalniz bosluk) BOS sayilir (Spark ve SQL yoluyla ayni kural)."""
+    import pandas as pd
+    if not (s.dtype == object or pd.api.types.is_string_dtype(s)):
+        return s
+    return s.mask(s.map(lambda v: isinstance(v, str) and not v.strip(" ")).fillna(False).astype(bool))
+
+
 def tur_bul(s):
     """Kolonun turu dolu degerlerinden: "sayısal" / "tarih" / "metin"; dolu deger yoksa None."""
     import pandas as pd
@@ -460,6 +468,7 @@ class _Kolon(object):
     def ekle(self, s, rng):
         import numpy as np
         import pandas as pd
+        s = bos_metin(s)
         dolu = s.dropna()
         if not len(dolu):
             return
@@ -615,6 +624,14 @@ def okuma_ozet(parcalar, ipuclari=None, ilerleme=None, dur=None):
 # ===========================================================================
 # VERITABANI YOLU
 # ===========================================================================
+def _dolu_sql(tip, k, ham):
+    """Metin kolonunun, icinde hicbir sey yazmayan degerleri («» ya da yalniz bosluk) BOS sayan SQL ifadesi; oteki turlerde
+    kolonun kendisi. Oracle'da '' zaten bostur (<> '' karsilastirmasi hicbir satiri tutmaz): orada IS NOT NULL sorulur."""
+    if ham.get("tur") != "metin":
+        return k
+    return "CASE WHEN LTRIM(RTRIM(%s)) %s THEN %s END" % (k, "IS NOT NULL" if tip == "Oracle" else "<> ''", k)
+
+
 def _ifadeler(tip, k, ham):
     """Kolonun temel olcu ifadeleri (sonuclari _isle ayni sirayla okur)."""
     uz = "LEN" if tip in _UST else "CHAR_LENGTH" if tip in ("Teradata", "MySQL") else "LENGTH"
@@ -627,6 +644,7 @@ def _ifadeler(tip, k, ham):
     if tur == "tarih":
         return ["COUNT(%s)" % k, "MIN(%s)" % k, "MAX(%s)" % k]
     if tur == "metin":
+        k = _dolu_sql(tip, k, ham)
         u = "%s(%s)" % (uz, k)
         ifade = ["COUNT(%s)" % k, "MIN(%s)" % u, "AVG(%s * 1.0)" % u, "MAX(%s)" % u,
                  "AVG((%s - COALESCE(%s(REPLACE(%s, ' ', '')), 0) + 1) * 1.0)" % (u, uz, k)]
@@ -730,7 +748,7 @@ def sql_ozet(calistir, tip, hedef, ornek, ilerleme=None, dur=None, ipuclari=None
     sira = [str(c) for c in ornek.columns]
     hamlar, guvenli = {}, []
     for c in ornek.columns:
-        ad, s = str(c), ornek[c]
+        ad, s = str(c), bos_metin(ornek[c])
         tur = (ipuclari or {}).get(ad) or tur_bul(s)
         pii_ad, pii_deger = _pii(ad, s)
         hamlar[ad] = {"tur": tur, "n": 0, "tekil": None, "pii_ad": pii_ad, "pii_deger": pii_deger, "sayim": None,
@@ -748,7 +766,7 @@ def sql_ozet(calistir, tip, hedef, ornek, ilerleme=None, dur=None, ipuclari=None
     for k in bilinmeyen:
         for sql in adim_birlestirme._ilk_satir_sqlleri(tip, "SELECT %s AS A0 FROM %s WHERE %s IS NOT NULL" % (k, hedef, k), 200):
             try:
-                s = pd.Series([r[0] for r in sor(sql)])
+                s = bos_metin(pd.Series([r[0] for r in sor(sql)]))
             except Durduruldu:
                 raise
             except Exception:   # pylint: disable=broad-except
@@ -759,7 +777,7 @@ def sql_ozet(calistir, tip, hedef, ornek, ilerleme=None, dur=None, ipuclari=None
     _temel(sor, tip, hedef, [k for k in bilinmeyen if hamlar[k]["tur"] is not None], hamlar)
     dolu = [k for k in guvenli if hamlar[k]["n"]]
     ilerleme("farklı değer sayıları")
-    ogeler = [(k, ["COUNT(DISTINCT %s)" % k]) for k in dolu]
+    ogeler = [(k, ["COUNT(DISTINCT %s)" % _dolu_sql(tip, k, hamlar[k])]) for k in dolu]
     for i, parti in enumerate(_partiler(ogeler, adet_siniri=TEKIL_PARTI)):
         ilerleme("farklı değer sayıları (%d / %d kolon)" % (min(len(dolu), (i + 1) * TEKIL_PARTI), len(dolu)))
         for k, r in _toplu(sor, hedef, parti).items():
@@ -768,7 +786,7 @@ def sql_ozet(calistir, tip, hedef, ornek, ilerleme=None, dur=None, ipuclari=None
     for i, k in enumerate(adaylar):
         ilerleme("kategorik kolonların değerleri (%d / %d kolon)" % (i + 1, len(adaylar)))
         try:
-            satirlar = sor("SELECT %s AS A0, COUNT(*) AS A1 FROM %s WHERE %s IS NOT NULL GROUP BY %s" % (k, hedef, k, k))
+            satirlar = sor("SELECT %s AS A0, COUNT(*) AS A1 FROM %s WHERE %s IS NOT NULL GROUP BY %s" % (k, hedef, _dolu_sql(tip, k, hamlar[k]), k))
         except Durduruldu:
             raise
         except Exception:       # pylint: disable=broad-except

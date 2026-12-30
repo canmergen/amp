@@ -166,6 +166,17 @@ def hata_metni(e, en_cok=HATA_EN_UZUN):
     return ("Kök neden: %s | İlk hata: %s" % (" <- ".join(x[:350] for x in reversed(neden[-2:])), bas))[:en_cok]
 
 
+def bos_metin(veri):
+    """METIN kolonlarinda icinde hicbir sey yazmayan deger («» ya da yalniz bosluk) BOS (null) sayilir: bos orani, farkli deger
+    sayisi, dagilim ve uzunluklar bos hucreyi deger gibi saymaz. Yalniz ozetin okudugu goruntu; tablo degismez."""
+    from pyspark.sql import functions as F
+    from pyspark.sql import types as T
+    metin = set(f.name for f in veri.schema.fields if isinstance(f.dataType, T.StringType))
+    if not metin:
+        return veri
+    return veri.select(*[F.when(F.trim(_kolon(c)) != "", _kolon(c)).alias(c) if c in metin else _kolon(c) for c in veri.columns])
+
+
 def _dolu(ad):
     """Sayi kolonunun gecerli degeri (NaN bos sayilir)."""
     from pyspark.sql import functions as F
@@ -579,7 +590,8 @@ def _dosya_olculeri(df, dosyalar, es_zamanli=ES_ZAMANLI, ilerle=None):
         r = sor([F.count(_kolon(d)).alias("k%d_n" % i) for i, _ad, d in kolonlar])
         olcu = {ad: {"n": int(r["k%d_n" % i] or 0)} for i, ad, _d in kolonlar}
         for _i, ad, d in kolonlar:
-            if tip[d] in DOSYA_NAN_TIPLERI:
+            # (metin: dosya bilgisi ici bos metni («») dolu sayar, bos orani buradan alinmaz)
+            if tip[d] in DOSYA_NAN_TIPLERI or tip[d] in ("StringType", "CharType", "VarcharType"):
                 olcu[ad]["nan"] = True
         if ilerle:
             ilerle(len(kolonlar))
@@ -763,7 +775,7 @@ def _spark_ozet(df, kategori_tekil=250, kisisel=(), bildir=None, kimlik_esik=KIM
         return veri if kosul is None else veri.where(kosul)
 
     def sec(veri):
-        return veri if len(ozet_kolon) == len(veri.columns) else veri.select(*[_kolon(c) for c in ozet_kolon])
+        return bos_metin(veri if len(ozet_kolon) == len(veri.columns) else veri.select(*[_kolon(c) for c in ozet_kolon]))
     df = sec(suz(ham_df))
     alanlar = [(str(f.name), _tur(f.dataType)) for f in df.schema.fields]
     kilit = threading.Lock()
