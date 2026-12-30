@@ -29912,9 +29912,13 @@ function kaynakSayfasiAc(alan, kart) {
                 }
             }
             { /* kenar satırı: bu tablo sade tabloysa kaynağı; kaynak tabloysa kenarda mı (düğmeyle değişir) */
-                /* (sk_ içinde kapsam_is de var: sayım işi başlayınca / bitince satır yeniden çizilir; süre yazılmadığı için iş sürerken çizim yinelenmez) */
+                /* (sk_ içinde kapsam_is de var: sayım işi başlayınca / bitince satır yeniden çizilir. Geçen süre imzada YOKTUR: iş sürerken
+                   satır yeniden kurulmaz, yalnız «Sayılıyor» çipinin yazısı yerinde yenilenir; «İptal» düğmesi tıklanırken kaybolmaz) */
+                const kpHam_ = (t.sade_kaynak || {}).kapsam_is || null;
+                const sayiliyorMetni = () => "Sayılıyor" + (kpHam_ && kpHam_.asama && kpHam_.asama !== "iptal ediliyor" ? " (" + kpHam_.asama + ")" : "") + (kpHam_ && kpHam_.sure != null ? ": " + sureYaz(kpHam_.sure) : "");
                 const sk_ = t.sade_kaynak ? Object.assign({}, t.sade_kaynak, { kapsam_is: t.sade_kaynak.kapsam_is ? { durum: t.sade_kaynak.kapsam_is.durum, hata: t.sade_kaynak.kapsam_is.hata, asama: t.sade_kaynak.kapsam_is.asama } : null }) : t.sade_kaynak;
                 const sv_ = (t.sade || {}).son, kImza = JSON.stringify([sk_ || 0, !!t.kenarda, sv_ ? sv_.ad : "", t.kenar_yerine || ""]);
+                if (k.kenarImza === kImza && kpHam_ && kpHam_.durum === "calisiyor") k.kenar.querySelectorAll(".kts-nasil-sayiliyor").forEach(c_ => { c_.textContent = sayiliyorMetni(); });
                 if (k.kenarImza !== kImza) {
                     k.kenarImza = kImza;
                     k.kenar.textContent = "";
@@ -29981,7 +29985,7 @@ function kaynakSayfasiAc(alan, kart) {
                                             c_.title = "Bu tablodan satır çıkmaz. Eşleşmeyle çıkan satırlar " + anaAd_ + " tablosunun satırlarıdır: Sayı onun satırında yazar";
                                             kutu_.appendChild(c_);
                                         } else if (kpIs_ && kpIs_.durum === "calisiyor") {
-                                            kutu_.append(elYap("span", "kts-cip mavi kts-nasil-sayiliyor", "Sayılıyor" + (kpIs_.asama && kpIs_.asama !== "iptal ediliyor" ? ": " + kpIs_.asama : "")), iptalDugme(t.ad, "kapsam", kpIs_));
+                                            kutu_.append(elYap("span", "kts-cip mavi kts-nasil-sayiliyor", sayiliyorMetni()), iptalDugme(t.ad, "kapsam", kpIs_));
                                         } else {
                                             const hata_ = kpIs_ && kpIs_.durum === "hata" ? kpIs_.hata : "", neden_ = (kp_ && kp_.neden) || "";
                                             const c_ = elYap("span", "kts-cip gri kts-nasil-sayilmadi", hata_ || neden_ ? "Sayılamadı" : "Sayılmadı");
