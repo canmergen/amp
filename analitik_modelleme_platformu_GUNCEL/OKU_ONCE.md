@@ -8359,3 +8359,10 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 - **Kod kolonları.** Sayı tipinde tutulan ama adı kod / numara olduğunu gösteren kolon (banka kodu, şube kodu gibi) büyüklük değildir. Kolon Özeti'nde «Sayısal Kolonlar» yerine yeni «Kod Kolonları» grubunda görünür (boş oranı, toplam değer, tekil değer, en küçük, en büyük). Kırılımlar'da «Sayı Kolonu» olarak sunulmaz. Dil modeline ortalaması, medyanı ve yüzdelikleri gitmez.
 - **Yeniden hesap gerekmez.** Kolon özeti ve kayıtlı kırılım olduğu gibi kullanılır. Kayıtlı kırılımdaki kod kolonları okunurken atılır, tablo yeniden taranmaz. Yorumun yeni kurallarla yazılması için «Dil Modeline Yorumlat»a bir kez basmak yeter.
 - **Dosyalar.** `fe_agent/tablo_yorum.py`, `fe_agent/kaynak_sayfa.py`, `fe_agent/ozet_aday.py`, `fe_agent/llm.py`, `webapp/app.js`.
+
+## Değişken önerisi ve kod yazma ajanı (Dataiku Code Agent)
+
+- **Dosya.** `deneme.py`. Tamamı Code Agent ekranındaki kod kutusuna yapıştırılır.
+- **Ne yapar.** Klasördeki değişken sözlüğünü okur. Sohbette yazılan isteğe göre dil modeli yeni değişkenler önerir (ad, formül, açıklama). Kod her öneriyi denetler. Geçenler için üretim kodunu kod yazar (pandas ve Spark SQL).
+- **Ne yazar.** Aynı klasöre `<sözlük adı>_guncel.<uzantı>` (güncel sözlük) ve `<sözlük adı>_uretim_kodu.py`. Asıl sözlük dosyası değişmez.
+- **Ayarlar.** Dosyanın başındaki `KLASOR`, `DOSYA`, `HEDEF_KOLON`. Boş bırakılırsa adında «sozluk» geçen dosya aranır. Sohbette `dosya: KLASOR/ad.xlsx` yazmak da yeter.
