@@ -3013,6 +3013,29 @@ def kaynak_islem_endpoint():
         return jsonify(_hata_govdesi("kaynak_islem", e, "Kaynak tablolar sayfası işlemi tamamlanamadı."))
 
 
+@app.route("/yorum_excel", methods=["POST"])
+def yorum_excel_endpoint():
+    """«Dil Modelinin Yorumu» blogunu .xlsx olarak indirir (fe_agent/tablo_yorum.excel). Govde: {oturum_id, tablo}. Hicbir kayit
+    degismez. Hata halinde duz metin doner (bkz. /degisken_excel)."""
+    from fe_agent.akis_durum import AdimHatasi
+    try:
+        istek = request.get_json(force=True) or {}
+        anahtar = _oturum_anahtari(_calisma_id(istek))
+        durum = _durum_al(anahtar)
+        durum.setdefault("_oturum_id", anahtar)
+        from fe_agent import tablo_yorum
+        veri = tablo_yorum.excel(durum, str(istek.get("tablo") or ""))
+    except CalismaErisimYok as e:
+        return Response(str(e), status=403, mimetype="text/plain; charset=utf-8")
+    except AdimHatasi as e:
+        return Response(str(e), status=409, mimetype="text/plain; charset=utf-8")
+    except Exception as e:
+        kod = _hata_kaydet("yorum_excel", e)
+        return Response("Yorum Excel olarak oluşturulamadı (hata kodu: %s)." % kod, status=500, mimetype="text/plain; charset=utf-8")
+    return Response(veri, mimetype=XLSX_MIME, headers={
+        "Content-Disposition": 'attachment; filename="tablo_yorumu.xlsx"', "Cache-Control": "no-store"})
+
+
 @app.route("/gosterge_islem", methods=["POST"])
 def gosterge_islem_endpoint():
     """GOSTERGE PANELI (fe_agent/gosterge.py): panolarin listesi, acilmasi, olusturulmasi, kaydi (kartlarin sirasi ve

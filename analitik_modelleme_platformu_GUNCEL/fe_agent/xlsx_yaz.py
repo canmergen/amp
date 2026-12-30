@@ -269,10 +269,10 @@ def tablo_xlsx(kolonlar, satirlar, sayfa_adi="Sayfa1", yuzde_sutunlari=()):
 
 
 def sayfalar_xlsx(sayfalar):
-    """Cok sayfali .xlsx. sayfalar: [(sayfa_adi, kolonlar, satirlar)].
+    """Cok sayfali .xlsx. sayfalar: [(sayfa_adi, kolonlar, satirlar)]; istege bagli dorduncu oge: yuzde bicimli sutunlarin siralari.
     Her sayfa tablo_xlsx'teki gibi (sabit baslik, suzgec, genislik)."""
-    sayfalar = [(s[0], list(s[1] or []), [list(r) for r in (s[2] or [])])
-                for s in (sayfalar or [])] or [("Sayfa1", [], [])]
+    sayfalar = [(s[0], list(s[1] or []), [list(r) for r in (s[2] or [])], set(s[3]) if len(s) > 3 else set())
+                for s in (sayfalar or [])] or [("Sayfa1", [], [], set())]
     n = len(sayfalar)
     turler = ICERIK_TURLERI.replace(
         '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/'
@@ -306,6 +306,6 @@ def sayfalar_xlsx(sayfalar):
         z.writestr("xl/workbook.xml", kitap)
         z.writestr("xl/_rels/workbook.xml.rels", iliski)
         z.writestr("xl/styles.xml", STILLER)
-        for i, (_ad, kolonlar, satirlar) in enumerate(sayfalar):
-            z.writestr("xl/worksheets/sheet%d.xml" % (i + 1), _sayfa(kolonlar, satirlar, set()))
+        for i, (_ad, kolonlar, satirlar, yuzde) in enumerate(sayfalar):
+            z.writestr("xl/worksheets/sheet%d.xml" % (i + 1), _sayfa(kolonlar, satirlar, yuzde))
     return tampon.getvalue()

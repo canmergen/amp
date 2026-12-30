@@ -1934,3 +1934,120 @@ def _alan_kaydi(t):
              "kirilim": float(y.get("kirilim") or 0), "sayim_hata": str(y.get("sayim_hata") or ""),
              "iliski": _canli_iliski(t, y.get("iliski"))}
             for y in (t.get("yorumlar") or [])[-YORUM_EN_COK:] if isinstance(y, dict)]
+
+
+# ---------------------------------------------------------------------------
+# EXCEL: «Dil Modelinin Yorumu» blogunun ekrandaki hali (kullanicinin duzeltmeleri islenmis; cikardiklari yok).
+# ---------------------------------------------------------------------------
+EXCEL_BOLUM = (("iliskiler", "Kolonlar Arası İlişkiler"), ("hassas", "Hassas Bilgiler"), ("kalite", "Veri Kalitesi"),
+               ("uretilebilir", "Modele Girecek Veri İçin Üretilebilecekler"))
+
+
+def _excel_sayi(v):
+    """Yazili sayi («1.234,5») -> sayi (Excel'de toplanabilsin); sayi degilse metnin kendisi, bossa None."""
+    if v is None or v == "" or isinstance(v, (int, float)):
+        return None if v == "" else v
+    m = str(v).strip()
+    if re.fullmatch(r"-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?", m):
+        return float(m.replace(".", "").replace(",", "."))
+    return m
+
+
+def excel_sayfalari(durum, tablo):
+    """Son yorumun Excel sayfalari: [(ad, kolonlar, satirlar, yuzde sutunlari)]. Sayfalar: Kolonlar (tip, degerler, yorum), Kolon
+    Değerleri (kategorik kolonlarin degerleri satir satir), Yorum (ozet ve maddeler), Bulgular, Kırılımlar. Ekranda gosterilmeyen
+    hicbir sey yazilmaz: kisisel veri / kimlik kolonunun degerleri «Paylaşılmaz» kalir. Yorum yoksa AdimHatasi."""
+    from fe_agent import kaynak_sayfa as ks
+    from fe_agent.akis_durum import AdimHatasi
+    klasor = ks._klasor(durum)
+    t = ks._tablo(ks._oku(klasor), tablo)
+    liste = alan_kaydi(t, klasor, tablo)
+    if not liste:
+        raise AdimHatasi("İndirilecek yorum yok. Önce «Dil Modeline Yorumlat» deyin.")
+    y = liste[-1]
+    yr, elle, deger = y["yorum"], y["elle"], y.get("deger") or {}
+    tipler = dict((r["ad"], r.get("tip") or {}) for r in ks.kolonlar(durum, tablo))
+    asil = dict((o["ad"], o.get("yorum") or "") for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad"))
+    kolonlar = list(y.get("kolon_tum") or []) or list(asil)
+    duzelt = elle.get("kolon") if isinstance(elle.get("kolon"), dict) else {}
+    s_kolon, s_deger = [], []
+    for ad in kolonlar:
+        d, tip = deger.get(ad) or {}, tipler.get(ad) or {}
+        if d.get("gizli"):
+            metin = "Paylaşılmaz"
+        elif d.get("degerler"):
+            metin = " · ".join(str(x[0]) for x in d["degerler"]) + (" · %s değer daha" % _binlik(d["kalan"]) if d.get("kalan") else "")
+            s_deger += [[ad, x[0], x[1], x[2]] for x in d["degerler"]]
+        elif d.get("olcu"):
+            metin = " · ".join("%s: %s" % (a, v) for a, v in d["olcu"])
+        elif len(d.get("aralik") or []) == 2:
+            metin = "%s ile %s arası" % tuple(d["aralik"])
+        else:
+            metin = "Yok"
+        yorum = duzelt.get(ad) or asil.get(ad) or ""
+        s_kolon.append([ad, tip.get("basit") or "Yok", tip.get("detay") or "Yok", metin, yorum or "Yok",
+                        "Elle düzenlendi" if duzelt.get(ad) else "Dil modeli" if yorum else "Yok"])
+
+    desen = [(ad, re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(ad))) for ad in kolonlar]
+    s_yorum, anilan = [], set()
+    ozet = elle["ozet"] if isinstance(elle.get("ozet"), str) else yr.get("ozet") or ""
+    if ozet:
+        s_yorum.append(["Özet", "Tablo", ozet, "Elle düzenlendi" if isinstance(elle.get("ozet"), str) else "Dil modeli"])
+    hassas = y.get("hassas") or {}
+    for anahtar, baslik in EXCEL_BOLUM:
+        eb = elle.get(anahtar) if isinstance(elle.get(anahtar), dict) else {}
+        for i, m in enumerate(yr.get(anahtar) or []):
+            elle_mi = isinstance(eb.get(str(i)), str)
+            m = eb[str(i)] if elle_mi else str(m)
+            if not m:               # (kullanici cikardi)
+                continue
+            gecen = [ad for ad, ds in desen if ds.search(m)]
+            if anahtar == "hassas":
+                anilan.update(gecen)
+                if m.strip() in gecen and hassas.get(m.strip()):        # (dil modeli yalniz kolon adini yazdi: nedeni kod yazar)
+                    m = hassas[m.strip()]
+            s_yorum.append([baslik, ", ".join(gecen) or "Yok", m, "Elle düzenlendi" if elle_mi else "Dil modeli"])
+        if anahtar == "hassas":
+            s_yorum += [[baslik, ad, neden or "Yok", "Kod"] for ad, neden in hassas.items() if ad not in anilan and ad in kolonlar]
+
+    s_bulgu, il = [], y.get("iliski") or {}
+    for b in il.get("bulgular") or []:
+        tam = b.get("tam") or ({"durum": "sayildi", "bakilan": b.get("bakilan"), "uyan": b.get("uyan")} if il.get("yontem") == "tamami" else {})
+        sayildi = tam.get("durum") == "sayildi"
+        bakilan, uyan = [int((tam if sayildi else b).get(a) or 0) for a in ("bakilan", "uyan")]
+        s_bulgu.append([b.get("ad") or "", b.get("gosterim") or ", ".join(b.get("kolonlar") or []),
+                        "Tablonun tamamı" if sayildi else "Sayılamadı: Seçilen satırlar" if tam.get("durum") == "sayilamadi" else "Seçilen satırlar",
+                        bakilan, uyan, max(0, bakilan - uyan), (float(uyan) / bakilan) if bakilan else None])
+
+    sayfalar = [("Kolonlar", ["Kolon", "Basit Tip", "Detaylı Tip", "Değerler", "Yorum", "Yazan"], s_kolon)]
+    if s_deger:
+        sayfalar.append(("Kolon Değerleri", ["Kolon", "Değer", "Satır", "Pay"], s_deger, (3,)))
+    if s_yorum:
+        sayfalar.append(("Tablo Yorumu", ["Bölüm", "Kolon", "Metin", "Yazan"], s_yorum))
+    if s_bulgu:
+        sayfalar.append(("Bulgular", ["İlişki", "Kolonlar", "Kapsam", "Bakılan Satır", "Uyan Satır", "Uymayan Satır", "Oran"], s_bulgu, (6,)))
+    kr = ks.kirilim_kaydi(klasor, t, tablo)
+    if kr:
+        hedef, olcu = kr.get("hedef") or None, list(kr.get("olcu") or [])
+        basliklar = ["Kırılım Kolonu", "Değer", "Satır", "Pay"] + (["%s = %s Oranı" % (hedef["kolon"], hedef["deger"])] if hedef else [])
+        for k in olcu:
+            basliklar += ["%s %s" % (k, a) for a in ("Dolu Satır", "Toplam", "Ortalama", "En Küçük", "En Büyük")]
+
+        def satir(kolon, ad, n, pay, h, ol):
+            r = [kolon, ad, n, pay] + ([h] if hedef else [])
+            for i in range(len(olcu)):
+                o = list((ol or [])[i] or []) if i < len(ol or []) else []
+                r += [_excel_sayi(v) for v in (o + [None] * 5)[:5]]
+            return r
+        s_kir = [satir("Tablonun tamamı", "Hepsi", kr.get("satir"), 1.0, (hedef or {}).get("oran"), kr.get("toplam"))]
+        for b in kr["boyut"]:
+            s_kir += [satir(b.get("kolon"), "Boş" if d.get("deger") is None else d["deger"], d.get("satir"), d.get("pay"), d.get("hedef"), d.get("olcu"))
+                      for d in b.get("degerler") or []]
+        sayfalar.append(("Kırılımlar", basliklar, s_kir, (3, 4) if hedef else (3,)))
+    return sayfalar
+
+
+def excel(durum, tablo):
+    """Son yorumun .xlsx baytlari (bkz. excel_sayfalari)."""
+    from fe_agent import xlsx_yaz
+    return xlsx_yaz.sayfalar_xlsx(excel_sayfalari(durum, tablo))

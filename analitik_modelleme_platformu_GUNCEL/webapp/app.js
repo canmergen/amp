@@ -2356,14 +2356,16 @@ const EXCEL_SIMGESI =
 const EXCEL_ADLARI = { liste: "degisken_listesi.xlsx",
                        sozluk: "degisken_sozlugu.xlsx",
                        aciklama: "onerilen_sozluk.xlsx",
-                       onizleme: "veri_onizleme.xlsx" };
+                       onizleme: "veri_onizleme.xlsx",
+                       yorum: "tablo_yorumu.xlsx" };
 /* Tür -> uç. Önerilen sözlük kendi ucundan gelir (teyit kapısı yok). */
 const EXCEL_UCLARI = { aciklama: "aciklama_excel",
-                       onizleme: "veri_onizleme_excel" };
+                       onizleme: "veri_onizleme_excel",
+                       yorum: "yorum_excel" };
 
 /* govdeFn verilirse indirme POST: gövde o an ekranda görünen süzülmüş
    hâli taşır, dosyada "Tümü" ve "Filtrelenmiş" iki ayrı sayfa olur. */
-function excelSeridiYap(tur, etiket, ipucu, govdeFn) {
+function excelSeridiYap(tur, etiket, ipucu, govdeFn, dosyaAdi) {
     const el = elYap("div", "excel-serit");
 
     const btn = document.createElement("button");
@@ -2409,7 +2411,7 @@ function excelSeridiYap(tur, etiket, ipucu, govdeFn) {
                 return r.blob();
             })
             .then(veri => {
-                dokDosyaIndir(veri, EXCEL_ADLARI[tur] || "degiskenler.xlsx");
+                dokDosyaIndir(veri, dosyaAdi || EXCEL_ADLARI[tur] || "degiskenler.xlsx");
                 bitir();
             })
             .catch(e => {
@@ -24435,6 +24437,11 @@ function kaynakSayfasiAc(alan, kart) {
             db.title = duzen ? "Düzenlemeyi kapatır" : "Dil modelinin yazdıklarını düzeltin ya da çıkarın; dil modelinin yazdığı saklanır, geri dönebilirsiniz";
             db.onclick = () => { k.yorumDuzen = !k.yorumDuzen; k.yorumImza = ""; yorumCiz(guncelT(), k); };
             bas.appendChild(db);
+            /* EXCEL: bloğun ekrandaki hali (kolonlar ve tipleri, değerler, yorum, bulgular, kırılımlar; düzeltmeler işlenmiş) */
+            const xl = excelSeridiYap("yorum", "Excel İndir", "Düzenlemeyi kapatınca indirebilirsiniz", () => ({ tablo: t.ad }),
+                "yorum_" + String(gorunenAd(t)).replace(/[^A-Za-z0-9_-]+/g, "_") + ".xlsx");
+            xl.ac(!duzen);
+            bas.appendChild(xl.el);
         }
         bas.appendChild(iste_);
         /* DÜZELTME KAYDI: sunucuya yazılır; yerel kayıt da aynı kuralla güncellenir ve YALNIZ o öğe yeniden çizilir (öteki

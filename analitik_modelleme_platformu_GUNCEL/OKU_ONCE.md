@@ -8375,3 +8375,4 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 - **Basit Tip.** Sayısal, Kategorik, Metin, Tarih ya da Kimlik.
 - **Detaylı Tip.** Nasıl saklandığı ve özelliği. Örnek: «Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli», «Serbest Metin».
 - Sayı tipindeki kod kolonu (şube kodu gibi) büyüklük olmadığı için «Kategorik» yazar. Eski yorumlarda da görünür, yeniden yorumlatmak gerekmez.
+- **Excel İndir.** Yorum bloğunun başlığındadır. Ekrandaki hali iner, düzeltmeleriniz işlenmiştir. Sayfalar: Kolonlar, Kolon Değerleri, Tablo Yorumu, Bulgular, Kırılımlar. Kişisel veri ve kimlik kolonlarının değerleri yazılmaz.
