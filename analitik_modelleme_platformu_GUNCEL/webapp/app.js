@@ -24717,7 +24717,7 @@ function kaynakSayfasiAc(alan, kart) {
     /* HESAP SÜRERKEN yüzdelikleri henüz gelmemiş sayı kolonu: hücrede «…» (hesaplanıyor). */
     const ozetYuzde = a => o => ((o.bekleyen || []).indexOf("yuzdelik") >= 0 ? { gri: "…", ipucu: "Hesaplanıyor: yüzdelikler son adımda gelir" } : ozetSayi(o[a]));
     const OZET_GRUP = [
-        { tur: "sayısal", sinif: "sayisal", baslik: "Sayısal Kolonlar", sec: o => o.tur === "sayısal" && !o.kimlik, kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["%1", ozetYuzde("p1")], ["%5", ozetYuzde("p5")],
+        { tur: "sayısal", sinif: "sayisal", baslik: "Sayısal Kolonlar", sec: o => o.tur === "sayısal" && !o.kimlik && !o.kod, kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["%1", ozetYuzde("p1")], ["%5", ozetYuzde("p5")],
             ["Medyan", ozetYuzde("medyan")], ["Ortalama", o => ozetSayi(o.ort)], ["%95", ozetYuzde("p95")], ["%99", ozetYuzde("p99")], ["En Büyük", o => ozetSayi(o.max)],
             ["Standart Sapma", o => ozetSayi(o.std)], ["Sıfır Oranı", o => ozetOran(o.sifir)], ["Negatif Oranı", o => ozetOran(o.negatif)]]) },
         { tur: "kategorik", sinif: "kategorik", baslik: "Kategorik Kolonlar", kolonlar: [["Tip", o => (o.kaynak_tur === "sayısal" ? "Sayı" : "Metin")], ["Boş Oranı", o => ozetOran(o.bos)], ["Toplam Değer", ozetToplam], ["Farklı Değer", o => ftBinlik(o.tekil)],
@@ -24726,6 +24726,10 @@ function kaynakSayfasiAc(alan, kart) {
         /* KİMLİK BENZERİ sayı kolonu (müşteri numarası gibi): ortalama, sapma, yüzdelik bir şey söylemez; hesaplanmaz. */
         { tur: "kimlik", sinif: "kimlik", baslik: "Kimlik Benzeri Kolonlar", sec: o => o.tur === "sayısal" && !!o.kimlik,
           kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["En Büyük", o => ozetSayi(o.max)], ["Neden Kimlik Benzeri", o => o.kimlik || ""]]) },
+        /* SAYI TİPİNDE KOD KOLONU (banka kodu, şube kodu gibi; sunucu «kod» diye işaretler): büyüklük değildir. Ortalama,
+           sapma, yüzdelik gösterilmez; kırılımlarda «Sayı Kolonu» olmaz, dil modeline de dağılım ölçüsü gitmez. */
+        { tur: "kod", sinif: "kod", baslik: "Kod Kolonları", sec: o => o.tur === "sayısal" && !o.kimlik && !!o.kod,
+          kolonlar: OZET_ORTAK.concat([["En Küçük", o => ozetSayi(o.min)], ["En Büyük", o => ozetSayi(o.max)]]) },
         { tur: "metin", sinif: "metin", baslik: "Metin Kolonları", kolonlar: OZET_ORTAK.concat([["En Kısa Uzunluk", o => ozetSayi(o.uz_min)], ["Ortalama Uzunluk", o => ozetSayi(o.uz_ort)], ["En Uzun Uzunluk", o => ozetSayi(o.uz_max)],
             ["Ortalama Kelime", o => ozetSayi(o.kelime_ort)],
             ["Metin Türü", o => (o.metin_turu === "serbest" ? { mavi: ((veri.metin_turu || {}).serbest || "Serbest metin") + " · dil işleme adayı", ipucu: "Ortalama kelime sayısı yüksek: içinde serbest yazı var. Bu kolondan dil işleme ile ayrıca değişken üretilebilir" }
@@ -27054,7 +27058,8 @@ function kaynakSayfasiAc(alan, kart) {
         };
         const cipListe = rs => { const l_ = elYap("div", "kts-ozet-bos-liste"); rs.forEach(r => l_.appendChild(elYap("span", "kts-cip gri", r.ad))); return l_; };
         const GRUP_NOT = { kategorik: "en çok " + ftBinlik(veri.kategori_tekil || 250) + " farklı değeri olan kolonlar; tam sayı kodları da kategoriktir",
-                           kimlik: "numara / kimlik niteliğinde; ortalama, sapma ve yüzdelikler hesaplanmaz, dil modeline de gitmez" };
+                           kimlik: "numara / kimlik niteliğinde; ortalama, sapma ve yüzdelikler hesaplanmaz, dil modeline de gitmez",
+                           kod: "Sayı tipinde tutulan kod kolonları (adından tanınır). Büyüklük değildir: Ortalama, sapma ve yüzdelik gösterilmez, kırılımlarda sayı kolonu olmaz" };
         const govdeCiz_ = () => {
             govde_.textContent = "";
             const q = (g_.ozetAra || "").trim().toLocaleLowerCase("tr");

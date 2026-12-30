@@ -289,6 +289,7 @@ def ozet_ayrintisi(ozet, kolonlar, dagilim=None, kisisel=None, deger_en_cok=None
     dag = (dagilim or {}).get("kolon") if isinstance((dagilim or {}).get("kolon"), dict) else {}
     payda = (dagilim or {}).get("payda") if isinstance((dagilim or {}).get("payda"), dict) else {}
     en_cok = int(deger_en_cok or DEGER_EN_COK)      # (cok kolonlu tabloda metin butceyi asarsa _calistir dusurur)
+    from fe_agent import ozet_aday
     cikti = {}
     for ad in kolonlar:
         k = kol.get(ad)
@@ -317,6 +318,14 @@ def ozet_ayrintisi(ozet, kolonlar, dagilim=None, kisisel=None, deger_en_cok=None
                     p.append("KİMLİK BENZERİ (%s): dağılım ölçüleri hesaplanmaz" % k["kimlik"])
                 elif not acik:
                     p.append("DEĞERLER PAYLAŞILMADI")
+                elif ozet_aday.kod_sayi_mu(ad, k):
+                    # SAYI TIPINDE KOD KOLONU (adindan): ortalama / medyan / yuzdelik bir sey soylemez, dil modeline verilmez
+                    p.append("KOD KOLONU (sayı tipinde tutulan kod / numara: toplamı, ortalaması, medyanı anlamsızdır; büyüklük olarak yorumlama)")
+                    if k.get("min") is not None and k.get("max") is not None:
+                        p.append("kod aralığı (%s): %s - %s" % (kapsam, _tr_sayi(k["min"]), _tr_sayi(k["max"])))
+                    uc = [x for x in (k.get("min"), k.get("max")) if x is not None and _ozel_mi(x)]
+                    if uc:
+                        p.append("özel değer olabilir: %s" % ", ".join(_tr_sayi(x) for x in uc))
                 else:
                     olcu = [(ad_, k.get(a)) for ad_, a in (("en küçük", "min"), ("1. yüzdelik", "p1"), ("5. yüzdelik", "p5"), ("medyan", "medyan"),
                                                            ("ortalama", "ort"), ("95. yüzdelik", "p95"), ("99. yüzdelik", "p99"), ("en büyük", "max"),
@@ -469,6 +478,7 @@ def kolon_degerleri(ozet, kolonlar, dagilim=None, kisisel=None):
     satir = int(ozet.get("satir") or 0)
     dag = (dagilim or {}).get("kolon") if isinstance((dagilim or {}).get("kolon"), dict) else {}
     payda = (dagilim or {}).get("payda") if isinstance((dagilim or {}).get("payda"), dict) else {}
+    from fe_agent import ozet_aday
     cikti = {}
     for ad in kolonlar:
         k = kol.get(ad)
@@ -496,8 +506,9 @@ def kolon_degerleri(ozet, kolonlar, dagilim=None, kisisel=None):
                     kayit["degerler"] = [[str(v)[:60], None, float(o)] for v, o in k["en_sik"]]
                 kayit["kalan"] = max(0, kayit["tekil"] - len(kayit["degerler"]))
             elif tur == "sayısal":
-                kayit["olcu"] = [[ad_, _tr_sayi(k[a])] for ad_, a in (("en küçük", "min"), ("medyan", "medyan"), ("ortalama", "ort"), ("en büyük", "max"))
-                                 if k.get(a) is not None]
+                # (sayi tipinde KOD kolonunda medyan / ortalama yazilmaz: anlamsiz)
+                olculer = (("en küçük", "min"), ("en büyük", "max")) if ozet_aday.kod_sayi_mu(ad, k) else (("en küçük", "min"), ("medyan", "medyan"), ("ortalama", "ort"), ("en büyük", "max"))
+                kayit["olcu"] = [[ad_, _tr_sayi(k[a])] for ad_, a in olculer if k.get(a) is not None]
             elif tur == "tarih" and k.get("min") and k.get("max"):
                 kayit["aralik"] = [str(k["min"]), str(k["max"])]
         except Exception:       # pylint: disable=broad-except
@@ -612,7 +623,9 @@ def islem_satirlari(t, ozet, kolonlar):
     kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
     var = [k for k in kolonlar if isinstance(kol.get(k), dict)]
     gizli = lambda o: bool(o.get("kimlik") or o.get("saklanmaz") or o.get("metin_turu") in ("kisisel", "kimlik"))     # noqa: E731
-    sayi = [k for k in var if kol[k].get("tur") == "sayısal" and not gizli(kol[k])]
+    from fe_agent import ozet_aday
+    kodlar = [k for k in var if not gizli(kol[k]) and ozet_aday.kod_sayi_mu(k, kol[k])]     # (sayi tipinde kod: olcu degildir)
+    sayi = [k for k in var if kol[k].get("tur") == "sayısal" and not gizli(kol[k]) and k not in kodlar]
     kat = [(k, int(kol[k].get("tekil") or 0)) for k in var if kol[k].get("tur") == "kategorik" and not gizli(kol[k]) and int(kol[k].get("tekil") or 0) >= 2]
     tarih = [k for k in var if kol[k].get("tur") == "tarih"]
     s = ["YAPILABİLECEK İŞLEMLER (platformun bu tabloda yapabildikleri; kod çıkardı. Değişken fikirlerini YALNIZ bunlarla kur):"]
@@ -629,6 +642,8 @@ def islem_satirlari(t, ozet, kolonlar):
         s.append("  sayı kolonları (%s): her biri için %s." % (", ".join(sayi[:40]), ", ".join(
             adim_donusum.ISLEV_ADI[a].lower() for a in ("toplam", "ortalama", "enk", "enb", "dolu", "tekil")) + ", " + ", ".join(
             degisken_uretim.YENI_ISLEVLER[a][1] for a in degisken_uretim.KOLONLU_YENI if a not in degisken_uretim.MT_ISLEVLER and a not in degisken_uretim.VR_ISLEVLER)))
+    if kodlar:
+        s.append("  sayı tipinde kod kolonları (%s): TOPLANMAZ, ortalaması alınmaz; farklı değer sayısı ve en çok görülen değer üretilebilir." % ", ".join(kodlar[:40]))
     if kat:
         s.append("  değer kırılımı yapılabilecek kolonlar (farklı değer sayısıyla): %s. Bir kolonun HER DEĞERİ için ayrı satır sayısı ve sayı "
                  "kolonlarının ayrı toplamı / ortalaması üretilebilir; kolonun farklı değer sayısı da ölçülür." % ", ".join("%s (%s)" % (k, _binlik(n)) for k, n in kat[:40]))
@@ -909,6 +924,62 @@ def genel_bilgi(t, ozet):
     else:
         s.append("Bütün kolonları aynı olan (tam kopya) satırlar tablonun tamamında SAYILMADI: kopya satır olduğu ya da olmadığı hakkında hüküm verme.")
     return s
+
+
+def alinan_satirlari(alinan, kolonlar, hedef=None):
+    """BASKA TABLODAN ALINAN KOLONLAR (ks.alinan_kolonlar) icin GENEL'e eklenen satirlar: bu kolonlar SATIR duzeyinde degil
+    eslesme kolonu duzeyinde bilgidir (ayni eslesme degerini tasiyan butun satirlarda ayni). Zayif model bunu veriden
+    cikaramaz ve «hedefi 1 olan islemler» diye yazar; kod kesin bildigi icin acikca soyler. Eslesme kolonu ya da alinan
+    kolon bu tabloda yoksa (elenmis) o satir yazilmaz. hedef: hedef rolundeki kolon (alinanlar arasindaysa ayrica uyarilir)."""
+    var, s = set(kolonlar), []
+    for a in alinan or []:
+        anahtar = [k for k in a.get("anahtar") or [] if k in var]
+        alan = [k for k in a.get("kolonlar") or [] if k in var]
+        if not alan or len(anahtar) != len(a.get("anahtar") or []):
+            continue
+        an = " + ".join(anahtar)
+        s.append("BAŞKA TABLODAN ALINAN KOLONLAR: %s. Bunlar %s tablosundan %s ile eşleştirilerek alındı (kod biliyor: kesin). SATIR düzeyinde "
+                 "DEĞİL, %s düzeyinde bilgidir: aynı %s değerini taşıyan bütün satırlarda aynı değeri taşırlar. Bu kolonlar için «şu değerdeki "
+                 "satırlar / işlemler» DEME; «%s değeri şöyle olanlar» de. Bu kolonların KOLON ÖZETİ ve KIRILIMLAR'daki payları SATIRLARIN "
+                 "payıdır, farklı %s değerlerinin payı DEĞİLDİR (çok satırı olan %s daha çok sayılır)."
+                 % (", ".join(alan), a.get("tablo") or "öteki tablo", an, an, an, an, an, an))
+        if hedef and hedef in alan:
+            s.append("HEDEF KOLONU (%s) da %s düzeyindedir: satırın (işlemin) değil %s değerinin sonucudur. «Hedefi şu olan işlemler» diye "
+                     "yazma; hedef oranını satır oranı olarak verildiğini söyleyerek kullan." % (hedef, an, an))
+    return s
+
+
+# KOLON YORUMUNDA DEGER DOKUMU: zayif model kolonun NE oldugunu yazmak yerine ekrandaki «Değerler» sutununun sayilarini
+# (paylar, satir sayilari, ortalama / medyan) cumleye doker. O cumleler ekrana cikmaz: sayilari kod zaten yaninda gosterir.
+# TEK bir sayi (or. «çoğu satırda boş (yüzde 81)») ve kod degerlerinin anlami («1 gelen, 2 giden») dokum DEGILDIR.
+_OLCU_SAYI = re.compile(r"%\s*\d|y[üu]zde\s+\d|\d[\d.,]*\s*%|\d[\d.,]*\s+(?:sat[ıi]r|kay[ıi]t|kez|adet|farkl[ıi] de[ğg]er)")
+_ISTATISTIK = re.compile(r"(?:ortalama|medyan|ortanca|standart sapma|en k[üu][çc][üu]k|en b[üu]y[üu]k|en d[üu][şs][üu]k|en y[üu]ksek|minimum|maksimum)"
+                         r"[^\W\d]*\s+(?:de[ğg]er[^\W\d]*\s+)?-?\d")       # (istatistik adi + HEMEN ardindan sayi)
+
+
+def dokum_mu(cumle):
+    """Cumle bir DEGER DOKUMU mu: iki ya da daha cok pay / satir sayisi, ya da sayisiyla yazilmis iki istatistik («ortalama
+    X, medyan Y»), ya da birer tane ikisinden. Sayisiz nitelik («ortalaması medyanından yüksek») dokum degildir."""
+    k = _kucuk(cumle)
+    n, ist = len(_OLCU_SAYI.findall(k)), len(_ISTATISTIK.findall(k))
+    return n >= 2 or ist >= 2 or (n >= 1 and ist >= 1)
+
+
+def dokum_suz(yorum, kati=True):
+    """KOLON YORUMLARINDAN deger dokumu cumlelerini atar (yerinde). kati=True: geriye cumle kalmayan kolon yorumu SILINIR
+    (o kolon «eksik» olur ve yalniz anlami icin yeniden sorulur). kati=False: geriye cumle kalmiyorsa yorum OLDUGU GIBI
+    kalir (hic yorum olmamasindan iyidir). Doner: dokumu atilan kolonlar."""
+    atilan, kalan_liste = [], []
+    for o in yorum.get("kolonlar") or []:
+        cumleler = [c.strip() for c in _CUMLE.split(str(o.get("yorum") or "")) if c.strip()]
+        temiz = [c for c in cumleler if not dokum_mu(c)]
+        if len(temiz) < len(cumleler) and (temiz or kati):
+            atilan.append(o.get("ad"))
+            o = dict(o, yorum=" ".join(temiz))
+        if o.get("yorum"):
+            kalan_liste.append(o)
+    yorum["kolonlar"] = kalan_liste
+    return atilan
 
 
 def gecerli_yorum(kayit):
@@ -1318,10 +1389,15 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         # metni tasirirsa sondaki bolumler (kirilimlar, yapilabilecek islemler) sessizce duserdi. Tasarsa kolon basina
         # yazilan deger sayisi dusurulur (kalani «ve N değer daha» diye soylenir); ekrandaki «Değerler» sutunu hep tamdir.
         butce = int(getattr(llm_mod, "TABLO_YORUM_BUTCE", 60000)) - 2500
+        # BASKA TABLODAN ALINAN KOLONLAR (uretilen tabloda; kod biliyor): satir duzeyinde degil eslesme kolonu duzeyinde
+        try:
+            alinan_satir = alinan_satirlari(ks.alinan_kolonlar(ks._oku(klasor), tablo), kolonlar, (ks.roller(t)["hedef"]["kolonlar"] or [None])[0])
+        except Exception:       # pylint: disable=broad-except
+            alinan_satir = []
         for deger_siniri in DEGER_KADEME:
             ayrinti = ozet_ayrintisi(ozet, kolonlar, dagilim, set(bulgu["kisisel"]), deger_siniri)
             veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, iliski, ozet_bulgulari(ozet, kolonlar, ayrinti),
-                               genel_bilgi(t, ozet), kullanici, kir_satir, islem_satir)
+                               genel_bilgi(t, ozet) + alinan_satir, kullanici, kir_satir, islem_satir)
             if len(veri_metni) <= butce:
                 break
         if len(veri_metni) > butce:
@@ -1348,6 +1424,9 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             yorum, kanitsiz = kanit_suz(yorum, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
             # KISALTILMIS deger listesi («A, B, ...») ekrana cikmaz: degerlerin tamamini kod yazar
             kisa = kisaltma_suz(yorum)
+            # KOLON YORUMUNDAKI DEGER DOKUMU ekrana cikmaz (sayilari kod yaninda gosterir). Yalniz dokumden olusan kolon
+            # yorumu silinir: o kolon asagida «eksik» sayilir ve ANLAMI icin yeniden sorulur.
+            dokum = dokum_suz(yorum)
             if not fazla and not celiski and not kanitsiz and not kisa and not bos_mu(yorum):
                 break
             # (verilmeyen sayi, ozetle celisen hukum ya da dayanaksiz cumle yazdi: bir kez daha, uyarilarak; yine yazarsa
@@ -1360,6 +1439,9 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 uyari += "\nUYARI: önceki denemende girdide olmayan sayılar yazdın (%s). Girdide geçmeyen HİÇBİR sayı yazma." % ", ".join(sorted(set(fazla))[:8])
             if celiski:
                 uyari += "\nUYARI: önceki denemende KOLON ÖZETİ ile çelişen hüküm yazdın (%s). Hükümleri YALNIZ KOLON ÖZETİ'nden al." % "; ".join(celiski[:8])
+            if dokum:
+                uyari += ("\nUYARI: önceki denemende kolon yorumlarında değerleri, payları ve ortalamaları sayıp döktün (%s). Kolon yorumunda "
+                          "kolonun NE olduğunu yaz; sayıları kod ekranda ayrıca gösterir." % ", ".join(str(x) for x in dokum[:8]))
             if kanitsiz:
                 uyari += ("\nUYARI: önceki denemende dayanağı olmayan cümleler yazdın (%s). Kolonlar arası ilişkiyi YALNIZ KOLONLAR ARASI BULGULAR'dan "
                           "ve dayanağıyla yaz; bir kolonun gereksiz olduğuna hükmetme; girdide olmayan alt çizgili ad yazma." % "; ".join(kanitsiz[:8]))
@@ -1381,7 +1463,8 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                         break
                     adlar_.append(k_)
                 ek_istek = ("\nGÖREV (yalnız bu cevap için): önceki cevabında şu kolonların yorumu YOKTU: %s. Şimdi YALNIZ bu kolonlar için "
-                            "\"kolonlar\" listesini yaz: her biri için bir kayıt, kurallar aynı. \"ozet\" boş metin, öteki listeler boş olsun."
+                            "\"kolonlar\" listesini yaz: her biri için bir kayıt, kurallar aynı. Her kolon için ÖNCE ne tuttuğunu (anlamını) "
+                            "yaz; değerleri, payları, ortalamayı sayıp DÖKME. \"ozet\" boş metin, öteki listeler boş olsun."
                             % ", ".join(adlar_))
                 ham2, _h2 = llm_mod.tablo_yorumla(veri_metni + ek_istek, zaman_asimi=ZAMAN_ASIMI)
                 if ham2 is None:
@@ -1390,6 +1473,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 y2, _c2 = hukum_suz(y2, hukum, cok, bos_oran)
                 y2, _k2 = kanit_suz(y2, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
                 kisaltma_suz(y2)
+                dokum_suz(y2, kati=False)       # (yine yalniz dokum yazdiysa oldugu gibi kalir: hic yorum olmamasindan iyidir)
                 yeni_ = [o for o in y2.get("kolonlar") or [] if o.get("ad") in set(eksik) and o.get("yorum")]
                 if not yeni_:
                     break

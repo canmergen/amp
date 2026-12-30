@@ -2711,9 +2711,12 @@ def _ozet_gizli(o):
     return bool((o or {}).get("kimlik") or (o or {}).get("saklanmaz")) or (o or {}).get("metin_turu") in ("kisisel", "kimlik")
 
 
-def kirilim_tarifi(t):
+def kirilim_tarifi(t, kodlu=False):
     """Tablonun kirilim tarifi: {"boyut": [{"kolon", "rol", "ay"}], "olcu": [kolon], "hedef": kolon | None, "atlanan":
-    [kolon] (farkli degeri cok oldugu icin boyut olamayan hedef / segment kolonlari)}. Roller ve kolon ozetinden kurulur."""
+    [kolon] (farkli degeri cok oldugu icin boyut olamayan hedef / segment kolonlari)}. Roller ve kolon ozetinden kurulur.
+    SAYI TIPINDE KOD KOLONU (ozet_aday.kod_sayi_mu: banka kodu gibi) olcu OLMAZ: toplami / ortalamasi anlamsizdir.
+    kodlu=True: onceki kural (kod kolonlari da olcu); yalniz ESKI kaydin gecerliligini tanimak icin (bkz. kirilim_durumu)."""
+    from fe_agent import ozet_aday
     r = roller(t)
     kol = (t.get("ozet") or {}).get("kolon") if isinstance(t.get("ozet"), dict) else None
     kol = kol if isinstance(kol, dict) else {}
@@ -2731,7 +2734,7 @@ def kirilim_tarifi(t):
                 hedef = k
     rollu = set(k for kod, _ad in ROLLER for k in r[kod]["kolonlar"])
     olcu = [str(k) for k in (t.get("kolonlar") or []) if k not in rollu and isinstance(kol.get(k), dict) and kol[k].get("tur") == "sayısal"
-            and not _ozet_gizli(kol[k]) and not kol[k].get("bekliyor")][:KIRILIM_OLCU_EN_COK]
+            and not _ozet_gizli(kol[k]) and not kol[k].get("bekliyor") and (kodlu or not ozet_aday.kod_sayi_mu(k, kol[k]))][:KIRILIM_OLCU_EN_COK]
     return {"boyut": boyut, "olcu": olcu, "hedef": hedef, "atlanan": atlanan}
 
 
@@ -2783,8 +2786,8 @@ def kirilim_durumu(t):
         return "hata"
     ayni = lambda x, y: json.dumps(x, sort_keys=True, ensure_ascii=False, default=str) == json.dumps(y, sort_keys=True, ensure_ascii=False, default=str)   # noqa: E731
     if float(k.get("zaman") or 0) < float(((t.get("ozet") or {}).get("zaman")) or 0) or not ayni(list(k.get("filtre") or []), ornek_filtresi(t)) \
-            or not ayni(list(k.get("turet") or []), sade_turetleri(t)) or k.get("imza") != _kirilim_imzasi(kirilim_tarifi(t)):
-        return "eski"
+            or not ayni(list(k.get("turet") or []), sade_turetleri(t)) or k.get("imza") not in (_kirilim_imzasi(kirilim_tarifi(t)), _kirilim_imzasi(kirilim_tarifi(t, kodlu=True))):
+        return "eski"           # (ikinci imza: kod kolonlari olcu sayilirken hesaplanmis kayit; GECERLIDIR, fazlasi okunurken atilir)
     return "var"
 
 
@@ -2795,7 +2798,20 @@ def kirilim_kaydi(klasor, t, tablo):
     icerik = _kirilim_oku(klasor, tablo)
     if not isinstance(icerik.get("boyut"), list) or float(icerik.get("zaman") or 0) != float((t.get("kirilim") or {}).get("zaman") or 0):
         return None
-    return icerik
+    return kirilim_olcu_suz(icerik, kirilim_tarifi(t)["olcu"])
+
+
+def kirilim_olcu_suz(icerik, tut):
+    """Kayitli kirilimdan, artik OLCU SAYILMAYAN sayi kolonlarini (sayi tipinde kod kolonu) cikarir: yeniden sayim gerekmez.
+    icerik: kirilim_isle ciktisi; tut: gecerli tarifin olcu kolonlari. Degisen yoksa icerigin kendisi doner."""
+    olcu = [str(k) for k in icerik.get("olcu") or []]
+    sira = [i for i, k in enumerate(olcu) if k in set(tut)]
+    if len(sira) == len(olcu):
+        return icerik
+    sec = lambda liste: [liste[i] for i in sira if i < len(liste)] if isinstance(liste, list) else liste     # noqa: E731
+    cikti = dict(icerik, olcu=[olcu[i] for i in sira], toplam=sec(icerik.get("toplam")))
+    cikti["boyut"] = [dict(b, degerler=[dict(d, olcu=sec(d.get("olcu"))) for d in b.get("degerler") or []]) for b in icerik.get("boyut") or []]
+    return cikti
 
 
 def _ondalik(v):
@@ -3378,6 +3394,7 @@ def soy_adim_listesi(adimlar):
         elif a.get("tur") == "ekle":
             cikti.append(dict({"tur": "ekle", "tablo": str(a["tablo"]), "anahtar": [list(c) for c in a.get("anahtar") or []],
                                "kolonlar": [str(k.get("ad") or k.get("kolon")) for k in a.get("kolonlar") or []], "yalniz_eslesen": bool(a.get("yalniz_eslesen"))},
+                              **({"yedek": True} if a.get("yedek") else {}),
                               **({"duzelt": dict(a["duzelt"], tutarlar=[str(k.get("tutar") or "") for k in a.get("kolonlar") or []])} if hazirlik.duzeltme_mi(a) else {})))
         elif a.get("tur") == "filtre":
             metin = on_filtre.metin(a.get("kosullar") or [])
@@ -3646,6 +3663,46 @@ def nasil_olustu(s_, kayit=None):
     return {"satirlar": satirlar, "yeni": [str(k) for k in (s_.get("yeni_kolonlar") or [])], "ozet_kimlik": [str(k) for k in (s_.get("ozet_kimlik") or [])],
             "tekrar": tekrar, "tekrar_cikan": (sayi(s_.get("tekrar_cikan")) if sayi(s_.get("tekrar_cikan")) is not None else toplam if cikaran == 1 else None) if tekrar else None,
             "toplam_cikan": toplam, "sayim_neden": str(s_.get("sayim_neden") or "")}
+
+
+def alinan_kolonlar(veri, tablo):
+    """URETILEN tabloya BASKA TABLODAN alinan kolonlar (tablo yazilirken kaydedilen adimlardan):
+    [{"tablo": gorunen ad, "anahtar": [bu tablodaki eslesme kolonlari], "kolonlar": [alinan kolonlarin buradaki adi]}].
+    «Başka tablodan kolon al» adimi oteki tabloda ayni eslesme degeri icin TEK deger ister (farkli deger varsa is durur);
+    bu yuzden alinan kolon, ayni eslesme degerini tasiyan BUTUN satirlarda aynidir: satir duzeyinde degil eslesme kolonu
+    duzeyinde bilgidir. GIRMEYENLER: tutar duzeltme adimi (yeni kolon satirin tutarindan hesaplanir) ve yedek eslesmesi
+    olan adim (bos kalan deger baska kolonlarla doldurulur: kural bozulabilir)."""
+    try:
+        s_ = next((x for x in tablo_soyu(veri) if x.get("ad") == tablo), None)
+    except Exception:           # pylint: disable=broad-except
+        s_ = None
+    if not s_:
+        return []
+    adimlar = [a for a in (s_.get("adimlar") or []) if isinstance(a, dict) and a.get("tur") == "ekle" and a.get("tablo")]
+    if not adimlar:
+        adimlar = [e for e in (s_.get("ekler") or []) if isinstance(e, dict) and e.get("tablo")]
+    # (tablo bu isaret kaydedilmeden once yazildiysa yedek eslesme kaynagin SIMDIKI adimlarindan taninir)
+    try:
+        kt = (veri.get("tablo") or {}).get((s_.get("kaynak") or {}).get("ad")) or {}
+        yedekli = set((str(a.get("tablo")), json.dumps([list(c) for c in a.get("anahtar") or []])) for a in hazirlik_adimlari(kt)
+                      if a.get("tur") == "ekle" and a.get("yedek"))
+    except Exception:           # pylint: disable=broad-except
+        yedekli = set()
+    cikti = []
+    for a in adimlar:
+        if a.get("duzelt") or a.get("yedek") or (str(a.get("tablo")), json.dumps([list(c) for c in a.get("anahtar") or []])) in yedekli:
+            continue
+        anahtar = [str(c[0]) for c in (a.get("anahtar") or []) if isinstance(c, (list, tuple)) and len(c) == 2]
+        kolonlar = [str(k) for k in (a.get("kolonlar") or []) if k]
+        if not anahtar or not kolonlar:
+            continue
+        ad = str(a.get("gorunen") or gorunen_ad(a["tablo"]))
+        var_ = next((x for x in cikti if x["tablo"] == ad and x["anahtar"] == anahtar), None)
+        if var_ is None:
+            cikti.append({"tablo": ad, "anahtar": anahtar, "kolonlar": kolonlar})
+        else:
+            var_["kolonlar"] += [k for k in kolonlar if k not in var_["kolonlar"]]
+    return cikti
 
 
 def soy_alani(veri):
@@ -4447,6 +4504,7 @@ def kolonlar(durum, tablo):
             except AdimHatasi:
                 pass
     cikti = []
+    from fe_agent import ozet_aday
     ozet = (_gosterilen_ozet(klasor, tablo, t) or {}).get("kolon") or {}
     # SUNUCU TABLOSUNDA tip ilk 20 satirdan tahmin edilir (sema yok): ilk satirlari bos olan metin kolonu
     # «ondalıklı» gorunurdu. Kolon ozeti varsa tip ORADAN (cok daha fazla satir) duzeltilir.
@@ -4471,7 +4529,8 @@ def kolonlar(durum, tablo):
                       # yorum: dil modelinin veriye bakarak yazdigi kolon yorumu (tablo_yorum); yorum_elle: kullanici duzenledi
                       "yorum": ((t.get("kolon_yorum") or {}).get(k) or {}).get("metin") or "",
                       "yorum_elle": bool(((t.get("kolon_yorum") or {}).get(k) or {}).get("elle")),
-                      "ozet": o})
+                      # (kod: sayi tipinde KOD kolonu; Kolon Özeti'nde «Sayısal» yerine «Kod Kolonları» grubunda gorunur)
+                      "ozet": dict(o, kod=True) if ozet_aday.kod_sayi_mu(k, o) else o})
     return cikti
 
 

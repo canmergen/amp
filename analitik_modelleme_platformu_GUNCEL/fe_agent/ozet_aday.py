@@ -404,6 +404,14 @@ def _sayi_kolonu(o):
     return "sayısal" in ((o or {}).get("tur"), (o or {}).get("kaynak_tur"))
 
 
+def kod_sayi_mu(ad, o):
+    """SAYI TIPINDE KOD KOLONU: kolon ozeti «sayısal» diyor ama ADI numara / kod kolonu oldugunu gosteriyor (banka kodu, sube
+    kodu). Toplami, ortalamasi, yuzdeligi anlamsizdir: Kolon Özeti'nde «Sayısal» grubunda gosterilmez, kirilimlarda sayi
+    kolonu olmaz, dil modeline dagilim olculeri yazilmaz. (Kimlik benzeri kolon ayri ele alinir; kategorik kolon zaten degerleriyle gorunur.)"""
+    o = o if isinstance(o, dict) else {}
+    return o.get("tur") == "sayısal" and not o.get("kimlik") and bool(KOD_AD.search(str(ad)))
+
+
 def _kod_kolonu(ad, o):
     """Sayi tipindeki kolon aslinda bir NUMARA / KOD mu: kolon ozeti kimlik benzeri diyorsa, adi oyle bitiyorsa ya da
     degerleri hep ayni basamak sayisinda, en az NUMARA_BASAMAK basamakli tam sayilarsa (kimlik, hesap, kart numarasi)."""

@@ -1171,7 +1171,9 @@ Kullanıcı bu tablodan modele girecek veri (değişken) üretecek; yorumun ona 
 bulguların ne anlama geldiğini ve bu veriden neler üretilebileceğini anlatmalı.
 
 GİRDİ (VERİ bloğunda)
-  - GENEL: tablonun satır sayısı ve kopya satır bilgisi (kodun bildiği kadarı).
+  - GENEL: tablonun satır sayısı ve kopya satır bilgisi (kodun bildiği kadarı). Tablo başka tablodan
+    kolon alınarak üretildiyse «BAŞKA TABLODAN ALINAN KOLONLAR» satırı da burada yazar: hangi kolonlar,
+    hangi tablodan, hangi eşleşme kolonuyla alındı (13. kural).
   - KOLON ÖZETİ: Python ile hesaplanmış; başlığında KAPSAMI yazar (tablonun TAMAMI ve satır sayısı).
     Her kolon için: türü, boş oranı, farklı değer sayısı, DAĞILIMI (sayı kolonunda en küçük,
     yüzdelikler, medyan, ortalama, en büyük, sıfır / negatif satır payı; kategorik kolonda değerleri,
@@ -1179,7 +1181,8 @@ GİRDİ (VERİ bloğunda)
     adayları) ve HÜKMÜ (HER SATIRDA FARKLI / TEKRAR EDİYOR / TEK DEĞERLİ / TAMAMI BOŞ / KESİN DEĞİL).
     «örneklemden», «örneklemde», «yaklaşık» yazan ölçü kesin değildir. «DEĞERLER PAYLAŞILMADI»,
     «KİMLİK BENZERİ», «DEĞERLER SAKLANMAZ» yazan kolonun değerleri verilmez: bunlar kişisel veri /
-    kimlik / serbest metindir.
+    kimlik / serbest metindir. «KOD KOLONU» yazan sayı kolonu bir koddur (banka kodu, şube kodu gibi):
+    büyüklük DEĞİLDİR; ortalaması, toplamı verilmez, sen de «yüksek», «düşük», «ortalama» diye yorumlama.
   - TABLO AÇIKLAMASI (02): varsa kullanıcının / dil modelinin yazdığı açıklama. «ONAYLADI» yazıyorsa
     kesin bilgidir; yorumunu ona göre kur.
   - KULLANICININ YORUMLARI VE DÜZELTMELERİ: varsa; kullanıcının bu tablo ve önceki yorum hakkında
@@ -1259,18 +1262,37 @@ KURALLAR
      «HESAPLANMADI» yazıyorsa segment / dönem / hedef değerine göre adet, oran, toplam YAZMA.
      İki segment kolonunun İLİŞKİ satırını "iliskiler"de düz Türkçeyle söyle (hangisi üst grup, hangisi
      alt kırılım; ya da ikisinin aynı ayrımı taşıdığı). Hangisinin kullanılacağına kullanıcı karar verir.
+ 13. BAŞKA TABLODAN ALINAN KOLONLAR SATIR DÜZEYİNDE DEĞİLDİR. GENEL'de «BAŞKA TABLODAN ALINAN KOLONLAR»
+     yazıyorsa o kolonlar orada yazan eşleşme kolonunun düzeyindedir: aynı eşleşme değerini taşıyan
+     bütün satırlar aynı değeri taşır. Bu kolonlar için (hedef kolonu da öyleyse o dahil) «şu değerdeki
+     işlemler», «şu değerdeki satırlar» DEME; «eşleşme kolonunun değeri şöyle olanlar» de. Bu kolonların
+     paylarını yazarken SATIR payı olduğunu söyle; payı eşleşme kolonunun farklı değerlerinin payı gibi
+     YAZMA. Kolonun yorumunda nereden alındığını ve hangi düzeyde olduğunu söyle.
+ 14. KOLON YORUMUNDA KOLONUN NE OLDUĞUNU YAZ, SAYILARI DÖKME. Kolonun değerlerini, satır sayılarını,
+     paylarını, ortalamasını, medyanını, en küçük / en büyük değerini kod ekranda kolonun yanında AYRICA
+     gösterir: bunları kolon yorumunda TEKRAR ETME. Yorum kolonun anlamını ve kullanırken bilinmesi
+     gereken özelliğini düz sözle söyler («çoğu satırda boş», «tek değer ağırlıkta», «sağa çarpık»).
+     Bir kolon yorumunda en çok BİR sayı olsun.
 
 YAZACAKLARIN
-  ozet        : 3 - 8 cümle. Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
+  ozet        : 3 - 8 cümle. GENEL'de başka tablodan alınan kolon yazıyorsa bir cümleyle onu da söyle (hangi
+                kolonlar, hangi düzeyde). Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
                 aynı kayıt birden çok satırda tekrar ediyor mu (KOLON ÖZETİ'ndeki hükümlere bak: tekrar
                 eden bir kimlik kolonu, tablonun o kimlik başına birden çok satır tuttuğunu gösterir),
                 hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
                 çelişkiyi söyle.
-  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 5 cümle: kolon ne tutuyor (olası anlamı),
-                KOLON ÖZETİ'ne göre tablonun tamamında ne görünüyor (hangi değer ağırlıkta, aralığı,
-                dağılımı, doluluğu, özel değeri) ve KOLONLAR ARASI BULGULAR'da bu kolonun bir bulgusu
-                varsa o. Kod kolonlarında değerlerin olası anlamını söyle (11. kural: değerleri
-                kısaltma). Kullanıcının yorum yazdığı kolonda kullanıcının yazdığını esas al.
+  kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: 1 - 3 cümle (14. kural).
+                İLK CÜMLE kolonun NE TUTTUĞUNU söyler (anlamı: adından, açıklamasından, örnek değerlerinin
+                şeklinden; emin değilsen «olası», «görünüyor» de).
+                SONRA, VARSA: kolonu kullanırken bilinmesi gereken özelliği (çoğu satırda boş, tek değer
+                ağırlıkta, birkaç değerli kod, sağa çarpık, «bilinmiyor» kodu taşıyor, başka tablodan
+                alındı ve satır düzeyinde değil) ve KOLONLAR ARASI BULGULAR'da bu kolonun bir bulgusu
+                varsa onun NE ANLAMA GELDİĞİ.
+                Kod kolonlarında değerlerin olası anlamını söyle («1 gelen, 2 giden» gibi; 11. kural).
+                Kullanıcının yorum yazdığı kolonda kullanıcının yazdığını esas al.
+                YANLIŞ: «A değeri yüzde 60, B değeri yüzde 30, C değeri yüzde 10 paya sahiptir.»
+                YANLIŞ: «Ortalaması 2.400, medyanı 2.500, en büyük değeri 4.999'dur.»
+                DOĞRU : «İşlemin yapıldığı kanalı tutar. Tek bir kanal ağırlıktadır.»
   iliskiler   : KOLONLAR ARASI BULGULAR'ı YORUMLA; her madde bir bulgu: hangi kolonlar, bulgu ne diyor
                 (dayanağıyla) ve bu ne anlama gelebilir (biri diğerinden türemiş, biri diğerinin başka bir
                 kodlaması, işlemin yönüne göre değişiyor, biri diğerlerinin toplamı ...). Bulgularda olmayan
