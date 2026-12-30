@@ -362,7 +362,7 @@ _FIKIR_ES = {"sum": "toplam", "topla": "toplam", "avg": "ortalama", "mean": "ort
 FIKIR_NEDEN_EN_AZ = 15          # (liste disi pencerenin nedeni en az bu kadar karakter olmali)
 
 
-def fikir_baglami(t, ozet, kolonlar, iliski=None, degerler=None, hedefler=()):
+def fikir_baglami(t, ozet, kolonlar, iliski=None, degerler=None, hedefler=(), sabit=()):
     """Fikir kayitlarinin denetlenecegi bilgiler (hepsi kodun bildikleri): sayi kolonlari, degeri yazilamayan (kisisel / kimlik)
     kolonlar, kosul kurulabilecek kolonlarin degerleri, olay tarihi, referans tarihi ve verinin gun olarak gecmisi.
     degerler: kolon_degerleri ciktisi."""
@@ -382,7 +382,9 @@ def fikir_baglami(t, ozet, kolonlar, iliski=None, degerler=None, hedefler=()):
         gecmis = (date.fromisoformat(str(tk.get("son"))[:10]) - date.fromisoformat(str(tk.get("ilk"))[:10])).days + 1
     except Exception:           # pylint: disable=broad-except
         gecmis = 0
-    return {"kolonlar": list(kolonlar), "hedef": set(hedefler or ()), "gizli": gizli,
+    # sabit: BASKA TABLODAN ALINAN kolonlar. Ayni kimligin butun satirlarinda AYNI degeri tasir: kosul, farkli deger sayisi ya da
+    # en cok gorulen deger olarak kullanilirsa degisken bir sey olcmez (kimligin ya butun satirlari girer ya hicbiri).
+    return {"kolonlar": list(kolonlar), "hedef": set(hedefler or ()), "gizli": gizli, "sabit": set(sabit or ()),
             "sayi": [k for k in var if kol[k].get("tur") == "sayısal" and k not in gizli and k not in kodlar],
             "deger": dict((k, [str(x[0]) for x in d.get("degerler") or []]) for k, d in (degerler or {}).items()
                           if isinstance(d, dict) and not d.get("gizli") and d.get("degerler")),
@@ -422,6 +424,10 @@ def fikir_kur(ham, b, neden_suz=None):
             sizinti += 1
             continue
         tur = FIKIR_OLCU[olcu]
+        sabit = [k for k in ((kolon if tur else ""), kk) if k and k in b.get("sabit", ())]
+        if sabit:
+            red.append("%s: %s başka tablodan alındı, aynı kimliğin bütün satırlarında aynı değeri taşır (ölçü ya da koşul olmaz)" % (olcu, sabit[0]))
+            continue
         if not tur:
             kolon = ""
         elif kolon not in b["kolonlar"]:
@@ -1034,6 +1040,18 @@ def _gecen_kolonlar(cumle, adlar):
 _DOLU = re.compile(r"tamam[ıi](nda)? dolu|tamamen dolu|hepsi dolu|t[üu]m[üu] dolu|(t[üu]m|b[üu]t[üu]n|her) sat[ıi]r(lar)?(da)? ?dolu"
                    r"|bo[şs] (de[ğg]er|sat[ıi]r|kay[ıi]t)\w* (yok|bulunm)|eksik de[ğg]er\w* (yok|bulunm)|eksiksiz")
 _DOLU_DEGIL = re.compile(r"de[ğg]il|olmayabilir|dolu olan|dolu sat[ıi]r")
+_COK_BOS = re.compile(r"y[üu]ksek (bo[şs]|eksik)|bo[şs](luk)? oran[ıi] y[üu]ksek|[çc]o[ğg]u(nlukla)? bo[şs]|b[üu]y[üu]k (k[ıi]sm[ıi]|b[öo]l[üu]m[üu]) bo[şs]")
+COK_BOS_ESIK = 0.20             # («yüksek boşluk» ancak bos orani en az bu kadar olan kolona denebilir)
+
+
+def az_boslar(ozet, kolonlar):
+    """Bos orani BILINEN ve COK_BOS_ESIK'in altinda olan kolonlar: {kolon: oran}. «yüksek boşluk» iddiasi bunlarla celisir."""
+    kol = (ozet or {}).get("kolon") or {}
+    return dict((ad, float(kol[ad].get("bos") or 0.0)) for ad in kolonlar
+                if isinstance(kol.get(ad), dict) and not kol[ad].get("bekliyor") and kol[ad].get("bos") is not None
+                and float(kol[ad].get("bos") or 0.0) < COK_BOS_ESIK)
+
+
 BOS_ESIK = 0.001                # (bos orani en az bu kadarsa kolon «tamamı dolu» DEGILDIR: binde bir)
 
 
@@ -1048,7 +1066,7 @@ def bos_oranlari(ozet, kolonlar):
     return cikti
 
 
-def hukum_suz(yorum, hukum, cok=(), bos=None):
+def hukum_suz(yorum, hukum, cok=(), bos=None, az_bos=None):
     """Yorumdan, kolon ozetinin hukumleriyle CELISEN cumleleri atar. hukum: {kolon: kod}. cok: bkz. _cumle_celiskisi.
     bos: {kolon: bos orani} (bos_oranlari): bu kolonlar icin «tamamı dolu», «boş değer yok» diyen cumle de atilir.
     Doner: (temiz yorum, [«KOLON: benzersiz denmiş, özet TEKRAR EDİYOR diyor» ...])."""
@@ -1067,7 +1085,13 @@ def hukum_suz(yorum, hukum, cok=(), bos=None):
             celiski = _cumle_celiskisi(c, kolonlar, hukum, cok)
             k_ = _kucuk(c)
             dolu = [k for k in kolonlar if k in bos] if bos and _DOLU.search(k_) and not _DOLU_DEGIL.search(k_) else []
-            if dolu:
+            az = [k for k in kolonlar if k in az_bos] if az_bos and _COK_BOS.search(k_) else []
+            if az:                  # («yüksek boşluk» denmis, kolonun bos orani dusuk)
+                for k in az:
+                    n = "%s: «yüksek boşluk» denmiş, kolon özetinde boş oranı yüzde %s" % (k, _yuzde(az_bos[k]))
+                    if n not in nedenler:
+                        nedenler.append(n)
+            elif dolu:
                 for k in dolu:
                     n = "%s: «tamamı dolu» denmiş, kolon özetinde boş oranı yüzde %s" % (k, _yuzde(bos[k]))
                     if n not in nedenler:
@@ -1801,9 +1825,10 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         butce = int(getattr(llm_mod, "TABLO_YORUM_BUTCE", 60000)) - 2500
         # BASKA TABLODAN ALINAN KOLONLAR (uretilen tabloda; kod biliyor): satir duzeyinde degil eslesme kolonu duzeyinde
         try:
-            alinan_satir = alinan_satirlari(ks.alinan_kolonlar(ks._oku(klasor), tablo), kolonlar, (ks.roller(t)["hedef"]["kolonlar"] or [None])[0])
+            alinan_ = ks.alinan_kolonlar(ks._oku(klasor), tablo)
+            alinan_satir = alinan_satirlari(alinan_, kolonlar, (ks.roller(t)["hedef"]["kolonlar"] or [None])[0])
         except Exception:       # pylint: disable=broad-except
-            alinan_satir = []
+            alinan_, alinan_satir = [], []
         hedef_satir = ["HEDEF KOLONU: %s. Değişken fikirlerinde hedef kolonunu ve hedef oranını KULLANMA (hedef sızıntısı)."
                        % ", ".join(hedefler)] if hedefler else []
         for deger_siniri in DEGER_KADEME:
@@ -1824,9 +1849,11 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         hukumler = ozet_hukumleri(ozet, kolonlar)
         hukum, cok = dict((k, v["kod"]) for k, v in hukumler.items()), cok_degerliler(hukumler)
         bos_oran = bos_oranlari(ozet, kolonlar)
+        az_bos = az_boslar(ozet, kolonlar)
         yorum, hata, uyari = None, None, ""
         # DEGISKEN FIKIRLERI: dil modeli kayit yazar, kod denetler ve cumleyi kurar (bkz. fikir_kur)
-        fb = fikir_baglami(t, ozet, kolonlar, iliski, kolon_degerleri(ozet, kolonlar, dagilim, set(bulgu["kisisel"])), hedefler)
+        fb = fikir_baglami(t, ozet, kolonlar, iliski, kolon_degerleri(ozet, kolonlar, dagilim, set(bulgu["kisisel"])), hedefler,
+                           [k for a_ in alinan_ for k in a_.get("kolonlar") or []])
         kaynak_sayi = sayi_kumesi(kaynak)
 
         def neden_suz(m):               # (fikrin nedeni dil modelinin cumlesidir: oteki cumlelerle ayni denetimlerden gecer)
@@ -1839,7 +1866,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 continue
             yorum, fazla = temizle(ham, kolonlar, kaynak)
             # KOLON OZETIYLE CELISEN cumle (or. ozet «tekrar ediyor» derken «benzersiz») ekrana cikmaz
-            yorum, celiski = hukum_suz(yorum, hukum, cok, bos_oran)
+            yorum, celiski = hukum_suz(yorum, hukum, cok, bos_oran, az_bos)
             # DAYANAKSIZ cumle (bulgularda olmayan iliski, kolon hakkinda karar, uydurma ad) ekrana cikmaz
             yorum, kanitsiz = kanit_suz(yorum, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
             # HEDEF KOLONUNU KULLANAN degisken fikri ekrana cikmaz (hedef sizintisi)
@@ -1905,7 +1932,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 if ham2 is None:
                     break
                 y2, _f2 = temizle({"kolonlar": ham2.get("kolonlar")}, kolonlar, kaynak)
-                y2, _c2 = hukum_suz(y2, hukum, cok, bos_oran)
+                y2, _c2 = hukum_suz(y2, hukum, cok, bos_oran, az_bos)
                 y2, _k2 = kanit_suz(y2, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
                 kisaltma_suz(y2)
                 dokum_suz(y2, kati=False)       # (yine yalniz dokum yazdiysa oldugu gibi kalir: hic yorum olmamasindan iyidir)
