@@ -210,6 +210,64 @@ def bulgular(df):
 _HASSAS_NEDEN = re.compile(r"^- (.+?) \| [^|]+ \| DEĞERLER PAYLAŞILMADI \(([^|]*)\)(?: \||$)")
 
 
+def kisisel_iceren(bulgu, iliski):
+    """METIN KOLONU KISISEL VERI TASIYOR MU: KOLONLAR ARASI BULGULAR'da «A, B değerini içeriyor» cikmis ve B kisisel veri
+    kolonuysa A da kisisel veri tasir (or. aciklama metninin icinde ad soyad, kimlik numarasi). O kolonun ornek degerleri dil
+    modeline GITMEZ, degerleri ekranda yazilmaz ve kolon «Hassas Bilgiler» tablosuna nedeniyle girer. Tablonun tamaminda
+    sayilmis ve HIC uyan satir bulunmamis bulgu sayilmaz. bulgu: bulgular() ciktisi; DEGISMEZ. Doner: (yeni bulgu, {kolon:
+    [icindeki kisisel kolonlar]})."""
+    from fe_agent import kolon_iliski
+    kisisel, icinde = list(bulgu.get("kisisel") or []), {}
+    for b in (iliski or {}).get("bulgular") or []:
+        if not isinstance(b, dict) or b.get("tur") != "icerir" or len(b.get("kolonlar") or []) != 2 or b.get("zayif"):
+            continue
+        a, ic = [str(x) for x in b["kolonlar"]]
+        x = kolon_iliski.tam_sayimi(b, iliski)
+        if ic not in kisisel or a in kisisel or (x.get("durum") == "sayildi" and not x.get("uyan")):
+            continue
+        if ic not in icinde.setdefault(a, []):
+            icinde[a].append(ic)
+    if not icinde:
+        return bulgu, {}
+    yeni = dict(bulgu, kolonlar=list(bulgu.get("kolonlar") or []), hassas=list(bulgu.get("hassas") or []), kisisel=kisisel)
+    for a, liste in icinde.items():
+        neden = "kişisel veri içeriyor: %s" % ", ".join(liste)
+        for i, satir in enumerate(yeni["kolonlar"]):
+            parca = str(satir).split(" | ")
+            if parca[0] != "- " + a or len(parca) < 2:
+                continue
+            # (ornek degerler atilir; degeri zaten paylasilmayan kolonda uzunluk / karakter turu bilgisi kalir)
+            ek = parca[3:] if len(parca) > 2 and parca[2].startswith("DEĞERLER PAYLAŞILMADI") else []
+            yeni["kolonlar"][i] = " | ".join(parca[:2] + ["DEĞERLER PAYLAŞILMADI (%s)" % neden] + ek)
+        if a not in yeni["hassas"]:
+            yeni["hassas"].append(a)
+        yeni["kisisel"].append(a)
+    return yeni, icinde
+
+
+_HEDEF_SOZ = re.compile(r"hedef\w*\s+(?:oran|pay|ortalama|de[ğg]i[şs]ken|kolon)")
+
+
+def hedef_suz(yorum, hedefler, kolonlar):
+    """HEDEF SIZINTISI: «Modele Girecek Veri İçin Üretilebilecekler»de HEDEF kolonunu kullanan fikir (or. «segment için hedef
+    oranı») ekrana cikmaz: hedeften uretilen degisken modele cevabi verir. hedefler: hedef rolundeki kolonlar (rol secilmemisse
+    yalniz «hedef oranı / hedef değişkeni» diye yazilmis fikir atilir). Doner: (temiz yorum, [atilan fikrin basi ...])."""
+    liste = yorum.get("uretilebilir")
+    if not isinstance(liste, list):
+        return yorum, []
+    hedefler = [str(h) for h in hedefler or [] if h]
+    adlar = sorted((str(k) for k in kolonlar), key=len, reverse=True)
+    kalan, atilan = [], []
+    for m in liste:
+        if any(h in _gecen_kolonlar(str(m), adlar) for h in hedefler) or _HEDEF_SOZ.search(_kucuk(str(m))):
+            atilan.append(str(m)[:80])
+        else:
+            kalan.append(m)
+    if not atilan:
+        return yorum, []
+    return dict(yorum, uretilebilir=kalan), atilan
+
+
 def hassas_nedenleri(bulgu):
     """bulgular() ciktisindan KISISEL VERI kolonlari ve nedeni: {kolon: "kişisel veri (kolon adı: ...)" | "kişisel veri (değer
     deseni: ...)"}. Yalniz bulgu["kisisel"]: ornek satirlarda her satiri farkli diye degeri paylasilmayan sayi kolonu (tutar
@@ -617,7 +675,22 @@ def kirilim_satirlari(kir, rol_ad=None):
         adet = adet // 2
 
 
-def islem_satirlari(t, ozet, kolonlar):
+def referans_bul(iliski, tarihler, saatli=()):
+    """REFERANS TARIHI KOLONU (kodun buldugu): KOLONLAR ARASI BULGULAR'da baska tarih kolonlari «X ≤ R» diye ONDAN ONCE cikan ve
+    kendisi hicbir bulguda once gelen tarafta olmayan tarih kolonu R (or. islem tarihi ≤ gozlem tarihi). Zayif (az satirli)
+    bulgu sayilmaz. saatli: saat bilgisi tasiyan tarih kolonlari (islemin zaman damgasi): referans OLAMAZ. Doner: (R | "", [ondan
+    once gelen tarih kolonlari])."""
+    cift = [tuple(str(x) for x in b["kolonlar"]) for b in (iliski or {}).get("bulgular") or []
+            if isinstance(b, dict) and b.get("tur") == "tarih_sirasi" and len(b.get("kolonlar") or []) == 2 and not b.get("zayif")]
+    cift = [c for c in cift if c[0] in tarihler and c[1] in tarihler]
+    once = set(a for a, _b in cift)
+    aday = [k for k in tarihler if k not in once and k not in set(saatli) and any(b == k for _a, b in cift)]
+    if len(aday) != 1:
+        return "", []
+    return aday[0], [a for a, b in cift if b == aday[0]]
+
+
+def islem_satirlari(t, ozet, kolonlar, iliski=None):
     """YAPILABİLECEK İŞLEMLER: platformun bu tabloda yapabildikleri (roller, kolon turleri ve olcu katalogundan; kodun bildigi).
     Dil modeli degisken fikirlerini bunlara gore kurar: olmayan bir islemi onermesin, olanlari gozden kacirmasin."""
     from fe_agent import adim_donusum, degisken_uretim
@@ -641,6 +714,16 @@ def islem_satirlari(t, ozet, kolonlar):
                  % (("dönem kolonu " + ", ".join(donem)) if donem else "dönem kolonu seçilmedi", ("; tarih kolonları " + ", ".join(tarih[:20])) if tarih else ""))
     else:
         s.append("  zaman: tarih ya da dönem kolonu YOK (pencereli değişken üretilemez).")
+    if tarih:
+        ref, onceki = referans_bul(iliski, tarih, [k for k in tarih if (kol[k].get("takvim") or {}).get("saatli")])
+        if ref:
+            s.append("  REFERANS TARİHİ: %s (kod buldu: %s her satırda bu tarihten önce ya da aynı gün). Tablo kimlik başına özetlenirken "
+                     "YALNIZ referans tarihinden önceki satırlar sayılır ve pencereler bu tarihten GERİYE sayılır. İki tarihin gün farkı "
+                     "(%s - %s) üretilebilir: En yeni ve en eski işlemin referans tarihinden kaç gün önce olduğu. Değişken fikirlerinde en "
+                     "az biri bu gün farkı olsun; fikirlerde sabit bir dönem değeri koşulu YAZMA." % (ref, ", ".join(onceki), ref, onceki[0]))
+        else:
+            s.append("  REFERANS TARİHİ: kolonlarda bulunamadı. Pencereler tablodaki en son günün ertesinden geriye sayılır (her kimlik için "
+                     "aynı tarih); en yeni ve en eski işlemin o tarihten kaç gün önce olduğu üretilebilir.")
     if sayi:
         s.append("  sayı kolonları (%s): her biri için %s." % (", ".join(sayi[:40]), ", ".join(
             adim_donusum.ISLEV_ADI[a].lower() for a in ("toplam", "ortalama", "enk", "enb", "dolu", "tekil")) + ", " + ", ".join(
@@ -1434,6 +1517,9 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 t = ks._tablo(ks._oku(klasor), tablo)
         secim_denetle()                 # (sayim bitti: secim degistiyse dil modeline sormadan once yeni secime gecilir)
         iliski = tam_sayimi_isle(t, iliski)
+        # KISISEL VERI TASIYAN METIN KOLONU (bulgularda «A, B değerini içeriyor», B kisisel): ornek degerleri dil modeline gitmez
+        bulgu, _icinde = kisisel_iceren(bulgu, iliski)
+        hedefler = [h for h in (ks.roller(t)["hedef"]["kolonlar"] or []) if h in kolonlar]
         aciklama = _aciklama(t)
         onay = bool(t.get("tablo_onay")) and bool(aciklama)
         kolon_aciklama = dict((k, ((t.get("aciklama") or {}).get(k) or {}).get("metin") or "") for k in kolonlar)
@@ -1456,7 +1542,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         ozet_gordu = (onceki.get("elle") or {}).get("ozet") if isinstance(onceki.get("elle"), dict) else None
         # KIRILIMLAR (tablonun tamami; gecerli kaydi varsa) ve platformun bu tabloda yapabildikleri
         kir = ks.kirilim_kaydi(klasor, t, tablo)
-        kir_satir, islem_satir = kirilim_satirlari(kir, dict(ks.ROLLER)), islem_satirlari(t, ozet, kolonlar)
+        kir_satir, islem_satir = kirilim_satirlari(kir, dict(ks.ROLLER)), islem_satirlari(t, ozet, kolonlar, iliski)
         # METIN BUTCESI: dil modeline giden metin llm.TABLO_YORUM_BUTCE'de KESILIR; cok kolonlu tabloda deger listeleri
         # metni tasirirsa sondaki bolumler (kirilimlar, yapilabilecek islemler) sessizce duserdi. Tasarsa kolon basina
         # yazilan deger sayisi dusurulur (kalani «ve N değer daha» diye soylenir); ekrandaki «Değerler» sutunu hep tamdir.
@@ -1466,10 +1552,12 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             alinan_satir = alinan_satirlari(ks.alinan_kolonlar(ks._oku(klasor), tablo), kolonlar, (ks.roller(t)["hedef"]["kolonlar"] or [None])[0])
         except Exception:       # pylint: disable=broad-except
             alinan_satir = []
+        hedef_satir = ["HEDEF KOLONU: %s. Değişken fikirlerinde hedef kolonunu ve hedef oranını KULLANMA (hedef sızıntısı)."
+                       % ", ".join(hedefler)] if hedefler else []
         for deger_siniri in DEGER_KADEME:
             ayrinti = ozet_ayrintisi(ozet, kolonlar, dagilim, set(bulgu["kisisel"]), deger_siniri)
             veri_metni = govde(ks.gorunen_ad(tablo), bulgu, aciklama, onay, kolon_aciklama, iliski, ozet_bulgulari(ozet, kolonlar, ayrinti),
-                               genel_bilgi(t, ozet) + alinan_satir, kullanici, kir_satir, islem_satir)
+                               genel_bilgi(t, ozet) + alinan_satir + hedef_satir, kullanici, kir_satir, islem_satir)
             if len(veri_metni) <= butce:
                 break
         if len(veri_metni) > butce:
@@ -1494,12 +1582,14 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             yorum, celiski = hukum_suz(yorum, hukum, cok, bos_oran)
             # DAYANAKSIZ cumle (bulgularda olmayan iliski, kolon hakkinda karar, uydurma ad) ekrana cikmaz
             yorum, kanitsiz = kanit_suz(yorum, kolonlar, iliski, hukum, bulgu["hassas"], veri_metni)
+            # HEDEF KOLONUNU KULLANAN degisken fikri ekrana cikmaz (hedef sizintisi)
+            yorum, sizinti = hedef_suz(yorum, hedefler, kolonlar)
             # KISALTILMIS deger listesi («A, B, ...») ekrana cikmaz: degerlerin tamamini kod yazar
             kisa = kisaltma_suz(yorum)
             # KOLON YORUMUNDAKI DEGER DOKUMU ekrana cikmaz (sayilari kod yaninda gosterir). Yalniz dokumden olusan kolon
             # yorumu silinir: o kolon asagida «eksik» sayilir ve ANLAMI icin yeniden sorulur.
             dokum = dokum_suz(yorum)
-            if not fazla and not celiski and not kanitsiz and not kisa and not bos_mu(yorum):
+            if not fazla and not celiski and not kanitsiz and not kisa and not sizinti and not bos_mu(yorum):
                 break
             # (verilmeyen sayi, ozetle celisen hukum ya da dayanaksiz cumle yazdi: bir kez daha, uyarilarak; yine yazarsa
             #  o cumleler atilmis haliyle kalir)
@@ -1514,6 +1604,9 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             if dokum:
                 uyari += ("\nUYARI: önceki denemende kolon yorumlarında değerleri, payları ve ortalamaları sayıp döktün (%s). Kolon yorumunda "
                           "kolonun NE olduğunu yaz; sayıları kod ekranda ayrıca gösterir." % ", ".join(str(x) for x in dokum[:8]))
+            if sizinti:
+                uyari += ("\nUYARI: önceki denemende değişken fikirlerinde HEDEF kolonunu kullandın (%d fikir). Hedeften üretilen değişken modele "
+                          "cevabı verir. Değişken fikirlerinde hedef kolonunu ve hedef oranını KULLANMA." % len(sizinti))
             if kanitsiz:
                 uyari += ("\nUYARI: önceki denemende dayanağı olmayan cümleler yazdın (%s). Kolonlar arası ilişkiyi YALNIZ KOLONLAR ARASI BULGULAR'dan "
                           "ve dayanağıyla yaz; bir kolonun gereksiz olduğuna hükmetme; girdide olmayan alt çizgili ad yazma." % "; ".join(kanitsiz[:8]))
