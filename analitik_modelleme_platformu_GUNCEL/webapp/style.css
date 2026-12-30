@@ -9168,5 +9168,11 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 :root[data-yorum-boy="kisa"] .kts-yorum-sar { max-height: min(30vh, 260px); }
 :root[data-yorum-boy="uzun"] .kts-yorum-sar { max-height: min(85vh, 960px); }
 :root[data-yorum-boy="tumu"] .kts-yorum-sar { max-height: none; }
+/* DİL MODELİNİN YORUMU: alt bölümler (ilişkiler, hassas bilgiler, veri kalitesi, üretilebilecekler) tablodur */
+.dg-tablo.kts-yorum-tablo.kts-madde-tablo th:nth-child(1) { width: 22%; }
+.dg-tablo.kts-yorum-tablo.kts-madde-tablo.kts-madde-duz th:nth-child(3) { width: 18%; }
+.kts-madde-kolon-ad + .kts-madde-kolon-ad { margin-top: 2px; }
+.kts-madde-islem .kts-yorum-oge-alt { margin-top: 0; flex-direction: column; }
+.kts-madde-islem .dg-toplu-btn { width: 100%; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s639b4c804f; }
+:root { --amp-stil-surum: s435c0565b3; }

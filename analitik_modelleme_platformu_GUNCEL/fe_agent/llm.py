@@ -1239,7 +1239,10 @@ KURALLAR
   7. Kişisel veri değerlerini bilmiyorsun; uydurma. O kolonların NE olduğunu adından ve şeklinden yorumla.
   8. «geleneksel değişken üretimi» deme; «kural tabanlı değişken üretimi» de. «birim» sözcüğünü kullanma.
      Model adı, araç adı yazma. Kullanıcıya hitap etme, soru sorma.
-  9. Türkçe, düz ve kısa cümleler. Uzun olabilir ama her cümle bilgi taşımalı.
+  9. Türkçe, düz ve kısa cümleler. Uzun olabilir ama her cümle bilgi taşımalı. İngilizce sözcük YAZMA
+     («cross-column» deme). Girdideki BÜYÜK HARFLİ etiketleri (bulguların başındaki «BELİRLİYOR», «AYNI
+     DEĞER», «TARİHTEN TÜREMİŞ»; özetteki «DEĞERLER SAKLANMAZ», «KESİN DEĞİL») yorumuna AYNEN taşıma ve
+     «bulgu 'X' gösteriyor ki» diye yazma: bulgunun ne dediğini düz Türkçeyle söyle.
  10. KULLANICININ YORUMLARI VE DÜZELTMELERİ KESİN BİLGİDİR. Kullanıcı bir kolonun ne olduğunu
      yazdıysa o kolonu ÖYLE kabul et ve özeti, ilişkileri, veri kalitesini, değişken fikirlerini
      ona göre yaz; adından ya da örnek değerlerinden başka bir anlam çıkarma. Kullanıcının düzelttiği
@@ -1290,7 +1293,8 @@ YAZACAKLARIN
                 segment değeri için ayrı adet ve ayrı tutar toplamı; son gün, son üç gün, hafta sonu gibi
                 pencere ve süzgeçlerle). İÇ İÇE iki segment kolonunda ayrımı alt kırılım kolonuyla kur.
                 Değişkene ad verme. Gözlemi tanımlayan anahtar ve referans tarihi olarak hangi kolonların
-                uygun göründüğünü de söyle.
+                uygun göründüğünü de söyle. «Bugün», «bugünkü» DEME: süreler ve pencereler bugüne göre değil
+                gözlemin referans tarihine göre hesaplanır.
 
 ÇIKTI: Yalnızca şu JSON; başka hiçbir şey yazma.
 {"ozet": "...", "kolonlar": [{"ad": "KOLON_ADI", "yorum": "..."}], "iliskiler": ["..."], "hassas": ["..."],

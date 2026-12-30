@@ -5399,6 +5399,12 @@ def islem(durum, ad, govde):
     elif ad == "yorum_not_yaz":
         # KULLANICININ KENDI YORUMU: ekle (no yok) / degistir / sil (bos metin)
         cikti["not_no"] = tablo_yorum.not_yaz(durum, tablo, govde.get("no"), govde.get("metin"))
+        # YAZILAN HEMEN ISLENIR: yorum varsa dil modeli yorumu buna gore yeniden yazar (tablo taranmaz)
+        cikti["yorum_yenile"] = tablo_yorum.not_degisti(durum, tablo)
+    elif ad == "yorum_okut":
+        # DIL MODELINE OKUT: kullanicinin yorumlari ve duzeltmeleriyle yorum yeniden yazilir (tablo taranmaz)
+        if not tablo_yorum.not_degisti(durum, tablo):
+            raise AdimHatasi("Yorum yeniden yazılamadı: Önce «Dil Modeline Yorumlat» ile bir yorum alın.")
     elif ad == "iliski_say":
         # TABLONUN TAMAMINDA SAY: tek bulgu (anahtar) / hepsi / eksikler; kirilim: segment, hedef ve donem kirilimi
         iliski_say_baslat(durum, tablo, anahtar=govde.get("anahtar"), hepsi=bool(govde.get("hepsi")), kirilim=bool(govde.get("kirilim")))
