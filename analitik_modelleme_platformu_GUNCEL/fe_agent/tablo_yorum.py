@@ -210,6 +210,30 @@ def bulgular(df):
 _HASSAS_NEDEN = re.compile(r"^- (.+?) \| [^|]+ \| DEĞERLER PAYLAŞILMADI \(([^|]*)\)(?: \||$)")
 
 
+def bulgu_tazele(bulgu):
+    """SAKLANAN BULGU ESKI KURALLA YAZILMIS OLABILIR: kolon ADI yuzunden «kişisel veri» sayilmis ama bugunku kuralla sayilmayan
+    kolon (or. banka KODU) kisisel listesinden cikar. Ornek degerleri saklanmadigi icin satiri «değer yok» olur; degerleri kolon
+    ozetinden yine gorulur. Tablo yeniden okunmaz. bulgu DEGISMEZ; yenisi doner."""
+    from fe_agent import sozluk
+    cikan = []
+    satirlar = list(bulgu.get("kolonlar") or [])
+    for i, satir in enumerate(satirlar):
+        m = _HASSAS_NEDEN.match(str(satir))
+        if not m or not m.group(2).strip().startswith("kişisel veri (kolon adı:"):
+            continue
+        try:
+            hala = sozluk._pii_ad_mi(m.group(1))
+        except Exception:       # pylint: disable=broad-except
+            hala = True
+        if not hala:
+            cikan.append(m.group(1))
+            satirlar[i] = " | ".join(str(satir).split(" | ")[:2] + ["örnek satırlarda değer yok"])
+    if not cikan:
+        return bulgu
+    return dict(bulgu, kolonlar=satirlar, hassas=[k for k in bulgu.get("hassas") or [] if k not in cikan],
+                kisisel=[k for k in bulgu.get("kisisel") or [] if k not in cikan])
+
+
 def kisisel_iceren(bulgu, iliski):
     """METIN KOLONU KISISEL VERI TASIYOR MU: KOLONLAR ARASI BULGULAR'da «A, B değerini içeriyor» cikmis ve B kisisel veri
     kolonuysa A da kisisel veri tasir (or. aciklama metninin icinde ad soyad, kimlik numarasi). O kolonun ornek degerleri dil
@@ -1550,7 +1574,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                     raise AdimHatasi("Tabloda satır yok; yorumlanacak veri bulunamadı.")
                 satir_kayit = _satir_kaydi_kur(ks, ki, klasor, tablo, secim, df, bilgi)
                 del df                      # (ham satirlar bellekte de tutulmaz)
-            bulgu, kolonlar = dict(satir_kayit["bulgu"]), [str(c) for c in satir_kayit.get("kolonlar") or []]
+            bulgu, kolonlar = bulgu_tazele(dict(satir_kayit["bulgu"])), [str(c) for c in satir_kayit.get("kolonlar") or []]
             # ILISKI ADAYLARI: kolon ozetinin rastgele satirlarda olctukleri (daha cok satir); yoksa secilen satirlarda bulunanlar
             iliski = ki.sec(ozet.get("iliski"), kolonlar) or ki.sec(satir_kayit.get("iliski"), kolonlar) or _bos_iliski(bulgu["satir"], kolonlar)
             secim_kayit = secim_ozeti(secim, satir_kayit.get("bilgi"))
