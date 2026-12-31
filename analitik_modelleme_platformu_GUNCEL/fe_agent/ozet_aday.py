@@ -412,11 +412,13 @@ def kod_sayi_mu(ad, o):
     return o.get("tur") == "sayısal" and not o.get("kimlik") and bool(KOD_AD.search(str(ad)))
 
 
-def kolon_tipi(ad, o, sema=""):
+def kolon_tipi(ad, o, sema="", kimlik=False, kisisel=False):
     """KOLONUN TIPI, iki duzeyde: {"basit", "detay"}. KOD belirler (dil modeli degil), kolon ozetinden; ozet yoksa / bekliyorsa semadan.
     basit: Sayısal | Kategorik | Metin | Tarih | Kimlik (kolon NASIL KULLANILIR; Kolon Özeti gruplariyla ayni ayrim. Sayi tipindeki
            kod kolonu buyukluk olmadigi icin Kategorik, musteri numarasi gibi kolon Kimlik'tir).
-    detay: nasil saklandigi ve ozelligi («Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli»)."""
+    detay: nasil saklandigi ve ozelligi («Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli»).
+    kimlik: kolon TEKIL KIMLIK rolunde (basit tip her zaman Kimlik). kisisel: yorumun kisisel veri buldugu kolon (kolon ozeti
+    «kısa metin» dese de detay «Kişisel Veri»). Adi numara / kod gosteren, cok degerli kisa metin kolonu da Kimlik'tir (basvuru numarasi)."""
     o = o if isinstance(o, dict) else {}
     sema = str(sema or "")
     if not o or o.get("bekliyor") or o.get("bos") == 1:
@@ -435,7 +437,7 @@ def kolon_tipi(ad, o, sema=""):
         return {"basit": "Kategorik", "detay": "%s, %s" % ("Evet / Hayır" if sema == "mantıksal" else "Sayı Kodu" if sayi and KOD_AD.search(str(ad))
                                                             else "Sayı" if sayi else "Metin", farkli)}
     if tur == "sayısal":
-        if o.get("kimlik"):
+        if o.get("kimlik") or kimlik:
             return {"basit": "Kimlik", "detay": "Sayı, " + farkli}
         if kod_sayi_mu(ad, o):
             return {"basit": "Kategorik", "detay": "Sayı Kodu, " + farkli}
@@ -446,7 +448,11 @@ def kolon_tipi(ad, o, sema=""):
             detay += ", Saatli"
         return {"basit": "Tarih", "detay": detay + (", Metin Olarak Yazılmış" if o.get("metin_tarih") else ", Sayı Olarak Yazılmış" if o.get("sayi_tarih") else "")}
     mt = o.get("metin_turu")
-    if mt == "kimlik":
+    if kimlik or mt == "kimlik":
+        return {"basit": "Kimlik", "detay": "Metin, " + farkli}
+    if mt == "kisisel" or (kisisel and mt != "serbest"):
+        return {"basit": "Metin", "detay": "Kişisel Veri"}
+    if mt in ("kisa", None, "") and KOD_AD.search(str(ad)) and n > 2:
         return {"basit": "Kimlik", "detay": "Metin, " + farkli}
     return {"basit": "Metin", "detay": {"serbest": "Serbest Metin", "kisisel": "Kişisel Veri", "kisa": "Kısa Metin"}.get(mt, "Metin")}
 

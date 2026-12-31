@@ -60,11 +60,15 @@ BASLAMA_ORAN = 0.95          # «A değeri B değeriyle başlıyor» demek icin 
 BASLAMA_UZUNLUK = 2          # ... ve B degerinin ortalama uzunlugu en az
 BOSLUK_ORAN = 0.95           # «birlikte boş» / «yalnız biri dolu» demek icin gereken pay
 BOSLUK_DOLU_EN_AZ = 0.05     # «yalnız biri dolu»: iki kolon da satirlarin en az bu kadarinda dolu olmali
+KOSUL_KOLON = 2              # «X yalnız Y = değer iken dolu»: kosul olarak denenen kolon (once kirilim rolundekiler)
+KOSUL_DEGER = 8              # ... kosul kolonunun en cok bu kadar degeri olabilir
+KOSUL_HEDEF = 8              # ... ve en cok bu kadar kolonun dolulugu denenir
 YONTEMLER = ("rastgele", "tamami", "ilk")
 TUR_ADLARI = {"ayni": "Aynı değer", "ikisinden_biri": "İkisinden birine eşit", "tarihten": "Tarihten türemiş",
               "tarihle_basliyor": "Tarihle başlıyor", "tarih_sirasi": "Tarih sırası", "icerir": "İçeriyor",
               "birebir": "Birebir eşleşme", "belirler": "Belirliyor", "toplam": "Toplam ya da fark",
-              "ile_basliyor": "Değerle başlıyor", "birlikte_bos": "Birlikte boş", "biri_dolu": "Yalnız biri dolu"}
+              "ile_basliyor": "Değerle başlıyor", "birlikte_bos": "Birlikte boş", "biri_dolu": "Yalnız biri dolu",
+              "degerde_dolu": "Değere göre dolu"}
 
 
 # ===========================================================================

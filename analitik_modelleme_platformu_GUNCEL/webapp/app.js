@@ -24253,8 +24253,17 @@ function kaynakSayfasiAc(alan, kart) {
         if (dg.gizli) return yok("Paylaşılmaz", "Kişisel veri ya da kimlik benzeri kolon: değerleri yazılmaz");
         const liste = elYap("div", "kts-deger-liste");
         if ((dg.degerler || []).length) {
-            dg.degerler.forEach(x => { const o = elYap("span", "kts-deger-oge", x[0] + ": " + (x[1] == null ? "" : ftBinlik(x[1]) + " · ") + ftOran(x[2])); liste.appendChild(o); });
-            if (dg.kalan > 0) { const c = elYap("span", "kts-cip gri kts-deger-kalan", ftBinlik(dg.kalan) + " değer daha"); c.title = "Kolonun " + ftBinlik(dg.tekil) + " farklı değeri var; satırı en çok olanlar yazıldı. Tamamı «Kolon Özeti»ndeki dağılımda"; liste.appendChild(c); }
+            /* ÇOK DEĞERLİ KOLON (ör. 77 banka kodu): satırı en çok olan ilk 12 değer yazılır, kalanı çipe basınca açılır (hücre uzamasın) */
+            const DEGER_ILK = 12, fazla_ = [];
+            dg.degerler.forEach((x, i) => { const o = elYap("span", "kts-deger-oge", x[0] + ": " + (x[1] == null ? "" : ftBinlik(x[1]) + " · ") + ftOran(x[2])); if (i >= DEGER_ILK) { o.hidden = true; fazla_.push(o); } liste.appendChild(o); });
+            if (fazla_.length) {
+                const ac_ = elYap("button", "kts-cip gri kts-deger-ac", ""); ac_.type = "button";
+                const fazlaN_ = fazla_.length + (dg.kalan > 0 ? dg.kalan : 0);
+                const yaz_ = () => { ac_.textContent = fazla_[0].hidden ? ftBinlik(fazlaN_) + " Değer Daha Göster" : "Daha Az Göster"; };
+                ac_.addEventListener("click", () => { const kapali = fazla_[0].hidden; fazla_.forEach(o => { o.hidden = !kapali; }); yaz_(); });
+                yaz_(); liste.appendChild(ac_);
+            }
+            if (dg.kalan > 0) { const c = elYap("span", "kts-cip gri kts-deger-kalan", ftBinlik(dg.kalan) + " değer daha"); c.title = "Kolonun " + ftBinlik(dg.tekil) + " farklı değeri var; satırı en çok olanlar yazıldı. Tamamı «Kolon Özeti»ndeki dağılımda"; if (fazla_.length) { c.hidden = true; fazla_.push(c); } liste.appendChild(c); }
             if (dg.ornekten) { const c = elYap("span", "kts-cip sari kts-deger-ornek", "Örneklemden"); c.title = "Bu kolonun değerleri tablonun tamamından değil, örneklemden sayıldı"; liste.appendChild(c); }
         } else if ((dg.olcu || []).length) dg.olcu.forEach(x => liste.appendChild(elYap("span", "kts-deger-oge", x[0] + ": " + x[1])));
         else if ((dg.aralik || []).length === 2) liste.appendChild(elYap("span", "kts-deger-oge", dg.aralik[0] + " ile " + dg.aralik[1] + " arası"));
@@ -33768,7 +33777,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s1792624686", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "scfff90344a", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();

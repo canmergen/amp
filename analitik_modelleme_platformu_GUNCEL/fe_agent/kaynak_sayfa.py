@@ -4572,6 +4572,13 @@ def kolonlar(durum, tablo):
     # SUNUCU TABLOSUNDA tip ilk 20 satirdan tahmin edilir (sema yok): ilk satirlari bos olan metin kolonu
     # «ondalıklı» gorunurdu. Kolon ozeti varsa tip ORADAN (cok daha fazla satir) duzeltilir.
     sunucu = sunucu_tablo.sunucu_mu(tablo)
+    # TIP IPUCLARI: tekil kimlik rolundeki kolon «Kimlik»; son yorumun kisisel veri buldugu metin kolonu «Kişisel Veri»
+    try:
+        kimlik_ = set(roller(t)["kimlik"]["kolonlar"] or [])
+        son_ = (t.get("yorumlar") or [None])[-1]
+        kisisel_ = set((son_ or {}).get("kisisel") or [])
+    except Exception:           # pylint: disable=broad-except
+        kimlik_, kisisel_ = set(), set()
     for k in t["kolonlar"]:
         a = (t.get("aciklama") or {}).get(k) or {}
         o = ozet.get(k)
@@ -4583,7 +4590,7 @@ def kolonlar(durum, tablo):
             elif o_tur == "sayısal" and "tam" in o:
                 tur = "tam sayı" if o["tam"] else "ondalıklı"
         sm = (t.get("sozluk_metin") or {}).get(k) or ""
-        cikti.append({"ad": k, "tur": tur, "tip": ozet_aday.kolon_tipi(k, o, tur), "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
+        cikti.append({"ad": k, "tur": tur, "tip": ozet_aday.kolon_tipi(k, o, tur, kimlik=k in kimlik_, kisisel=k in kisisel_), "metin": a.get("metin") or "", "kaynak": a.get("kaynak") or "",
                       "onay": bool(a.get("onay")) and bool(a.get("metin")), "sozluk": sm,
                       "sozluk_uyari": _sozluk_metin_sinama(k, sm), "notlar": list((t.get("notlar") or {}).get(k) or []),
                       # eksik: kolon ACIKLANMIS sayilmiyorsa nedeni ("yok" | "gecersiz" | "onay"; bkz. aciklama_durumu);

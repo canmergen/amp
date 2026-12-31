@@ -382,12 +382,26 @@ def fikir_baglami(t, ozet, kolonlar, iliski=None, degerler=None, hedefler=(), sa
         gecmis = (date.fromisoformat(str(tk.get("son"))[:10]) - date.fromisoformat(str(tk.get("ilk"))[:10])).days + 1
     except Exception:           # pylint: disable=broad-except
         gecmis = 0
-    # sabit: BASKA TABLODAN ALINAN kolonlar. Ayni kimligin butun satirlarinda AYNI degeri tasir: kosul, farkli deger sayisi ya da
+    # DONEM / TARIH NITELIGINDEKI kategorik kolon KOSUL OLMAZ (zaman penceresi onu zaten kapsar: «son 30 günde dönemi 202603
+    # olan satırlar» bir sey olcmez)
+    donemsel = set(k for k in var if kol[k].get("tur") == "kategorik" and kol[k].get("takvim"))
+    sabit = set(sabit or ())
+    try:
+        from fe_agent import kaynak_sayfa as ks_, kimlik_profil
+        r_ = ks_.roller(t)
+        donemsel |= set(r_["donem"]["kolonlar"] or [])
+        p_ = t.get("kimlik_profil")
+        if isinstance(p_, dict) and p_.get("kimlik_sayisi") and (p_.get("kaynak") or "tam") == "tam" \
+                and kimlik_profil.guncel(p_, r_["kimlik"]["kolonlar"], ks_.ornek_filtresi(t)):
+            sabit |= set(x["ad"] for x in kimlik_profil.satirlar(t, p_) if x["sinif"] == "sabit")
+    except Exception:           # pylint: disable=broad-except
+        pass
+    # sabit: BASKA TABLODAN ALINAN ve kimlik ici profilde HER KIMLIKTE TEK DEGER tasiyan kolonlar. Ayni kimligin butun satirlarinda AYNI degeri tasir: kosul, farkli deger sayisi ya da
     # en cok gorulen deger olarak kullanilirsa degisken bir sey olcmez (kimligin ya butun satirlari girer ya hicbiri).
-    return {"kolonlar": list(kolonlar), "hedef": set(hedefler or ()), "gizli": gizli, "sabit": set(sabit or ()),
+    return {"kolonlar": list(kolonlar), "hedef": set(hedefler or ()), "gizli": gizli, "sabit": sabit,
             "sayi": [k for k in var if kol[k].get("tur") == "sayısal" and k not in gizli and k not in kodlar],
             "deger": dict((k, [str(x[0]) for x in d.get("degerler") or []]) for k, d in (degerler or {}).items()
-                          if isinstance(d, dict) and not d.get("gizli") and d.get("degerler")),
+                          if isinstance(d, dict) and not d.get("gizli") and d.get("degerler") and k not in donemsel),
             "olay": olay, "ref": ref, "gecmis": gecmis, "zaman": bool(tarih),
             "gun": tuple(baz_oneri.GUN_SECENEK), "ay": tuple(baz_oneri.AY_SECENEK)}
 
@@ -426,7 +440,7 @@ def fikir_kur(ham, b, neden_suz=None):
         tur = FIKIR_OLCU[olcu]
         sabit = [k for k in ((kolon if tur else ""), kk) if k and k in b.get("sabit", ())]
         if sabit:
-            red.append("%s: %s başka tablodan alındı, aynı kimliğin bütün satırlarında aynı değeri taşır (ölçü ya da koşul olmaz)" % (olcu, sabit[0]))
+            red.append("%s: %s aynı kimliğin bütün satırlarında aynı değeri taşır (ölçü ya da koşul olmaz)" % (olcu, sabit[0]))
             continue
         if not tur:
             kolon = ""
@@ -548,7 +562,9 @@ def kural_ihlalleri(iliski, kolonlar):
                 cikti.append((b, kalan, int(sy["bakilan"]), pay >= KALITE_HATA and b.get("tur") != "icerir"))
         except Exception:       # pylint: disable=broad-except
             continue
-    return cikti
+    # (ayni iki kolonun «biri ötekinin tarih kısmı» kurali da tutmuyorsa «tarih sırası» AYRICA yazilmaz: ayni satirlar)
+    gunluk = set(frozenset(x[0].get("kolonlar") or []) for x in cikti if x[0].get("tur") == "tarihten")
+    return [x for x in cikti if not (x[0].get("tur") == "tarih_sirasi" and frozenset(x[0].get("kolonlar") or []) in gunluk)]
 
 
 def duzeltme_onerisi(b):
@@ -558,7 +574,11 @@ def duzeltme_onerisi(b):
     try:
         if tur == "ayni":
             return "Bu satırlarda hangi kolonun doğru olduğuna bakın. Yanlış olan «Hazırlık Adımları»nda ötekine eşitlenebilir."
-        if tur in ("tarihten", "tarihle_basliyor"):
+        if tur == "tarihle_basliyor":
+            # (numara / kimlik yeniden URETILMEZ: farkli olan, numaranin basindaki tarih ile tarih kolonudur)
+            return ("Bu satırlarda %s değerinin başındaki tarih ile %s farklı. %s sonradan değişmiş olabilir. %s bir numara olduğu için "
+                    "değiştirilmez." % (kol[0], kol[1], kol[1], kol[0]))
+        if tur == "tarihten":
             return "%s kolonu bu satırlarda %s kolonundan yeniden üretilebilir." % (kol[0], kol[1])
         if tur == "tarih_sirasi":
             return "Bu satırlarda %s, %s tarihinden sonra. Satırlar «Hazırlık Adımları»nda süzülerek çıkarılabilir." % (kol[0], kol[1])
@@ -576,9 +596,59 @@ def duzeltme_onerisi(b):
             return "Bu satırlarda kolonlardan biri dolu, öteki boş. Boş olan tamamlanabilir ya da satırlar incelenmeli."
         if tur == "biri_dolu":
             return "Bu satırlarda iki kolon birden dolu ya da birden boş. Satırlar incelenmeli."
+        if tur == "degerde_dolu":
+            return "Bu satırlarda %s beklenenin tersine dolu ya da boş. Satırlar incelenmeli." % kol[0]
     except Exception:           # pylint: disable=broad-except
         pass
     return ""
+
+
+DEGER_ADAY_EN_COK = 40          # «X yalnız Y = değer iken dolu» adayi (deger basina bir tane) en cok bu kadar sayilir
+
+
+def deger_adaylari(ozet, kolonlar, dagilim=None, roller=None, disi=()):
+    """«X yalnız Y = değer olan satırlarda dolu» ADAYLARI (kolon ozetinden ve deger dagilimindan; satir okunmaz).
+    Y: once KIRILIM rolundeki kolonlar, sonra en az degerli kategorik kolonlar (en cok KOSUL_KOLON; her biri en cok KOSUL_DEGER
+    degerli). X: satirlarinin bir bolumu bos olan kolonlar (adi bos deger de bos sayilir). Her (X, Y, deger) icin bir aday:
+    tablonun tamaminda sayilir (iliski_tam.ifadeler), gun_adaylarini_ele (X, Y) basina TEK bulguda toplar. disi: kosul olmayacak
+    kolonlar (baska tablodan alinanlar)."""
+    from fe_agent import kolon_iliski
+    kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
+    satir = int(ozet.get("satir") or 0)
+    dag = (dagilim or {}).get("kolon") if isinstance((dagilim or {}).get("kolon"), dict) else {}
+    payda = (dagilim or {}).get("payda") if isinstance((dagilim or {}).get("payda"), dict) else {}
+    rol = lambda kod: [k for k in (((roller or {}).get(kod) or {}).get("kolonlar") or []) if k in kolonlar]    # noqa: E731
+    olmaz = set(rol("kimlik") + rol("hedef") + rol("donem"))
+
+    def degerler(k):
+        return [(str(x[0]), int(x[1])) for x in (dag.get(k) or []) if isinstance(x, (list, tuple)) and len(x) == 2]
+
+    def bos_pay(k):
+        o, pay = float(kol[k].get("bos") or 0.0), int(payda.get(k) or satir or 0)
+        if kol[k].get("tur") == "kategorik" and pay:
+            o += sum(a for v, a in degerler(k) if not v.strip()) / float(pay)
+        return o
+    olculu = [k for k in kolonlar[:kolon_iliski.KOLON_EN_COK]
+              if isinstance(kol.get(k), dict) and not kol[k].get("bekliyor") and not kol[k].get("ornekten") and kol[k].get("bos") is not None]
+    kosul = []
+    for k in olculu:
+        if kol[k].get("tur") != "kategorik" or kol[k].get("takvim") or k in olmaz or (k in set(disi or ()) and k not in rol("kirilim")):
+            continue
+        d = [v for v, _a in degerler(k) if v.strip()]
+        if 2 <= len(d) <= kolon_iliski.KOSUL_DEGER and int(kol[k].get("tekil") or 0) <= kolon_iliski.KOSUL_DEGER + 1:
+            kosul.append((k, d))
+    kosul.sort(key=lambda x: (0 if x[0] in rol("kirilim") else 1, len(x[1])))
+    hedef = [k for k in olculu if k not in olmaz and 0.05 <= bos_pay(k) <= 0.95][:kolon_iliski.KOSUL_HEDEF]
+    cikti = []
+    for y, d in kosul[:kolon_iliski.KOSUL_KOLON]:
+        for x in hedef:
+            if x == y or len(cikti) + len(d) > DEGER_ADAY_EN_COK:
+                continue
+            for v in d:
+                cikti.append({"tur": "degerde_dolu", "kolonlar": [x, y], "bakilan": 0, "uyan": 0, "oran": None, "aday": True, "islem": [v],
+                              "gosterim": "%s dolu, %s = %s" % (x, y, v),
+                              "metin": "DEĞERE GÖRE DOLU: %s kolonu «%s» olan satırlarda %s dolu" % (y, v, x)})
+    return cikti
 
 
 def gun_adaylari(ozet, kolonlar, iliski, en_cok=15):
@@ -623,8 +693,17 @@ def gun_adaylari(ozet, kolonlar, iliski, en_cok=15):
 def gun_adaylarini_ele(iliski):
     """Sayilan adaylardan tutanlar bulgu olur (sayilari tablonun tamamindan), tutmayan ve sayilamayan atilir."""
     from fe_agent import kolon_iliski
-    kalan = []
+    kalan, grup = [], {}
     for b in (iliski or {}).get("bulgular") or []:
+        if b.get("aday") and b.get("tur") == "degerde_dolu":
+            # (deger basina bir aday: (X, Y) basina toplanir; biri bile sayilamadiysa o cift yazilmaz)
+            sy = kolon_iliski.tam_sayimi(b, iliski)
+            g = grup.setdefault(tuple(str(k) for k in b.get("kolonlar") or []), {"tam": True, "deger": []})
+            if sy.get("durum") != "sayildi" or not isinstance(b.get("islem"), (list, tuple)) or len(b["islem"]) != 1:
+                g["tam"] = False
+            else:
+                g["deger"].append((str(b["islem"][0]), int(sy["bakilan"] or 0), int(sy["uyan"] or 0)))
+            continue
         if b.get("aday"):
             sy = kolon_iliski.tam_sayimi(b, iliski)
             esik = kolon_iliski.TUREME_ORAN if b.get("tur") == "tarihten" else kolon_iliski.BOSLUK_ORAN
@@ -637,6 +716,29 @@ def gun_adaylarini_ele(iliski):
                 "ikisi de dolu" if b.get("tur") == "tarihten" else "en az birinin boş olduğu" if b.get("tur") == "birlikte_bos" else "bakılan",
                 _binlik(b["bakilan"]), _binlik(b["uyan"]), _yuzde(b["oran"]))
         kalan.append(b)
+    # «X YALNIZ Y = DEĞER İKEN DOLU»: Y'nin her degerinde X ya (hemen) hep dolu ya da (hemen) hep bos olmali; en az bir deger
+    # dolu, en az bir deger bos. Bir X icin birden cok Y tutuyorsa en az degerli (en kaba) Y yazilir.
+    en_iyi, tam_satir = {}, int((iliski or {}).get("tam_satir") or 0)
+    for (x, y), g in grup.items():
+        d = [o for o in g["deger"] if o[1] > 0]
+        n = sum(a for _v, a, _d in d)
+        if not g["tam"] or len(d) < 2 or not n or (tam_satir and n < 0.9 * tam_satir):
+            continue
+        if any(float(max(dl, a - dl)) / a < kolon_iliski.BOSLUK_ORAN for _v, a, dl in d):
+            continue
+        dolu_v = [v for v, a, dl in d if dl * 2 >= a]
+        if not dolu_v or len(dolu_v) == len(d):
+            continue
+        uyan = sum(max(dl, a - dl) for _v, a, dl in d)
+        sira = (len(d), len(dolu_v))
+        if x not in en_iyi or sira < en_iyi[x][0]:
+            en_iyi[x] = (sira, y, dolu_v, n, uyan)
+    for x, (_s, y, dolu_v, n, uyan) in en_iyi.items():
+        kalan.append({"tur": "degerde_dolu", "kolonlar": [x, y], "bakilan": n, "uyan": uyan, "oran": round(float(uyan) / n, 6),
+                      "islem": list(dolu_v), "gosterim": "%s yalnız %s = %s iken dolu" % (x, y, ", ".join(dolu_v)),
+                      "metin": "DEĞERE GÖRE DOLU: %s yalnız %s kolonu %s olan satırlarda dolu, öteki değerlerinde boş: %s satırın %s tanesinde (yüzde %s)"
+                               % (x, y, " ya da ".join("«%s»" % v for v in dolu_v), _binlik(n), _binlik(uyan), _yuzde(float(uyan) / n)),
+                      "tam": {"durum": "sayildi", "bakilan": n, "uyan": uyan}})
     if isinstance(iliski, dict):
         iliski["bulgular"] = kalan
     return iliski
@@ -770,11 +872,29 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
             g_[0].append(k_)
         else:
             bos_grup.append([k_])
+    # TEKRAR YAZILMAZ: (1) iki kolonun «biri ötekinin tarih kısmı» bulgusu varsa «tarih sırası» ayrica yazilmaz; (2) biri otekini
+    # belirliyorsa / birebir eslesiyorsa «aynı değer» o maddenin icinde yazilir; (3) referans tarihinden once gelen butun tarih
+    # kolonlari TEK maddede yazilir.
+    cift = lambda b_: frozenset(b_["kolonlar"])       # noqa: E731
+    gunluk = set(cift(o) for o in bulgular if o.get("tur") == "tarihten" and o.get("bicim") == "gun")
+    esleme = set(cift(o) for o in bulgular if o.get("tur") in ("belirler", "birebir"))
+    ref_once = [o["kolonlar"][0] for o in bulgular
+                if o.get("tur") == "tarih_sirasi" and ref and o["kolonlar"][1] == ref and not o.get("zayif") and _ne_kadar(o, iliski)[1]]
+
+    def ayni_eki(kol_):
+        for i_, o in enumerate(bulgular):
+            if o.get("tur") == "ayni" and cift(o) == frozenset(kol_) and i_ not in yutulan:
+                s2, t2 = _ne_kadar(o, iliski)
+                if s2 and not t2:
+                    return " İki kolon %s aynı değeri taşıyor." % s2
+        return ""
     for i, b in enumerate(bulgular):
         try:
             tur, kol = b.get("tur"), list(b["kolonlar"])
             soz, tam = _ne_kadar(b, iliski)
             if not soz or (tur == "birlikte_bos" and i in yutulan):
+                continue
+            if (tur == "tarih_sirasi" and cift(b) in gunluk) or (tur == "ayni" and cift(b) in esleme and not tam):
                 continue
             zayif = " Az satırda görüldü, kesin değil." if b.get("zayif") else ""
             if tur == "icerir":
@@ -814,20 +934,33 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
                 m = "%s değeri %s %s tarihiyle başlıyor. %s o tarihe göre üretilmiş bir numara görünüyor." % (x, soz, d, x)
             elif tur == "tarih_sirasi":
                 once, sonra = kol
+                if once in ref_once and sonra == ref and len(ref_once) > 1:
+                    if once != ref_once[0]:
+                        continue
+                    once = ", ".join(ref_once[:-1]) + " ve " + ref_once[-1]
                 m = "%s %s %s tarihinden önce ya da aynı gün." % (once, soz, sonra)
                 if ref and sonra == ref and tam:
                     m += " %s referans tarihi olarak kullanılabilir: Pencereler bu tarihten geriye sayılır." % sonra
             elif tur == "birebir":
                 a, c = kol
                 m = "%s ile %s %s birebir eşleşiyor: Birinin her değerine ötekinin tek bir değeri karşılık geliyor. Aynı bilginin iki ayrı yazımı." % (a, c, soz)
+                m += ayni_eki(kol)
             elif tur == "belirler":
                 x, y = kol
                 m = "%s kolonu %s kolonunu %s belirliyor: %s bilinince %s de belli. %s üst grup, %s onun alt kırılımı." % (x, y, soz, x, y, y, x)
+                m += ayni_eki(kol)
             elif tur == "toplam":
                 m = "«%s» %s tutuyor. %s ötekilerden hesaplanmış." % (b.get("gosterim") or ", ".join(kol), soz, kol[0])
             elif tur == "ile_basliyor":
                 x, y = kol
                 m = "%s değeri %s %s değeriyle başlıyor. %s, %s üzerine kurulmuş bir kod görünüyor." % (x, soz, y, x, y)
+            elif tur == "degerde_dolu":
+                x, y = kol
+                dv = [str(v) for v in (b.get("islem") or [])]
+                if not dv:
+                    continue
+                m = "%s yalnız %s kolonu %s olan satırlarda değer taşıyor. Kural %s tutuyor. %s bu %s özgü bir bilgi." % (
+                    x, y, " ya da ".join("«%s»" % v for v in dv), soz, x, "değere" if len(dv) == 1 else "değerlere")
             elif tur in ("birlikte_bos", "biri_dolu"):
                 x, y = kol
                 sy = kolon_iliski.tam_sayimi(b, iliski)
@@ -984,9 +1117,13 @@ def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None
     for b in (iliski or {}).get("bulgular") or []:
         try:
             kol = list(b.get("kolonlar") or [])
+            tur = b.get("tur")
+            if tur == "degerde_dolu" and kol[:1] == [ad] and b.get("islem") and not b.get("aday"):
+                if float(b.get("oran") or 0) >= KURAL_TAM:
+                    s.append("Yalnız %s kolonu %s olan satırlarda değer taşıyor." % (kol[1], " ya da ".join("«%s»" % v for v in b["islem"])))
+                continue
             if ad not in kol or b.get("zayif") or not _ne_kadar(b, iliski)[1]:
                 continue
-            tur = b.get("tur")
             if tur == "tarihten" and b.get("bicim") == "gun":
                 if "(tarih kısmı)" in str(b.get("gosterim") or ""):
                     s.append(("%s kolonunun tarih kısmı." % kol[1]) if kol[0] == ad else ("Saati de taşıyor: %s bunun tarih kısmı." % kol[0]))
@@ -1009,14 +1146,25 @@ def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None
     return s
 
 
+_ALINAN_ACIK = re.compile(r"^(\S+) tablosunun «[^»]+» kolonu; eşleşme: ([^.;]+)[^.]*\.(.*)$")
+
+
 def kolon_yorumu_kur(ad, olgular, aciklama="", tahmin=""):
     """Kolonun yorumu: anlam (03'teki aciklama) + kodun bildikleri + (aciklama yoksa) dil modelinin anlam tahmini ya da adin
     okunusu. Doner: (metin, yazan). yazan: "kod" | "model" | "ikisi"."""
     p = []
     acik = re.sub(r"\s+", " ", str(aciklama or "")).strip()
+    olgular = list(olgular or [])
+    # (kolon alma adiminin kendiliginden yazdigi aciklama: «T tablosunun «K» kolonu; eşleşme: A. ...» -> «T tablosundan A ile
+    #  alındı.»; ayni bilgiyi tasiyan olgunun basi atilir)
+    m_ = _ALINAN_ACIK.match(acik)
+    if m_:
+        acik = "%s tablosundan %s ile alındı.%s" % (m_.group(1), m_.group(2), (" " + m_.group(3).strip()) if m_.group(3).strip() else "")
+    if " tablosundan " in acik:
+        olgular = [re.sub(r"^.+? tablosundan alındı: ", "", o) for o in olgular]
     if acik:
         p.append(acik if acik[-1] in ".!?" else acik + ".")
-    p += list(olgular or [])
+    p += olgular
     yazan = "kod"
     if not acik:
         t = anlam_cumlesi(tahmin)
@@ -1089,10 +1237,16 @@ def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=
         if al and a.get("anahtar"):
             s.append("%s tablosundan %s ile alınan kolonlar: %s%s." % (a.get("tablo") or "Başka", ", ".join(a["anahtar"]), ", ".join(al[:6]),
                                                                    (" ve %s kolon daha" % _binlik(len(al) - 6)) if len(al) > 6 else ""))
+    # (ekrandaki «Basit Tip» sutunuyla AYNI ayrim: ozet_aday.kolon_tipi)
+    from fe_agent import ozet_aday
     say = {}
     for k in var:
-        say[kol[k].get("tur") or ""] = say.get(kol[k].get("tur") or "", 0) + 1
-    tur = ["%s %s" % (_binlik(say[a]), a) for a in ("sayısal", "kategorik", "tarih", "metin") if say.get(a)]
+        try:
+            b_ = ozet_aday.kolon_tipi(k, kol[k], "", kimlik=k in kimlik, kisisel=k in set(kisisel or ()))["basit"].lower()
+        except Exception:       # pylint: disable=broad-except
+            b_ = kol[k].get("tur") or ""
+        say[b_] = say.get(b_, 0) + 1
+    tur = ["%s %s" % (_binlik(say[a]), a) for a in ("sayısal", "kategorik", "tarih", "metin", "kimlik") if say.get(a)]
     if tur:
         s.append("Kolon türleri: %s." % ", ".join(tur))
     n = len([k for k in kolonlar if k in set(kisisel or ())])
@@ -1103,12 +1257,18 @@ def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=
     return s
 
 
+_OZET_TEKRAR = re.compile(r"\d[\d.,]*\s*(sat[ıi]r|kolon|s[üu]tun)|sat[ıi]rdan olu[şs]|ba[şs]ka tablodan|tablosundan al[ıi]n|e[şs]le[şs]tiril|al[ıi]nm[ıi][şs]t[ıi]r", re.I)
+
+
 def ozet_birlestir(kod_cumleleri, model_metni):
-    """Ozet: kodun cumleleri + «Dil modelinin yorumu: ...». Doner: (metin, yazan)."""
+    """Ozet: kodun cumleleri + «Dil modelinin yorumu: ...». Doner: (metin, yazan). Dil modelinin, kodun zaten yazdigini TEKRAR eden
+    cumleleri (satir / kolon sayisi, baska tablodan alinan kolonlar) atilir."""
     kod = " ".join(c for c in kod_cumleleri or [] if c)
     model = re.sub(r"\s+", " ", str(model_metni or "")).strip()
     if model.startswith(OZET_MODEL_ON):
         model = model[len(OZET_MODEL_ON):].strip()
+    if kod and model:
+        model = " ".join(c for c in re.split(r"(?<=[.!?])\s+", model) if c.strip() and not _OZET_TEKRAR.search(_kucuk(c)))
     if kod and model:
         return "%s %s %s" % (kod, OZET_MODEL_ON, model), "ikisi"
     return (kod, "kod") if kod else (model, "model")
@@ -1310,6 +1470,7 @@ _ETIKET_DUZ = (("AYNI DEĞER", "aynı değer"), ("AZ SATIR", "az satır"), ("BEL
                ("TARİHLE BAŞLIYOR", "tarihle başlıyor"), ("TARİHTEN TÜREMİŞ", "tarihten türemiş"), ("TOPLAM / FARK", "toplam / fark"),
                ("İKİ TARİH", "iki tarih"), ("İKİSİNDEN BİRİ", "ikisinden biri"), ("İÇERİYOR", "içeriyor"),
                ("DEĞERLE BAŞLIYOR", "değerle başlıyor"), ("BİRLİKTE BOŞ", "birlikte boş"), ("YALNIZ BİRİ DOLU", "yalnız biri dolu"),
+               ("DEĞERE GÖRE DOLU", "değere göre dolu"),
                ("DEĞERLER SAKLANMAZ", "değerler saklanmaz"), ("DEĞERLER PAYLAŞILMADI", "değerler paylaşılmadı"), ("KİMLİK BENZERİ", "kimlik benzeri"))
 _BULGU_SOZU = r"(?:kolonlar\s+aras[ıi]|cross[\s-]*column)\s+bulgu(?:su|lar[ıi])?"
 _ETIKET_GIRIS = re.compile(_BULGU_SOZU + r"\s*[\"'«“‘`]\s*(?:%s)\s*[\"'»”’`]\s*(?:g[öo]steriyor\s+ki|ile|:|,)?\s*"
@@ -1443,8 +1604,13 @@ def kolon_degerleri(ozet, kolonlar, dagilim=None, kisisel=None):
                 kayit["kalan"] = max(0, kayit["tekil"] - len(kayit["degerler"]))
             elif tur == "sayısal":
                 # (sayi tipinde KOD kolonunda medyan / ortalama yazilmaz: anlamsiz)
-                olculer = (("en küçük", "min"), ("en büyük", "max")) if ozet_aday.kod_sayi_mu(ad, k) else (("en küçük", "min"), ("medyan", "medyan"), ("ortalama", "ort"), ("en büyük", "max"))
-                kayit["olcu"] = [[ad_, _tr_sayi(k[a])] for ad_, a in olculer if k.get(a) is not None]
+                if ozet_aday.kod_sayi_mu(ad, k):
+                    # (kod kolonu buyukluk degildir: yalniz kodlarin araligi yazilir; degerleri tek tek kolon ozetinde sayilmadi)
+                    if k.get("min") is not None and k.get("max") is not None:
+                        kayit["olcu"] = [["kod aralığı", "%s ile %s arası" % (_tr_sayi(k["min"]), _tr_sayi(k["max"]))]]
+                else:
+                    olculer = (("en küçük", "min"), ("medyan", "medyan"), ("ortalama", "ort"), ("en büyük", "max"))
+                    kayit["olcu"] = [[ad_, _tr_sayi(k[a])] for ad_, a in olculer if k.get(a) is not None]
             elif tur == "tarih" and k.get("min") and k.get("max"):
                 kayit["aralik"] = [str(k["min"]), str(k["max"])]
         except Exception:       # pylint: disable=broad-except
@@ -2421,6 +2587,14 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         # kurulur, asagidaki sayimda tablonun tamaminda sayilir; tutmayan aday atilir.
         try:
             iliski["bulgular"] = list(iliski.get("bulgular") or []) + gun_adaylari(ozet, kolonlar, iliski)
+        except Exception:       # pylint: disable=broad-except
+            pass
+        # «X YALNIZ Y = DEĞER İKEN DOLU» ADAYLARI (or. bir kod kolonu yalniz bir islem turunde dolu): kolon ozetinden ve deger
+        # dagilimindan kurulur, ayni sayimda sayilir
+        try:
+            iliski["bulgular"] = list(iliski["bulgular"]) + deger_adaylari(
+                ozet, kolonlar, ks._dagilim_oku(klasor, tablo), ks.roller(t),
+                [k_ for a_ in ks.alinan_kolonlar(ks._oku(klasor), tablo) for k_ in a_.get("kolonlar") or []])
         except Exception:       # pylint: disable=broad-except
             pass
         sayim_hata = ""

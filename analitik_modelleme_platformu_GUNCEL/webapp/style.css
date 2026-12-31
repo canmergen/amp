@@ -9193,5 +9193,9 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 /* KOLON ROLLERİ: segment / kırılım rolü ölçüme uymuyorsa çıkan uyarı satırı (sarı çip + önerilen role taşıyan düğme) */
 .kts-rol-uyari { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--b-2); margin-top: 4px; }
 .kts-rol-uyari .kts-cip { white-space: normal; text-align: left; border-radius: var(--r-kucuk); }
+/* DEĞERLER hücresi: çok değerli kolonda kalan değerleri açan çip (tıklanır) */
+.kts-deger-ac { cursor: pointer; font: inherit; font-size: var(--fs-kucuk); line-height: 1.5; }
+.kts-deger-ac:hover { border-color: var(--kirmizi); color: var(--metin); }
+.kts-deger-oge[hidden], .kts-deger-kalan[hidden] { display: none; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s1792624686; }
+:root { --amp-stil-surum: scfff90344a; }

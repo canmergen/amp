@@ -207,6 +207,16 @@ def ifadeler(b, tipler):
         xa, xb, xc = (_q(ad).cast("double") for ad in (a, sol_, sag_))
         deger = xb + xc if isaret == "+" else xb - xc
         return _dolu(a, t(a)) & _dolu(sol_, t(sol_)) & _dolu(sag_, t(sag_)), F.abs(xa - deger) <= F.lit(1e-6) * (F.lit(1.0) + F.abs(xa))
+    if tur == "degerde_dolu":
+        # ADAY (deger basina bir tane): bakilan: Y kolonu = deger olan satirlar; uyan: bunlardan X'i dolu olanlar. Yalniz bosluktan
+        # olusan metin BOS sayilir. Degerler tablo_yorum.deger_adaylarini_birlestir'de tek bulguda toplanir.
+        x, y = k
+        v = b.get("islem")
+        if not isinstance(v, (list, tuple)) or len(v) != 1:
+            raise Sayilamaz("değer bilinmiyor")
+        cx = _q(x)
+        dolu = (cx.isNotNull() & (F.trim(cx) != "")) if t(x) == "string" else _dolu(x, t(x))
+        return _dolu(y, t(y)) & (_metin(y, t(y)) == F.lit(str(v[0]))), dolu
     raise Sayilamaz("bu ilişki türü tablonun tamamında sayılmıyor")
 
 
