@@ -32,7 +32,7 @@ TAM_SAYI = ("tinyint", "smallint", "int", "bigint")
 ONDALIK = ("float", "double")
 _TARIH_METNI = r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])"
 _TARIH_SAYISI = r"^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$"
-BICIMLER = {"yıl-ay": "yil_ay", "yıl-ay-gün": "yil_ay_gun", "yıl": "yil"}
+BICIMLER = {"yıl-ay": "yil_ay", "yıl-ay-gün": "yil_ay_gun", "yıl": "yil", "tarih kısmı": "gun", "aynı gün": "gun"}
 
 
 class Sayilamaz(Exception):
@@ -172,6 +172,9 @@ def ifadeler(b, tipler):
                 raise Sayilamaz("%s kolonu metin değil" % x)
             return bak, (F.length(_q(x)) > 8) & (F.substring(_q(x), 1, 8) == gun.cast("string"))
         bicim = _bicim(b)
+        if bicim == "gun":              # (x, d kolonunun TARIH KISMI: iki kolon da gun olarak okunur ve karsilastirilir)
+            gx = _gun(x, t(x))
+            return gun.isNotNull() & gx.isNotNull(), gx == gun
         yazim = gun if bicim == "yil_ay_gun" else F.floor(gun / 100) if bicim == "yil_ay" else F.floor(gun / 10000)
         return bak, _metin(x, t(x)) == yazim.cast("bigint").cast("string")
     if tur == "tarih_sirasi":

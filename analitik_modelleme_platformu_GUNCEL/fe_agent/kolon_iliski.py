@@ -205,6 +205,15 @@ def _bulgu(tur, kolonlar, bakilan, uyan, gosterim, metin, oncelik, zayif="", ek=
     return (oncelik - (10.0 if zayif else 0.0), b)
 
 
+def gun_bulgusu(x, d, bakilan, uyan, saatli=True):
+    """«x, d kolonunun tarih kismi» bulgusu (tur: tarihten, bicim: gun). saatli: d saat bilgisi tasiyor. Doner: (oncelik, bulgu)."""
+    ek = "tarih kısmı" if saatli else "aynı gün"
+    return _bulgu("tarihten", [x, d], bakilan, uyan, "%s = %s (%s)" % (x, d, ek),
+                  "TARİHTEN TÜREMİŞ: %s, %s kolonunun %s: ikisi de dolu %s satırın %s tanesinde aynı gün (yüzde %s)"
+                  % (x, d, "tarih kısmına eşit (saat atılmış)" if saatli else "gösterdiği günle aynı", binlik(bakilan), binlik(uyan), pay_metni(uyan, bakilan)),
+                  5.0, ek={"bicim": "gun"})
+
+
 # ===========================================================================
 # BULGULAR
 # ===========================================================================
@@ -346,6 +355,13 @@ def bul(df):
     # ---- TARIH SIRASI ----
     try:
         tl = [k for k in kol if k in tarih]
+        saat_ = {}
+
+        def saatli_mi(k):       # kolon saat bilgisi tasiyor mu (dolu degerlerin yuzde birinden cogunda gece yarisi degil)
+            if k not in saat_:
+                dolu_t = tarih[k].dropna()
+                saat_[k] = bool(len(dolu_t)) and float((dolu_t != dolu_t.dt.normalize()).mean()) > 0.01
+            return saat_[k]
         for i, a in enumerate(tl):
             for b in tl[i + 1:]:
                 ta, tb = tarih[a], tarih[b]
@@ -355,6 +371,14 @@ def bul(df):
                     continue
                 fark = (tb.dt.normalize() - ta.dt.normalize()).dt.days[ikisi]
                 ayni_gun, a_once, b_once = int((fark == 0).sum()), int((fark > 0).sum()), int((fark < 0).sum())
+                # AYNI GUN: biri otekinin TARIH KISMI (or. islem tarihi ile islemin zaman damgasi). Saat tasiyan kolon kaynaktir,
+                # saatsiz olan ondan turemistir. Ikisi de saat tasiyorsa bu bulgu yazilmaz (iki ayri an).
+                sa, sb = saatli_mi(a), saatli_mi(b)
+                if float(ayni_gun) / nb >= TUREME_ORAN and not (sa and sb) and not any(o == b for o, _m in esit.get(a, [])):
+                    x, d = (b, a) if sa else (a, b)
+                    cikti.append(gun_bulgusu(x, d, nb, ayni_gun, sa or sb))
+                    if ayni_gun == nb:
+                        continue            # (her satirda ayni gun: «hangisi once» bulgusu bir sey soylemez)
                 once, sonra = (a, b) if a_once >= b_once else (b, a)
                 uyan = ayni_gun + max(a_once, b_once)
                 if float(uyan) / nb < TARIH_SIRA_ORAN:

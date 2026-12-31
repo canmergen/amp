@@ -528,6 +528,94 @@ def _pay_soz(adet, toplam):
     return "yüzde 0,1'den az" if 0 < o < 0.001 else "yüzde %s" % _yuzde(o)
 
 
+KALITE_HATA = 0.999             # kural satirlarin en az bu kadarinda tutuyorsa tutmayan satirlar «veride hata olabilir» diye yazilir
+
+
+def kural_ihlalleri(iliski, kolonlar):
+    """Tablonun tamaminda sayilmis, satirlarin en az KALITE_KURAL kadarinda tutan ama HEPSINDE tutmayan kurallar:
+    [(bulgu, tutmayan satir, sayilan satir, veride hata olabilir mi)]."""
+    from fe_agent import kolon_iliski
+    var, cikti = set(kolonlar), []
+    for b in (iliski or {}).get("bulgular") or []:
+        try:
+            if b.get("zayif") or not b.get("gosterim") or not all(x in var for x in b.get("kolonlar") or []):
+                continue
+            sy = kolon_iliski.tam_sayimi(b, iliski)
+            if sy.get("durum") != "sayildi" or not sy["bakilan"]:
+                continue
+            kalan, pay = int(sy["bakilan"]) - int(sy["uyan"]), float(sy["uyan"]) / float(sy["bakilan"])
+            if kalan > 0 and pay >= KALITE_KURAL:
+                cikti.append((b, kalan, int(sy["bakilan"]), pay >= KALITE_HATA and b.get("tur") != "icerir"))
+        except Exception:       # pylint: disable=broad-except
+            continue
+    return cikti
+
+
+def duzeltme_onerisi(b):
+    """Kurala uymayan az sayida satir icin duzenleme onerisi (bulgunun turunden; kod yazar). Girdi veri DEGISMEZ: oneri
+    «Hazırlık Adımları»nda uretilen tabloya uygulanir."""
+    tur, kol = b.get("tur"), list(b.get("kolonlar") or [])
+    try:
+        if tur == "ayni":
+            return "Bu satırlarda hangi kolonun doğru olduğuna bakın. Yanlış olan «Hazırlık Adımları»nda ötekine eşitlenebilir."
+        if tur in ("tarihten", "tarihle_basliyor"):
+            return "%s kolonu bu satırlarda %s kolonundan yeniden üretilebilir." % (kol[0], kol[1])
+        if tur == "tarih_sirasi":
+            return "Bu satırlarda %s, %s tarihinden sonra. Satırlar «Hazırlık Adımları»nda süzülerek çıkarılabilir." % (kol[0], kol[1])
+        if tur == "belirler":
+            return "Bu satırlarda %s değeri, aynı %s değerinin çoğunlukla taşıdığı değerle düzeltilebilir." % (kol[1], kol[0])
+        if tur == "birebir":
+            return "Bu satırlarda eşleşme, aynı değerin çoğunlukla taşıdığı karşılıkla düzeltilebilir."
+        if tur == "ikisinden_biri":
+            return "Bu satırlarda %s iki kolona da eşit değil. Satırlar incelenmeli, gerekirse «Hazırlık Adımları»nda çıkarılabilir." % kol[0]
+        if tur == "toplam":
+            return "%s kolonu bu satırlarda öteki iki kolondan yeniden hesaplanabilir." % kol[0]
+    except Exception:           # pylint: disable=broad-except
+        pass
+    return ""
+
+
+def gun_adaylari(ozet, kolonlar, iliski, en_cok=15):
+    """«Biri ötekinin tarih kısmı» ADAY bulgulari (kolon ozetinden; satir okunmaz): tarih kolonu ciftleri (ikisi de saat
+    tasiyanlar haric). Aday tablonun tamaminda sayilir; satirlarin cogunda tutmuyorsa atilir (gun_adaylarini_ele)."""
+    from fe_agent import kolon_iliski
+    kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
+    tarih = [k for k in kolonlar if isinstance(kol.get(k), dict) and kol[k].get("tur") == "tarih"]
+    saatli = set(k for k in tarih if (kol[k].get("takvim") or {}).get("saatli"))
+    var = set(frozenset(b.get("kolonlar") or []) for b in (iliski or {}).get("bulgular") or [] if b.get("tur") in ("tarihten", "ayni"))
+    cikti = []
+    for i, a in enumerate(tarih):
+        for b in tarih[i + 1:]:
+            if (a in saatli and b in saatli) or frozenset((a, b)) in var or len(cikti) >= en_cok:
+                continue
+            x, d = (b, a) if a in saatli else (a, b)
+            aday = kolon_iliski.gun_bulgusu(x, d, 0, 0, d in saatli)[1]
+            aday.pop("zayif", None)
+            aday["metin"] = aday["metin"].split(":")[0] + ": " + "%s, %s kolonuyla aynı günü gösteriyor" % (x, d)
+            aday["aday"] = True
+            cikti.append(aday)
+    return cikti
+
+
+def gun_adaylarini_ele(iliski):
+    """Sayilan adaylardan tutanlar bulgu olur (sayilari tablonun tamamindan), tutmayan ve sayilamayan atilir."""
+    from fe_agent import kolon_iliski
+    kalan = []
+    for b in (iliski or {}).get("bulgular") or []:
+        if b.get("aday"):
+            sy = kolon_iliski.tam_sayimi(b, iliski)
+            if sy.get("durum") != "sayildi" or not sy.get("bakilan") or float(sy["uyan"]) / float(sy["bakilan"]) < kolon_iliski.TUREME_ORAN:
+                continue
+            b.pop("aday", None)
+            b["bakilan"], b["uyan"] = int(sy["bakilan"]), int(sy["uyan"])
+            b["oran"] = round(float(sy["uyan"]) / float(sy["bakilan"]), 6)
+            b["metin"] += ": ikisi de dolu %s satırın %s tanesinde (yüzde %s)" % (_binlik(b["bakilan"]), _binlik(b["uyan"]), _yuzde(b["oran"]))
+        kalan.append(b)
+    if isinstance(iliski, dict):
+        iliski["bulgular"] = kalan
+    return iliski
+
+
 def kod_kalite(ozet, kolonlar, dagilim=None, iliski=None, gizli=()):
     """Veri kalitesi gozlemleri (cumle listesi). gizli: degeri yazilamayan (kisisel / kimlik) kolonlar: bos orani yazilir,
     degerleri yazilmaz."""
@@ -579,20 +667,16 @@ def kod_kalite(ozet, kolonlar, dagilim=None, iliski=None, gizli=()):
                     tarih.append("%s kolonunun aralığında %s ayda hiç satır yok." % (ad, _binlik(tk["eksik_ay"])))
         except Exception:       # pylint: disable=broad-except
             pass
-    # KOLONLAR ARASI KURAL neredeyse her satirda tutuyor ama birkac satirda tutmuyor: o satirlar bozuk olabilir
-    for b in (iliski or {}).get("bulgular") or []:
-        try:
-            if b.get("zayif") or not b.get("gosterim") or not all(x in var for x in b.get("kolonlar") or []):
-                continue
-            sy = kolon_iliski.tam_sayimi(b, iliski)
-            if sy.get("durum") != "sayildi" or not sy["bakilan"]:
-                continue
-            kalan = int(sy["bakilan"]) - int(sy["uyan"])
-            if kalan > 0 and float(sy["uyan"]) / float(sy["bakilan"]) >= KALITE_KURAL:
-                kural.append("«%s» kuralı %s satırda tutmuyor (sayılan %s satırın %s)."
-                             % (b["gosterim"], _binlik(kalan), _binlik(sy["bakilan"]), _pay_soz(kalan, sy["bakilan"]).replace("az", "azı")))
-        except Exception:       # pylint: disable=broad-except
-            pass
+    # KOLONLAR ARASI KURAL neredeyse her satirda tutuyor ama birkac satirda tutmuyor: o satirlar bozuk olabilir. Cok cok azinda
+    # tutmuyorsa «veride hata olabilir» denir ve duzenleme onerisi yazilir.
+    for b, kalan, bakilan, hata in sorted(kural_ihlalleri(iliski, var), key=lambda x: x[1]):
+        m = "«%s» kuralı %s satırda tutmuyor (sayılan %s satırın %s)." % (b["gosterim"], _binlik(kalan), _binlik(bakilan), _pay_soz(kalan, bakilan).replace("az", "azı"))
+        if hata:
+            m += " Veride hata olabilir: Bu satırlar güncellenmeden kalmış olabilir."
+            oneri = duzeltme_onerisi(b)
+            if oneri:
+                m += " Öneri: " + oneri
+        kural.append(m)
     cok_bos.sort(key=lambda x: -x[0])
     return (bos + tek + [m for _o, m in cok_bos] + ozel + adsiz + uc + kural + tarih)[:KALITE_EN_COK]
 
@@ -671,8 +755,13 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
             elif tur == "tarihten":
                 x, d = kol
                 parca = re.search(r"\(([^)]+)\)\s*$", str(b.get("gosterim") or ""))
-                m = "%s, %s tarihinin %s değeri (%s). %s kolonundan türetilmiş: Aynı tarihin kısa yazımı." % (
-                    x, d, parca.group(1) if parca else "bir parçası", soz, d)
+                if b.get("bicim") == "gun" and parca and parca.group(1) == "tarih kısmı":
+                    m = "%s %s %s kolonunun tarih kısmına eşit. %s işlemin saatini de taşıyor, %s ondan türetilmiş." % (x, soz, d, d, x)
+                elif b.get("bicim") == "gun":
+                    m = "%s ile %s %s aynı günü gösteriyor." % (x, d, soz)
+                else:
+                    m = "%s, %s tarihinin %s değeri (%s). %s kolonundan türetilmiş: Aynı tarihin kısa yazımı." % (
+                        x, d, parca.group(1) if parca else "bir parçası", soz, d)
             elif tur == "tarihle_basliyor":
                 x, d = kol
                 m = "%s değeri %s %s tarihiyle başlıyor. %s o tarihe göre üretilmiş bir numara görünüyor." % (x, soz, d, x)
@@ -828,7 +917,12 @@ def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None
             if ad not in kol or b.get("zayif") or not _ne_kadar(b, iliski)[1]:
                 continue
             tur = b.get("tur")
-            if tur == "tarihten" and kol[0] == ad:
+            if tur == "tarihten" and b.get("bicim") == "gun":
+                if "(tarih kısmı)" in str(b.get("gosterim") or ""):
+                    s.append(("%s kolonunun tarih kısmı." % kol[1]) if kol[0] == ad else ("Saati de taşıyor: %s bunun tarih kısmı." % kol[0]))
+                else:
+                    s.append("%s ile aynı günü gösteriyor." % [x for x in kol if x != ad][0])
+            elif tur == "tarihten" and kol[0] == ad:
                 s.append("%s tarihinden türetilmiş." % kol[1])
             elif tur == "tarihle_basliyor" and kol[0] == ad:
                 s.append("Değeri %s tarihiyle başlıyor." % kol[1])
@@ -881,7 +975,7 @@ def _gun_yaz(deger):
     return "%s.%s.%s" % (m.group(3), m.group(2), m.group(1)) if m else ""
 
 
-def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=""):
+def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref="", hata=0):
     """Tablo ozetinin KODUN BILDIGI kismi (cumle listesi): satir ve kolon sayisi, tablonun neyin basina satir tuttugu, verinin
     kapsadigi tarih araligi, referans tarihi, hedef, baska tablodan alinan kolonlar, kolon turleri ve kisisel veri sayisi."""
     kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
@@ -928,6 +1022,8 @@ def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=
     n = len([k for k in kolonlar if k in set(kisisel or ())])
     if n:
         s.append("%s kolon kişisel veri taşıyor, değerleri dil modeline gönderilmez." % _binlik(n))
+    if hata:                    # (kolonlar arasi kural cok cok az satirda tutmuyor)
+        s.append("Veride hata olabilir: %s kural çok az satırda tutmuyor, ayrıntısı ve düzenleme önerisi Veri Kalitesi bölümünde." % _binlik(hata))
     return s
 
 
@@ -2240,6 +2336,12 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
         # ONCE tablonun tamaminda sayilir (tek tarama; sayilmis olan yeniden sayilmaz). Kullanici ayrica «say» / «hesapla» demez.
         # Yorum kendiliginden yenilenirken (aciklama / kolon ozeti / sayim degisti) tablo TARANMAZ. Sayim DUSERSE yorum dusmez:
         # dil modeli sayilmamis iliskiyi «hep / her zaman» diye yazamaz (kanit_suz); nedeni kayitta ve ekranda sari cipte durur.
+        # «BIRI OTEKININ TARIH KISMI» ADAYLARI (or. islem tarihi ile islemin zaman damgasi): kolon ozetindeki tarih kolonlarindan
+        # kurulur, asagidaki sayimda tablonun tamaminda sayilir; tutmayan aday atilir.
+        try:
+            iliski["bulgular"] = list(iliski.get("bulgular") or []) + gun_adaylari(ozet, kolonlar, iliski)
+        except Exception:       # pylint: disable=broad-except
+            pass
         sayim_hata = ""
         if not kendiliginden and not ks.sunucu_tablo.sunucu_mu(tablo):
             try:
@@ -2251,7 +2353,7 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 sayim_hata = llm_mod.model_adi_gizle(str(e)).split("\n\n")[0][:400] or e.__class__.__name__
                 t = ks._tablo(ks._oku(klasor), tablo)
         secim_denetle()                 # (sayim bitti: secim degistiyse dil modeline sormadan once yeni secime gecilir)
-        iliski = tam_sayimi_isle(t, iliski)
+        iliski = gun_adaylarini_ele(tam_sayimi_isle(t, iliski))
         # KISISEL VERI TASIYAN METIN KOLONU (bulgularda «A, B değerini içeriyor», B kisisel): ornek degerleri dil modeline gitmez
         bulgu, _icinde = kisisel_iceren(bulgu, iliski)
         hedefler = [h for h in (ks.roller(t)["hedef"]["kolonlar"] or []) if h in kolonlar]
@@ -2431,7 +2533,8 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
             yazan_kayit = {"bolum": {"iliskiler": "kod", "hassas": "kod", "kalite": "kod", "uretilebilir": "ikisi"}}
             try:
                 yorum["ozet"], yazan_kayit["ozet"] = ozet_birlestir(
-                    kod_ozet(ozet, kolonlar, ks.roller(t), alinan_, bulgu["kisisel"], fb["olay"], fb["ref"]), yorum.get("ozet"))
+                    kod_ozet(ozet, kolonlar, ks.roller(t), alinan_, bulgu["kisisel"], fb["olay"], fb["ref"],
+                             len([1 for x_ in kural_ihlalleri(iliski, kolonlar) if x_[3]])), yorum.get("ozet"))
             except Exception:   # pylint: disable=broad-except
                 pass
             if not yorum.get("uretilebilir"):
@@ -2981,6 +3084,7 @@ def excel_sayfalari(durum, tablo):
                         "Tablonun tamamı" if sayildi else "Sayılamadı: Seçilen satırlar" if tam.get("durum") == "sayilamadi" else "Seçilen satırlar",
                         bakilan, uyan, max(0, bakilan - uyan), (float(uyan) / bakilan) if bakilan else None])
 
+    s_bulgu.sort(key=lambda r: (2, 0) if not r[3] else (0, 0) if not r[5] else (1, r[5]))
     sayfalar = [("Kolonlar", ["Kolon", "Basit Tip", "Detaylı Tip", "Değerler", "Yorum", "Yazan"], s_kolon)]
     if s_deger:
         sayfalar.append(("Kolon Değerleri", ["Kolon", "Değer", "Satır", "Pay"], s_deger, (3,)))

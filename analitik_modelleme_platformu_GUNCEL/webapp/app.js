@@ -24081,7 +24081,10 @@ function kaynakSayfasiAc(alan, kart) {
         ["İlişki", "Kolonlar", "Kapsam", "Bakılan Satır", "Uyan Satır", "Uymayan Satır", "Oran"].forEach(x => hr.appendChild(elYap("th", "", x)));
         const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
         const gv = elYap("tbody");
-        liste.forEach(b => {
+        /* SIRA: önce uymayan satırı olmayanlar, sonra uymayan satır sayısı küçükten büyüğe (bakılacak satırı olmayan en sonda) */
+        const sayi_ = b => { const t_ = tamOf(b), s_ = t_.durum === "sayildi" ? t_ : b, bk = s_.bakilan || 0; return [bk, Math.max(0, bk - (s_.uyan || 0))]; };
+        const anahtar_ = b => { const x = sayi_(b); return !x[0] ? [2, 0] : !x[1] ? [0, 0] : [1, x[1]]; };
+        liste.map((b, i) => [anahtar_(b), i, b]).sort((p, q) => p[0][0] - q[0][0] || p[0][1] - q[0][1] || p[1] - q[1]).map(x => x[2]).forEach(b => {
             const tr_ = elYap("tr"), ad = elYap("td", "", b.ad || "");
             const z = YORUM_ZAYIF[b.zayif];
             const t_ = tamOf(b), sayildi = t_.durum === "sayildi";
@@ -24097,6 +24100,12 @@ function kaynakSayfasiAc(alan, kart) {
             const uymayan = Math.max(0, s_.bakilan - s_.uyan), tdU = elYap("td", "");
             const uc = elYap("span", "kts-cip kts-kanit-uymayan " + (!s_.bakilan ? "gri" : uymayan ? "sari" : "yesil"), !s_.bakilan ? "Bakılacak satır yok" : uymayan ? ftBinlik(uymayan) : "Yok");
             tdU.appendChild(uc);
+            /* (sarı: kullanıcıya düşer) kural satırların neredeyse hepsinde tutuyor, çok çok azında tutmuyor: veride hata olabilir */
+            if (sayildi && uymayan && uymayan / s_.bakilan <= 0.001 && b.tur !== "icerir") {
+                const hc_ = elYap("span", "kts-cip sari kts-kanit-hata-olabilir", "Veride hata olabilir");
+                hc_.title = "Kural satırların neredeyse hepsinde tutuyor. Tutmayan satırlar güncellenmeden kalmış olabilir. Düzenleme önerisi «Veri Kalitesi» bölümünde";
+                tdU.append(" ", hc_);
+            }
             tr_.append(ad, elYap("td", "gl-dg-kolon", b.gosterim || (b.kolonlar || []).join(", ")), tdK, elYap("td", "", ftBinlik(s_.bakilan)), elYap("td", "", ftBinlik(s_.uyan)), tdU, elYap("td", "", yorumOran(s_)));
             gv.appendChild(tr_);
         });
