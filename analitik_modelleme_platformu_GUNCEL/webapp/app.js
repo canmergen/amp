@@ -24171,8 +24171,8 @@ function kaynakSayfasiAc(alan, kart) {
                 : kr.durum === "hata" ? "Hesaplanamadı" : "Hesaplanmadı");
         cip.title = v ? "Her değer için satır adedi tablonun bütün satırlarından sayıldı; paylar ve ortalamalar kodla hesaplandı" + (kr.sure ? ". Süre " + sureYaz(Math.round(kr.sure)) : "")
             : engelli ? "Kırılım hesaplanabilmesi için gereken koşul sağlanmıyor"
-            : kr.durum === "hata" ? kr.hata : kr.durum === "eski" ? "Kırılım hesaplandıktan sonra kolon özeti, ön filtre, yeni kolonlar ya da hedef / dönem / segment seçimi değişti"
-            : "Hedef, segment ve dönem kolonlarının her değeri için satır adedi, pay, hedef oranı ve sayı kolonlarının toplamı / ortalaması tablonun tamamından hesaplanır";
+            : kr.durum === "hata" ? kr.hata : kr.durum === "eski" ? "Kırılım hesaplandıktan sonra kolon özeti, ön filtre, yeni kolonlar ya da hedef / dönem / segment / kırılım seçimi değişti"
+            : "Hedef, segment, kırılım ve dönem kolonlarının her değeri için satır adedi, pay, hedef oranı ve sayı kolonlarının toplamı / ortalaması tablonun tamamından hesaplanır";
         if (!v && !engelli) cip.title += ". «Dil Modeline Yorumlat» işi kendisi hesaplar";
         bas.appendChild(cip);
         if (v) {
@@ -24210,12 +24210,12 @@ function kaynakSayfasiAc(alan, kart) {
         secim.append(elYap("b", "kts-yorum-secim-ad", "Kırılım Kolonu"), boyutCip);
         if ((v.olcu || []).length) secim.append(elYap("b", "kts-yorum-secim-ad", "Sayı Kolonu"), olcuCip);
         const tabloCiz = () => {
-            if (!v.boyut.some(b => b.kolon === k.kirBoyut)) k.kirBoyut = (v.boyut.find(b => b.rol === "segment") || v.boyut[0]).kolon;
+            if (!v.boyut.some(b => b.kolon === k.kirBoyut)) k.kirBoyut = (v.boyut.find(b => b.rol === "kirilim") || v.boyut.find(b => b.rol === "segment") || v.boyut[0]).kolon;
             if ((v.olcu || []).indexOf(k.kirOlcu) < 0) k.kirOlcu = (v.olcu || [])[0] || "";
             const b = v.boyut.find(x => x.kolon === k.kirBoyut), oi = (v.olcu || []).indexOf(k.kirOlcu);
             boyutCip.textContent = ""; olcuCip.textContent = "";
             v.boyut.forEach(x => { const c = elYap("button", "gp-suz-cip" + (x.kolon === k.kirBoyut ? " secili" : ""), x.kolon); c.type = "button";
-                c.setAttribute("aria-pressed", x.kolon === k.kirBoyut ? "true" : "false"); c.title = x.cift ? "İki segment kolonu birlikte: " + ftBinlik(x.deger_sayisi) + " bileşim" + (x.iliski && x.iliski.tur === "ayri" ? ". İç içe değil: iki kolon ayrı bilgi taşır" : "") : ((kr.rol_ad || {})[x.rol] || "") + " kolonu" + (x.ay ? "; ay düzeyinde" : "") + ": " + ftBinlik(x.deger_sayisi) + " değer";
+                c.setAttribute("aria-pressed", x.kolon === k.kirBoyut ? "true" : "false"); c.title = x.cift ? "İki kolon birlikte: " + ftBinlik(x.deger_sayisi) + " bileşim" + (x.iliski && x.iliski.tur === "ayri" ? ". İç içe değil: iki kolon ayrı bilgi taşır" : "") : ((kr.rol_ad || {})[x.rol] || "") + " kolonu" + (x.ay ? "; ay düzeyinde" : "") + ": " + ftBinlik(x.deger_sayisi) + " değer";
                 c.onclick = () => { k.kirBoyut = x.kolon; tabloCiz(); }; boyutCip.appendChild(c); });
             (v.olcu || []).forEach(x => { const c = elYap("button", "gp-suz-cip" + (x === k.kirOlcu ? " secili" : ""), x); c.type = "button";
                 c.setAttribute("aria-pressed", x === k.kirOlcu ? "true" : "false"); c.onclick = () => { k.kirOlcu = x; tabloCiz(); }; olcuCip.appendChild(c); });
@@ -29683,7 +29683,8 @@ function kaynakSayfasiAc(alan, kart) {
         kimlik: { Ad: "Tekil kimlik", ad: "tekil kimlik", Bas: "Tekil Kimliği", Belirtme: "Tekil kimliği", TamlayanB: "Tekil Kimliğin", Tamlayan: "Tekil kimliğin", tamlayan: "tekil kimliğin", yonelme: "tekil kimliğe", cogul: "tekil kimlikler", oneri: "KIMLIK", satir: "Kimliğin tablosu" },
         hedef: { Ad: "Hedef", ad: "hedef", Bas: "Hedefi", Belirtme: "Hedefi", TamlayanB: "Hedefin", Tamlayan: "Hedefin", tamlayan: "hedefin", yonelme: "hedefe", cogul: "hedefler", oneri: "HEDEF" },
         donem: { Ad: "Dönem", ad: "dönem", Bas: "Dönemi", Belirtme: "Dönemi", TamlayanB: "Dönemin", Tamlayan: "Dönemin", tamlayan: "dönemin", yonelme: "döneme", cogul: "dönemler", oneri: "DONEM" },
-        segment: { Ad: "Segment", ad: "segment", Bas: "Segmenti", Belirtme: "Segmenti", TamlayanB: "Segmentin", Tamlayan: "Segmentin", tamlayan: "segmentin", yonelme: "segmente", cogul: "segmentler", oneri: "SEGMENT" } };
+        segment: { Ad: "Segment", ad: "segment", Bas: "Segmenti", Belirtme: "Segmenti", TamlayanB: "Segmentin", Tamlayan: "Segmentin", tamlayan: "segmentin", yonelme: "segmente", cogul: "segmentler", oneri: "SEGMENT" },
+        kirilim: { Ad: "Kırılım", ad: "kırılım", Bas: "Kırılımı", Belirtme: "Kırılımı", TamlayanB: "Kırılımın", Tamlayan: "Kırılımın", tamlayan: "kırılımın", yonelme: "kırılıma", cogul: "kırılımlar", oneri: "KIRILIM" } };
     const rolCiz = (t, k) => {
         const kolonlar = (kol[t.ad] || []).map(r => r.ad), roller = t.roller || {}, adlar = veri.roller || [], enCok = veri.rol_en_cok || {};
         const he_ = t.hedef_ek || {}, hz_ = t.hazirlik || {};
@@ -29694,7 +29695,9 @@ function kaynakSayfasiAc(alan, kart) {
         const formKapat = () => { k.hedefEkAcik = false; k.hedefEkForm = null; k.hedefEkHata = ""; rolCiz(t, k); };
         /* HAZIRLIK ADIMIYLA üretilebilir mi: kaynak Dataiku veri seti (05 Sonraki Hazırlık Adımları orada vardır) */
         const adimla = !!he_.olur && !!hz_.kolon_olur;
-        const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul, he_, !!k.hedefEkAcik, k.hedefEkForm || 0, k.hedefEkHata || "", fRol, adimla, (hz_.adimlar || []).length]);
+        /* ROL DENETİMİ (sunucu: kaynak_sayfa.rol_uyarilari; kimlik içi profilden): segment / kırılım rolü ölçüme uymuyorsa sarı uyarı */
+        const uyarilar_ = t.rol_uyari || [];
+        const imza = JSON.stringify([roller, kolonlar, adlar, !!k.rolMesgul, he_, !!k.hedefEkAcik, k.hedefEkForm || 0, k.hedefEkHata || "", fRol, adimla, (hz_.adimlar || []).length, uyarilar_]);
         if (k.rolImza === imza) return;
         k.rolImza = imza;
         k.rolKutu.textContent = "";
@@ -29703,6 +29706,7 @@ function kaynakSayfasiAc(alan, kart) {
             const kod = a_[0], r = roller[kod] || { kolonlar: [], yok: false };
             const alan_ = elYap("label", "kts-isk-alan kts-rol-alan kts-rol-" + kod);
             alan_.appendChild(elYap("span", "", a_[1] + " Kolonu"));
+            if ((veri.rol_ipucu || {})[kod]) alan_.firstChild.title = veri.rol_ipucu[kod];
             const ic = elYap("div", "kts-isk-anahtar kts-rol-ic");
             const cipEkle = (metin, sinif, baslik, tikla) => {
                 const c_ = elYap("span", "kts-isk-cip" + (sinif ? " " + sinif : ""), metin);
@@ -29755,6 +29759,15 @@ function kaynakSayfasiAc(alan, kart) {
                 if (kod === "hedef") ic.appendChild(kucukDugme("Başka Tablodan Al", "kts-rol-birlestir", () => rolAdimAc(t, kod, true), "«Adımlar» bölümünde hedefi başka bir tablodan getiren birleştirme adımının formunu açar"));
             }
             alan_.appendChild(ic);
+            /* ROL ÖLÇÜME UYMUYOR: sarı çip + önerilen role taşıyan düğme (rol kendiliğinden değişmez; kullanıcı basar) */
+            uyarilar_.filter(u_ => u_.rol === kod).forEach(u_ => {
+                const us_ = elYap("div", "kts-rol-uyari"), uc_ = elYap("span", "kts-cip sari", u_.metin);
+                const hedefAd_ = (adlar.find(x => x[0] === u_.oneri) || [0, u_.oneri])[1], hedefRol_ = roller[u_.oneri] || { kolonlar: [] };
+                const ub_ = kucukDugme(hedefAd_ + " Yap", "kts-rol-tasi", () => kaydet(u_.oneri, { kolonlar: hedefRol_.kolonlar.filter(x => x !== u_.kolon).concat([u_.kolon]) }),
+                    u_.kolon + " kolonunu " + a_[1].toLocaleLowerCase("tr") + " rolünden çıkarıp " + hedefAd_.toLocaleLowerCase("tr") + " rolüne alır");
+                ub_.disabled = !!k.rolMesgul || hedefRol_.kolonlar.length >= (enCok[u_.oneri] || 1);
+                us_.append(uc_, ub_); alan_.appendChild(us_);
+            });
             k.rolKutu.appendChild(alan_);
         });
         /* HEDEF BAŞKA TABLODAN (fe_agent/kaynak_sayfa.hedef_ek*): form açıksa tablo, hedef kolonu ve ORTAK KOLONLAR (adı aynı olanlar;
@@ -30035,7 +30048,7 @@ function kaynakSayfasiAc(alan, kart) {
                    NUMARA «blok.sıra»dır (bolumNo): bölüm BULUNDUĞU bloğa göre numaralanır. Düzenleme bloğu olmayan sekmede (sade tablonun
                    kendisi) örneklem 04'tür (4.1 - 4.3); sunucu tablosunda hazırlık adımları yoktur (roller 1.3). */
                 k.rolBolum = elYap("div", "kts-bolum kts-rol-bolum");
-                const rb_ = bolumBas(bolumNo(t, 4), "Tekil Kimlik, Hedef, Dönem ve Segment");
+                const rb_ = bolumBas(bolumNo(t, 4), "Tekil Kimlik, Hedef, Dönem, Segment ve Kırılım");
                 rb_.title = "Tabloda varsa kolonunu seçin; yoksa «Yok» kalır.";
                 k.hedefEkKutu = elYap("div", "kts-hedef-ek-kutu"); k.hedefEkKutu.hidden = true;
                 k.rolBolum.append(rb_, k.rolKutu, k.hedefEkKutu);
@@ -33755,7 +33768,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "s39952431a6", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s1792624686", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41599,5 +41612,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, yanitUygula: typeof yanitUygula, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatYaz: typeof ntKatYaz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfasiAc: typeof kaynakSayfasiAc, secimAlaniEkle: typeof secimAlaniEkle, yanitUygula: typeof yanitUygula, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatOku: typeof ntKatOku, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

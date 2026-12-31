@@ -8376,3 +8376,11 @@ Amaç: «Çıkan Satır» yalnız ana tablonun satırlarını sayıyordu. Kolon 
 - **Detaylı Tip.** Nasıl saklandığı ve özelliği. Örnek: «Ondalıklı Sayı», «Sayı Kodu, 340 Farklı Değer», «Metin, İki Değerli», «Günlük Tarih, Saatli», «Serbest Metin».
 - Sayı tipindeki kod kolonu (şube kodu gibi) büyüklük olmadığı için «Kategorik» yazar. Eski yorumlarda da görünür, yeniden yorumlatmak gerekmez.
 - **Excel İndir.** Yorum bloğunun başlığındadır. Ekrandaki hali iner, düzeltmeleriniz işlenmiştir. Sayfalar: Kolonlar, Kolon Değerleri, Tablo Yorumu, Bulgular, Kırılımlar. Kişisel veri ve kimlik kolonlarının değerleri yazılmaz.
+
+## Kolon rolleri: Segment ve Kırılım ayrı
+
+- **Segment.** Bir kimlikte tek değer taşıyan kolon (ör. müşteri tipi). Baz tabloya aynen taşınır.
+- **Kırılım.** Aynı kimlikte birden çok değer alan kolon (ör. işlem türü). Her değeri için ayrı değişkenler üretilir, kolonun kendisi baz tabloda kalmaz. Baz tablo adayında «Ana kırılım» bu kolondur.
+- **Denetim.** Kimlik içi profil hesaplanınca kod bakar. Segment seçilen kolon aynı kimlikte birden çok değer alıyorsa, ya da kırılım seçilen kolon her kimlikte tek değer taşıyorsa sarı uyarı çıkar. Uyarıdaki düğme kolonu öteki role taşır. Rol kendiliğinden değişmez.
+- **İç içe iki kırılım.** Biri ötekini belirliyorsa (alt kırılım ve üst grup) alt kırılım ana kırılım olur. İkisi birbiriyle çarpılmaz, üst grup kendi değerlerinde ayrıca hesaplanır. Bunun için «belirliyor» bulgusunun tablonun tamamında sayılmış olması gerekir.
+- Bir kolon iki rolde birden olamaz. Kırılım rolü boşken eski onaylar düşmez.

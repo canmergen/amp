@@ -543,6 +543,7 @@ def kur(klasor, veri, tablo, birak=()):
     olculer, suzgecler, satirlar_ = [{"kolon": "", "islev": "adet"}], [], []
     karsi = None
     roller_ = ks.roller(t)
+    rol_kirilim = list((roller_.get("kirilim") or {}).get("kolonlar") or [])       # (KIRILIM rolu: deger basina ayri degiskenler; ana kirilim)
     hedefler = set(roller_["hedef"]["kolonlar"])      # HEDEF kolonundan degisken URETILMEZ (model hedefi gormus olurdu)
     bulgular = _bulgular(t)
 
@@ -654,6 +655,8 @@ def kur(klasor, veri, tablo, birak=()):
             aile = "farkli"             # iki tarafin ayni ozelligi (or. banka kodu): deger basina dilim acilmaz
         elif konu_adayi(ad) and ad not in hedefler:
             aile = "konu"
+        if x["sinif"] == "degisen" and ad in rol_kirilim and ad not in taraf_kolonlari and ad not in hedefler:
+            aile = "kirilim"            # KULLANICI «kırılım» dedi: deger basina ayri degiskenler (sayi tipli kod kolonu da)
         if x["sinif"] == "anahtar":
             s.update(durum="anahtar", metin="Anahtar: sade tabloda her satır bir %s" % " + ".join(kimlik))
         elif x["sinif"] == "olculmedi":
@@ -827,17 +830,37 @@ def kur(klasor, veri, tablo, birak=()):
         else:
             kademe = 2 - int(bool(ANA_OLAY.search(ipucu))) - int(bool(ANA_TUR.search(ipucu)))
         return (kademe, tekil_ > KIRILIM_DEGER_EN_COK, -tekil_, sira.index(k))
+    # IC ICE KOLONLAR (tablonun tamaminda sayilmis «belirliyor» / «birebir» bulgusu, hemen her satirda): biri bilinince oteki belli.
+    #   alt -> ust: alt kolon ust kolonu belirler (alt kirilim). Ic ice iki kolon birbiriyle IKILI sayilmaz (ayni dilimler cikar).
+    ic_ice, alt_ust = set(), set()
+    try:
+        from fe_agent import kolon_iliski, tablo_yorum
+        il_ = kolon_iliski.sec((t.get("ozet") or {}).get("iliski"), t.get("kolonlar") or [])
+        il_ = tablo_yorum.tam_sayimi_isle(t, il_) if il_ else None
+        for b in (il_ or {}).get("bulgular") or []:
+            if b.get("tur") in ("belirler", "birebir") and len(b.get("kolonlar") or []) == 2:
+                tam_ = kolon_iliski.tam_sayimi(b, il_)
+                if tam_["durum"] == "sayildi" and tam_["bakilan"] and float(tam_["uyan"]) / float(tam_["bakilan"]) >= 0.99:
+                    ic_ice.add(frozenset(b["kolonlar"]))
+                    if b["tur"] == "belirler":
+                        alt_ust.add(tuple(b["kolonlar"]))
+    except Exception:           # pylint: disable=broad-except
+        pass
+    # KULLANICININ «KIRILIM» ROLU: ana kirilim o kolondur (birden coksa ALT kirilim: otekileri belirleyen; yoksa degeri cok olan)
+    rol_aday = [k for k in rol_kirilim if k in ana_aday]
+    rol_ana = sorted(rol_aday, key=lambda k: (-sum(1 for o_ in rol_aday if (k, o_) in alt_ust), int((ozet.get(k) or {}).get("tekil") or 0) > KIRILIM_DEGER_EN_COK,
+                                -int((ozet.get(k) or {}).get("tekil") or 0), rol_kirilim.index(k)))
     ana_kolon = ""
     if ana_aday:
         secili_ana = str(_kayit(t).get("ana") or "")
-        ana_kolon = secili_ana if secili_ana in ana_aday else sorted(ana_aday, key=ana_sira)[0]
+        ana_kolon = secili_ana if secili_ana in ana_aday else rol_ana[0] if rol_ana else sorted(ana_aday, key=ana_sira)[0]
     ana_var, ana_yan = False, []
     ana_yalin = "@ana-yalin" in birak                                        # (sinir: ikili dilim kurulmaz)
     ana_kap = "temel" if (ana_yalin or "@ana-dar" in birak) else kapsam(t)       # (sinir: ikili dilimler Temel kapsamdaki gibi)
     ana_turler = () if ana_yalin else ANA_CAPRAZ_TURLERI[ana_kap]
     if ana_kolon:
-        ana_yan = [k for k in sorted(ana_aday, key=ana_sira) if k != ana_kolon][:ANA_CAPRAZ_KOLON[ana_kap]]
-        ana_var = ek("@ana", "", varsayilan=(not yon_var) or ANA_YONLU[kapsam(t)])
+        ana_yan = [k for k in sorted(ana_aday, key=ana_sira) if k != ana_kolon and frozenset((k, ana_kolon)) not in ic_ice][:ANA_CAPRAZ_KOLON[ana_kap]]
+        ana_var = ek("@ana", "", varsayilan=(not yon_var) or ANA_YONLU[kapsam(t)] or ana_kolon in rol_kirilim)
         if ana_var and ana_kap != kapsam(t):
             satirlar_[-1]["neden"] = SINIR_YALIN if ana_yalin else SINIR_DAR
         satirlar_[-1].update(kolon=ana_kolon, secenekler=[{"kolon": k, "secili": k == ana_kolon} for k in ana_aday] if len(ana_aday) > 1 else [])
@@ -1012,6 +1035,11 @@ def kur(klasor, veri, tablo, birak=()):
         im = {"adet": "adet", "toplam": "toplam", "ortalama": "ortalama", "enb": "en büyük", "son": "en yeni işlemin kaç gün önce olduğu"}
         satir("@ana")["metin"] = "%s kolonunun her değerinde bütün ölçüler hesaplanır%s" % (
             ana_kolon, (". Her değer %s ile birlikte de sayılır: Bu ikili dilimlerde %s hesaplanır" % (say_(yan), say_([im[i] for i in ac_islev]))) if yan and ac_islev else "")
+        if ana_kolon in rol_kirilim:
+            satir("@ana")["metin"] = "Kırılım olarak seçtiğiniz " + satir("@ana")["metin"]
+        ic_ = [k for k in ana_aday if k != ana_kolon and frozenset((k, ana_kolon)) in ic_ice]
+        if ic_:
+            satir("@ana")["metin"] += ". %s ile iç içe olduğu için onunla birlikte sayılmaz: %s kendi değerlerinde ayrıca hesaplanır" % (say_(ic_), say_(ic_))
 
     kisa = re.sub(r"[^A-Za-z0-9_]", "_", ks.gorunen_ad(tablo).split(".")[-1].translate(donusum._TR)).upper().strip("_") or "TABLO"
     kisa = kisa if kisa[0].isalpha() else "T" + kisa

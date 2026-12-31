@@ -7369,7 +7369,7 @@ button.kts-konf-durum-cip.kts-konf-rol { border-color: var(--mavi); }
 .dg-tablo.kts-konf-durum tr.kts-konf-cikti td:not(.kts-konf-durum-hucre) { color: var(--metin-soluk); text-decoration: line-through; }
 .kts-konf-durum-hucre .kts-cip + .kts-cip { margin-left: 4px; }
 /* TABLONUN ROLLERİ (dönem, segment, tekil kimlik, hedef): konfigürasyon bölümünde dört alan */
-.kts-isk-form.kts-rol-form { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+.kts-isk-form.kts-rol-form { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
 .kts-rol-ic { display: flex; flex-wrap: wrap; gap: 4px var(--b-2); align-items: center; }
 .kts-rol-ic select { flex: 1 1 120px; }
 /* rolde kolon yok: seçim kutusunda «Yok» seçili (gri: söz konusu değil) */
@@ -9190,5 +9190,8 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-yorum-tablo.kts-matris-tablo td.kts-matris-kendi { background: var(--yuzey-alt); }
 .kts-matris-oge { font-size: var(--fs-kucuk); line-height: 1.5; }
 .kts-matris-oge + .kts-matris-oge { margin-top: 2px; }
+/* KOLON ROLLERİ: segment / kırılım rolü ölçüme uymuyorsa çıkan uyarı satırı (sarı çip + önerilen role taşıyan düğme) */
+.kts-rol-uyari { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--b-2); margin-top: 4px; }
+.kts-rol-uyari .kts-cip { white-space: normal; text-align: left; border-radius: var(--r-kucuk); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: s39952431a6; }
+:root { --amp-stil-surum: s1792624686; }

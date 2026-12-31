@@ -341,8 +341,16 @@ def tablo_ekle(durum, ad):
 # TABLONUN ROLLERI: kullanici tablo aciklamasiyla birlikte tablonun DONEM, SEGMENT, TEKIL KIMLIK ve HEDEF kolonlarini
 # soyler (ya da «yok» der: o bilgi sonradan olusturulacak). Kolon ozeti (buyuk tabloda Spark isi ve orneklem) ancak tablo
 # aciklamasi yazildiktan ve dort rol de cevaplandiktan sonra, kullanici baslatinca hesaplanir.
-ROLLER = (("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"), ("donem", "Dönem"), ("segment", "Segment"))     # (sira: akistaki gibi)
-ROL_KOLON_EN_COK = {"donem": 6, "segment": 6, "kimlik": 6, "hedef": 6}      # her rolde birden cok kolon secilebilir
+# SEGMENT ile KIRILIM AYRI rollerdir:
+#   segment : bir kimlikte TEK deger tasir (or. musteri tipi). Baz tabloya AYNEN tasinir, degerleri icin ayri degisken uretilmez.
+#   kirilim : ayni kimlikte BIRDEN COK deger alir (or. islem turu). HER DEGERI icin ayri degiskenler uretilir (baz tablo adayinda
+#             «ana kırılım» olur); kolonun kendisi baz tabloda kalmaz. Bir kolon iki rolde birden olamaz (roller_kaydet).
+# Hangisinin dogru oldugunu KOD OLCER (kimlik ici profil: kolon kimlik icinde sabit mi); rol olcume uymuyorsa sayfada sari uyari
+# cikar (rol_uyarilari), rol kendiliginden DEGISMEZ.
+ROLLER = (("kimlik", "Tekil Kimlik"), ("hedef", "Hedef"), ("donem", "Dönem"), ("segment", "Segment"), ("kirilim", "Kırılım"))     # (sira: akistaki gibi)
+ROL_KOLON_EN_COK = {"donem": 6, "segment": 6, "kirilim": 6, "kimlik": 6, "hedef": 6}      # her rolde birden cok kolon secilebilir
+ROL_IPUCU = {"segment": "Bir kimlikte tek değer taşıyan kolon (ör. müşteri tipi). Baz tabloya aynen taşınır",
+             "kirilim": "Aynı kimlikte birden çok değer alan kolon (ör. işlem türü). Her değeri için ayrı değişkenler üretilir, kolonun kendisi baz tabloda kalmaz"}
 # KOLON SECIMI (tablonun KONFIGURASYONU): tablonun hangi kolonlariyla calisilacagi. "hepsi": butun kolonlar; "tut": yalniz
 # secilenler kalir; "cikar": secilenler cikarilir. Secim t["kolonlar"]i (calisilan kolonlar) belirler: ilk satirlar,
 # kolon ozeti (cikarilan kolon HESAPLANMAZ), kolon aciklamalari, orneklem veri seti ve adimlar yalniz bunlari gorur.
@@ -477,6 +485,10 @@ def roller_kaydet(durum, tablo, govde):
             if len(secili) > ROL_KOLON_EN_COK[kod]:
                 raise AdimHatasi("%s için en çok %d kolon seçilebilir." % (ad, ROL_KOLON_EN_COK[kod]))
             yeni[kod] = {"kolonlar": secili, "yok": bool(govde[kod].get("yok")) and not secili}
+        # (bir kolon hem segment hem kirilim OLAMAZ: son secildigi rolde kalir)
+        for kod, oteki in (("segment", "kirilim"), ("kirilim", "segment")):
+            if isinstance(govde.get(kod), dict) and not (kod == "segment" and isinstance(govde.get("kirilim"), dict)):
+                yeni[oteki] = dict(yeni[oteki], kolonlar=[k for k in yeni[oteki]["kolonlar"] if k not in yeni[kod]["kolonlar"]])
         t["roller"] = yeni
     _guncelle(klasor, islev)
 
@@ -507,8 +519,36 @@ BLOK_ONAY = ("yapi", "genel", "yorum", "tanim", "duzen")
 def _rol_imza(t):
     h = hedef_ek(t)
     rl = roller(t)
-    return json.dumps([[kod, rl[kod]["kolonlar"]] for kod, _ad in ROLLER] + [[h["tablo"], h["kolon"], h["anahtar"]] if h else None],
-                      ensure_ascii=False)
+    # (kirilim rolu SONRADAN eklendi: kolonu secilmemisse imzaya girmez, eski onaylar dusmez)
+    return json.dumps([[kod, rl[kod]["kolonlar"]] for kod, _ad in ROLLER if kod != "kirilim" or rl[kod]["kolonlar"]]
+                      + [[h["tablo"], h["kolon"], h["anahtar"]] if h else None], ensure_ascii=False)
+
+
+def rol_uyarilari(t):
+    """SEGMENT / KIRILIM rolu OLCUME uyuyor mu (kimlik ici profilden; profil yoksa ya da eskidiyse []):
+      segment rolundeki kolon ayni kimlikte birden cok deger aliyorsa segment olamaz (degisen > 0 bir bolumden de KESINDIR);
+      kirilim rolundeki kolon her kimlikte tek deger tasiyorsa deger basina degisken uretmez (yalniz tablonun TAMAMINDAN
+      hesaplanan profilde soylenir). Doner: [{"rol", "kolon", "oneri": onerilen rol, "metin"}]. Rol kendiliginden degismez."""
+    from fe_agent import kimlik_profil
+    p = t.get("kimlik_profil")
+    r = roller(t)
+    if not isinstance(p, dict) or not p.get("kimlik_sayisi") or not kimlik_profil.guncel(p, r["kimlik"]["kolonlar"], ornek_filtresi(t)):
+        return []
+    sinif = dict((x["ad"], x) for x in kimlik_profil.satirlar(t, p))
+    tam = (p.get("kaynak") or "tam") == "tam"
+    cikti = []
+    for k in r["segment"]["kolonlar"]:
+        x = sinif.get(k)
+        if x and x["sinif"] == "degisen":
+            cikti.append({"rol": "segment", "kolon": k, "oneri": "kirilim",
+                          "metin": "%s aynı kimlikte birden çok değer alıyor (%s kimlikte): Segment olamaz, kırılım olarak kullanılabilir"
+                                   % (k, "{:,}".format(int(x["degisen"])).replace(",", "."))})
+    for k in r["kirilim"]["kolonlar"]:
+        x = sinif.get(k)
+        if x and x["sinif"] == "sabit" and tam:
+            cikti.append({"rol": "kirilim", "kolon": k, "oneri": "segment",
+                          "metin": "%s her kimlikte tek değer taşıyor: Değer başına değişken üretmez, segment olarak aynen taşınır" % k})
+    return cikti
 
 
 def aciklama_durumu(t, kolon):
@@ -643,7 +683,7 @@ def sonraki_adim(x, sayfadakiler=(), digerleri=(), adim_var=False):
     # ---- bloklar sirayla ----
     if bo.get("yapi") not in ("onay", "gec"):
         if not kimlik:
-            return c("{no} bölümünde tekil kimlik kolonunu seçin: Baz tabloda her satır bir kimlik olur. Hedef, dönem ve segment kolonu varsa onları da seçin, sonra bloğun sonundaki «Onayla»ya basın.",
+            return c("{no} bölümünde tekil kimlik kolonunu seçin: Baz tabloda her satır bir kimlik olur. Hedef, dönem, segment ve kırılım kolonu varsa onları da seçin, sonra bloğun sonundaki «Onayla»ya basın.",
                      "Kolon Seçimine Git", tur="bolum", bolum=SONRAKI_BOLUM["rol"])
         return c("Seçtiğiniz kolonları gözden geçirin, sonra Yapılandırma bloğunun sonundaki «Onayla»ya basın.", "Onaya Git", tur="onay", blok="yapi")
     if bo.get("genel") != "onay":
@@ -1904,7 +1944,8 @@ def hedef_ek(t):
 
 
 ROL_SOZ = {"kimlik": ("Tekil kimlik", "tekil kimlik", "Tekil kimliğin"), "hedef": ("Hedef", "hedef", "Hedefin"),
-           "donem": ("Dönem", "dönem", "Dönemin"), "segment": ("Segment", "segment", "Segmentin")}       # (cumle basi, cumle ici, tamlayan)
+           "donem": ("Dönem", "dönem", "Dönemin"), "segment": ("Segment", "segment", "Segmentin"),
+           "kirilim": ("Kırılım", "kırılım", "Kırılımın")}       # (cumle basi, cumle ici, tamlayan)
 
 
 def hedef_ek_kaydet(durum, tablo, govde, rol="hedef"):
@@ -2721,7 +2762,7 @@ def kirilim_tarifi(t, kodlu=False):
     kol = (t.get("ozet") or {}).get("kolon") if isinstance(t.get("ozet"), dict) else None
     kol = kol if isinstance(kol, dict) else {}
     boyut, atlanan, hedef = [], [], None
-    for rol, adaylar, ay in (("hedef", r["hedef"]["kolonlar"][:1], False), ("segment", r["segment"]["kolonlar"], False), ("donem", r["donem"]["kolonlar"][:1], True)):
+    for rol, adaylar, ay in (("hedef", r["hedef"]["kolonlar"][:1], False), ("segment", r["segment"]["kolonlar"] + r["kirilim"]["kolonlar"], False), ("donem", r["donem"]["kolonlar"][:1], True)):
         for k in adaylar:
             o = kol.get(k) if isinstance(kol.get(k), dict) else {}
             if any(b["kolon"] == k for b in boyut):
@@ -2752,8 +2793,8 @@ def kirilim_engeli(t, tablo):
     tarif = kirilim_tarifi(t)
     if not tarif["boyut"]:
         if tarif["atlanan"]:
-            return "Seçilen hedef ve segment kolonlarının farklı değeri çok (en çok %d olabilir): %s" % (KIRILIM_DEGER_EN_COK, ", ".join(tarif["atlanan"]))
-        return "Kırılım için hedef, dönem ya da segment kolonu seçilmeli (1.4 Tekil Kimlik, Hedef, Dönem ve Segment)"
+            return "Seçilen hedef, segment ve kırılım kolonlarının farklı değeri çok (en çok %d olabilir): %s" % (KIRILIM_DEGER_EN_COK, ", ".join(tarif["atlanan"]))
+        return "Kırılım için hedef, dönem, segment ya da kırılım kolonu seçilmeli (1.4 Tekil Kimlik, Hedef, Dönem, Segment ve Kırılım)"
     return ""
 
 
@@ -2798,7 +2839,18 @@ def kirilim_kaydi(klasor, t, tablo):
     icerik = _kirilim_oku(klasor, tablo)
     if not isinstance(icerik.get("boyut"), list) or float(icerik.get("zaman") or 0) != float((t.get("kirilim") or {}).get("zaman") or 0):
         return None
-    return kirilim_olcu_suz(icerik, kirilim_tarifi(t)["olcu"])
+    return kirilim_rol_yaz(t, kirilim_olcu_suz(icerik, kirilim_tarifi(t)["olcu"]))
+
+
+def kirilim_rol_yaz(t, icerik):
+    """Kirilim kaydinda KIRILIM rolundeki kolonun boyutu «kirilim» diye adlanir (hesap ve imza rol "segment" ile tutar: kolon
+    segmentten kirilima alininca yeniden sayim gerekmez). Icerik kopyalanir."""
+    kir = set(roller(t)["kirilim"]["kolonlar"])
+    if not kir or not isinstance(icerik, dict):
+        return icerik
+    boyut = [dict(b, rol="kirilim") if (b.get("rol") == "segment" and (set(b.get("kolonlar") or [b.get("kolon")]) & kir)) else b
+             for b in icerik.get("boyut") or []]
+    return dict(icerik, boyut=boyut)
 
 
 def kirilim_olcu_suz(icerik, tut):
@@ -2932,7 +2984,7 @@ def kirilim_alani(klasor, t, tablo):
     k = t.get("kirilim") if isinstance(t.get("kirilim"), dict) else {}
     return {"olur": not engel and not tablo_degisti(t), "engel": engel, "durum": durum, "hata": str(k.get("hata") or ""), "zaman": k.get("zaman") or 0,
             "sure": k.get("sure"), "rol_ad": dict(ROLLER),
-            "tarif": {"boyut": [{"kolon": b["kolon"], "rol": b["rol"]} for b in tarif["boyut"]], "olcu": list(tarif["olcu"]), "atlanan": list(tarif.get("atlanan") or [])},
+            "tarif": {"boyut": [{"kolon": b["kolon"], "rol": "kirilim" if b["kolon"] in roller(t)["kirilim"]["kolonlar"] else b["rol"]} for b in tarif["boyut"]], "olcu": list(tarif["olcu"]), "atlanan": list(tarif.get("atlanan") or [])},
             "veri": veri}
 
 
@@ -5110,7 +5162,7 @@ def alan(durum):
                           # blok_onay: bloklarin kararlari (sayfa bir blok onaylanmadan sonrakini acmaz: blok_onaylari)
                           # hazirlik: sirali hazirlik adimlari (yeni kolonlar ve filtreler; hazirlik_alani)
                           "hazirlik": hazirlik_alani(ad, t, veri),
-                          "roller": roller(t), "blok_onay": blok_onaylari(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
+                          "roller": roller(t), "rol_uyari": rol_uyarilari(t), "blok_onay": blok_onaylari(t), "ozet_eksik": ozet_eksikleri(t), "kolon_secim": kolon_secim(t),
                           # orneklem veri seti: olusturulabilir mi (ozette orneklem dosyalari var), adi, son olusturma, isi
                           # kimlikli: «Tekil Kimlik» rolu secili -> orneklem KIMLIK BAZLI kurulur (taraflar: secili taraf kolonlari;
                           # hedef: hedefin nereden okunacagi | None)
@@ -5229,7 +5281,7 @@ def alan(durum):
             x["sonraki"] = sonraki_adim(x, sayfadakiler, [a_ for a_ in kullanilan_ if a_ != x["ad"]], bool(veri.get("adimlar")))
         except Exception:               # pylint: disable=broad-except
             x["sonraki"] = None         # (yalniz yonlendirme satiri: hesaplanamazsa sayfa onsuz acilir)
-    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
+    return {"tablolar": tablolar_, "kaynak_adi": KAYNAK_ADI, "roller": [list(r) for r in ROLLER], "rol_en_cok": ROL_KOLON_EN_COK, "rol_ipucu": ROL_IPUCU, "secim_modlari": SECIM_MODLARI, "onizleme_satir": ONIZLEME_SATIR,
             "onizleme_secenek": list(ONIZLEME_SECENEK),
             # bu sayfa sakli bir tariften kurulduysa hangisinden ({"id", "ad"})
             "tarif_kaynagi": veri.get("tarif_kaynagi") or None,

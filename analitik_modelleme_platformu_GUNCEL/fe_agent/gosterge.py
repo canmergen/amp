@@ -1528,7 +1528,9 @@ def _calisma_tablosu(durum, tablo):
 def _roller(t):
     """Tablonun kupu belirleyen rolleri: {"donem": [...], "segment": [...], "hedef": [...]}."""
     r = ks.roller(t)
-    return {"donem": list(r["donem"]["kolonlar"]), "segment": list(r["segment"]["kolonlar"]), "hedef": list(r["hedef"]["kolonlar"])}
+    # (KIRILIM rolundeki kolon da panoda suzme boyutudur: satir duzeyinde segment gibi davranir)
+    return {"donem": list(r["donem"]["kolonlar"]), "segment": list(r["segment"]["kolonlar"]) + [k for k in r["kirilim"]["kolonlar"] if k not in r["segment"]["kolonlar"]],
+            "hedef": list(r["hedef"]["kolonlar"])}
 
 
 def _boyut_kolonlari(rol):

@@ -925,10 +925,14 @@ def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None
     from fe_agent import ozet_aday
     k = ((ozet.get("kolon") or {}).get(ad)) if isinstance(ozet.get("kolon"), dict) else None
     s = []
-    rol = [ad_ for kod, ad_ in (("kimlik", "tekil kimlik"), ("hedef", "hedef"), ("donem", "dönem"), ("segment", "segment"))
+    rol = [ad_ for kod, ad_ in (("kimlik", "tekil kimlik"), ("hedef", "hedef"), ("donem", "dönem"))
            if ad in (((roller or {}).get(kod) or {}).get("kolonlar") or [])]
     if rol:
         s.append("%s olarak seçildi." % _buyuk_bas(" ve ".join(rol)))
+    if ad in (((roller or {}).get("segment") or {}).get("kolonlar") or []):
+        s.append("Segment olarak seçildi: Baz tabloya aynen taşınır.")
+    if ad in (((roller or {}).get("kirilim") or {}).get("kolonlar") or []):
+        s.append("Kırılım olarak seçildi: Her değeri için ayrı değişkenler üretilir, kolonun kendisi baz tabloda kalmaz.")
     if ref and ad == ref:
         s.append("Referans tarihi olarak kullanılabilir: Pencereler bu tarihten geriye sayılır.")
     for a in alinan or []:
@@ -1074,6 +1078,12 @@ def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=
     hedef = [k for k in (((roller or {}).get("hedef") or {}).get("kolonlar") or []) if k in kolonlar]
     if hedef:
         s.append("Hedef kolonu %s." % ", ".join(hedef))
+    kir_ = [k for k in (((roller or {}).get("kirilim") or {}).get("kolonlar") or []) if k in kolonlar]
+    if kir_:
+        s.append("Kırılım kolonu %s: Her değeri için ayrı değişkenler üretilir, kolonun kendisi baz tabloda kalmaz." % ", ".join(kir_))
+    seg_ = [k for k in (((roller or {}).get("segment") or {}).get("kolonlar") or []) if k in kolonlar]
+    if seg_:
+        s.append("Segment kolonu %s: Baz tabloya aynen taşınır." % ", ".join(seg_))
     for a in (alinan or [])[:3]:
         al = [k for k in (a.get("kolonlar") or []) if k in kolonlar]
         if al and a.get("anahtar"):
@@ -1491,7 +1501,7 @@ def kirilim_satirlari(kir, rol_ad=None):
     def kur(olcu_adet, cift_satir=True):
         olcu = list(kir.get("olcu") or [])[:olcu_adet]
         s = ["KIRILIMLAR (tablonun TAMAMI: %s satır; Spark ile sayıldı, paylar ve ortalamalar Python ile hesaplandı. Kırılımsız (tablonun tamamı), "
-             "hedef, segment ve dönem kolonlarının HER DEĞERİ ve iki segment kolonunun BİRLİKTE her bileşimi için satır adedi, satır payı%s%s. "
+             "hedef, segment, kırılım ve dönem kolonlarının HER DEĞERİ ve iki kolonun BİRLİKTE her bileşimi için satır adedi, satır payı%s%s. "
              "Bu sayıları AYNEN yazabilirsin; bunlardan yeni sayı HESAPLAMA):"
              % (_binlik(kir.get("satir") or 0), (", %s = %s olan satırların oranı" % (h["kolon"], h["deger"])) if h else "",
                 ", sayı kolonlarının toplamı ve ortalaması" if olcu else "")]
@@ -1504,7 +1514,7 @@ def kirilim_satirlari(kir, rol_ad=None):
         for b in kir["boyut"]:
             if b.get("cift"):
                 il, (ka, kb) = b.get("iliski") or {}, (b.get("kolonlar") or ["", ""])[:2]
-                s.append("  %s ile %s BİRLİKTE (iki segment kolonu; %s bileşim):" % (ka, kb, _binlik(b.get("deger_sayisi") or 0)))
+                s.append("  %s ile %s BİRLİKTE (iki kolon; %s bileşim):" % (ka, kb, _binlik(b.get("deger_sayisi") or 0)))
                 if il.get("tur") == "birebir":
                     s.append("    İLİŞKİ: BİREBİR. Her %s değeri tek bir %s değeriyle birlikte görülüyor: iki kolon aynı ayrımı taşır." % (ka, kb))
                 elif il.get("tur") == "ic_ice":
@@ -1608,15 +1618,19 @@ def islem_satirlari(t, ozet, kolonlar, iliski=None):
     s.append("  ÜRETİLMEYEN: oran, pay, fark, günlük ortalama gibi TÜREV değişkenler baz tabloda üretilmez; baz tablo ham toplamaları taşır, "
              "türevleri model akışı onlardan üretir. Oran fikrini, hangi iki ham toplamadan çıkacağını söyleyerek yaz.")
     seg = [k for k in r["segment"]["kolonlar"] if k in kolonlar]
+    kir = [k for k in (r.get("kirilim") or {}).get("kolonlar") or [] if k in kolonlar]
     hedef = [k for k in r["hedef"]["kolonlar"] if k in kolonlar]
-    if seg or hedef:
+    if seg or kir or hedef:
         s.append("  kullanıcının seçtikleri: %s." % "; ".join(x for x in ((("hedef kolonu " + ", ".join(hedef)) if hedef else ""),
+                                                                           (("kırılım kolonları " + ", ".join(kir)) if kir else ""),
                                                                            (("segment kolonları " + ", ".join(seg)) if seg else "")) if x))
+    if kir:
+        s.append("  KIRILIM KOLONLARI İÇİN: her değeri ayrı bir dilimdir. Ölçüler (satır sayısı, sayı kolonlarının toplamı / ortalaması) "
+                 "hem KIRILIMSIZ (bütün satırlar) hem HER DEĞER için ayrı, pencerelerle ve öteki süzgeçlerle (hafta sonu, saat dilimi) "
+                 "çarpılarak üretilebilir. Kolonun kendisi baz tabloda kalmaz. KIRILIMLAR'da İÇ İÇE ya da BİREBİR yazan iki kolonu ayrı ayrı "
+                 "çarpma: ayrımı alt kırılım kolonuyla kur. Satırı çok az olan değere ayrı dilim önerme.")
     if seg:
-        s.append("  SEGMENT KOLONLARI İÇİN: her segment değeri ayrı bir dilimdir. Ölçüler (satır sayısı, sayı kolonlarının toplamı / ortalaması) "
-                 "hem KIRILIMSIZ (bütün satırlar) hem HER SEGMENT DEĞERİ için ayrı, pencerelerle ve öteki süzgeçlerle (hafta sonu, saat dilimi) "
-                 "çarpılarak üretilebilir. KIRILIMLAR'da İÇ İÇE ya da BİREBİR yazan iki segment kolonunu ayrı ayrı çarpma: ayrımı alt kırılım "
-                 "kolonuyla kur. Satırı çok az olan değere ayrı dilim önerme.")
+        s.append("  SEGMENT KOLONLARI İÇİN: bir kimlikte tek değer taşır, baz tabloya AYNEN taşınır. Segment değerleri için ayrı değişken ÖNERME.")
     return s
 
 
