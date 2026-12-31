@@ -24506,8 +24506,16 @@ function kaynakSayfasiAc(alan, kart) {
             ciz_();
             return kap;
         };
+        /* YAZAN: metni kimin yazdığı (kod / dil modeli / ikisi birlikte / kullanıcı). Eski yorumda kayıt yoktur: dil modeli sayılır */
+        const YAZAN_AD = { kod: "Kod", model: "Dil Modeli", ikisi: "Kod ve Dil Modeli", siz: "Siz" };
+        const YAZAN_IPUCU = { kod: "Bu metni kod yazdı: Kolon özetinden ve tablonun tamamında yapılan sayımlardan",
+            model: "Bu metni dil modeli yazdı", ikisi: "Bilinenleri kod yazdı, kalanını dil modeli ekledi", siz: "Bu metni siz yazdınız" };
+        const yz_ = (yr.yazan && typeof yr.yazan === "object") ? yr.yazan : {};
+        const yazanBas = () => { const h_ = elYap("th", "kts-yazan-bas", "Yazan"); h_.title = "Metni kimin yazdığı: Kod, Dil Modeli, ikisi birlikte ya da siz"; return h_; };
+        const yazanHucre = kod_ => { const td_ = elYap("td", "kts-yazan"), k_ = YAZAN_AD[kod_] ? kod_ : "model"; td_.textContent = YAZAN_AD[k_]; td_.title = YAZAN_IPUCU[k_]; return td_; };
         if (yr.ozet || typeof elle.ozet === "string") {
             const d = bolum("kts-yorum-ozet", "Özet");
+            { const oz_ = typeof elle.ozet === "string" ? "siz" : (YAZAN_AD[yz_.ozet] ? yz_.ozet : "model"), ye_ = elYap("span", "kts-yazan-satir", "Yazan: " + YAZAN_AD[oz_]); ye_.title = YAZAN_IPUCU[oz_]; const yb_ = elYap("div", "kts-yorum-kanit-bas"); yb_.append(d.firstChild, ye_); d.appendChild(yb_); }
             oge(d.appendChild(elYap("div", "kts-yorum-oge")), "ozet", null, yr.ozet || "", YORUM_UZUN.ozet, "Yorumun özeti", true);
             if (!duzen && elle.ozet === "") d.hidden = true;
         }
@@ -24546,8 +24554,9 @@ function kaynakSayfasiAc(alan, kart) {
             const ekHassas = Object.keys(hs_).filter(a => !anilan.has(a) && tumKolonlar_.includes(a));
             if (!gorunen.length && !ekHassas.length) return;
             const sar = elYap("div", "kts-yorum-sar"), tb = elYap("table", "dg-tablo kts-yorum-tablo kts-madde-tablo" + (duzen ? " kts-madde-duz" : "")), hr = elYap("tr");
-            hr.append(elYap("th", "", "Kolon"), elYap("th", "", MADDE_BASLIK[anahtar] || "Yorum"));
-            if (duzen) hr.appendChild(elYap("th", "", "İşlem"));
+            hr.append(elYap("th", "", "Kolon"), elYap("th", "", MADDE_BASLIK[anahtar] || "Yorum"), yazanBas());
+            if (duzen) hr.appendChild(elYap("th", "kts-islem-bas", "İşlem"));
+            const bolumYazan_ = (yz_.bolum || {})[anahtar] || "model";
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
             const nedenYaz = kolonlar => kolonlar.map(a => hs_[a]).filter(Boolean).map(buyukBas).filter((x, j, l) => l.indexOf(x) === j).join(" · ");
@@ -24559,12 +24568,12 @@ function kaynakSayfasiAc(alan, kart) {
                     const it = elYap("td", "kts-madde-islem");
                     oge(td, anahtar, o.i, o.asil, YORUM_UZUN.madde, baslik + " maddesi " + (o.i + 1), true, it);
                     td.hidden = false;
-                    tr_.append(td, it);
+                    tr_.append(td, yazanHucre(o.elle ? "siz" : bolumYazan_), it);
                 } else {
                     const sade_ = girissiz(o.metin, kolonlar) || nedenYaz(kolonlar);
                     if (sade_) td.appendChild(elYap("span", "kts-yorum-oge-metin", sade_)); else td.appendChild(elYap("span", "kts-cip gri", "Yok"));
                     if (o.elle) td.append(" ", elleCip());
-                    tr_.appendChild(td);
+                    tr_.append(td, yazanHucre(o.elle ? "siz" : bolumYazan_));
                 }
                 gv.appendChild(tr_);
             });
@@ -24572,7 +24581,7 @@ function kaynakSayfasiAc(alan, kart) {
                 const tr_ = elYap("tr", "kts-madde-kod"), td = elYap("td", "kts-yorum-oge");
                 tr_.appendChild(kolonHucre([a]));
                 if (hs_[a]) td.appendChild(elYap("span", "kts-yorum-oge-metin", buyukBas(hs_[a]))); else td.appendChild(elYap("span", "kts-cip gri", "Yok"));
-                tr_.appendChild(td);
+                tr_.append(td, yazanHucre("kod"));
                 if (duzen) { const it = elYap("td", "kts-madde-islem"); it.appendChild(elYap("span", "kts-cip gri", "Yok")); tr_.appendChild(it); }
                 gv.appendChild(tr_);
             });
@@ -24589,9 +24598,10 @@ function kaynakSayfasiAc(alan, kart) {
             [["Basit Tip", "Kolonun nasıl kullanılacağı: Sayısal, Kategorik, Metin, Tarih ya da Kimlik. Kod belirler, kolon özetinden"],
              ["Detaylı Tip", "Kolonun nasıl saklandığı ve özelliği. Kod belirler, kolon özetinden"]].forEach(x => { const h_ = elYap("th", "kts-tip-bas", x[0]); h_.title = x[1]; hr.appendChild(h_); });
             if (degerli) { const th_ = elYap("th", "", "Değerler"); th_.title = "Kod yazdı: kolon özetinden, tablonun tamamı. Kategorik kolonda bütün değerler satır sayısı ve payıyla"; hr.appendChild(th_); }
-            hr.appendChild(elYap("th", "", "Yorum"));
+            hr.append(elYap("th", "", "Yorum"), yazanBas());
             const thd = elYap("thead"); thd.appendChild(hr); tb.appendChild(thd);
             const gv = elYap("tbody");
+            const kolYazan_ = {}; (yr.kolonlar || []).forEach(c => { kolYazan_[c.ad] = c.yazan || (c.kod ? "kod" : "model"); });
             /* BÜTÜN KOLONLAR satır olur: dil modelinin yorum yazmadığı kolon gizlenmez, «Yok» yazar (kullanıcı kendisi yazabilir) */
             const yorumu_ = {}; (yr.kolonlar || []).forEach(c => { yorumu_[c.ad] = c.yorum || ""; });
             const eksikN_ = tumKolonlar_.filter(a => !yorumu_[a] && !((elle.kolon || {})[a])).length;
@@ -24603,7 +24613,11 @@ function kaynakSayfasiAc(alan, kart) {
                 const tp_ = tip_[c.ad];
                 ["basit", "detay"].forEach(a => { const td_ = elYap("td", "kts-tip-" + a); td_.appendChild(tp_ && tp_[a] ? elYap("span", "", tp_[a]) : elYap("span", "kts-cip gri", kol[t.ad] ? "Yok" : "…")); tr_.appendChild(td_); });
                 if (degerli) tr_.appendChild(yorumDeger(dg_[c.ad]));
-                tr_.appendChild(td); gv.appendChild(tr_);
+                tr_.appendChild(td);
+                if (typeof (elle.kolon || {})[c.ad] === "string") tr_.appendChild(yazanHucre("siz"));
+                else if (c.yorum) tr_.appendChild(yazanHucre(kolYazan_[c.ad]));
+                else { const yy_ = elYap("td", "kts-yazan"); yy_.appendChild(elYap("span", "kts-cip gri", "Yok")); tr_.appendChild(yy_); }
+                gv.appendChild(tr_);
             });
             tb.appendChild(gv); sar.appendChild(tb);
             const kb_ = bolum("kts-yorum-kolonlar", "Kolonlar");
@@ -33689,7 +33703,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "sb5c3224888", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "scf1cdfd9cf", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41533,5 +41547,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatDegistir: typeof ntKatDegistir, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatUygula: typeof ntKatUygula, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

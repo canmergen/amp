@@ -847,25 +847,99 @@ def kolon_olgulari(ad, ozet, dagilim=None, iliski=None, roller=None, alinan=None
 
 def kolon_yorumu_kur(ad, olgular, aciklama="", tahmin=""):
     """Kolonun yorumu: anlam (03'teki aciklama) + kodun bildikleri + (aciklama yoksa) dil modelinin anlam tahmini ya da adin
-    okunusu. Doner: (metin, yalniz kod mu yazdi)."""
+    okunusu. Doner: (metin, yazan). yazan: "kod" | "model" | "ikisi"."""
     p = []
     acik = re.sub(r"\s+", " ", str(aciklama or "")).strip()
     if acik:
         p.append(acik if acik[-1] in ".!?" else acik + ".")
     p += list(olgular or [])
-    kod = True
+    yazan = "kod"
     if not acik:
         t = anlam_cumlesi(tahmin)
         if t:
+            yazan = "ikisi" if p else "model"
             p.append("Dil modelinin tahmini: %s" % _buyuk_bas(t))
-            kod = False
         else:
             okunus = ad_okunusu(ad)
             if okunus:
                 p.insert(0, "Adına göre %s." % okunus)
     if not p:
         p.append("Hakkında bilinen bir şey yok. Anlamını «Düzenle» ile yazabilirsiniz.")
-    return " ".join(p), kod
+    return " ".join(p), yazan
+
+
+# ===========================================================================
+# TABLO OZETI: bilinenleri KOD yazar, dil modelinin yorumu ardindan eklenir
+# ===========================================================================
+OZET_MODEL_ON = "Dil modelinin yorumu:"
+_YAZAN_AD = {"kod": "Kod", "model": "Dil modeli", "ikisi": "Kod ve dil modeli"}
+
+
+def _gun_yaz(deger):
+    """«2025-03-01...» -> «01.03.2025» (okunamazsa bos)."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(deger or ""))
+    return "%s.%s.%s" % (m.group(3), m.group(2), m.group(1)) if m else ""
+
+
+def kod_ozet(ozet, kolonlar, roller=None, alinan=None, kisisel=(), olay="", ref=""):
+    """Tablo ozetinin KODUN BILDIGI kismi (cumle listesi): satir ve kolon sayisi, tablonun neyin basina satir tuttugu, verinin
+    kapsadigi tarih araligi, referans tarihi, hedef, baska tablodan alinan kolonlar, kolon turleri ve kisisel veri sayisi."""
+    kol = ozet.get("kolon") if isinstance(ozet.get("kolon"), dict) else {}
+    var = [k for k in kolonlar if isinstance(kol.get(k), dict)]
+    s = []
+    try:
+        satir = int(ozet.get("satir") or 0)
+    except Exception:           # pylint: disable=broad-except
+        satir = 0
+    s.append(("Tabloda %s satır ve %s kolon var." % (_binlik(satir), _binlik(len(kolonlar)))) if satir
+             else ("Tabloda %s kolon var." % _binlik(len(kolonlar))))
+    kimlik = [k for k in (((roller or {}).get("kimlik") or {}).get("kolonlar") or []) if k in kolonlar]
+    if kimlik:
+        try:
+            h = (ozet_hukumleri(ozet, kimlik[:1]).get(kimlik[0]) or {}).get("kod")
+        except Exception:       # pylint: disable=broad-except
+            h = None
+        if h == "tekrar":
+            s.append("Tekil kimlik %s: Aynı değer birden çok satırda geçiyor, tablo bir kimlik için birden çok satır tutuyor." % kimlik[0])
+        elif h == "farkli":
+            s.append("Tekil kimlik %s: Her satırda farklı, tablo bir kimlik için tek satır tutuyor." % kimlik[0])
+        else:
+            s.append("Tekil kimlik %s." % kimlik[0])
+    tk = (kol.get(olay) or {}).get("takvim") or {} if olay else {}
+    ilk, son = _gun_yaz(tk.get("ilk")), _gun_yaz(tk.get("son"))
+    if ilk and son:
+        s.append("%s kolonuna göre veri %s ile %s arasını kapsıyor." % (olay, ilk, son))
+    if ref:
+        s.append("Referans tarihi %s: Değişken pencereleri bu tarihten geriye sayılır." % ref)
+    hedef = [k for k in (((roller or {}).get("hedef") or {}).get("kolonlar") or []) if k in kolonlar]
+    if hedef:
+        s.append("Hedef kolonu %s." % ", ".join(hedef))
+    for a in (alinan or [])[:3]:
+        al = [k for k in (a.get("kolonlar") or []) if k in kolonlar]
+        if al and a.get("anahtar"):
+            s.append("%s tablosundan %s ile alınan kolonlar: %s%s." % (a.get("tablo") or "Başka", ", ".join(a["anahtar"]), ", ".join(al[:6]),
+                                                                   (" ve %s kolon daha" % _binlik(len(al) - 6)) if len(al) > 6 else ""))
+    say = {}
+    for k in var:
+        say[kol[k].get("tur") or ""] = say.get(kol[k].get("tur") or "", 0) + 1
+    tur = ["%s %s" % (_binlik(say[a]), a) for a in ("sayısal", "kategorik", "tarih", "metin") if say.get(a)]
+    if tur:
+        s.append("Kolon türleri: %s." % ", ".join(tur))
+    n = len([k for k in kolonlar if k in set(kisisel or ())])
+    if n:
+        s.append("%s kolon kişisel veri taşıyor, değerleri dil modeline gönderilmez." % _binlik(n))
+    return s
+
+
+def ozet_birlestir(kod_cumleleri, model_metni):
+    """Ozet: kodun cumleleri + «Dil modelinin yorumu: ...». Doner: (metin, yazan)."""
+    kod = " ".join(c for c in kod_cumleleri or [] if c)
+    model = re.sub(r"\s+", " ", str(model_metni or "")).strip()
+    if model.startswith(OZET_MODEL_ON):
+        model = model[len(OZET_MODEL_ON):].strip()
+    if kod and model:
+        return "%s %s %s" % (kod, OZET_MODEL_ON, model), "ikisi"
+    return (kod, "kod") if kod else (model, "model")
 
 
 def kod_hassas(bulgu, kolonlar, icinde=None):
@@ -2348,13 +2422,22 @@ def _calistir_tek(klasor, durum, tablo, satir, kendiliginden=False, devam=False,
                 yeni_kolon = []
                 for k_ in kolonlar:
                     olgu_ = kolon_olgulari(k_, ozet, dagilim, iliski, rol_, alinan_, bulgu["kisisel"], fb["ref"], _icinde)
-                    metin_, kod_ = kolon_yorumu_kur(k_, olgu_, kolon_aciklama.get(k_), tahmin_.get(k_))
-                    yeni_kolon.append(dict({"ad": k_, "yorum": metin_}, **({"kod": True} if kod_ else {})))
+                    metin_, yazan_ = kolon_yorumu_kur(k_, olgu_, kolon_aciklama.get(k_), tahmin_.get(k_))
+                    yeni_kolon.append(dict({"ad": k_, "yorum": metin_, "yazan": yazan_}, **({"kod": True} if yazan_ == "kod" else {})))
                 yorum["kolonlar"] = yeni_kolon
             except Exception:   # pylint: disable=broad-except
                 pass
-        if yorum is not None and not yorum.get("uretilebilir"):
-            yorum["uretilebilir"] = kod_fikirleri(fb)      # (dil modeli gecerli tek fikir yazamadi: bolum bos kalmaz)
+            # OZET: bilinenleri kod yazar, dil modelinin yazdigi «Dil modelinin yorumu:» diye ardindan gelir
+            yazan_kayit = {"bolum": {"iliskiler": "kod", "hassas": "kod", "kalite": "kod", "uretilebilir": "ikisi"}}
+            try:
+                yorum["ozet"], yazan_kayit["ozet"] = ozet_birlestir(
+                    kod_ozet(ozet, kolonlar, ks.roller(t), alinan_, bulgu["kisisel"], fb["olay"], fb["ref"]), yorum.get("ozet"))
+            except Exception:   # pylint: disable=broad-except
+                pass
+            if not yorum.get("uretilebilir"):
+                yorum["uretilebilir"] = kod_fikirleri(fb)      # (dil modeli gecerli tek fikir yazamadi: bolum bos kalmaz)
+                yazan_kayit["bolum"]["uretilebilir"] = "kod"
+            yorum["yazan"] = yazan_kayit                    # (ekranda ve Excel'de «Yazan»: kod / dil modeli / ikisi)
         if yorum is not None:
             cikan_suz(yorum, gecmis)    # (kullanicinin cikardigi madde ayni metinle yeniden yazildiysa ekrana cikmaz)
         ks.iptal_denetle(klasor, tablo, "yorum")       # (iptal edildi: yorum kaydedilmez)
@@ -2845,6 +2928,8 @@ def excel_sayfalari(durum, tablo):
     tipler = dict((r["ad"], r.get("tip") or {}) for r in ks.kolonlar(durum, tablo))
     asil = dict((o["ad"], o.get("yorum") or "") for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad"))
     kodlu = set(o["ad"] for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad") and o.get("kod"))
+    yazan_k = dict((o["ad"], o.get("yazan")) for o in yr.get("kolonlar") or [] if isinstance(o, dict) and o.get("ad"))
+    yz = yr.get("yazan") if isinstance(yr.get("yazan"), dict) else {}
     kolonlar = list(y.get("kolon_tum") or []) or list(asil)
     duzelt = elle.get("kolon") if isinstance(elle.get("kolon"), dict) else {}
     s_kolon, s_deger = [], []
@@ -2863,13 +2948,13 @@ def excel_sayfalari(durum, tablo):
             metin = "Yok"
         yorum = duzelt.get(ad) or asil.get(ad) or ""
         s_kolon.append([ad, tip.get("basit") or "Yok", tip.get("detay") or "Yok", metin, yorum or "Yok",
-                        "Elle düzenlendi" if duzelt.get(ad) else "Kod" if ad in kodlu and yorum else "Dil modeli" if yorum else "Yok"])
+                        "Elle düzenlendi" if duzelt.get(ad) else _YAZAN_AD.get(yazan_k.get(ad) or ("kod" if ad in kodlu else "model"), "Dil modeli") if yorum else "Yok"])
 
     desen = [(ad, re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(ad))) for ad in kolonlar]
     s_yorum, anilan = [], set()
     ozet = elle["ozet"] if isinstance(elle.get("ozet"), str) else yr.get("ozet") or ""
     if ozet:
-        s_yorum.append(["Özet", "Tablo", ozet, "Elle düzenlendi" if isinstance(elle.get("ozet"), str) else "Dil modeli"])
+        s_yorum.append(["Özet", "Tablo", ozet, "Elle düzenlendi" if isinstance(elle.get("ozet"), str) else _YAZAN_AD.get(yz.get("ozet"), "Dil modeli")])
     hassas = y.get("hassas") or {}
     for anahtar, baslik in EXCEL_BOLUM:
         eb = elle.get(anahtar) if isinstance(elle.get(anahtar), dict) else {}
@@ -2883,7 +2968,7 @@ def excel_sayfalari(durum, tablo):
                 anilan.update(gecen)
                 if m.strip() in gecen and hassas.get(m.strip()):        # (dil modeli yalniz kolon adini yazdi: nedeni kod yazar)
                     m = hassas[m.strip()]
-            s_yorum.append([baslik, ", ".join(gecen) or "Yok", m, "Elle düzenlendi" if elle_mi else "Dil modeli"])
+            s_yorum.append([baslik, ", ".join(gecen) or "Yok", m, "Elle düzenlendi" if elle_mi else _YAZAN_AD.get((yz.get("bolum") or {}).get(anahtar), "Dil modeli")])
         if anahtar == "hassas":
             s_yorum += [[baslik, ad, neden or "Yok", "Kod"] for ad, neden in hassas.items() if ad not in anilan and ad in kolonlar]
 

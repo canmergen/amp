@@ -1275,12 +1275,11 @@ KURALLAR
      Bir kolon yorumunda en çok BİR sayı olsun.
 
 YAZACAKLARIN
-  ozet        : 3 - 8 cümle. GENEL'de başka tablodan alınan kolon yazıyorsa bir cümleyle onu da söyle (hangi
-                kolonlar, hangi düzeyde). Tablo ne tutuyor, her satır neyi temsil ediyor (ör. bir işlem, bir başvuru),
-                aynı kayıt birden çok satırda tekrar ediyor mu (KOLON ÖZETİ'ndeki hükümlere bak: tekrar
-                eden bir kimlik kolonu, tablonun o kimlik başına birden çok satır tuttuğunu gösterir),
-                hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz; bulgular onunla çelişiyorsa
-                çelişkiyi söyle.
+  ozet        : 2 - 4 cümle. YALNIZ kodun bilemeyeceği şeyleri yaz: Tablo ne tutuyor, her satır neyi temsil ediyor
+                (ör. bir işlem, bir başvuru), hangi bilgi grupları var. Tablo açıklaması varsa onunla tutarlı yaz;
+                bulgular onunla çelişiyorsa çelişkiyi söyle. ŞUNLARI YAZMA (kod yazar, senin cümlenin önüne ekler):
+                satır ve kolon sayısı, tarih aralığı, tekil kimlik, hedef, referans tarihi, başka tablodan alınan
+                kolonlar, kişisel veri sayısı. Sayı yazma.
   kolonlar    : GİRDİDEKİ HER KOLON için bir kayıt. yorum: TEK cümle: kolonun NE TUTTUĞU (anlamı: adından,
                 kullanıcının yazdığından, örnek değerlerinin şeklinden; emin değilsen «olası», «görünüyor» de).
                 Kod kolonlarında İKİNCİ cümle olarak değerlerin olası anlamını yazabilirsin («1 gelen, 2 giden»

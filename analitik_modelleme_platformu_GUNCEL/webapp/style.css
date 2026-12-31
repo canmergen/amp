@@ -9176,5 +9176,11 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .kts-madde-kolon-ad + .kts-madde-kolon-ad { margin-top: 2px; }
 .kts-madde-islem .kts-yorum-oge-alt { margin-top: 0; flex-direction: column; }
 .kts-madde-islem .dg-toplu-btn { width: 100%; }
+/* DİL MODELİNİN YORUMU: «Yazan» sütunu (kod / dil modeli / ikisi / siz) */
+.dg-tablo.kts-yorum-tablo th.kts-yazan-bas { width: 10%; }
+.dg-tablo.kts-yorum-tablo.kts-madde-tablo.kts-madde-duz th.kts-yazan-bas { width: 10%; }
+.dg-tablo.kts-yorum-tablo.kts-madde-tablo.kts-madde-duz th.kts-islem-bas { width: 18%; }
+.dg-tablo.kts-yorum-tablo td.kts-yazan { text-align: center; vertical-align: middle; font-size: var(--fs-kucuk); color: var(--metin-soluk, #666); }
+.kts-yazan-satir { font-size: var(--fs-kucuk); font-weight: 400; color: var(--metin-soluk, #666); }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: sb5c3224888; }
+:root { --amp-stil-surum: scf1cdfd9cf; }
