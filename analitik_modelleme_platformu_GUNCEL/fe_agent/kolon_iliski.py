@@ -56,10 +56,15 @@ DEGER_BASINA_EN_AZ = 5
 DEGER_BASINA_SATIR = 20
 TOPLAM_KOLON = 12            # toplam / fark iliskisi en cok bu kadar sayi kolonunda aranir
 TOPLAM_ORAN = 0.95
+BASLAMA_ORAN = 0.95          # «A değeri B değeriyle başlıyor» demek icin gereken pay
+BASLAMA_UZUNLUK = 2          # ... ve B degerinin ortalama uzunlugu en az
+BOSLUK_ORAN = 0.95           # «birlikte boş» / «yalnız biri dolu» demek icin gereken pay
+BOSLUK_DOLU_EN_AZ = 0.05     # «yalnız biri dolu»: iki kolon da satirlarin en az bu kadarinda dolu olmali
 YONTEMLER = ("rastgele", "tamami", "ilk")
 TUR_ADLARI = {"ayni": "Aynı değer", "ikisinden_biri": "İkisinden birine eşit", "tarihten": "Tarihten türemiş",
               "tarihle_basliyor": "Tarihle başlıyor", "tarih_sirasi": "Tarih sırası", "icerir": "İçeriyor",
-              "birebir": "Birebir eşleşme", "belirler": "Belirliyor", "toplam": "Toplam ya da fark"}
+              "birebir": "Birebir eşleşme", "belirler": "Belirliyor", "toplam": "Toplam ya da fark",
+              "ile_basliyor": "Değerle başlıyor", "birlikte_bos": "Birlikte boş", "biri_dolu": "Yalnız biri dolu"}
 
 
 # ===========================================================================
@@ -427,6 +432,60 @@ def bul(df):
                                         % (a, b, binlik(ikisi), binlik(e), pay_metni(e, ikisi)), 3.0 + float(e) / ikisi))
     except Exception:           # pylint: disable=broad-except
         pass
+    # ---- DEGERLE BASLIYOR: A degeri B degeriyle basliyor (kisa kodlar da; or. alt kod ust kodla, hesap numarasi sube koduyla) ----
+    try:
+        icerenler = set((b_["kolonlar"][0], b_["kolonlar"][1]) for _o, b_ in cikti if b_["tur"] == "icerir")
+
+        def baslama(a, b, satirlar=None):
+            da, db = (D[a], D[b]) if satirlar is None else (D[a][satirlar], D[b][satirlar])
+            ikisi = e = 0
+            for x, y in zip(da, db):
+                if x and y:
+                    ikisi += 1
+                    if x != y and str(x).startswith(str(y)):
+                        e += 1
+            return ikisi, e
+        for a in metinli:
+            for b in kol:
+                if b == a or b in tarih or (a, b) in icerenler or ort[b] < BASLAMA_UZUNLUK or ort[a] <= ort[b] or nt[b] <= 1:
+                    continue
+                ikisi, e = baslama(a, b, pi if on_eleme else None)
+                if ikisi < ESIT_EN_AZ or float(e) / ikisi < BASLAMA_ORAN - (0.05 if on_eleme else 0.0):
+                    continue
+                if on_eleme:
+                    ikisi, e = baslama(a, b)
+                if float(e) / ikisi >= BASLAMA_ORAN:
+                    cikti.append(_bulgu("ile_basliyor", [a, b], ikisi, e, "%s, %s değeriyle başlıyor" % (a, b),
+                                        "DEĞERLE BAŞLIYOR: %s değeri, %s kolonunun değeriyle başlıyor: ikisi de dolu %s satırın %s tanesinde (yüzde %s)"
+                                        % (a, b, binlik(ikisi), binlik(e), pay_metni(e, ikisi)), 3.2))
+    except Exception:           # pylint: disable=broad-except
+        pass
+    # ---- BIRLIKTE BOS / YALNIZ BIRI DOLU: iki kolonun bosluk oruntusu ----
+    try:
+        def bosluk_bulgusu(tur, kolonlar, bakilan, uyan, gosterim, metin, oncelik):
+            o, bb = _bulgu(tur, kolonlar, bakilan, uyan, gosterim, metin, oncelik)
+            if n >= GUCLU_SATIR and bb.get("zayif"):       # (bakilan = bos satirlar: az olmasi dogaldir; okunan satir yeterliyse zayif degil)
+                bb.pop("zayif")
+                bb["metin"] = bb["metin"].rsplit(" [", 1)[0]
+                o += 10.0
+            return o, bb
+        eksikli = [k for k in kol if n - ndolu[k] >= ESIT_EN_AZ and ndolu[k] >= ESIT_EN_AZ]
+        for i, a in enumerate(eksikli):
+            for b in eksikli[i + 1:]:
+                ikisi_bos = int((~dolu[a] & ~dolu[b]).sum())
+                biri_bos = (n - ndolu[a]) + (n - ndolu[b]) - ikisi_bos
+                if ikisi_bos >= ESIT_EN_AZ and float(ikisi_bos) / biri_bos >= BOSLUK_ORAN:
+                    cikti.append(bosluk_bulgusu("birlikte_bos", [a, b], biri_bos, ikisi_bos, "%s ile %s birlikte boş" % (a, b),
+                                                "BİRLİKTE BOŞ: %s ile %s aynı satırlarda boş: en az birinin boş olduğu %s satırın %s tanesinde ikisi de boş (yüzde %s)"
+                                                % (a, b, binlik(biri_bos), binlik(ikisi_bos), pay_metni(ikisi_bos, biri_bos)), 1.5))
+                    continue
+                yalniz = biri_bos - ikisi_bos
+                if min(ndolu[a], ndolu[b]) >= BOSLUK_DOLU_EN_AZ * n and float(yalniz) / n >= BOSLUK_ORAN:
+                    cikti.append(bosluk_bulgusu("biri_dolu", [a, b], n, yalniz, "%s ya da %s dolu (ikisi birden değil)" % (a, b),
+                                                "YALNIZ BİRİ DOLU: %s ile %s birlikte dolu olmuyor: %s satırın %s tanesinde yalnız biri dolu (yüzde %s)"
+                                                % (a, b, binlik(n), binlik(yalniz), pay_metni(yalniz, n)), 1.4))
+    except Exception:           # pylint: disable=broad-except
+        pass
     # ---- BELIRLIYOR / BIREBIR ----
     try:
         az = [k for k in kol if 2 <= nt[k] <= BELIRLEME_TEKIL and k not in tarih]
@@ -597,7 +656,7 @@ def sayfa_kaydi(iliski):
     """Yorumla birlikte saklanan ve sayfaya giden kayit: dayanak + yapili bulgular (dil modeline giden cumle haric).
     Her bulguda "tam": tablonun tamamindaki sayimi (tam_sayimi)."""
     return {"yontem": iliski.get("yontem"), "satir": int(iliski.get("satir") or 0), "kaynak": iliski.get("kaynak") or "",
-            "filtreli": bool(iliski.get("filtreli")), "tam_satir": iliski.get("tam_satir"),
+            "filtreli": bool(iliski.get("filtreli")), "tam_satir": iliski.get("tam_satir"), "kolon": int(iliski.get("kolon") or 0),
             "bulgular": [{"tur": b["tur"], "ad": TUR_ADLARI[b["tur"]], "kolonlar": list(b["kolonlar"]), "gosterim": b.get("gosterim") or ", ".join(b["kolonlar"]),
                           "bakilan": int(b.get("bakilan") or 0), "uyan": int(b.get("uyan") or 0), "zayif": b.get("zayif") or "",
                           "tam": tam_sayimi(b, iliski)}

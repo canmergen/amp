@@ -24045,6 +24045,7 @@ function kaynakSayfasiAc(alan, kart) {
             ciz();
         });
     };
+    let kanitGorunum = "liste";      /* «Kolonlar Arası Bulgular»ın görünümü: liste | matris (bu oturumda hatırlanır) */
     const yorumKanit = (il, bolum, t, guncel, y_) => {
         const d = bolum("kts-yorum-kanit", "Kolonlar Arası Bulgular"), bas = elYap("div", "kts-yorum-kanit-bas");
         bas.appendChild(d.firstChild);
@@ -24110,6 +24111,48 @@ function kaynakSayfasiAc(alan, kart) {
             gv.appendChild(tr_);
         });
         tb.appendChild(gv); sar.appendChild(tb); d.appendChild(sar);
+        /* KOLON × KOLON: bütün kolon çiftleri tek tabloda (satır ve sütun kolon adları; hücrede o çiftin bulguları, bulgu yoksa
+           «Yok»). «Liste» / «Kolon × Kolon» çipi hemen etkilidir: iki tablo da çizilidir, yalnız biri görünür (yeniden çizim yok). */
+        const kolonlar_ = ((y_ && y_.kolon_tum && y_.kolon_tum.length) ? y_.kolon_tum : (((y_ && y_.yorum) || {}).kolonlar || []).map(c => c.ad)).slice(0, il.kolon || 60);
+        if (kolonlar_.length < 2) return;
+        const cift_ = {}, ekle_ = (p, q, b) => { if (p !== q) { (cift_[p + "\u0001" + q] = cift_[p + "\u0001" + q] || []).push(b); (cift_[q + "\u0001" + p] = cift_[q + "\u0001" + p] || []).push(b); } };
+        liste.forEach(b => { const kl = b.kolonlar || []; if (kl.length === 2) ekle_(kl[0], kl[1], b); else kl.slice(1).forEach(x => ekle_(kl[0], x, b)); });
+        const sarM = elYap("div", "kts-yorum-sar kts-matris-sar"), tm = elYap("table", "dg-tablo kts-yorum-tablo kts-matris-tablo"), hm = elYap("tr");
+        hm.appendChild(elYap("th", "kts-matris-kose", "Kolon"));
+        kolonlar_.forEach(a => hm.appendChild(elYap("th", "", a)));
+        const thm = elYap("thead"); thm.appendChild(hm); tm.appendChild(thm);
+        const gm = elYap("tbody");
+        kolonlar_.forEach(p => {
+            const tr_ = elYap("tr");
+            tr_.appendChild(elYap("th", "gl-dg-kolon kts-matris-ad", p));
+            kolonlar_.forEach(q => {
+                const td = elYap("td", p === q ? "kts-matris-kendi" : "");
+                const bl = p === q ? null : cift_[p + "\u0001" + q];
+                if (p === q) { td.title = "Kolonun kendisi"; }
+                else if (!bl) { const yk = elYap("span", "kts-cip gri", "Yok"); yk.title = p + " ile " + q + " arasında belirgin bir ilişki ölçülmedi"; td.appendChild(yk); }
+                else bl.forEach(b => {
+                    const t_ = tamOf(b), sayildi = t_.durum === "sayildi", s_ = sayildi ? { bakilan: t_.bakilan || 0, uyan: t_.uyan || 0 } : { bakilan: b.bakilan || 0, uyan: b.uyan || 0 };
+                    const uymayan = Math.max(0, s_.bakilan - s_.uyan), e_ = elYap("div", "kts-matris-oge", b.ad || "");
+                    e_.title = (b.gosterim || (b.kolonlar || []).join(", ")) + ". " + (sayildi ? "Tablonun tamamı" : "Seçilen satırlar") + ": Bakılan " + ftBinlik(s_.bakilan) + ", uyan " + ftBinlik(s_.uyan)
+                        + ", uymayan " + (uymayan ? ftBinlik(uymayan) : "yok");
+                    td.appendChild(e_);
+                });
+                tr_.appendChild(td);
+            });
+            gm.appendChild(tr_);
+        });
+        tm.appendChild(gm); sarM.appendChild(tm); d.appendChild(sarM);
+        const gor_ = elYap("div", "gp-suz-cipler kts-kanit-gorunum");
+        gor_.setAttribute("role", "group"); gor_.setAttribute("aria-label", "Bulguların görünümü");
+        const uygula_ = () => { sar.hidden = kanitGorunum !== "liste"; sarM.hidden = kanitGorunum !== "matris";
+            Array.from(gor_.children).forEach(c => { const s2 = c.dataset.gorunum === kanitGorunum; c.classList.toggle("secili", s2); c.setAttribute("aria-pressed", s2 ? "true" : "false"); }); };
+        [["liste", "Liste", "Her bulgu bir satır: Bakılan, uyan ve uymayan satır sayılarıyla"], ["matris", "Kolon × Kolon", "Bütün kolon çiftleri tek tabloda: Hücrede o iki kolonun bulguları, bulgu yoksa «Yok»"]].forEach(x => {
+            const c = elYap("button", "gp-suz-cip", x[1]); c.type = "button"; c.dataset.gorunum = x[0]; c.title = x[2];
+            c.onclick = () => { kanitGorunum = x[0]; uygula_(); };
+            gor_.appendChild(c);
+        });
+        bas.appendChild(gor_);
+        uygula_();
     };
     /* KIRILIMLAR: hedef, segment ve dönem kolonlarının HER DEĞERİ için tablonun TAMAMINDAN satır adedi, payı, hedef oranı ve
        seçilen sayı kolonunun toplamı / ortalaması. Kod hesaplar (Spark); dil modeli bu sayıları okur, kendisi hesaplamaz.
@@ -33712,7 +33755,7 @@ function gpPanoCiz(kok) {
    beklenen özetlerle karşılaştırılır. Uymuyorsa sayfanın üstünde KIRMIZI uyarı çıkar: hangi sekmenin eski olduğunu ve
    ne yapılacağını söyler. Uyarı biçimini kendi taşır (eski olan CSS olabilir).
    ================================================================================================================ */
-const AMP_DOSYA_SURUM = { stil: "scf1cdfd9cf", html: "h23070fa308" };
+const AMP_DOSYA_SURUM = { stil: "s39952431a6", html: "h23070fa308" };
 function ampDosyaUyumuDenetle() {
     const eski = document.getElementById("amp-dosya-uyari");
     if (eski) eski.remove();
@@ -41556,5 +41599,5 @@ function asKilavuzCiz(alan) {
 
 /* DOSYA TAMAMLIĞI (araclar/surum_yaz.py yazar; elle değiştirmeyin): dosyanın her yerinden seçilmiş örnek fonksiyonlar. Hepsi
    tanımlıysa dosya eksiksiz yapıştırılmıştır (bkz. dosyanın başı: AMP_JS_TAMAM). Bu satırlar dosyanın SONUNDA kalmalıdır. */
-const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, kilitle: typeof kilitle, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatUygula: typeof ntKatUygula, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
+const AMP_JS_ORNEK = { depoOku: typeof depoOku, bfEtiketi: typeof bfEtiketi, dogrulamaOzetMetni: typeof dogrulamaOzetMetni, donemYtIcerik: typeof donemYtIcerik, sfaKartiEkle: typeof sfaKartiEkle, kesifKartiEkle: typeof kesifKartiEkle, pfEsikSayi: typeof pfEsikSayi, kaynakSayfaKartiEkle: typeof kaynakSayfaKartiEkle, secimAlaniEkle: typeof secimAlaniEkle, yanitUygula: typeof yanitUygula, ampDosyaUyumuDenetle: typeof ampDosyaUyumuDenetle, ntKatYaz: typeof ntKatYaz, ttIkon: typeof ttIkon, ttBirakFare: typeof ttBirakFare };
 window.AMP_JS_TAMAM = Object.keys(AMP_JS_ORNEK).length > 0 && Object.keys(AMP_JS_ORNEK).every(function (ad) { return AMP_JS_ORNEK[ad] === "function"; });

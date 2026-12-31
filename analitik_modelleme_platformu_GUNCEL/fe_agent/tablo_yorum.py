@@ -570,6 +570,12 @@ def duzeltme_onerisi(b):
             return "Bu satırlarda %s iki kolona da eşit değil. Satırlar incelenmeli, gerekirse «Hazırlık Adımları»nda çıkarılabilir." % kol[0]
         if tur == "toplam":
             return "%s kolonu bu satırlarda öteki iki kolondan yeniden hesaplanabilir." % kol[0]
+        if tur == "ile_basliyor":
+            return "Bu satırlarda %s, %s değeriyle başlamıyor. Satırlar incelenmeli." % (kol[0], kol[1])
+        if tur == "birlikte_bos":
+            return "Bu satırlarda kolonlardan biri dolu, öteki boş. Boş olan tamamlanabilir ya da satırlar incelenmeli."
+        if tur == "biri_dolu":
+            return "Bu satırlarda iki kolon birden dolu ya da birden boş. Satırlar incelenmeli."
     except Exception:           # pylint: disable=broad-except
         pass
     return ""
@@ -594,7 +600,24 @@ def gun_adaylari(ozet, kolonlar, iliski, en_cok=15):
             aday["metin"] = aday["metin"].split(":")[0] + ": " + "%s, %s kolonuyla aynı günü gösteriyor" % (x, d)
             aday["aday"] = True
             cikti.append(aday)
-    return cikti
+    # BOSLUK ORUNTUSU ADAYLARI (kolon ozetindeki bos oranlarindan): bos oranlari birbirine yakin iki kolon «birlikte boş»,
+    # bos oranlarinin toplami bire yakin iki kolon «yalnız biri dolu» adayidir
+    var2 = set((b.get("tur"), frozenset(b.get("kolonlar") or [])) for b in (iliski or {}).get("bulgular") or [])
+    bos = dict((k, float(kol[k].get("bos") or 0.0)) for k in kolonlar[:kolon_iliski.KOLON_EN_COK]
+               if isinstance(kol.get(k), dict) and kol[k].get("bos") is not None and 0.0 < float(kol[k].get("bos") or 0.0) < 1.0)
+    eksikli, ek = list(bos), []
+    for i, a in enumerate(eksikli):
+        for b in eksikli[i + 1:]:
+            if len(ek) >= 2 * en_cok:
+                break
+            if abs(bos[a] - bos[b]) <= 0.05 * max(bos[a], bos[b]) and ("birlikte_bos", frozenset((a, b))) not in var2:
+                ek.append({"tur": "birlikte_bos", "kolonlar": [a, b], "bakilan": 0, "uyan": 0, "oran": None, "aday": True,
+                           "gosterim": "%s ile %s birlikte boş" % (a, b), "metin": "BİRLİKTE BOŞ: %s ile %s aynı satırlarda boş" % (a, b)})
+            elif 0.95 <= bos[a] + bos[b] <= 1.05 and min(1.0 - bos[a], 1.0 - bos[b]) >= kolon_iliski.BOSLUK_DOLU_EN_AZ \
+                    and ("biri_dolu", frozenset((a, b))) not in var2:
+                ek.append({"tur": "biri_dolu", "kolonlar": [a, b], "bakilan": 0, "uyan": 0, "oran": None, "aday": True,
+                           "gosterim": "%s ya da %s dolu (ikisi birden değil)" % (a, b), "metin": "YALNIZ BİRİ DOLU: %s ile %s birlikte dolu olmuyor" % (a, b)})
+    return cikti + ek
 
 
 def gun_adaylarini_ele(iliski):
@@ -604,12 +627,15 @@ def gun_adaylarini_ele(iliski):
     for b in (iliski or {}).get("bulgular") or []:
         if b.get("aday"):
             sy = kolon_iliski.tam_sayimi(b, iliski)
-            if sy.get("durum") != "sayildi" or not sy.get("bakilan") or float(sy["uyan"]) / float(sy["bakilan"]) < kolon_iliski.TUREME_ORAN:
+            esik = kolon_iliski.TUREME_ORAN if b.get("tur") == "tarihten" else kolon_iliski.BOSLUK_ORAN
+            if sy.get("durum") != "sayildi" or not sy.get("bakilan") or float(sy["uyan"]) / float(sy["bakilan"]) < esik:
                 continue
             b.pop("aday", None)
             b["bakilan"], b["uyan"] = int(sy["bakilan"]), int(sy["uyan"])
             b["oran"] = round(float(sy["uyan"]) / float(sy["bakilan"]), 6)
-            b["metin"] += ": ikisi de dolu %s satırın %s tanesinde (yüzde %s)" % (_binlik(b["bakilan"]), _binlik(b["uyan"]), _yuzde(b["oran"]))
+            b["metin"] += ": %s %s satırın %s tanesinde (yüzde %s)" % (
+                "ikisi de dolu" if b.get("tur") == "tarihten" else "en az birinin boş olduğu" if b.get("tur") == "birlikte_bos" else "bakılan",
+                _binlik(b["bakilan"]), _binlik(b["uyan"]), _yuzde(b["oran"]))
         kalan.append(b)
     if isinstance(iliski, dict):
         iliski["bulgular"] = kalan
@@ -712,6 +738,7 @@ def _ne_kadar(b, iliski):
 def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
     """Kolonlar arasi bulgularin duz Turkce cumleleri (bulgu basina bir madde; ayni metnin icerdigi kolonlar tek maddede).
     kisisel: kisisel veri kolonlari. ref: kodun buldugu referans tarihi kolonu (referans_bul)."""
+    from fe_agent import kolon_iliski
     var = set(kolonlar)
     bulgular = [b for b in (iliski or {}).get("bulgular") or []
                 if isinstance(b, dict) and len(b.get("kolonlar") or []) >= 2 and all(k in var for k in b["kolonlar"])]
@@ -723,11 +750,31 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
             for i, o in enumerate(bulgular):
                 if o.get("tur") == "ayni" and set(o["kolonlar"]) in ({m, x}, {m, y}):
                     yutulan.add(i)
+    # «birlikte boş» her satirda tutan ciftler TEK maddede gruplanir (bes kolonluk bir grup on ayri madde olmasin)
+    ust, bos_grup = {}, []
+
+    def kok(k_):
+        while ust.get(k_, k_) != k_:
+            k_ = ust[k_]
+        return k_
+    for i, b in enumerate(bulgular):
+        if b.get("tur") == "birlikte_bos" and len(b["kolonlar"]) == 2 and not b.get("zayif") and _ne_kadar(b, iliski)[1]:
+            x, y = b["kolonlar"]
+            ust.setdefault(x, x)
+            ust.setdefault(y, y)
+            ust[kok(x)] = kok(y)
+            yutulan.add(i)
+    for k_ in [k for k in kolonlar if k in ust]:
+        g_ = [o for o in bos_grup if kok(o[0]) == kok(k_)]
+        if g_:
+            g_[0].append(k_)
+        else:
+            bos_grup.append([k_])
     for i, b in enumerate(bulgular):
         try:
             tur, kol = b.get("tur"), list(b["kolonlar"])
             soz, tam = _ne_kadar(b, iliski)
-            if not soz:
+            if not soz or (tur == "birlikte_bos" and i in yutulan):
                 continue
             zayif = " Az satırda görüldü, kesin değil." if b.get("zayif") else ""
             if tur == "icerir":
@@ -778,11 +825,30 @@ def kod_iliski(iliski, kolonlar, kisisel=(), ref=""):
                 m = "%s kolonu %s kolonunu %s belirliyor: %s bilinince %s de belli. %s üst grup, %s onun alt kırılımı." % (x, y, soz, x, y, y, x)
             elif tur == "toplam":
                 m = "«%s» %s tutuyor. %s ötekilerden hesaplanmış." % (b.get("gosterim") or ", ".join(kol), soz, kol[0])
+            elif tur == "ile_basliyor":
+                x, y = kol
+                m = "%s değeri %s %s değeriyle başlıyor. %s, %s üzerine kurulmuş bir kod görünüyor." % (x, soz, y, x, y)
+            elif tur in ("birlikte_bos", "biri_dolu"):
+                x, y = kol
+                sy = kolon_iliski.tam_sayimi(b, iliski)
+                sayildi = sy.get("durum") == "sayildi" and bool(sy.get("bakilan"))
+                bak, uy = (int(sy["bakilan"]), int(sy["uyan"])) if sayildi else (int(b.get("bakilan") or 0), int(b.get("uyan") or 0))
+                kac = "hepsinde" if uy >= bak else "%s tanesinde" % _binlik(uy)
+                not_ = "tablonun tamamı sayıldı" if sayildi else "tablonun tamamı sayılmadı"
+                if tur == "birlikte_bos":
+                    m = ("%s ile %s birlikte boş kalıyor: En az birinin boş olduğu %s satırın %s ikisi de boş (%s). Aynı bilgi grubuna ait "
+                         "görünüyorlar." % (x, y, _binlik(bak), kac, not_))
+                else:
+                    m = ("%s ile %s birlikte dolu olmuyor: %s satırın %s yalnız biri dolu (%s). Kaydın türüne göre biri ya da öteki "
+                         "doluyor." % (x, y, _binlik(bak), kac, not_))
             else:
                 m = "«%s» %s tutuyor." % (b.get("gosterim") or ", ".join(kol), soz)
             cikti.append(m + zayif)
         except Exception:       # pylint: disable=broad-except
             continue
+    for g_ in bos_grup:
+        cikti.append("%s birlikte boş kalıyor: Biri boşsa %s de boş (tablonun tamamı sayıldı). Aynı bilgi grubuna ait görünüyorlar."
+                     % (" ile ".join(g_) if len(g_) == 2 else ", ".join(g_[:-1]) + " ve " + g_[-1], "öteki" if len(g_) == 2 else "ötekiler"))
     for a, liste in icerir.items():
         kis = [k for k, _s in liste if k in set(kisisel or ())]
         m = "%s metni şu kolonların değerini içeriyor: %s." % (a, ", ".join("%s (%s)" % (k, s_) for k, s_ in liste))
@@ -1233,6 +1299,7 @@ _HUKUM_DUZ = (("KESİN DEĞİL", "kesin değil"), ("HER SATIRDA FARKLI", "her sa
 _ETIKET_DUZ = (("AYNI DEĞER", "aynı değer"), ("AZ SATIR", "az satır"), ("BELİRLİYOR", "belirliyor"), ("BİREBİR", "birebir"),
                ("TARİHLE BAŞLIYOR", "tarihle başlıyor"), ("TARİHTEN TÜREMİŞ", "tarihten türemiş"), ("TOPLAM / FARK", "toplam / fark"),
                ("İKİ TARİH", "iki tarih"), ("İKİSİNDEN BİRİ", "ikisinden biri"), ("İÇERİYOR", "içeriyor"),
+               ("DEĞERLE BAŞLIYOR", "değerle başlıyor"), ("BİRLİKTE BOŞ", "birlikte boş"), ("YALNIZ BİRİ DOLU", "yalnız biri dolu"),
                ("DEĞERLER SAKLANMAZ", "değerler saklanmaz"), ("DEĞERLER PAYLAŞILMADI", "değerler paylaşılmadı"), ("KİMLİK BENZERİ", "kimlik benzeri"))
 _BULGU_SOZU = r"(?:kolonlar\s+aras[ıi]|cross[\s-]*column)\s+bulgu(?:su|lar[ıi])?"
 _ETIKET_GIRIS = re.compile(_BULGU_SOZU + r"\s*[\"'«“‘`]\s*(?:%s)\s*[\"'»”’`]\s*(?:g[öo]steriyor\s+ki|ile|:|,)?\s*"
@@ -3092,6 +3159,18 @@ def excel_sayfalari(durum, tablo):
         sayfalar.append(("Tablo Yorumu", ["Bölüm", "Kolon", "Metin", "Yazan"], s_yorum))
     if s_bulgu:
         sayfalar.append(("Bulgular", ["İlişki", "Kolonlar", "Kapsam", "Bakılan Satır", "Uyan Satır", "Uymayan Satır", "Oran"], s_bulgu, (6,)))
+        # KOLON × KOLON: butun kolon ciftleri (hucrede o ciftin bulgulari; bulgu yoksa «Yok»)
+        mk = [str(k_) for k_ in kolonlar][:int(il.get("kolon") or 0) or 60]
+        if len(mk) >= 2:
+            cift = {}
+            for b in il.get("bulgular") or []:
+                kl = [str(k_) for k_ in b.get("kolonlar") or []]
+                for x_ in kl[1:]:
+                    for p_, q_ in ((kl[0], x_), (x_, kl[0])):
+                        if b.get("ad") and b["ad"] not in cift.setdefault((p_, q_), []):
+                            cift[(p_, q_)].append(b["ad"])
+            sayfalar.append(("Kolon x Kolon", ["Kolon"] + mk,
+                             [[p_] + ["" if p_ == q_ else (", ".join(cift.get((p_, q_)) or []) or "Yok") for q_ in mk] for p_ in mk]))
     kr = ks.kirilim_kaydi(klasor, t, tablo)
     if kr:
         hedef, olcu = kr.get("hedef") or None, list(kr.get("olcu") or [])

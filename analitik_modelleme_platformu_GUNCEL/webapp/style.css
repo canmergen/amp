@@ -9182,5 +9182,13 @@ body.tt-tam-acik #rehber-dugme { display: none !important; }      /* (düğmenin
 .dg-tablo.kts-yorum-tablo.kts-madde-tablo.kts-madde-duz th.kts-islem-bas { width: 18%; }
 .dg-tablo.kts-yorum-tablo td.kts-yazan { text-align: center; vertical-align: middle; font-size: var(--fs-kucuk); color: var(--metin-soluk, #666); }
 .kts-yazan-satir { font-size: var(--fs-kucuk); font-weight: 400; color: var(--metin-soluk, #666); }
+/* DİL MODELİNİN YORUMU: «Kolon × Kolon» bulgu tablosu (ilk sütun ve başlık satırı kaydırırken yerinde kalır) */
+.dg-tablo.kts-yorum-tablo.kts-matris-tablo { width: max-content; min-width: 100%; table-layout: auto; }
+.dg-tablo.kts-yorum-tablo.kts-matris-tablo th, .dg-tablo.kts-yorum-tablo.kts-matris-tablo td { width: auto; min-width: 92px; text-align: center; vertical-align: middle; white-space: nowrap; }
+.dg-tablo.kts-yorum-tablo.kts-matris-tablo tbody th.kts-matris-ad, .dg-tablo.kts-yorum-tablo.kts-matris-tablo thead th.kts-matris-kose { position: sticky; left: 0; z-index: 2; background: var(--yuzey-alt); }
+.dg-tablo.kts-yorum-tablo.kts-matris-tablo thead th.kts-matris-kose { z-index: 3; }
+.dg-tablo.kts-yorum-tablo.kts-matris-tablo td.kts-matris-kendi { background: var(--yuzey-alt); }
+.kts-matris-oge { font-size: var(--fs-kucuk); line-height: 1.5; }
+.kts-matris-oge + .kts-matris-oge { margin-top: 2px; }
 /* DOSYA UYUMU (araclar/surum_yaz.py yazar; elle degistirmeyin) */
-:root { --amp-stil-surum: scf1cdfd9cf; }
+:root { --amp-stil-surum: s39952431a6; }

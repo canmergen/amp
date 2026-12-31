@@ -177,6 +177,17 @@ def ifadeler(b, tipler):
             return gun.isNotNull() & gx.isNotNull(), gx == gun
         yazim = gun if bicim == "yil_ay_gun" else F.floor(gun / 100) if bicim == "yil_ay" else F.floor(gun / 10000)
         return bak, _metin(x, t(x)) == yazim.cast("bigint").cast("string")
+    if tur == "birlikte_bos":       # (bakilan: en az biri bos; uyan: ikisi de bos)
+        x, y = k
+        bx, by = ~_dolu(x, t(x)), ~_dolu(y, t(y))
+        return bx | by, bx & by
+    if tur == "biri_dolu":          # (bakilan: butun satirlar; uyan: yalniz biri dolu)
+        x, y = k
+        return F.lit(True), _dolu(x, t(x)) != _dolu(y, t(y))
+    if tur == "ile_basliyor":
+        x, y = k
+        mx, my = _metin(x, t(x)), _metin(y, t(y))
+        return _dolu(x, t(x)) & _dolu(y, t(y)), (mx != my) & mx.startswith(my)
     if tur == "tarih_sirasi":
         once, sonra = k
         go, gs = _gun(once, t(once)), _gun(sonra, t(sonra))
